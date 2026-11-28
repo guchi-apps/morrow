@@ -26,7 +26,7 @@ const BADGE_POSITION = "absolute left-[calc(50%+4px)] top-1";
 /**
  * スマホ（lg未満）の下部固定ナビ（#916）。ホーム・天気・チャット・メール・ニュースの5つ。
  * 背面がぼけて透けるピル型のバーで、選んでいる項目は丸いハイライトで示す。
- * lg以上は左の帯（`ConversationRail`）があるので出さない。設定・モデルは従来どおりドロワーから。
+ * lg以上は左の帯（`ConversationRail`）があるので出さない。設定（モデルなどを含む）は従来どおりドロワーから。
  *
  * 画面キーボードが出ている間は隠す（`html[data-keyboard="open"]`。`useVisualViewportFit()` が立てる）。
  * 余白は `ChatShell` 側が同じ条件で取っている。

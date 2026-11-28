@@ -513,6 +513,7 @@ export function RainRadar({
       <div
         ref={mapRef}
         role="application"
+        data-swipe-drawer-ignore
         aria-label="雨雲レーダーの地図。ドラッグか矢印キーで動かし、プラスとマイナスで拡大縮小できます"
         tabIndex={0}
         onPointerDown={onPointerDown}

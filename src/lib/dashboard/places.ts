@@ -12,6 +12,7 @@ import {
   placeAtHour,
   rainVerdict,
   summarizeWindow,
+  tomorrowStaysWithHome,
   type Coordinates,
   type RainVerdict,
   type Stay,
@@ -26,12 +27,12 @@ import {
  * - 行き先は国土地理院で市町村に決める。決められない地名は `unresolved`（天気は出さない）
  * - **区間1つの失敗で全体を落とさない**（その区間だけ `failed`）。「降らない」とは混ぜない（#214）
  * - 1時間ごとの帯（#594）は、各時間に居る区間（`placeAtHour()`）の地点の時間別予報。自宅の地点が無い間・場所不明の
- *   時間は予報なし（日別予報で代用しない）。今日・明日の0〜24時を持ち、「いまから24時間」の切り出しは描画側
+ *   時間は予報なし（日別予報で代用しない）。今日の画面は今日と明日の0〜23時の48列（#1242）
  *
  * 結果は天気・予定と同じく利用者・日付ごとに5分持つ（`cached()`。失敗の全体は1分）。
  *
- * 今日以外の日（#606。`offset` ≠ 0）は、その日の区間（自宅込み）と、その日の0〜24時の帯だけを作る。
- * 明日以降の行き先は引かない（#625。「明日以降の雨を見る」を外したので、地名解決・予報取得の呼び出しも要らない）。
+ * 今日以外の日（#606。`offset` ≠ 0）は、その日の区間（自宅込み）と、その日の0〜23時の帯だけを作る。
+ * 明日の行き先は帯のためだけに引く（#1242。カードの行・傘の注意は今日だけ。明後日以降は引かない）。
  */
 
 export type PlaceSegment = Stay & {
@@ -61,6 +62,9 @@ export type HourCell = {
   pop: number | null;
   /** 1時間の降水量（mm）。 */
   precipitation: number | null;
+  /** 風速（m/s）と、風が吹いてくる方角（度。#1239）。 */
+  windSpeed: number | null;
+  windDirection: number | null;
 };
 
 export type PlacesView =
@@ -70,7 +74,7 @@ export type PlacesView =
   | {
       status: "ok";
       today: PlaceSegment[];
-      /** 表示する日の0〜23時の1時間ごと（#620）。「今」の位置は描画側で決める（キャッシュに時刻を焼き込まない）。 */
+      /** 表示する日の0〜23時と、今日の画面なら続けて明日の0〜23時（#1242）。「今」の位置は描画側で決める（キャッシュに時刻を焼き込まない）。 */
       hourly: HourCell[];
       /** 予定の一部を取得できなかった（行き先が欠けているかもしれない）。 */
       partial: boolean;
@@ -144,11 +148,11 @@ async function cellsFor(
       const placeLabel =
         at.kind === "move" ? "移動" : target ? segmentName(target.segment) : home.name ? `${home.name}・自宅` : "自宅";
       const placeKind = at.kind === "move" ? "move" : target && !target.segment.home ? "away" : "home";
-      const empty = { date, hour, placeLabel, placeKind, code: null, temperature: null, yesterday: null, pop: null, precipitation: null } as const;
+      const empty = { date, hour, placeLabel, placeKind, code: null, temperature: null, yesterday: null, pop: null, precipitation: null, windSpeed: null, windDirection: null } as const;
       if (!point) return empty;
       try {
         const found = hourlyPoint(await forecastAt(point), date, hour);
-        return found ? { ...empty, code: found.code, temperature: found.temperature, pop: found.pop, precipitation: found.precipitation } : empty;
+        return found ? { ...empty, code: found.code, temperature: found.temperature, pop: found.pop, precipitation: found.precipitation, windSpeed: found.windSpeed, windDirection: found.windDirection } : empty;
       } catch {
         // 区間側で失敗は記録済み。帯ではその時間を「—」にするだけ。
         return empty;
@@ -183,6 +187,17 @@ async function yesterdayTemperatures(
   }
 }
 
+/**
+ * 明日の0〜23時（#1242）。明日の予定から自宅込みの区間を作る。「前日の気温」は今日の同じ時刻の列。
+ * 予定の応答に2日目が無ければ空（帯は今日だけ）。
+ */
+async function tomorrowCells(json: unknown, date: string | undefined, home: Home, today: HourCell[]): Promise<HourCell[]> {
+  if (!date) return [];
+  const resolved = await Promise.all(tomorrowStaysWithHome(json).map((stay) => segmentFor(stay, home)));
+  const cells = await cellsFor(date, range(0, 24), resolved, home);
+  return cells.map((cell) => ({ ...cell, yesterday: today[cell.hour]?.temperature ?? null }));
+}
+
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => from + index);
 
 export function dashboardPlaces(userId: string, now = new Date(), offset = 0): Promise<PlacesView> {
@@ -208,14 +223,15 @@ export function dashboardPlaces(userId: string, now = new Date(), offset = 0): P
       }),
     );
 
-    // 帯は表示する日の0〜23時だけ（#620。翌0時は出さない）。
+    // 帯は表示する日の0〜23時。今日の画面は明日の23時まで続ける（#1242）。
     const [cells, yesterday] = today
       ? await Promise.all([
           cellsFor(today.date, range(0, 24), today.resolved, home),
           yesterdayTemperatures(userId, now, offset, home),
         ])
       : [[], []];
-    const hourly = cells.map((cell, index) => ({ ...cell, yesterday: yesterday[index] ?? null }));
+    const first = cells.map((cell, index) => ({ ...cell, yesterday: yesterday[index] ?? null }));
+    const hourly = offset === 0 ? [...first, ...(await tomorrowCells(source.json, days[1]?.date, home, first))] : first;
 
     return {
       status: "ok",

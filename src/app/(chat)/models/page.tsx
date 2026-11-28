@@ -12,7 +12,7 @@ export const metadata = { title: "モデル" };
 // 選んだモデルは保存の直後に反映されるので、キャッシュさせない。
 export const dynamic = "force-dynamic";
 
-/** 用途ごとに使うAIモデルを選ぶ画面（#349）。設定とは独立している。 */
+/** 用途ごとに使うAIモデルを選ぶ画面（#349）。設定の「モデル」タブ（#1244）。 */
 export default async function ModelsPage() {
   const user = await getCurrentUser();
   if (!user) {
