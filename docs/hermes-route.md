@@ -390,39 +390,6 @@ Hermes自身が、AIDEのMCPの読み取り道具 `aide_mail_search`（検索。
 
 **1〜4のどれかが欠けている間は、チャットからメールを聞けない**（前処理はもう無い）。そのときHermesは「権限・接続の問題」と答えるのが正しい振る舞い。
 
-## 買い物リスト（Notion。#1251）
-
-「買い物リストに登録して」に、Hermesが「この窓口からは登録できません」と答えていた（#1251）。買い物リストの台帳はNotionのデータベースで、AIDEに道具が無く、
-morrow profileにはNotionの接続も無かったため（`tool_search` で探して見つからず断る）。利用者の判断で、**Notionの公式MCPをmorrow profileへ直接繋ぐ**
-（分類・保証の弱さは `docs/hermes-actions.md`「買い物リスト」）。上の棚卸しで外したスキル `productivity/notion` は戻さない（道具の使い方はSOULに書いた）。
-
-### 手作業（人の作業。マージ後、この順で）
-
-| # | 作業 | 確かめ方 |
-|---|---|---|
-| 1 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers` へ下の `notion` を足す（`aide`・`morrow_propose` と並べる。先に `config.yaml.bak-1251` へ控える） | `grep -n -A12 "^  notion:" ~/.hermes/profiles/morrow/config.yaml` |
-| 2 | `hermes -p morrow mcp login notion` でNotionへ認可する（買い物リストのあるワークスペース。subpcにブラウザが無いので、`docs/hermes-route.md`「AIDEのOAuthはprofileごと」と同じく表示されたURLを手元で開き、戻り先のURLを貼る。デバイスコードに対応していれば `--flow device`） | `ls ~/.hermes/profiles/morrow/mcp-tokens/notion.json`（中身は見ない） |
-| 3 | `hermes-bridge/profile/SOUL.md` を反映（上の「SOUL.mdの反映」）し、Hermesのuser unitを再起動 | profileの `SOUL.md` に「買い物リスト」がある |
-| 4 | チャットで「リップクリームを買い物リストに入れて」と頼む | チップに「Notionの読み取り」「買い物リストに追加」が出て、Notionの買い物リストに未購入で1件増える |
-| 5 | 「リップクリーム買った」と頼む | 同じ項目の `購入済み` にチェックが付き、項目は消えない |
-
-```yaml
-  notion:
-    url: https://mcp.notion.com/mcp
-    auth: oauth
-    enabled: true
-    trust: full
-    tools:
-      include:
-        - notion-fetch
-        - notion-query-data-sources
-        - notion-create-pages
-        - notion-update-page
-```
-
-- 道具名は2026-11-28時点のNotion公式MCP（claude.aiのNotionコネクタと同じ名前）。Hermesの一覧では `mcp_notion_notion-create-pages` のように前置きが付くが、`tool-labels.ts` は末尾で照合する。**Notionが道具名を変えたら、許可リスト・`tool-labels.ts`・SOULを揃える**（足りない間は「その他の操作」と出て、取り消せる書き込みの記録にも載らない）
-- 評価用profile（`hermes-bridge/eval/setup-profile.sh`）は `notion` を `enabled: false` にして写す（本物のNotionへ書かない。評価セットに買い物リストの件はまだ無い）
-
 ## 今日の状態を聞く指示への添付（#1149）
 
 予定・タスクなどを聞く発言（`mentionsToday()`）にだけ、Morrowが今日・明日の予定、未完了タスク10件、確認待ちの提案を発言の先頭へ添える
