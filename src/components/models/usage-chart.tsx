@@ -27,6 +27,7 @@ const BUCKET_LABEL: Record<UsageBucket, string> = {
   topic: MODEL_USE_META.topic.label,
   mail: MODEL_USE_META.mail.label,
   mail_suggest: MODEL_USE_META.mail_suggest.label,
+  hermes_chat: "Hermesのチャット",
   other: "その他",
 };
 
@@ -34,6 +35,7 @@ const BUCKET_COLOR: Record<UsageBucket, string> = {
   topic: "var(--account-coral)",
   mail_suggest: "var(--account-teal)",
   mail: "var(--account-blue)",
+  hermes_chat: "var(--account-violet)",
   other: "var(--muted)",
 };
 

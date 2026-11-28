@@ -19,7 +19,7 @@ import {
 /** グラフで引く最長の日数（画面の期間タブはこの範囲で切り替える）。 */
 export const USAGE_CHART_DAYS = 30;
 
-export const USAGE_BUCKETS: readonly UsageBucket[] = ["topic", "mail_suggest", "mail", "other"];
+export const USAGE_BUCKETS: readonly UsageBucket[] = ["topic", "mail_suggest", "mail", "hermes_chat", "other"];
 
 export type UsageRowLike = {
   createdAt: Date;
@@ -112,7 +112,13 @@ export function buildDailyUsage(rows: UsageRowLike[], now: Date, days: number): 
     calls: 0,
     costUsd: 0,
     unpricedCalls: 0,
-    buckets: { topic: emptyBucket(), mail_suggest: emptyBucket(), mail: emptyBucket(), other: emptyBucket() },
+    buckets: {
+      topic: emptyBucket(),
+      mail_suggest: emptyBucket(),
+      mail: emptyBucket(),
+      hermes_chat: emptyBucket(),
+      other: emptyBucket(),
+    },
     otherFeatures: {},
   }));
   const byDay = new Map(result.map((entry) => [entry.day, entry]));

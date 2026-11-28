@@ -84,8 +84,9 @@ test("その他は機能名ごとに分け、期間分を足して多い順に�
   const now = new Date("2026-11-15T03:00:00Z");
   const days = buildDailyUsage(
     [
-      row("2026-11-14T01:00:00Z", "hermes_chat", 300, 10),
-      row("2026-11-15T01:00:00Z", "hermes_chat", 200, 10),
+      row("2026-11-14T01:00:00Z", "notice", 300, 10),
+      row("2026-11-15T01:00:00Z", "notice", 200, 10),
+      row("2026-11-15T01:00:00Z", "hermes_chat"),
       row("2026-11-15T01:00:00Z", "briefing", 1000, 10),
       row("2026-11-15T01:00:00Z", ""),
       row("2026-11-15T01:00:00Z", "removed_feature"),
@@ -99,7 +100,7 @@ test("その他は機能名ごとに分け、期間分を足して多い順に�
     period.map((o) => [o.label, o.total, o.calls]),
     [
       ["朝の見通し", 1010, 1],
-      ["Hermesのチャット", 520, 2],
+      ["お知らせの選定", 520, 2],
       ["機能の記録なし", 220, 2],
     ],
   );
@@ -107,5 +108,6 @@ test("その他は機能名ごとに分け、期間分を足して多い順に�
     period.reduce((sum, o) => sum + o.total, 0),
     days.reduce((sum, d) => sum + d.buckets.other.total, 0),
   );
-  assert.deepEqual(otherBreakdown([days[1]]).map((o) => o.label), ["Hermesのチャット"]);
+  assert.deepEqual(otherBreakdown([days[1]]).map((o) => o.label), ["お知らせの選定"]);
+  assert.equal(days[2].buckets.hermes_chat.calls, 1);
 });
