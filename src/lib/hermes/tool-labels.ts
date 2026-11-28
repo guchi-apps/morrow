@@ -33,9 +33,6 @@ const READ_LABELS: Record<string, string> = {
   // 受信メールの読み取り（#1151・aide#905）。送信・下書き・整理の道具は持たせない
   aide_mail_search: "メールの検索",
   aide_mail_get: "メールの読み取り",
-  // 買い物リスト（Notionの公式MCP。#1251）。Notionの道具名はハイフン区切り。profileの許可リストに載せるのはこの4本だけ
-  "notion-fetch": "Notionの読み取り",
-  "notion-query-data-sources": "買い物リストの確認",
   // Hermes組み込みの道具（#809）。AIDEの道具が読み込めていない回は、これらだけが並ぶ
   tool_search: "使える道具の検索",
   web_search: "ウェブ検索",
@@ -55,9 +52,6 @@ const AUTO_WRITE_LABELS: Record<string, string> = {
   aide_update_event: "予定を更新",
   aide_create_issue: "Issueを作成",
   aide_aircon_control: "エアコンを操作",
-  // 買い物リスト（#1251）。Notionのページは画面から戻せる（ゴミ箱・版の履歴）ので取り消せる側
-  "notion-create-pages": "買い物リストに追加",
-  "notion-update-page": "買い物リストを更新",
 };
 
 const KNOWN: Record<string, string> = { ...READ_LABELS, ...AUTO_WRITE_LABELS };
@@ -229,41 +223,6 @@ const REPO_OWNER = "guchi-apps";
 
 export type ArgLine = { label: string; value: string };
 
-/** 買い物リスト（Notion。#1251）の項目のうち、結果カードに出すもの。 */
-const NOTION_PROPERTY_LABELS = ["項目", "カテゴリ", "優先度", "メモ", "購入済み"] as const;
-
-/** Notionのチェックボックスの値（`__YES__`／`__NO__`）。 */
-function notionValue(value: unknown): unknown {
-  if (value === "__YES__") return true;
-  if (value === "__NO__") return false;
-  return value;
-}
-
-/**
- * Notionの道具（`notion-create-pages` の `pages[].properties`、`notion-update-page` の `properties`・`data.properties`）の
- * 引数から、買い物リストの項目を行にする。Notionの形でなければ空。
- */
-function notionPropertyLines(args: Record<string, unknown>): ArgLine[] {
-  const groups: Record<string, unknown>[] = [];
-  const push = (v: unknown) => {
-    if (typeof v === "object" && v !== null && !Array.isArray(v)) groups.push(v as Record<string, unknown>);
-  };
-  if (Array.isArray(args.pages)) {
-    for (const page of args.pages) if (typeof page === "object" && page !== null) push((page as Record<string, unknown>).properties);
-  }
-  push(args.properties);
-  if (typeof args.data === "object" && args.data !== null) push((args.data as Record<string, unknown>).properties);
-  const lines: ArgLine[] = [];
-  for (const props of groups) {
-    for (const label of NOTION_PROPERTY_LABELS) {
-      const value = show(notionValue(props[label]));
-      if (value !== null) lines.push({ label, value });
-      if (lines.length >= 6) return lines;
-    }
-  }
-  return lines;
-}
-
 const VALUE_LIMIT = 80;
 
 function show(value: unknown): string | null {
@@ -288,8 +247,6 @@ export function argLines(rawArgs: unknown): ArgLine[] {
     }
   }
   if (typeof args !== "object" || args === null || Array.isArray(args)) return [];
-  const notion = notionPropertyLines(args as Record<string, unknown>);
-  if (notion.length > 0) return notion;
   const lines: ArgLine[] = [];
   for (const [key, label] of Object.entries(ARG_LABELS)) {
     const raw = (args as Record<string, unknown>)[key];

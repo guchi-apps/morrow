@@ -208,32 +208,6 @@ describe("道具の表示名", () => {
     assert.ok(argLines({ memo: "あ".repeat(200) })[0].value.endsWith("…"));
   });
 
-  it("買い物リスト（Notion。#1251）の道具は表示名を持ち、書き込みは取り消せる側、結果カードに項目を出す", () => {
-    assert.equal(toolLabel("mcp_notion_notion-create-pages"), "買い物リストに追加");
-    assert.equal(toolLabel("notion-query-data-sources"), "買い物リストの確認");
-    assert.ok(isAutoWriteTool("mcp_notion_notion-create-pages"));
-    assert.ok(isAutoWriteTool("mcp_notion_notion-update-page"));
-    assert.ok(!isAutoWriteTool("mcp_notion_notion-fetch"));
-    // 許可リストに載せない道具は知らない道具のまま（削除・移動など）
-    assert.equal(knownToolKey("mcp_notion_notion-delete-pages"), null);
-    assert.deepEqual(
-      argLines({
-        parent: { type: "data_source_id", data_source_id: "collection://x" },
-        pages: [{ properties: { 項目: "リップクリーム", カテゴリ: "日用品", 優先度: "中", 購入済み: "__NO__" } }],
-      }),
-      [
-        { label: "項目", value: "リップクリーム" },
-        { label: "カテゴリ", value: "日用品" },
-        { label: "優先度", value: "中" },
-        { label: "購入済み", value: "いいえ" },
-      ],
-    );
-    assert.deepEqual(argLines({ page_id: "p", command: "update_properties", properties: { 購入済み: "__YES__" } }), [
-      { label: "購入済み", value: "はい" },
-    ]);
-    assert.deepEqual(argLines({ data: { page_id: "p", properties: { 購入済み: "__YES__" } } }), [{ label: "購入済み", value: "はい" }]);
-  });
-
   it("結果が失敗に見えるか。形が分からなければ失敗にしない", () => {
     assert.ok(resultFailed({ isError: true }));
     assert.ok(resultFailed('{"error":"x"}'));
