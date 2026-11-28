@@ -311,6 +311,12 @@ async function PlacesSection({
   const hours = places.hourly;
   const nowIndex = offset === 0 ? hours.findIndex((cell) => cell.date === jstDayKey(now) && cell.hour === nowHour) : -1;
   const dayName = cardDayName(dayKey, offset);
+  // 帯は明日まで続く（#1242）。明日の列があるときだけ、日付の行を出す。
+  const nextKey = addDays(dayKey, 1);
+  const hasTomorrow = hours.some((cell) => cell.date === nextKey);
+  const dayRows = hasTomorrow
+    ? { [dayKey]: `${dayName} ${dayLabel(dayKey)}`, [nextKey]: `明日 ${dayLabel(nextKey)}` }
+    : undefined;
 
   return (
     <>
@@ -327,13 +333,13 @@ async function PlacesSection({
           <h4 className="flex justify-between gap-2 text-xs font-bold tracking-[0.06em] text-muted">
             1時間ごと{" "}
             <span className="font-normal tracking-normal">
-              居る場所の予報・0〜23時
+              居る場所の予報・{hasTomorrow ? "明日23時まで" : "0〜23時"}
             </span>
           </h4>
           <YesterdayNote cells={hours} nowIndex={nowIndex} />
-          <HourlyStrip cells={hours} nowIndex={nowIndex} resetKey={`${dayKey}:${offset}`} />
+          <HourlyStrip cells={hours} nowIndex={nowIndex} resetKey={`${dayKey}:${offset}`} dayRows={dayRows} />
           {rainy.length > 0 && <UmbrellaNote>{umbrellaText(rainy[0], rainy.length > 1)}</UmbrellaNote>}
-          <p className="text-[0.6875rem] text-muted">青い地は降水確率{RAIN_POP}%以上。灰色は過ぎた時間。いちばん下の矢印は風が吹いていく向き、数字は風速です。横にスクロールできます。</p>
+          <p className="text-[0.6875rem] text-muted">青い地は降水確率{RAIN_POP}%以上。灰色は過ぎた時間。いちばん下の矢印は風が吹いていく向き、数字は風速です。横にスクロール{hasTomorrow ? "すると明日23時まで見られます" : "できます"}。</p>
         </div>
       )}
       {hours.length === 0 && rainy.length > 0 && (
