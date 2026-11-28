@@ -78,13 +78,13 @@ export function usageFeatureRank(label: string): number {
 }
 
 /**
- * 使用量グラフ（モデル画面。#945）の系列。モデルを選ぶ用途（`ModelUse`）と、それ以外（`other`）。
+ * 使用量グラフ（モデル画面。#945）の系列。モデルを選ぶ用途（`ModelUse`）と、Hermesのチャット（#1252）、それ以外（`other`）。
  *
  * 記録の機能名（`feature`）と選択カードの用途は一対一ではない（学習・一覧要約は「メールの判定」のモデルで
  * 動くなど）。**機能を足したらここも足す**（`Record<UsageFeature, …>` なので漏れは型で落ちる）。
  * 表に無い値（機能を消した後の行・空文字）は `usageBucketOf()` が `other` に入れる。
  */
-export type UsageBucket = "topic" | "mail" | "mail_suggest" | "other";
+export type UsageBucket = "topic" | "mail" | "mail_suggest" | "hermes_chat" | "other";
 
 export const USAGE_FEATURE_BUCKETS: Record<UsageFeature, UsageBucket> = {
   chat: "other",
@@ -104,7 +104,7 @@ export const USAGE_FEATURE_BUCKETS: Record<UsageFeature, UsageBucket> = {
   mail_list_summary: "mail",
   mail_search_query: "mail",
   mail_search_rank: "mail",
-  hermes_chat: "other",
+  hermes_chat: "hermes_chat",
 };
 
 export function usageBucketOf(feature: string): UsageBucket {

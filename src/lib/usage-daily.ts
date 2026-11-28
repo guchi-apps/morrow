@@ -1,6 +1,11 @@
 import { jstDayKey } from "@/lib/day-key";
 import { estimateCostUsd } from "@/lib/model-pricing";
-import { usageBucketOf, type UsageBucket } from "@/lib/usage-feature";
+import {
+  UNKNOWN_FEATURE_LABEL,
+  usageBucketOf,
+  usageFeatureLabel,
+  type UsageBucket,
+} from "@/lib/usage-feature";
 
 /**
  * モデル画面の使用量グラフ（#945）の集計。**Prismaに触れない純粋なモジュール**（クライアントからも
@@ -14,7 +19,7 @@ import { usageBucketOf, type UsageBucket } from "@/lib/usage-feature";
 /** グラフで引く最長の日数（画面の期間タブはこの範囲で切り替える）。 */
 export const USAGE_CHART_DAYS = 30;
 
-export const USAGE_BUCKETS: readonly UsageBucket[] = ["topic", "mail_suggest", "mail", "other"];
+export const USAGE_BUCKETS: readonly UsageBucket[] = ["topic", "mail_suggest", "mail", "hermes_chat", "other"];
 
 export type UsageRowLike = {
   createdAt: Date;
@@ -48,10 +53,46 @@ export type DayUsage = {
   costUsd: number;
   unpricedCalls: number;
   buckets: Record<UsageBucket, BucketUsage>;
+  /** `buckets.other` の機能名別の内訳（#1252）。鍵は画面に出す名前。 */
+  otherFeatures: Record<string, BucketUsage>;
 };
+
+/** 内訳で、機能名の無い・対応表に無い記録に付ける名前（「その他」の下に出るので短くする）。 */
+const UNRECORDED_LABEL = "機能の記録なし";
 
 function emptyBucket(): BucketUsage {
   return { total: 0, input: 0, output: 0, cache: 0, calls: 0, costUsd: 0, unpricedCalls: 0 };
+}
+
+function addUsage(target: BucketUsage, source: BucketUsage): void {
+  target.total += source.total;
+  target.input += source.input;
+  target.output += source.output;
+  target.cache += source.cache;
+  target.calls += source.calls;
+  target.costUsd += source.costUsd;
+  target.unpricedCalls += source.unpricedCalls;
+}
+
+export function sumUsage(list: BucketUsage[]): BucketUsage {
+  const sum = emptyBucket();
+  for (const usage of list) addUsage(sum, usage);
+  return sum;
+}
+
+/** 期間（または1日）の「その他」を機能名ごとに足し合わせ、トークンの多い順に返す。 */
+export function otherBreakdown(days: DayUsage[]): ({ label: string } & BucketUsage)[] {
+  const byLabel = new Map<string, BucketUsage>();
+  for (const day of days) {
+    for (const [label, usage] of Object.entries(day.otherFeatures)) {
+      const sum = byLabel.get(label) ?? emptyBucket();
+      addUsage(sum, usage);
+      byLabel.set(label, sum);
+    }
+  }
+  return [...byLabel]
+    .map(([label, usage]) => ({ label, ...usage }))
+    .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, "ja"));
 }
 
 /** 今日を末尾に、`days` 日ぶんの日付の鍵を古い順に返す。 */
@@ -71,7 +112,14 @@ export function buildDailyUsage(rows: UsageRowLike[], now: Date, days: number): 
     calls: 0,
     costUsd: 0,
     unpricedCalls: 0,
-    buckets: { topic: emptyBucket(), mail_suggest: emptyBucket(), mail: emptyBucket(), other: emptyBucket() },
+    buckets: {
+      topic: emptyBucket(),
+      mail_suggest: emptyBucket(),
+      mail: emptyBucket(),
+      hermes_chat: emptyBucket(),
+      other: emptyBucket(),
+    },
+    otherFeatures: {},
   }));
   const byDay = new Map(result.map((entry) => [entry.day, entry]));
 
@@ -79,26 +127,30 @@ export function buildDailyUsage(rows: UsageRowLike[], now: Date, days: number): 
     const entry = byDay.get(jstDayKey(row.createdAt));
     if (!entry) continue;
 
-    const bucket = entry.buckets[usageBucketOf(row.feature)];
     const cache = row.cacheWriteTokens + row.cacheReadTokens;
     const total = row.inputTokens + row.outputTokens + cache;
-
-    bucket.total += total;
-    bucket.input += row.inputTokens;
-    bucket.output += row.outputTokens;
-    bucket.cache += cache;
-    bucket.calls += 1;
-    entry.total += total;
-    entry.calls += 1;
-
     const cost = estimateCostUsd(row.model, row);
-    if (cost === null) {
-      bucket.unpricedCalls += 1;
-      entry.unpricedCalls += 1;
-    } else {
-      bucket.costUsd += cost;
-      entry.costUsd += cost;
+    const usage: BucketUsage = {
+      total,
+      input: row.inputTokens,
+      output: row.outputTokens,
+      cache,
+      calls: 1,
+      costUsd: cost ?? 0,
+      unpricedCalls: cost === null ? 1 : 0,
+    };
+
+    const bucket = usageBucketOf(row.feature);
+    addUsage(entry.buckets[bucket], usage);
+    if (bucket === "other") {
+      const named = usageFeatureLabel(row.feature);
+      const label = named === UNKNOWN_FEATURE_LABEL ? UNRECORDED_LABEL : named;
+      addUsage((entry.otherFeatures[label] ??= emptyBucket()), usage);
     }
+    entry.total += usage.total;
+    entry.calls += usage.calls;
+    entry.costUsd += usage.costUsd;
+    entry.unpricedCalls += usage.unpricedCalls;
   }
 
   return result;
