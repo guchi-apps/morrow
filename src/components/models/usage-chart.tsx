@@ -4,7 +4,15 @@ import { useMemo, useState } from "react";
 
 import { MODEL_USE_META } from "@/lib/chat-model";
 import { formatJpy, formatUsd } from "@/lib/model-pricing";
-import { USAGE_BUCKETS, formatTokens, niceMax, type DayUsage } from "@/lib/usage-daily";
+import {
+  USAGE_BUCKETS,
+  formatTokens,
+  niceMax,
+  otherBreakdown,
+  sumUsage,
+  type BucketUsage,
+  type DayUsage,
+} from "@/lib/usage-daily";
 import type { UsageBucket } from "@/lib/usage-feature";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +42,24 @@ function dayLabel(day: string): string {
   return `${Number(month)}/${Number(date)}`;
 }
 
+/** 一覧の1行の中身（名前・内訳の数字・合計と概算金額）。 */
+function UsageFigures({ label, usage }: { label: string; usage: BucketUsage }) {
+  return (
+    <>
+      <span className="min-w-0 flex-1">
+        {label}
+        <small className="block text-[0.6875rem] text-muted">
+          入力 {formatTokens(usage.input)} ・ 出力 {formatTokens(usage.output)} ・ キャッシュ {formatTokens(usage.cache)} ・ {usage.calls}回
+        </small>
+      </span>
+      <span className="text-right tabular-nums">
+        <b className="block">{formatTokens(usage.total)}</b>
+        {usage.calls > 0 && usage.costUsd > 0 && <em className="text-xs not-italic text-accent">≈ {formatUsd(usage.costUsd)}</em>}
+      </span>
+    </>
+  );
+}
+
 export function UsageChart({ days }: { days: DayUsage[] | null }) {
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>(7);
   const [selected, setSelected] = useState<string | null>(null);
@@ -57,25 +83,9 @@ export function UsageChart({ days }: { days: DayUsage[] | null }) {
   const unpriced = shown.reduce((sum, d) => sum + d.unpricedCalls, 0);
   const max = niceMax(Math.max(0, ...shown.map((d) => d.total)));
   const detail = shown.find((d) => d.day === selected) ?? null;
-  const rows = USAGE_BUCKETS.map((bucket) => {
-    const source = detail ? [detail] : shown;
-    const sum = source.reduce(
-      (acc, d) => {
-        const b = d.buckets[bucket];
-        return {
-          total: acc.total + b.total,
-          input: acc.input + b.input,
-          output: acc.output + b.output,
-          cache: acc.cache + b.cache,
-          calls: acc.calls + b.calls,
-          costUsd: acc.costUsd + b.costUsd,
-          unpricedCalls: acc.unpricedCalls + b.unpricedCalls,
-        };
-      },
-      { total: 0, input: 0, output: 0, cache: 0, calls: 0, costUsd: 0, unpricedCalls: 0 },
-    );
-    return { bucket, ...sum };
-  });
+  const source = detail ? [detail] : shown;
+  const rows = USAGE_BUCKETS.map((bucket) => ({ bucket, usage: sumUsage(source.map((d) => d.buckets[bucket])) }));
+  const others = otherBreakdown(source);
   const everyN = shown.length > 14 ? 5 : shown.length > 7 ? 2 : 1;
 
   return (
@@ -183,18 +193,20 @@ export function UsageChart({ days }: { days: DayUsage[] | null }) {
       </div>
       <ul className="flex flex-col">
         {rows.map((row) => (
-          <li key={row.bucket} className="flex items-center gap-2 border-t border-border py-1.5 text-[0.8rem] first:border-t-0">
-            <i className="size-2.5 shrink-0 rounded-sm" style={{ background: BUCKET_COLOR[row.bucket] }} aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              {BUCKET_LABEL[row.bucket]}
-              <small className="block text-[0.6875rem] text-muted">
-                入力 {formatTokens(row.input)} ・ 出力 {formatTokens(row.output)} ・ キャッシュ {formatTokens(row.cache)} ・ {row.calls}回
-              </small>
-            </span>
-            <span className="text-right tabular-nums">
-              <b className="block">{formatTokens(row.total)}</b>
-              {row.calls > 0 && row.costUsd > 0 && <em className="text-xs not-italic text-accent">≈ {formatUsd(row.costUsd)}</em>}
-            </span>
+          <li key={row.bucket} className="border-t border-border py-1.5 text-[0.8rem] first:border-t-0">
+            <div className="flex items-center gap-2">
+              <i className="size-2.5 shrink-0 rounded-sm" style={{ background: BUCKET_COLOR[row.bucket] }} aria-hidden="true" />
+              <UsageFigures label={BUCKET_LABEL[row.bucket]} usage={row.usage} />
+            </div>
+            {row.bucket === "other" && others.length > 0 && (
+              <ul aria-label="その他の内訳" className="mt-1.5 ml-1 flex flex-col gap-1.5 border-l-2 border-border pl-3.5 text-xs">
+                {others.map((other) => (
+                  <li key={other.label} className="flex items-center gap-2">
+                    <UsageFigures label={other.label} usage={other} />
+                  </li>
+                ))}
+              </ul>
+            )}
           </li>
         ))}
       </ul>
