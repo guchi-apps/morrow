@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { ConversationRail } from "./conversation-rail";
 import { MobileTabBar } from "./mobile-tab-bar";
+import { useSwipeDrawer } from "./use-swipe-drawer";
 import { useVisualViewportFit } from "./use-visual-viewport";
 
 type Props = {
@@ -69,7 +70,14 @@ export function ChatShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   useVisualViewportFit();
   const isWide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => false);
-  // スワイプでの開閉（#434）は、横スクロール・別の左右スワイプと干渉するため廃止した（#600）。開閉はボタンだけ。
+  // 右スワイプで開き、左スワイプで閉じる（#1245。干渉する場所は `swipe-drawer-rule.ts` で除く）。触っている間だけ指に追従する開き具合が入る。
+  const drawerRef = useRef<HTMLDivElement>(null);
+  const dragProgress = useSwipeDrawer({
+    open: drawerOpen,
+    onOpenChange: setDrawerOpen,
+    getWidth: () => drawerRef.current?.offsetWidth ?? 0,
+  });
+  const openAmount = dragProgress ?? (drawerOpen ? 1 : 0);
   // aria-modalのドロワーのフォーカス制御（#464）。開いたら閉じるボタンへ移し、閉じたら開いたボタンへ戻す。
   const openerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -153,7 +161,7 @@ export function ChatShell({
       </aside>
 
       {/* 閉じている間も描画して位置だけ動かす（開閉のアニメーションのため）。`inert` で操作もフォーカスも止める。 */}
-      <div className="lg:hidden" inert={!drawerOpen}>
+      <div className="lg:hidden" inert={!drawerOpen && dragProgress === null}>
           <button
             type="button"
             aria-label="メニューを閉じる"
@@ -161,19 +169,22 @@ export function ChatShell({
             onClick={() => setDrawerOpen(false)}
             // ライト・ダークのどちらでも背後を沈ませたいので、テーマ変数ではなく黒を敷く。
             className={cn(
-              "fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 motion-reduce:transition-none",
-              drawerOpen ? "opacity-100" : "pointer-events-none opacity-0",
+              "fixed inset-0 z-40 bg-black/50",
+              dragProgress === null && "transition-opacity duration-200 motion-reduce:transition-none",
             )}
+            style={{ opacity: openAmount, pointerEvents: openAmount > 0 ? "auto" : "none" }}
           />
           <div
+            ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-label="メニュー"
             className={cn(
               "fixed inset-y-0 left-0 z-50 w-[calc(100%_-_72px)] max-w-[320px] border-r border-border",
-              "transition-transform duration-200 motion-reduce:transition-none",
-              drawerOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full",
+              openAmount > 0 && "shadow-2xl",
+              dragProgress === null && "transition-transform duration-200 motion-reduce:transition-none",
             )}
+            style={{ transform: `translateX(${(openAmount - 1) * 100}%)` }}
           >
             <ConversationRail
               isDashboardActive={isDashboard}

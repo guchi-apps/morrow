@@ -231,6 +231,13 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 - **同じURLで30秒以内に続けて起きたら自動では読み込み直さず、ボタンの画面で止める**（sessionStorageの印。ループさせない）
 - 自動既読の後の `router.refresh()` は残した。外すと、iOSの端スワイプ（履歴の戻る）で一覧へ戻ったときに未読の印が古いまま出うるため
 
+## メニューの左右スワイプ（#1245）
+
+幅1024px未満では、右スワイプでメニュー（ドロワー）が開き、左スワイプで閉じる（`use-swipe-drawer.ts`・判定は純粋な `swipe-drawer-rule.ts`・`test/swipe-drawer-rule.test.ts`）。#434で入れ、天気の横スクロール等との干渉で#600に一度廃止したもの。
+
+- 開始しない場所: 横にスクロールできる要素・入力欄・`<dialog>`・文字の選択中・画面の左右端24px（iOSの戻る・進む）・`data-swipe-drawer-ignore` を付けた要素（ニュースのカード・雨雲レーダーの地図）
+- **左右のスワイプやドラッグを持つ部品を足すときは `data-swipe-drawer-ignore` を付ける**（横スクロールだけなら自動で除かれる）。右→左だけの操作（メールの行のアーカイブ）は付けない
+
 ## 下から出るシートとキーボード（#1020）
 
 `<dialog>` のシート（`flow-sheet`・`account-picker-sheet`・`mail-links`・`mail-criteria-dialog`・`header-dialog`）はfixedでレイアウトビューポートの下端に付くが、iOSはキーボードでそれを縮めないため下側が裏に入る。`useVisualViewportFit()` がキーボードが出ている間だけ `--keyboard-inset`（`keyboardInsetOf()`）を書き、シートは `bottom-[var(--keyboard-inset)]`・`max-h-[min(85dvh,calc(var(--app-height)-1rem))]` で乗る。**共通クラスにしない**（レイヤー外のCSSはmdの `md:inset-y-0` に勝って中央表示が壊れる）。**下シートを足すときは同じ2つを指定する**。シート内の入力欄は同フックが `scrollIntoView` で寄せる。
