@@ -97,25 +97,6 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 
 知らない道具は「その他の操作」＋道具の名前を灰色で添える。
 
-### 買い物リスト（Notionの公式MCP。#1251）
-
-**買い物リストだけはAIDEを通さず、Notionの公式MCP（`https://mcp.notion.com/mcp`）をmorrow profileへ直接繋いで扱う**（利用者の判断。#1251）。
-買い物リストの台帳はNotionの「🛒 買い物リスト」データベース（`collection://e011508b-b1b2-47aa-a604-178bf64158b8`）で、
-以前の専用アプリ（`guchi-apps/shopping-list`）は2026-08に運用終了しており、AIDEにも買い物リストの道具が無い。#724の「実行役はハブ経由で台帳」からの例外。
-
-| 道具 | 分類 | 表示（`tool-labels.ts`） | 取り消し方 |
-|---|---|---|---|
-| `notion-fetch` | 読み取り | Notionの読み取り | — |
-| `notion-query-data-sources` | 読み取り | 買い物リストの確認 | — |
-| `notion-create-pages` | 取り消せる書き込み（自動・結果カード） | 買い物リストに追加 | Notionでページを削除（ゴミ箱から戻せる） |
-| `notion-update-page` | 取り消せる書き込み（自動・結果カード） | 買い物リストを更新 | もう一度更新（Notionの版の履歴からも戻せる） |
-
-- **許可リスト（`mcp_servers.notion.tools.include`）はこの4本だけ。** 削除（`notion-delete-pages`）・移動・複製・データベースの作成や変更・コメント・検索（`notion-search`）などは載せない（モデルに見えない）
-- **保証の弱さ**: NotionのOAuthはワークスペース単位で、MCPの道具は**買い物リスト以外のページも読める・書ける**（`notion-fetch` は任意のページ、`notion-update-page` は任意のページのプロパティ・本文）。対象を買い物リストに絞るのはSOULの指示だけで、#725の言うとおり指示文は保証にならない。気になる場合は、Notion側でMCPの接続に許可するページを買い物リストだけに絞る（Notionの接続設定でページ単位のアクセスを選べる場合）
-- 二重実行の防止は無い（作成に冪等キーが無い）。SOULで「同じ名前の未購入があれば作らない」と決めてある
-- 結果カードは `notion-create-pages` の `pages[].properties`・`notion-update-page` の `properties`（`data.properties`）から `項目`・`カテゴリ`・`優先度`・`メモ`・`購入済み` を出す（`argLines()`）
-- 手作業（profileへの追加・ログイン）は `docs/hermes-route.md`「買い物リスト（Notion。#1251）」
-
 ### 取り消せない書き込み（Morrowの確認カード → Morrowが実行）
 
 | 道具 | 取り消せない理由 | 二重実行の防止 |
@@ -158,7 +139,6 @@ Morrowのprofileでは**持たせない**（`platform_toolsets` から外す）�
 | 設定 | 値 | 理由 |
 |---|---|---|
 | `mcp_servers.aide.tools.include` | 上の「読み取り」＋「取り消せる書き込み」の道具名 | 許可リスト。取り消せない書き込み・対象外は登録されず、モデルに見えない |
-| `mcp_servers.notion.tools.include` | 上の「買い物リスト」の4本 | 買い物リストのためだけに繋ぐ（#1251）。削除・移動などは載せない |
 | `mcp_servers.aide.trust` | `full`（既定） | `untrusted` にすると読み取りまで毎回承認になる（上記2）。許可リストで代える |
 | `platform_toolsets`（`serve` のセッションが読むplatformの項目） | MCPと `web` だけ。シェル（`terminal`）・ファイル・ブラウザ・コード実行・委任（`delegation`）を外す | 台帳以外を書き換えない。**toolsetの正確な名前と、`serve` のセッションがどのplatformの項目を読むかは未確認**（defaultの設定は `cli`・`discord` などplatformごとに `hermes-<platform>` を持つ）。profile作成時に `hermes tools` と `-t web` の実測（#725）で確かめる |
 | `approvals.mode` | 既定（`smart`）のまま | 上の絞り込みで危険なコマンドの道具を持たないため。万一届いた承認はブリッジが下記の扱いをする |

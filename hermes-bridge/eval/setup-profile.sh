@@ -30,7 +30,7 @@ if [ ! -d "$DST_DIR" ]; then
   hermes profile create "$PROFILE" --clone-from "$SOURCE" --no-alias
 fi
 
-# 元profileの設定を写し、AIDEの接続先・提案MCPの接続先だけを差し替え、Notion（#1251）は無効にする（行ごとの置換。YAMLの他の部分は触らない）
+# 元profileの設定を写し、AIDEの接続先・提案MCPの接続先だけを差し替える（行ごとの置換。YAMLの他の部分は触らない）
 python3 - "$SRC_DIR/config.yaml" "$DST_DIR/config.yaml" "$STUB_PORT" "$PROPOSE_PORT" <<'PY'
 import re
 import sys
@@ -53,9 +53,6 @@ for line in lines:
             line = f"    url: http://127.0.0.1:{stub_port}/mcp"
         elif re.match(r"^    auth:", line):
             continue  # スタブはOAuth不要
-    # 買い物リスト（Notion。#1251）は本物のNotionへ繋がるので、評価では無効にする
-    if in_mcp and server == "notion" and re.match(r"^    enabled:", line):
-        line = "    enabled: false"
     if in_mcp and server == "morrow_propose" and re.match(r"^    url:", line):
         line = f"    url: http://127.0.0.1:{propose_port}/mcp"
     out.append(line)
