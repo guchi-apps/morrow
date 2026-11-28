@@ -25,7 +25,7 @@ function PendingCard({ memory }: { memory: PendingMemory }) {
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4" aria-label={`確認待ち: ${memoryTitle(memory)}`}>
       <header className="flex flex-col gap-1">
-        <h3 className="text-sm font-semibold">{memoryTitle(memory)}</h3>
+        <h4 className="text-sm font-semibold">{memoryTitle(memory)}</h4>
         <p className="text-xs text-muted">
           {memory.origin === "background_review" ? "Hermesが会話の後で自動で見直して作った案" : "会話の中でHermesが作った案"}
           {memory.createdAt ? `・${new Date(memory.createdAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}` : ""}
@@ -125,7 +125,7 @@ export function MemoryView({ pending, entries, error }: { pending: PendingMemory
   return (
     <>
       <div>
-        <h1 className="text-lg font-semibold">記憶</h1>
+        <h2 className="text-lg font-medium">記憶</h2>
         <p className="mt-1 text-xs text-muted">
           Hermesが「次からも覚えておく」案を、内容を確かめてから保存します。承認するまで、記憶は1つも保存されません。
           承認・削除は<strong>新しい会話から</strong>効きます（会話の途中では反映されません）。
@@ -141,7 +141,7 @@ export function MemoryView({ pending, entries, error }: { pending: PendingMemory
       {!error && (
         <>
           <section className="flex flex-col gap-3" aria-label="確認待ち">
-            <h2 className="text-sm font-semibold">確認待ち（{pending.length}件）</h2>
+            <h3 className="text-sm font-semibold">確認待ち（{pending.length}件）</h3>
             {pending.length === 0 && <p className="text-xs text-muted">確認待ちの記憶の案はありません。7日以上放置した案は自動で消えます。</p>}
             {pending.map((memory) => (
               <PendingCard key={memory.id} memory={memory} />
@@ -150,9 +150,9 @@ export function MemoryView({ pending, entries, error }: { pending: PendingMemory
 
           {groups.map(({ target, items }) => (
             <section key={target} aria-label={MEMORY_TARGET_LABELS[target]}>
-              <h2 className="text-sm font-semibold">
+              <h3 className="text-sm font-semibold">
                 {MEMORY_TARGET_LABELS[target]}（{items.length}件）
-              </h2>
+              </h3>
               {items.length === 0 ? (
                 <p className="mt-1 text-xs text-muted">まだありません。</p>
               ) : (
