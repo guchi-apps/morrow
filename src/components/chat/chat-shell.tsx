@@ -3,6 +3,8 @@
 import { Menu, X } from "lucide-react";
 
 import { HEADER_ACTIONS_ID } from "@/components/chat/header-actions";
+import { isSettingsPath } from "@/components/settings/settings-sections";
+import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -75,33 +77,25 @@ export function ChatShell({
 
   // トップ（`/`）は今日のダッシュボード（#573）。
   const isDashboard = pathname === "/";
-  const isSettings = pathname === "/settings";
+  // 一般・モデル・スキル・記憶は「設定」1つにまとめる（#1244）。
+  const isSettings = isSettingsPath(pathname);
   const isTopics = pathname === "/topics";
-  const isModels = pathname === "/models";
   const isMail = pathname === "/mail" || pathname.startsWith("/mail/");
   const isWeather = pathname === "/weather";
   const isChat = pathname === "/chat";
-  const isSkills = pathname === "/skills";
-  const isMemory = pathname === "/memory";
   const heading = isDashboard
     ? "ホーム"
     : isSettings
       ? "設定"
       : isTopics
         ? "ニュース"
-        : isModels
-          ? "モデル"
-          : isMail
-            ? "メール"
-            : isWeather
-              ? "天気"
-              : isChat
-                ? "チャット"
-                : isSkills
-                  ? "スキル"
-                  : isMemory
-                    ? "記憶"
-                    : "Morrow";
+        : isMail
+          ? "メール"
+          : isWeather
+            ? "天気"
+            : isChat
+              ? "チャット"
+              : "Morrow";
 
   // 開いたドロワーは、閉じるボタン・スクリム・中のリンク（onNavigate）で閉じる。
   // pathnameの変化をuseEffectで見て閉じる形にはしない——描画のたびにsetStateが走る。
@@ -148,9 +142,6 @@ export function ChatShell({
           isWeatherActive={isWeather}
           isChatActive={isChat}
           pendingProposalCount={pendingProposalCount}
-          isModelsActive={isModels}
-          isSkillsActive={isSkills}
-          isMemoryActive={isMemory}
           topicCount={topicCount}
           userLabel={userLabel}
           userEmail={userEmail}
@@ -192,9 +183,6 @@ export function ChatShell({
           isWeatherActive={isWeather}
           isChatActive={isChat}
           pendingProposalCount={pendingProposalCount}
-              isModelsActive={isModels}
-          isSkillsActive={isSkills}
-          isMemoryActive={isMemory}
               topicCount={topicCount}
               userLabel={userLabel}
               userEmail={userEmail}
@@ -236,6 +224,8 @@ export function ChatShell({
           {/* 画面ごとの操作アイコンの置き場（メール本文の既読/アーカイブなど。#883）。中身はポータルで入る */}
           <div id={HEADER_ACTIONS_ID} className="flex shrink-0 items-center justify-self-end gap-1.5 empty:hidden" />
         </header>
+
+        {isSettings && <SettingsTabs pathname={pathname} showHermesProfile={showHermesProfile} />}
 
         {children}
       </div>

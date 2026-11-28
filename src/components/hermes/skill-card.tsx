@@ -34,7 +34,7 @@ function PendingCard({ skill }: { skill: PendingSkill }) {
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4" aria-label={`確認待ち: ${skillTitle(skill)}`}>
       <header className="flex flex-col gap-1">
-        <h3 className="text-sm font-semibold">{skillTitle(skill)}</h3>
+        <h4 className="text-sm font-semibold">{skillTitle(skill)}</h4>
         <p className="text-xs text-muted">
           {skill.origin === "background_review" ? "Hermesが会話の後で自動で見直して作った案" : "会話の中でHermesが作った案"}
           {skill.createdAt ? `・${new Date(skill.createdAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}` : ""}
@@ -136,7 +136,7 @@ export function SkillsView({ pending, installed, error }: { pending: PendingSkil
   return (
     <>
       <div>
-        <h1 className="text-lg font-semibold">スキル</h1>
+        <h2 className="text-lg font-medium">スキル</h2>
         <p className="mt-1 text-xs text-muted">
           Hermesが「次からも使える手順」として作ったスキルを、内容を確かめてから登録します。承認するまで、スキルは1つも登録されません。
         </p>
@@ -151,7 +151,7 @@ export function SkillsView({ pending, installed, error }: { pending: PendingSkil
       {!error && (
         <>
           <section className="flex flex-col gap-3" aria-label="確認待ち">
-            <h2 className="text-sm font-semibold">確認待ち（{pending.length}件）</h2>
+            <h3 className="text-sm font-semibold">確認待ち（{pending.length}件）</h3>
             {pending.length === 0 && <p className="text-xs text-muted">確認待ちのスキル案はありません。7日以上放置した案は自動で消えます。</p>}
             {pending.map((skill) => (
               <PendingCard key={skill.id} skill={skill} />
@@ -159,7 +159,7 @@ export function SkillsView({ pending, installed, error }: { pending: PendingSkil
           </section>
 
           <section aria-label="登録済み">
-            <h2 className="text-sm font-semibold">登録済み（Hermesが作ったもの {mine.length}件）</h2>
+            <h3 className="text-sm font-semibold">登録済み（Hermesが作ったもの {mine.length}件）</h3>
             {mine.length === 0 ? (
               <p className="mt-1 text-xs text-muted">まだありません。</p>
             ) : (

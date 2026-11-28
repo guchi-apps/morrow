@@ -4,6 +4,8 @@ import { Check, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 
+import { PENDING_REVIEWED_EVENT } from "@/components/chat/memory-pending-badge";
+
 import { SENSITIVE_LABELS, type SensitiveHit } from "@/lib/hermes/skill-core";
 
 /**
@@ -95,6 +97,7 @@ export function ReviewActions({
         body: JSON.stringify({ action, confirmed }),
       });
       if (response.ok) {
+        window.dispatchEvent(new Event(PENDING_REVIEWED_EVENT));
         router.refresh();
         return;
       }

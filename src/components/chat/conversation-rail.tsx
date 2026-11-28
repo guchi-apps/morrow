@@ -1,6 +1,6 @@
 "use client";
 
-import { Brain, Cpu, LayoutDashboard, Sparkles, Mail, MessageSquare, Newspaper, Settings, Sun } from "lucide-react";
+import { LayoutDashboard, Mail, MessageSquare, Newspaper, Settings, Sun } from "lucide-react";
 import Link from "next/link";
 
 import { AppLogo } from "@/components/brand/app-icon";
@@ -13,7 +13,7 @@ import { MenuBadge } from "./menu-badge";
 type Props = {
   /** 今日のダッシュボード（`/`。#573）を開いているか。 */
   isDashboardActive: boolean;
-  /** 設定の画面を開いているか（#46）。 */
+  /** 設定の画面（一般・モデル・スキル・記憶。#46・#1244）のどれかを開いているか。 */
   isSettingsActive: boolean;
   /** ニュースの画面を開いているか（#144）。 */
   isTopicsActive: boolean;
@@ -24,11 +24,6 @@ type Props = {
   isChatActive: boolean;
   /** Hermesの確認待ちの件数（#794）。0のときはバッジを出さない。 */
   pendingProposalCount: number;
-  /** モデルの画面を開いているか（#349）。 */
-  isModelsActive: boolean;
-  isSkillsActive: boolean;
-  /** 記憶の画面を開いているか（#1155）。 */
-  isMemoryActive: boolean;
   /** 溜まっているニュースの件数（#144）。0のときは数字を出さない。 */
   topicCount: number;
   userLabel: string;
@@ -55,9 +50,6 @@ export function ConversationRail({
   isWeatherActive,
   isChatActive,
   pendingProposalCount,
-  isModelsActive,
-  isSkillsActive,
-  isMemoryActive,
   topicCount,
   userLabel,
   userEmail,
@@ -168,56 +160,7 @@ export function ConversationRail({
           <MenuBadge count={topicCount} label={`未読のニュース${topicCount}件`} />
         </Link>
 
-        {/* 用途ごとのAIモデル（#349。旧・設定の「返答のモデル」#71）。設定とは独立した画面。 */}
-        <Link
-          href="/models"
-          onClick={onNavigate}
-          aria-current={isModelsActive ? "page" : undefined}
-          className={cn(
-            "mx-2.5 mt-2 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            isModelsActive && "bg-rail-active",
-          )}
-        >
-          <Cpu className="size-3.5 text-muted" aria-hidden="true" />
-          モデル
-        </Link>
-
-        {showHermesProfile && (
-          <>
-        {/* Hermesが作ったスキルの確認・承認（#1154）。 */}
-        <Link
-          href="/skills"
-          onClick={onNavigate}
-          aria-current={isSkillsActive ? "page" : undefined}
-          className={cn(
-            "mx-2.5 mt-2 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            isSkillsActive && "bg-rail-active",
-          )}
-        >
-          <Sparkles className="size-3.5 text-muted" aria-hidden="true" />
-          スキル
-        </Link>
-
-        {/* Hermesの記憶の確認・承認（#1155）。確認待ちの件数はクライアントで取り直す。 */}
-        <Link
-          href="/memory"
-          onClick={onNavigate}
-          aria-current={isMemoryActive ? "page" : undefined}
-          className={cn(
-            "mx-2.5 mt-2 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            isMemoryActive && "bg-rail-active",
-          )}
-        >
-          <Brain className="size-3.5 text-muted" aria-hidden="true" />
-          記憶
-          <span className="ml-auto">
-            <MemoryPendingBadge />
-          </span>
-        </Link>
-          </>
-        )}
-
-        {/* 外部サービスとの接続（#46）ほか。下部に置く。 */}
+        {/* 設定（#46）。モデル・スキル・記憶も中のタブにまとめる（#1244）。記憶の確認待ちの件数はクライアントで取り直す（#1155）。 */}
         <Link
           href="/settings"
           onClick={onNavigate}
@@ -229,6 +172,11 @@ export function ConversationRail({
         >
           <Settings className="size-3.5 text-muted" aria-hidden="true" />
           設定
+          {showHermesProfile && (
+            <span className="ml-auto">
+              <MemoryPendingBadge />
+            </span>
+          )}
         </Link>
 
         <div className="flex items-center justify-between gap-2.5 px-4 pb-2 pt-3">
