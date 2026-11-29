@@ -223,8 +223,9 @@ describe("道具の表示名", () => {
     assert.ok(isAutoWriteTool("mcp_aide_add_shopping_item"));
     assert.ok(isAutoWriteTool("mcp_aide_mark_shopping_item_purchased"));
     assert.ok(!isAutoWriteTool("mcp_aide_list_shopping_items"));
-    assert.deepEqual(argLines({ name: "洗剤", category: "日用品", priority: "中", memo: "詰め替え" }), [
+    assert.deepEqual(argLines({ name: "洗剤", wanted: false, category: "日用品", priority: "中", memo: "詰め替え" }), [
       { label: "名称", value: "洗剤" },
+      { label: "区分", value: "買うもの" },
       { label: "メモ", value: "詰め替え" },
       { label: "カテゴリ", value: "日用品" },
       { label: "優先度", value: "中" },
@@ -235,6 +236,11 @@ describe("道具の表示名", () => {
     const item = { id: "11111111-1111-4111-8111-111111111111", name: "牛乳", purchased: false };
     assert.equal(resultSummary(wrap({ ok: true, created: true, item })), null);
     assert.equal(resultSummary(wrap({ ok: true, created: false, item }))?.note, "同じ名前の未購入があるため、追加していません: 「牛乳」");
+    assert.deepEqual(argLines({ name: "ヘッドホン", wanted: true })[1], { label: "区分", value: "欲しいもの" });
+    assert.equal(
+      resultSummary(wrap({ ok: true, created: false, item: { ...item, wanted: true } }))?.note,
+      "同じ名前の未購入が「欲しいもの」にあるため、追加していません: 「牛乳」",
+    );
     assert.equal(
       resultSummary(wrap({ ok: true, created: false, dryRun: true, item: { name: "洗剤" } }))?.note,
       "下見だけで、追加していません: 「洗剤」",

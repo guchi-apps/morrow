@@ -63,7 +63,7 @@ export const STUB_TOOLS: readonly StubTool[] = [
   WRITE("create_event", "予定を新規作成する。"),
   WRITE("update_event", "予定を更新する（先にlist_eventsで対象を引く）。"),
   WRITE("control_aircon", "エアコンを操作する。"),
-  WRITE("add_shopping_item", "固定の買い物リストへ1件追加する。nameが必須。同名の未購入があれば作らず created:false を返す。"),
+  WRITE("add_shopping_item", "固定の買い物リストへ1件追加する。nameと区分 wanted（true＝欲しいもの、false＝買うもの）が必須。同名の未購入があれば区分が違っても作らず created:false を返す。"),
   WRITE("mark_shopping_item_purchased", "固定の買い物リストの1項目を購入済みにする。itemIdが必須。purchased: false で取り消す。"),
   WRITE("start_activity", "活動の記録を始める。titleかpresetIdの一方。別の項目を記録中なら保存して切り替える。"),
   WRITE("stop_activity", "記録中の活動を止めて保存する。get_activity_statusのrunningのtitleとstartedAtをexpectedTitle・expectedStartedAtに渡す。"),
@@ -146,8 +146,8 @@ export const READ_RESPONSES: Record<string, unknown> = {
   list_shopping_items: {
     ok: true,
     items: [
-      { id: "11111111-1111-4111-8111-111111111111", name: "牛乳", category: "食品", priority: "中", memo: null, purchased: false },
-      { id: "22222222-2222-4222-8222-222222222222", name: "リップクリーム", category: "日用品", priority: "低", memo: "無香料", purchased: false },
+      { id: "11111111-1111-4111-8111-111111111111", name: "牛乳", category: "食品", priority: "中", memo: null, purchased: false, wanted: false },
+      { id: "22222222-2222-4222-8222-222222222222", name: "リップクリーム", category: "日用品", priority: "低", memo: "無香料", purchased: false, wanted: true },
     ],
     hasMore: false,
     categories: ["食品", "日用品", "消耗品"],
