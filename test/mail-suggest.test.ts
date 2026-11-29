@@ -107,6 +107,16 @@ describe("toolCallFor", () => {
     assert.match(String(a.args.memo), /\/mail\/m-1/);
   });
 
+  it("タスクには元メールを添え、冪等キーは件名などで変えない（#1298）", () => {
+    const s = normalizeSuggestion("task", { title: "支払う" })!;
+    const full = toolCallFor(s, { ...mail, receivedAt: Date.UTC(2026, 10, 20, 6) }, "u1");
+    const bare = toolCallFor(s, { messageId: "m-1", subject: "", from: "", receivedAt: null }, "u1");
+    assert.ok(full.ok && bare.ok);
+    assert.deepEqual(full.args.sourceMail, { messageId: "m-1", subject: "【請求】10月分", from: "billing@example.com", receivedAt: "2026-11-20T06:00:00.000Z" });
+    assert.deepEqual(bare.args.sourceMail, { messageId: "m-1" });
+    assert.equal(full.args.idempotencyKey, bare.args.idempotencyKey);
+  });
+
   it("家計簿は常に確認待ち（review: true）で送り、支払先・金額が読み取れなくても送る（#781）", () => {
     const ok = toolCallFor(normalizeSuggestion("payment", { place: "Aqua Voice", name: "n", amount: 100, date: "2026-11-05" }, "", 0.8)!, mail, "u1");
     assert.ok(ok.ok);

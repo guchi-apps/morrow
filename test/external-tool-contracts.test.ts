@@ -222,6 +222,8 @@ const SCHEMAS: Record<string, Schema> = {
       priority: { type: "nullable-string" },
       progress: { type: "nullable-integer", min: 0, max: 100 },
       recurrence: { type: "nullable-string" },
+      // #1298・aide#942。中の形は SOURCE_MAIL_SCHEMA
+      sourceMail: { type: "object" },
       tags: { type: "array" },
       title: { type: "string" },
     },
@@ -338,6 +340,16 @@ function assertValid(tool: string, args: Record<string, unknown>) {
   assert.deepEqual(violations(schema, args), [], `${tool} の引数が契約に反する`);
 }
 
+const SOURCE_MAIL_SCHEMA: Schema = {
+  props: {
+    messageId: { type: "string", pattern: /^[A-Za-z0-9_.~-]{1,320}$/ },
+    subject: { type: "string", maxLength: 300 },
+    from: { type: "string", maxLength: 200 },
+    receivedAt: { type: "string" },
+  },
+  required: ["messageId"],
+};
+
 describe("契約の検証関数そのもの", () => {
   it("範囲外・未知の項目・必須の欠けを検出する", () => {
     assert.ok(violations(SCHEMAS.list_tasks, { status: "done" }).length > 0);
@@ -416,6 +428,12 @@ describe("書き込みの呼び出し（toolCallFor が作る引数は入力の�
     assert.equal(call.args.due, "2026-11-15T18:00:00+09:00");
     assert.equal(call.args.planned, "2026-11-14T09:30:00+09:00");
     assert.match(String(call.args.memo), /^要点/);
+  });
+  // 2026-11-29に aide#944（develop）の src/mcp/tools/tasks.ts・src/api/mail.ts と、YoteiFlow（develop）の docs/internal-api.md で確認（実物は未呼び出し）
+  it("タスクの元メール（messageId必須・未知の項目なし。#1298）", () => {
+    const call = build("task", { title: "支払う" });
+    const sourceMail = call.args.sourceMail as Record<string, unknown>;
+    assert.deepEqual(violations(SOURCE_MAIL_SCHEMA, sourceMail), []);
   });
   it("予定（時刻あり・終日）", () => {
     for (const fields of [
