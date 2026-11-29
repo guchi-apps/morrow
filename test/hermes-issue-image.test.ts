@@ -38,6 +38,7 @@ describe("Issueに貼る画像（#1282）", () => {
   it("発言へ添える文に、貼る行と勝手に起票しない決まりが入る", () => {
     const prompt = issueImagePrompt([URL]);
     assert.ok(prompt.includes(`![添付画像1](${URL})`));
-    assert.ok(prompt.includes("頼まれていないのにIssueを作らない"));
+    assert.ok(prompt.includes("頼まれていないのに提案しない"));
+    assert.ok(prompt.includes("morrow_propose_action"));
   });
 });

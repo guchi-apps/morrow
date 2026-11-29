@@ -35,8 +35,8 @@ export function parseIssueImageResponse(response: Record<string, unknown>): { ok
 export function issueImagePrompt(urls: readonly string[]): string {
   return [
     "利用者がこの添付画像をIssueに貼ると指定したので、MorrowがIssueDeckの画像置き場へ保存しました。",
-    "この画像について create_issue で起票するときは、body の末尾に次の行を、URLを一字も変えずに入れてください。",
-    "起票を頼まれていないのにIssueを作らないでください。",
+    "この画像についてIssueの起案を提案するとき（morrow_propose_action の tool: create_issue）は、args.body の末尾に次の行を、URLを一字も変えずに入れてください。",
+    "起票を頼まれていないのに提案しないでください。",
     ...urls.map((url, index) => `![添付画像${index + 1}](${url})`),
   ].join("\n");
 }

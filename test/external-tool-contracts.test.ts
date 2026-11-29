@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { issueImageArgs } from "@/lib/hermes/issue-image-core";
+import { buildToolArgs, normalizeProposal, readHermesOutcome } from "@/lib/hermes/proposal-core";
 import { normalizeSuggestion, toolCallFor } from "@/lib/mail/suggest-core";
 import { importArgs, normalizeUtilityBill } from "@/lib/mail/utility-bill-core";
 import { salaryCommitArgs, salaryPreviewArgs } from "@/lib/mail/salary-core";
@@ -58,6 +59,18 @@ const SCHEMAS: Record<string, Schema> = {
   mark_shopping_item_purchased: {
     props: { itemId: { type: "string" }, purchased: { type: "boolean" }, dryRun: { type: "boolean" } },
     required: ["itemId"],
+  },
+  // #1281。2026-11-29にguchi-apps/aideのmain（`src/mcp/tools/issue.ts` の inputSchema）のソースで確認（実物は未呼び出し）。
+  // 件名の200文字は `core/connectors/github/write.ts` の上限
+  create_issue: {
+    props: {
+      repo: { type: "string", pattern: /^[A-Za-z0-9._-]+$/ },
+      title: { type: "string", maxLength: 200 },
+      body: { type: "string" },
+      labels: { type: "array" },
+      dryRun: { type: "boolean" },
+    },
+    required: ["repo", "title"],
   },
   // #1282。2026-11-29に `tools/list`（コネクタ）と guchi-apps/aide の develop（`src/mcp/tools/issue-deck.ts`）で確認。
   // `dryRun: true` は実物を呼んで応答を確かめた（アップロードは未実施）
@@ -500,5 +513,21 @@ describe("Hermesが呼ぶ買い物リスト（#1258・aide#926）", () => {
       assert.deepEqual(Object.keys(item).sort(), ["category", "id", "memo", "name", "priority", "purchased"]);
       assert.equal(item.purchased, false);
     }
+  });
+});
+
+describe("Issueの作成（#1281。承認後にMorrowのサーバーが呼ぶ）", () => {
+  it("引数は入力の範囲内", () => {
+    const raw = { repo: "guchi-apps/morrow", title: "あ".repeat(500), body: "本文", labels: ["50.feature"] };
+    const built = buildToolArgs("create_issue", normalizeProposal("create_issue", raw)!.values);
+    assert.ok(built.ok);
+    assertValid("create_issue", built.args);
+  });
+
+  // aide の `CreateIssueOutcome`（`core/connectors/github/write.ts`）の形。失敗も `isError` にならず ok:false で返る
+  it("応答の実例を読める", () => {
+    const ok = { ok: true, repo: "guchi-apps/morrow", number: 1, url: "https://github.com/guchi-apps/morrow/issues/1", labels: [], droppedLabels: [] };
+    assert.equal(readHermesOutcome("create_issue", ok).targetId, ok.url);
+    assert.equal(readHermesOutcome("create_issue", { ok: false, reason: "title が空です" }).kind, "failed");
   });
 });

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import type { FieldValue, FieldView, ProposalView } from "@/lib/hermes/proposal-core";
+import { ISSUE_OWNER, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
 
 /**
  * Hermesの提案の確認カード（#748。チャット画面〔#728〕が差し込む）。値を見て、必要なら直して「実行」「やめる」を押す。
@@ -75,13 +75,20 @@ export function ProposalCard({ proposal, onChange }: Props) {
   // 直した値でボタンの可否を決めるのはサーバー。ここでは「要確認」が残っているかだけを見て押せなくする
   const blocked = view.fields.some((f) => f.needsCheck && (edits[f.key] === undefined || edits[f.key] === ""));
   const live = view.status === "pending";
-  const border = view.danger && live ? "border-l-red-600" : view.status === "failed" || view.status === "unknown" ? "border-l-red-600" : "border-l-amber-500";
+  const issue = view.tool === "create_issue";
+  const status = issue && busy && live ? "executing" : view.status;
+  const border =
+    (view.danger && live) || view.status === "failed" || view.status === "unknown"
+      ? "border-l-red-600"
+      : issue && view.status === "done"
+        ? "border-l-green-600"
+        : "border-l-amber-500";
 
   return (
     <section className={`max-w-[560px] rounded-xl border border-border border-l-4 ${border} bg-surface p-3.5 text-sm`}>
       <div className="flex flex-wrap items-center gap-2 font-semibold">
         <span>{view.label}</span>
-        <span className={`rounded-full px-2 py-px text-xs font-normal ${TAG[view.status]}`}>{STATUS_LABEL[view.status]}</span>
+        <span className={`rounded-full px-2 py-px text-xs font-normal ${TAG[status]}`}>{STATUS_LABEL[status]}</span>
         {live ? <span className="rounded-full bg-border px-2 py-px text-xs font-normal text-muted">{remaining(view.expiresAt)}</span> : null}
       </div>
 
@@ -100,7 +107,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
       ) : null}
 
       {live && view.fields.length > 0 ? (
-        <dl className="mt-2 grid grid-cols-[7em_1fr] gap-x-2.5 gap-y-1">
+        <dl className="mt-2 grid grid-cols-[7em_minmax(0,1fr)] gap-x-2.5 gap-y-1">
           {view.fields
             .filter((f) => !(view.preview && !f.editable))
             .map((f) => (
@@ -109,13 +116,26 @@ export function ProposalCard({ proposal, onChange }: Props) {
                 <dd>
                   {f.editable ? (
                     <>
-                      <input
-                        aria-label={f.label}
-                        className={`w-full rounded-md border px-2 py-1 ${f.needsCheck ? "border-amber-500 bg-amber-50 dark:bg-amber-950" : "border-border bg-background"}`}
-                        defaultValue={show(f)}
-                        placeholder={f.needsCheck ? "要確認" : ""}
-                        onChange={(e) => setEdits((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                      />
+                      <div className="flex items-center gap-1">
+                        {f.kind === "repo" ? <span className="shrink-0 text-xs text-muted">{ISSUE_OWNER}/</span> : null}
+                        {f.kind === "multiline" ? (
+                          <textarea
+                            aria-label={f.label}
+                            rows={7}
+                            className="w-full resize-y rounded-md border border-border bg-background px-2 py-1"
+                            defaultValue={show(f)}
+                            onChange={(e) => setEdits((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                          />
+                        ) : (
+                          <input
+                            aria-label={f.label}
+                            className={`w-full min-w-0 rounded-md border px-2 py-1 ${f.needsCheck ? "border-amber-500 bg-amber-50 dark:bg-amber-950" : "border-border bg-background"}`}
+                            defaultValue={show(f)}
+                            placeholder={f.needsCheck ? "要確認" : f.kind === "labels" ? "空欄なら 70.needs-decision" : ""}
+                            onChange={(e) => setEdits((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                          />
+                        )}
+                      </div>
                       {f.needsCheck ? <div className="text-xs text-amber-700">読み取れませんでした。入力してください</div> : null}
                     </>
                   ) : (
@@ -128,6 +148,13 @@ export function ProposalCard({ proposal, onChange }: Props) {
       ) : null}
 
       {view.message ? <p className="mt-2">{view.message}</p> : null}
+      {view.link ? (
+        <p className="mt-1">
+          <a href={view.link.url} target="_blank" rel="noopener noreferrer" className="break-all text-accent underline">
+            {view.link.label}
+          </a>
+        </p>
+      ) : null}
       {view.reason ? <p className="mt-1 text-xs text-muted">理由: {view.reason}</p> : null}
       {error ? <p className="mt-2 text-xs text-red-700" role="alert">{error}</p> : null}
 
@@ -139,7 +166,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
             onClick={() => send("execute")}
             className={`rounded-lg px-4 py-2 text-white disabled:opacity-45 ${view.danger ? "bg-red-600" : "bg-accent"}`}
           >
-            {view.danger ? "削除する" : "実行"}
+            {view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : "実行"}
           </button>
         ) : null}
         {view.canRetry ? (
@@ -153,6 +180,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
           </button>
         ) : null}
       </div>
+      {issue && live ? <p className="mt-2 text-xs text-muted">押すまでIssueは作成されません。内容はここで直せます。</p> : null}
     </section>
   );
 }

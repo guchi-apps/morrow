@@ -54,6 +54,7 @@ const AUTO_WRITE_LABELS: Record<string, string> = {
   create_travel: "移動を登録",
   create_event: "予定を作成",
   update_event: "予定を更新",
+  // #1281から起票は提案（確認カード）。ここは許可リストに残っている間の直接呼び出しと、過去の会話の表示用
   create_issue: "Issueを作成",
   control_aircon: "エアコンを操作",
   add_shopping_item: "買い物リストに追加",

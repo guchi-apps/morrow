@@ -354,7 +354,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **買い物リストはAIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（#1258）。** 追加と購入済みは取り消せる書き込み（自動・結果カード）。表示名と結果カードは `tool-labels.ts`、使い方はSOUL。**Morrowのサーバーは呼ばないので、AIDE接続のscope `shopping:*` は求めない**（`presets.ts` の `readTools`／`writeTools` に分類だけする）。profileの許可リスト・AIDEの繋ぎ直し・SOULの反映は人の作業で、AIDEの本番反映の後（`docs/hermes-route.md`「買い物リスト」）
 - **Hermesの動作は評価セット（#1152。`hermes-bridge/eval/`）で確かめる。** SOUL・許可リスト・注入する文脈を変えたら、評価専用profile（`setup-profile.sh`。本番の `morrow` は書かない）＋AIDEのスタブで実Hermesを回し、**呼ばれた道具の集合**（合否ではない）・探索回数・所要時間を前後で比べる。許可リスト外・禁止道具が呼ばれたときだけ失敗。手順・結果の見方は `docs/hermes-route.md`「評価セット」。サブスク枠を使うので、変えたときだけ回す
 - **画像の添付（#1157。`docs/hermes-route.md`「画像の添付」）**: 入力欄から最大4枚（端末で長辺1600pxのJPEGへ縮小。1枚1.5MB）。`POST /api/hermes/turns` の `images: [{data}]`（base64）→ ブリッジが `prompt.submit` の前に `image.attach_bytes`。検査は `image-core.ts`（署名でPNG/JPEG/GIF/WebPだけ。サーバー・ブリッジ・画面で共有）。**Morrowは画像をDB・ログ・溜めに残さない**。送った直後の画面だけ、自分の発言の上に画像を出す（#1219。画面のメモリの `data:` URLだけで、端末にもサーバーにも保存しない）。履歴の復元・再読み込みは「画像 N 枚」だけ、画像つきの回は自動再送しない。`vision` は不要（モデルが直接読む。実測済み）。**Hermesは画像を `<profile>/images/` へ置き自動では消えない**ので、subpcのcronで `hermes-bridge/prune-images.sh` を流す。**ブリッジの更新・cron・iOSの新ビルド（`NSCameraUsageDescription` を足した）は人の作業**
-- **添付画像をIssueに貼る（#1282。`docs/hermes-route.md`「画像をIssueに貼る」）**: 利用者が送信前に「Issueに貼る」をオンにした回（`issueImages: true`）だけ、Morrowのサーバーが AIDEの `upload_issue_image`（本文1MBまで＝画像750,000バイト）で保存し、URLを発言の先頭へ添えて `create_issue` の本文に書かせる。保存できなければターンを始めない。**発言の語から自動で保存しない**（消せない外部への保存）。Hermesの許可リストにこの道具は足さない
+- **添付画像をIssueに貼る（#1282。`docs/hermes-route.md`「画像をIssueに貼る」）**: 利用者が送信前に「Issueに貼る」をオンにした回（`issueImages: true`）だけ、Morrowのサーバーが AIDEの `upload_issue_image`（本文1MBまで＝画像750,000バイト）で保存し、URLを発言の先頭へ添えて起案の提案（`create_issue`。#1281）の本文に書かせる。保存できなければターンを始めない。**発言の語から自動で保存しない**（消せない外部への保存）。Hermesの許可リストにこの道具は足さない
 - **履歴（#752）はブリッジの `GET /sessions/<id>/messages` とMorrowの `hermesClient().history()`。チャット画面は #929 から `GET /api/hermes/sessions/<id>/messages` 経由で発言だけを復元する**（#728は実装せずにクローズ）。`source` が `morrow` のセッションだけを、発言者・本文・時刻・道具の名前に絞って返す（`api_content`・推論・道具の引数と結果は返さない）。Morrowは保存しない。詳細は `docs/hermes-route.md`「会話の履歴」
 
 - **会話の一覧と再開（#1156）**: Morrowの `GET /api/hermes/sessions`（**`HermesSession` で自分のidを先に引く**〔新しい順100件。他の利用者・持ち主不明・Discordは載らない〕）→ ブリッジ `GET /sessions?ids=`（idごとに `/api/sessions/{id}` を読み、`source: morrow` の題名・最終更新・件数だけ。本文は返さない）→ `SessionList`（#1228から全画面の左メニューの上部。見えている間だけ取り、チャット画面が開いていれば `chat-link.ts` でその場で切り替え、他の画面からは `/chat?session=<id>` へ移る。チャット画面内の左の列・下シートは廃止）。選ぶと記憶のセッションidを差し替えて既存の履歴復元（#929）で続きから話せる。題名は最初の発言の先頭30字（`session-title.ts`）を `title` で送る。**ブリッジの更新が要る**（古いと404。#1175から、ブリッジの404 `not_found` は `bridge_outdated` として画面に「ブリッジの更新が必要」と出す。最終更新は `last_active` がnullの行もあるので `last_activity_at`・`ended_at` も見る）。**過去の会話の検索（`session_search`）はmorrow profileでの有効化が人の作業**（手順・実測項目は `docs/hermes-route.md`）。セッションの削除は対象外
@@ -363,6 +363,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 詳細・道具ごとの分類表は `docs/hermes-actions.md`。**AIDEが道具を増やしたら、その表とprofileの許可リストを揃える。**
 
+- **Issueの作成は取り消せる書き込みでも承認側**（#1281）
 - **読み取りと取り消せる書き込み（タスク・移動・予定の作成や更新など）は自動**（チャットで明示的に頼んだ時点を承認とみなし、実行後に結果カード）
 - **取り消せない書き込み（予定の削除・家計簿の登録・サブスクの台帳）はHermesに呼ばせない。** Hermesは提案（`morrow_propose_action`）だけを出し、
   利用者がMorrowの確認カードで値を見て押したら、**Morrowのサーバーが検証し直して**許可リストの道具で実行する（#689と同じ形）
@@ -373,11 +374,12 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 ### Hermesの提案の受け口と承認の実行（#748）
 
-取り消せない書き込み6本（予定削除・家計簿登録・サブスク4本）の提案を受けて、確認カードの承認後にMorrowのサーバーが実行する。詳細は `docs/hermes-actions.md`。
+取り消せない書き込み6本（予定削除・家計簿登録・サブスク4本）とIssueの作成（#1281）の提案を受けて、確認カードの承認後にMorrowのサーバーが実行する。詳細は `docs/hermes-actions.md`。
 
 - 実行できる道具の正は `HERMES_PROPOSAL_TOOLS`（`proposal-core.ts`）と `HERMES_WRITE_TOOLS`（`direct-call.ts`）。**この2つとdocsの表を揃える**（`test/hermes-proposal.test.ts` が2つの一致を見る）。メール用 `MAIL_FLOW_WRITE_TOOLS` とは別の入口
 - `pending → executing` を `updateMany` の件数で1回だけ進めた側が実行する。**引数は承認待ち・実行中・結果不明の間だけDBに持ち**、確定したら消す（金額・相手先をMorrowに残さない）
 - 重複防止は道具ごと。**冪等キー1本を前提にしない**。手段の無い道具は結果不明のとき自動再試行しない
+- **Issueの起案は確認カードの「イシューを作成する」を押したときだけ起票する**（#1281。`create_issue`）。件名・本文・リポジトリ・ラベルはカードで直せ、成功ならリンク（`targetId` にURL）を出す。冪等キーが無いので結果不明は再実行させない。AIDEは失敗も `isError` にせず `{ok:false, reason}` で返す。保証はmorrow profileの許可リストから `create_issue` を外すこと（`docs/hermes-route.md`「Issueの起案は確認カード」）
 - `dryRun` は確認用の `previewDeleteEvent()` だけが持つ。実行用は `dryRun` を断る
 - 通知の種類 `hermes-approval`・チャット画面への組み込みは #794 で実装済み
 

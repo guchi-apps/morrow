@@ -64,6 +64,14 @@ Hermes（morrow profile）が許可リストで呼ぶ。**2026-11-29に `guchi-a
 
 失敗は `isError` ではなく `{ok:false, kind, reason}`（`kind`: `unauthorized`・`invalid`・`not_found`・`unavailable`・`unknown`。トークン未設定も `unavailable`）。削除の道具は無い。
 
+### `create_issue`（#1281）
+
+Hermesの提案を利用者が「イシューを作成する」で承認したあと、Morrowのサーバーが呼ぶ（`HERMES_WRITE_TOOLS`）。2026-11-29にaideのmainのソースで確認（実物は未呼び出し）。
+
+- 入力: `repo`（必須。ownerなし。`guchi-apps` 固定）・`title`（必須・200文字まで）・`body`・`labels`（省略時 `70.needs-decision`）・`dryRun`。OAuthの追加scopeは要らない
+- 応答: 成功 `{ok:true, repo, number, url, labels, droppedLabels, warning?}`。**失敗も `isError` にならず `{ok:false, reason}`**
+- 冪等キーは無い。AIDEは直前と同じリポジトリ・件名の起票を断るが、当てにせず結果不明のときは再実行しない
+
 ### AIDEのメールAPI（REST。MCPではない）の添付（#1101・aide#867）
 
 `/api/mail/*` の契約の正はAIDEのREADME「Morrow向けのメールAPI（#795）」。#1101でMorrowが読み始めた項目と口は次のとおりで、`test/mail-body-images.test.ts`「添付の契約（aide#867）」が形を固定する。**2026-11-19時点でaide#867は未実装**（Morrowが先に契約を決めて起票した）。AIDEが出るまでは `attachmentId` が無いので、画面はファイル名だけを出す（壊れない）。
