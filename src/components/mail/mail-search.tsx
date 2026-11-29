@@ -375,41 +375,43 @@ function MailSearchResults({
   };
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <SearchProgress
-        state={state}
-        total={state.rows.length}
-        onCancel={() => {
-          dispatch({ type: "cancel" });
-          controllerRef.current?.abort();
-        }}
-      />
+    <div className="flex flex-col">
+      <div className="px-4 py-2.5 empty:hidden md:px-7">
+        <SearchProgress
+          state={state}
+          total={state.rows.length}
+          onCancel={() => {
+            dispatch({ type: "cancel" });
+            controllerRef.current?.abort();
+          }}
+        />
+      </div>
       {state.error && (
-        <p role="alert" className="rounded-[10px] border border-danger/30 bg-danger-surface px-3.5 py-2.5 text-xs leading-relaxed text-danger">
+        <p role="alert" className="border-y border-danger/30 bg-danger-surface px-4 py-2.5 text-xs leading-relaxed text-danger md:px-7">
           {state.error}
         </p>
       )}
       {state.partial && (
-        <p role="alert" className="rounded-[10px] border border-danger/30 bg-danger-surface px-3.5 py-2.5 text-xs leading-relaxed text-danger">
+        <p role="alert" className="border-y border-danger/30 bg-danger-surface px-4 py-2.5 text-xs leading-relaxed text-danger md:px-7">
           一部のアカウントを取得できなかったため、検索結果に欠けがあります。
         </p>
       )}
       {shown.length > 0 && <MailRows {...rowsProps} messages={shown} />}
       {state.done && !state.cancelled && !state.error && state.rows.length === 0 && (
-        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-xs text-muted">
+        <p className="flat-sec text-xs text-muted">
           {state.notice ? "キーワードに一致するメールはありませんでした。" : "近いメールは見つかりませんでした。"}
         </p>
       )}
       {state.ranks && shown.length === 0 && folded.length > 0 && (
-        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-xs text-muted">とても近い・近いと判断したメールはありませんでした。</p>
+        <p className="flat-sec text-xs text-muted">とても近い・近いと判断したメールはありませんでした。</p>
       )}
       {folded.length > 0 && (
-        <details className="group flex flex-col gap-2.5">
-          <summary className="cursor-pointer list-none rounded-[10px] border border-dashed border-border px-3.5 py-2 text-xs text-muted">
+        <details className="group flex flex-col">
+          <summary className="cursor-pointer list-none border-b border-border bg-background px-4 py-2.5 text-xs text-muted md:px-7">
             <span className="group-open:hidden">▸</span>
             <span className="hidden group-open:inline">▾</span> 関連が薄いメール（{folded.length}通）
           </summary>
-          <div className="mt-2.5">
+          <div>
             <MailRows {...rowsProps} messages={folded} />
           </div>
         </details>

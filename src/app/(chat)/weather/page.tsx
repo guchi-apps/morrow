@@ -211,14 +211,14 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
   }
 
   return (
-    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[1000px] flex-col gap-3.5 px-3.5 py-4 md:px-7 md:py-6">
-        <div className="flex items-baseline justify-between gap-3">
+    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface">
+      <div className="mx-auto flex w-full max-w-[1000px] flex-col">
+        <div className="flex items-baseline justify-between gap-3 px-4 pt-4 md:px-7">
           <h2 className="text-base font-bold tracking-tight">天気</h2>
           <span className="text-[0.6875rem] text-muted">{jstTimeLabel(now)} 時点・地点は{MAX_WEATHER_PLACES}件まで登録できます</span>
         </div>
 
-        <form action="/weather" method="get" role="search" className="flex items-center gap-2">
+        <form action="/weather" method="get" role="search" className="flat-sec flex items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[9px] border border-border bg-surface px-2.5">
             <Search className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
             <input
@@ -247,7 +247,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
         </form>
 
         {pickerOpen && (
-          <section aria-label="エリアから選ぶ" className="flex flex-col gap-2.5 rounded-xl border border-border bg-surface px-4 py-3">
+          <section aria-label="エリアから選ぶ" className="flat-sec flex flex-col gap-2.5">
             <h3 className="text-xs font-bold tracking-[0.06em] text-muted">エリアから選ぶ（押すとその地点の天気を開きます）</h3>
             {pickerError || !muni ? (
               <p role="status" className="rounded-[10px] bg-danger-surface px-3 py-2 text-[0.8125rem] text-danger">
@@ -309,7 +309,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
         )}
 
         {search && (
-          <section aria-label="検索結果" className="flex flex-col gap-1 rounded-xl border border-border bg-surface px-4 py-3">
+          <section aria-label="検索結果" className="flat-sec flex flex-col gap-1">
             <h3 className="text-xs font-bold tracking-[0.06em] text-muted">「{q}」の検索結果</h3>
             {!search.ok ? (
               <p role="status" className="rounded-[10px] bg-danger-surface px-3 py-2 text-[0.8125rem] text-danger">
@@ -335,8 +335,8 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
           </section>
         )}
 
-        <div className="grid gap-3.5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-          <section aria-label="登録した地点" className="flex min-w-0 flex-col gap-1 self-start rounded-xl border border-border bg-surface px-3 py-3">
+        <div className="grid lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+          <section aria-label="登録した地点" className="flat-sec flex min-w-0 flex-col gap-1 lg:border-r lg:!px-4">
             <h3 className="px-1 pb-1 text-xs font-bold tracking-[0.06em] text-muted">登録した地点</h3>
             {entries.length === 0 && (
               <p className="px-1 text-[0.8125rem] text-muted">まだありません。上の検索から市町村を探して、登録してください。</p>
@@ -380,7 +380,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
             )}
           </section>
 
-          <section aria-label="1日の天気" className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface px-4 py-3.5">
+          <section aria-label="1日の天気" className="flat-sec flex min-w-0 flex-col gap-2.5 max-lg:border-t-8 max-lg:border-t-background">
             {!selected ? (
               shouldAutoLocate(query) ? (
                 <AutoLocate date={offset === 0 ? undefined : date} />

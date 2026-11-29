@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { splitLinks } from "@/lib/hermes/linkify";
 import { attachmentUrl, embeddedImages, externalImageUrls, replaceCids } from "@/lib/mail/body-images";
+import { linkifyHtml } from "@/lib/mail/body-links";
 import { hasRemoteImages, mailSrcdoc, type MailAttachment } from "@/lib/mail/contract";
 
 /**
@@ -13,6 +15,7 @@ import { hasRemoteImages, mailSrcdoc, type MailAttachment } from "@/lib/mail/con
  * - 本文に埋め込まれた画像（`cid:`）も「画像を表示」を押したときだけ、Morrowの中継から取って `data:` に差し替える（#1101）
  * - 表示中は本文の下に「本文の画像」を並べ、埋め込み画像は保存、外部画像は元の画像を開く（#1101）
  * - リンクは新しいタブで開く（`allow-popups-to-escape-sandbox`）。リファラは送らない
+ * - 文字のまま書かれたURLもリンクにする（#1276。テキスト本文・HTML本文の両方。http(s)だけ）
  */
 export function MailBody({
   html,
@@ -30,18 +33,23 @@ export function MailBody({
   const embedded = useMemo(() => (html && messageId ? embeddedImages(html, attachments) : []), [html, messageId, attachments]);
   const external = useMemo(() => (html ? externalImageUrls(html) : []), [html]);
   const dataUrls = useEmbeddedImages(messageId, embedded, showImages);
+  const linked = useMemo(() => (html ? linkifyHtml(html) : ""), [html]);
 
   if (!html) {
-    return <pre className="whitespace-pre-wrap break-words px-4 py-4 font-sans text-[0.8125rem] leading-relaxed">{text || "（本文なし）"}</pre>;
+    return (
+      <pre className="whitespace-pre-wrap break-words px-4 py-4 font-sans text-[0.8125rem] leading-relaxed">
+        {text ? <LinkedText text={text} /> : "（本文なし）"}
+      </pre>
+    );
   }
 
   const remote = hasRemoteImages(html);
   const counts = [remote && external.length > 0 ? `外部 ${external.length}枚` : remote ? "外部" : null, embedded.length > 0 ? `埋め込み ${embedded.length}枚` : null].filter(Boolean).join("・");
-  const body = showImages ? replaceCids(html, dataUrls.urls) : html;
+  const body = showImages ? replaceCids(linked, dataUrls.urls) : linked;
   return (
-    <div className="flex flex-col gap-2 px-3 py-3">
+    <div className="flex flex-col gap-2 py-3">
       {(remote || embedded.length > 0) && (
-        <div className="flex items-center justify-between gap-2 rounded-lg bg-background px-3 py-1.5 text-[0.6875rem] text-muted">
+        <div className="mx-4 flex items-center justify-between gap-2 rounded-lg bg-background px-3 py-1.5 text-[0.6875rem] text-muted md:mx-7">
           <span>
             {showImages ? "画像を表示しています" : "画像を止めています"}
             {counts && `（${counts}）`}
@@ -63,7 +71,7 @@ export function MailBody({
         referrerPolicy="no-referrer"
         srcDoc={mailSrcdoc(body, showImages)}
         style={{ height }}
-        className="w-full rounded-lg border border-border bg-white"
+        className="w-full border-y border-border bg-white"
       />
       <button type="button" onClick={() => setHeight((value) => value + 480)} className="self-center text-[0.6875rem] text-muted underline">
         枠を縦に広げる
@@ -72,6 +80,19 @@ export function MailBody({
         <BodyImages messageId={messageId} embedded={embedded} external={external} dataUrls={dataUrls} />
       )}
     </div>
+  );
+}
+
+/** テキスト本文。URLだけを新しいタブで開くリンクにする。 */
+function LinkedText({ text }: { text: string }) {
+  return splitLinks(text).map((part, index) =>
+    part.type === "link" ? (
+      <a key={index} href={part.href} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" className="break-all text-accent underline">
+        {part.text}
+      </a>
+    ) : (
+      part.text
+    ),
   );
 }
 
@@ -118,7 +139,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 function BodyImages({ messageId, embedded, external, dataUrls }: { messageId: string; embedded: MailAttachment[]; external: string[]; dataUrls: EmbeddedState }) {
   const thumb = "flex w-28 flex-col overflow-hidden rounded-lg border border-border bg-surface text-[0.625rem]";
   return (
-    <section className="flex flex-col gap-1.5 border-t border-border pt-2.5" aria-label="本文の画像">
+    <section className="flex flex-col gap-1.5 border-t border-border px-4 pt-2.5 md:px-7" aria-label="本文の画像">
       <h3 className="px-1 text-xs font-semibold text-muted">本文の画像（{embedded.length + external.length}）</h3>
       <div className="flex flex-wrap gap-2">
         {embedded.map((image) => {

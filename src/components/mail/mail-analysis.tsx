@@ -10,7 +10,8 @@ import { ANALYZE_RETRY_MS, shouldRetryAnalysis } from "@/lib/mail/analyze-retry"
 import { isRegisteredByRecord, recommendedIndex } from "@/lib/mail/flow-group";
 import { TYPEWRITER_MAX_MS, elapsedLabel, splitVisible } from "@/lib/mail/typewriter-core";
 import type { ReceiptState } from "@/lib/mail/flow-record-core";
-import type { MailAnalysis as Analysis } from "@/lib/mail/analyze-core";
+import type { AnalyzedMail as Analysis } from "@/lib/mail/analyze-core";
+import type { ImportantLink } from "@/lib/mail/body-links";
 import { describeState, type UtilityBillState } from "@/lib/mail/utility-bill-core";
 import { type BalanceCheck, type CardCheck } from "@/lib/mail/withdrawal-core";
 
@@ -98,9 +99,9 @@ export function MailAnalysis({ id, registeredKinds, registeredKeys = [], receipt
         setError(outcome.error);
         return;
       }
-      const { summary, suggest, withdrawal, utilityBill: billBody, utilityBillState: billState, balance: check, card: cardCheck } = outcome.value;
+      const { summary, suggest, withdrawal, utilityBill: billBody, links, utilityBillState: billState, balance: check, card: cardCheck } = outcome.value;
       setError(null);
-      setResult({ summary, suggest, withdrawal, utilityBill: billBody });
+      setResult({ summary, suggest, withdrawal, utilityBill: billBody, links });
       setUtilityBill(billState ?? null);
       setAnimate(!outcome.value.cached);
       setRunId((n) => n + 1);
@@ -152,7 +153,7 @@ export function MailAnalysis({ id, registeredKinds, registeredKeys = [], receipt
   }, [start]);
 
   return (
-    <section aria-label="AIの分析" aria-busy={loading} className="flex flex-col gap-2 rounded-xl border border-border bg-surface px-3.5 py-3 text-xs leading-relaxed">
+    <section aria-label="AIの分析" aria-busy={loading} className="flat-sec flex flex-col gap-2 text-xs leading-relaxed">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[0.6875rem] text-muted">
           ✨ AIの分析
@@ -209,6 +210,8 @@ export function MailAnalysis({ id, registeredKinds, registeredKeys = [], receipt
         <>
           <SummaryReveal summary={result.summary.summary} points={result.summary.points} animate={animate} resetKey={runId} />
 
+          {result.links.length > 0 && <ImportantLinks links={result.links} />}
+
           {utilityBill && <UtilityBillNotice state={utilityBill} />}
 
           {balance && (
@@ -263,6 +266,36 @@ function ElapsedChip() {
   return <span className="rounded-full bg-accent px-2.5 py-0.5 font-bold text-white">AIが分析中 {elapsedLabel(elapsed)}</span>;
 }
 
+/** 重要なリンク（#1276）。行き先を確かめられるようにドメインを添える。押したときだけ新しいタブで開く。 */
+function ImportantLinks({ links }: { links: ImportantLink[] }) {
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-border pt-2">
+      <p className="text-[0.6875rem] text-muted">🔗 重要なリンク</p>
+      {links.map((link) => (
+        <a
+          key={link.url}
+          href={link.url}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          referrerPolicy="no-referrer"
+          className="flex max-w-[520px] items-center gap-2.5 rounded-[10px] border border-border px-3 py-2 transition-colors hover:bg-rail-active"
+        >
+          <span className="min-w-0">
+            <span className="block font-bold text-accent">{link.label}</span>
+            <span className="block break-all text-[0.6875rem] text-muted">
+              {link.host}
+              {link.url.startsWith("http:") && "（暗号化なし）"}
+            </span>
+          </span>
+          <span aria-hidden className="ml-auto text-base text-accent">
+            ↗
+          </span>
+        </a>
+      ))}
+    </div>
+  );
+}
+
 /** 要約と要点の文字送り（#838）。`animate` が偽なら最初から全部出す。 */
 function SummaryReveal({ summary, points, animate, resetKey }: { summary: string; points: string[]; animate: boolean; resetKey: number }) {
   const parts = [summary, ...points];
@@ -311,7 +344,7 @@ async function requestAnalysis(id: string, refresh: boolean, signal: AbortSignal
       });
       status = response.status;
       data = (await response.json().catch(() => null)) as (Analysis & { balance?: BalanceCheck | null; card?: CardCheck | null; cached?: boolean; error?: string }) | null;
-      if (response.ok && data?.summary && data.suggest) return { ok: true, value: { summary: data.summary, suggest: data.suggest, withdrawal: data.withdrawal ?? null, utilityBill: data.utilityBill ?? null, utilityBillState: data.utilityBillState ?? null, balance: data.balance ?? null, card: data.card ?? null, cached: data.cached === true } };
+      if (response.ok && data?.summary && data.suggest) return { ok: true, value: { summary: data.summary, suggest: data.suggest, withdrawal: data.withdrawal ?? null, utilityBill: data.utilityBill ?? null, links: data.links ?? [], utilityBillState: data.utilityBillState ?? null, balance: data.balance ?? null, card: data.card ?? null, cached: data.cached === true } };
     } catch {
       // 別アプリへ移るなどで通信だけが途切れた。サーバーの分析は続いているので取り直す
       if (signal.aborted) return aborted;

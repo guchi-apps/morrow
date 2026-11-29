@@ -143,8 +143,8 @@ export default async function MailPage({ searchParams }: Props) {
   const checkedAt = user.mailCheckedAt;
 
   return (
-    <PullToRefresh className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[900px] flex-col gap-3.5 px-3.5 pb-4 md:px-7 md:pb-6">
+    <PullToRefresh className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface">
+      <div className="mx-auto flex w-full max-w-[900px] flex-col">
         {/* ヘッダー右上のアイコン（いま確認 → アカウント → お知らせする基準。並びは order で固定）。中身はポータルで置き場へ入る */}
         {showAccounts && result.ok && (
           <MailAccountMenu
@@ -169,7 +169,7 @@ export default async function MailPage({ searchParams }: Props) {
           searchable={!archivedView}
           showAccount={showAccounts && selected.length > 1}
           nowMs={now.getTime()}
-          stickyClassName="sticky top-0 z-10 -mx-3.5 flex flex-col gap-2 border-b border-border bg-background px-3.5 pb-2.5 pt-3 md:-mx-7 md:px-7 md:pt-5"
+          stickyClassName="sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-surface px-4 pb-2.5 pt-3 md:px-7 md:pt-5"
           tabs={MAIL_PAGE_VIEWS.map((item) => ({ key: item.key, label: item.label, href: viewHref(item.key) }))}
           top={
             <p className="whitespace-nowrap text-right text-[0.625rem] leading-snug text-muted sm:text-[0.6875rem]">
@@ -179,19 +179,19 @@ export default async function MailPage({ searchParams }: Props) {
           // 「いま確認」のボタンはヘッダーへ。結果のメッセージだけがここ（固定部分の下）に出る
           below={
             <>
-              <MailCheckButton />
+              <MailCheckButton className="mx-4 mt-2 md:mx-7" />
               <PullIndicator />
             </>
           }
         >
         {!result.ok ? (
-          <p role="alert" className="rounded-[10px] border border-danger/30 bg-danger-surface px-3.5 py-2.5 text-xs leading-relaxed text-danger">
+          <p role="alert" className="border-b border-danger/30 bg-danger-surface px-4 py-2.5 text-xs leading-relaxed text-danger md:px-7">
             {MAIL_FAILURE_MESSAGES[result.kind]}
           </p>
         ) : (
           <>
             {result.value.partial && (
-              <p role="alert" className="rounded-[10px] border border-danger/30 bg-danger-surface px-3.5 py-2.5 text-xs leading-relaxed text-danger">
+              <p role="alert" className="border-b border-danger/30 bg-danger-surface px-4 py-2.5 text-xs leading-relaxed text-danger md:px-7">
                 {result.value.failedAccounts.length > 0
                   ? `一部のアカウント（${result.value.failedAccounts.join("、")}）を取得できませんでした。`
                   : "一部のアカウントを取得できませんでした。"}
@@ -200,14 +200,14 @@ export default async function MailPage({ searchParams }: Props) {
             )}
             {archivedView ? (
               archivedGroups.length === 0 ? (
-                <p className="rounded-xl border border-border bg-surface px-4 py-3 text-xs leading-relaxed text-muted">
+                <p className="flat-sec text-xs leading-relaxed text-muted">
                   最近（7日以内）にMorrowでアーカイブしたメールはありません。アーカイブすると、ここからアーカイブした順に見返して受信トレイへ戻せます。
                 </p>
               ) : (
                 <ArchivedList groups={archivedGroups} back={back} />
               )
             ) : rows.length === 0 && !result.value.nextPageToken ? (
-              <p className="rounded-xl border border-border bg-surface px-4 py-3 text-xs text-muted">
+              <p className="flat-sec text-xs text-muted">
                 {result.value.partial ? "取得できたアカウントには、表示するメールがありません。" : "メールはありません。"}
               </p>
             ) : (
@@ -225,7 +225,7 @@ export default async function MailPage({ searchParams }: Props) {
                 inboxView={inboxView}
               />
             )}
-            {result.value.resultSizeEstimate > 0 && <p className="text-xs text-muted">約{result.value.resultSizeEstimate}通</p>}
+            {result.value.resultSizeEstimate > 0 && <p className="px-4 py-3 text-xs text-muted md:px-7">約{result.value.resultSizeEstimate}通</p>}
           </>
         )}
         </MailSearch>

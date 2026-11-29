@@ -238,6 +238,16 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 - 開始しない場所: 横にスクロールできる要素・入力欄・`<dialog>`・文字の選択中・画面の左右端24px（iOSの戻る・進む）・`data-swipe-drawer-ignore` を付けた要素（ニュースのカード・雨雲レーダーの地図）
 - **左右のスワイプやドラッグを持つ部品を足すときは `data-swipe-drawer-ignore` を付ける**（横スクロールだけなら自動で除かれる）。右→左だけの操作（メールの行のアーカイブ）は付けない
 
+## 読む画面はカードで囲まない（#1269）
+
+ホーム・天気・ニュース・メール（一覧・本文）は、角丸のカードで囲まず横幅いっぱいに使う。スクロール領域は `bg-surface`、まとまりは `globals.css` の `.flat-sec`（下線＋左右の余白。md以上は1.75rem）、大きな境目は `.flat-band`。読み込み中は `PageSkeleton`・`CardSkeleton` の `flat`。操作部品・エラー内の入力・下から出るシートの枠はそのまま。設定の画面（入力フォーム）とチャットは対象外。
+
+### ニュースの画像と詳細（#1269）
+
+- 一覧は「秘書の一言」の代わりに元記事の画像（`og:image`。`Topic.imageUrl`）、無い・読めなければリンクカード（`topic-visual.tsx`）。画像はMorrowに保存・中継せず、端末が `referrerPolicy="no-referrer"` で直接読む
+- 記事を押すと詳細（`topic-detail.tsx`）。**別ページにせず全面の `<dialog>` を重ねる**（戻るとタブ・スクロール・NEWの印が失われないように）。`?a=<id>` を `pushState` で積み、閉じるのは `popstate` の1か所
+- 画像と紹介文（`Topic.excerpt`）は仕入れのときに記事ページを読んで取る。**読むURLはモデルが書いた外の値**なので、`link-preview-core.ts` の判定（httpsのDNS名だけ・公開アドレスだけ。`link-preview.ts` は解決結果へそのまま接続し、転送先も同じ判定）を緩めない。取れなかった項目は上書きしない
+
 ## 下から出るシートとキーボード（#1020）
 
 `<dialog>` のシート（`flow-sheet`・`account-picker-sheet`・`mail-links`・`mail-criteria-dialog`・`header-dialog`）はfixedでレイアウトビューポートの下端に付くが、iOSはキーボードでそれを縮めないため下側が裏に入る。`useVisualViewportFit()` がキーボードが出ている間だけ `--keyboard-inset`（`keyboardInsetOf()`）を書き、シートは `bottom-[var(--keyboard-inset)]`・`max-h-[min(85dvh,calc(var(--app-height)-1rem))]` で乗る。**共通クラスにしない**（レイヤー外のCSSはmdの `md:inset-y-0` に勝って中央表示が壊れる）。**下シートを足すときは同じ2つを指定する**。シート内の入力欄は同フックが `scrollIntoView` で寄せる。
@@ -997,6 +1007,14 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 - `mailbox` はAIDE応答の `owner`（追加アカウントはメッセージIDの `<鍵>~` で区別される）。冪等の鍵なので変えない
 - 書き込みの道具は `SALARY_WRITE_TOOLS`（preview・commit）だけの入口から呼ぶ。AIDE接続のscopeに `salary-agent:read`・`salary-agent:write` を足したので、**利用者のAIDEの繋ぎ直しが要る**
 
+### 本文のURLのリンク化と「重要なリンク」（#1276）
+
+文字のまま書かれたURLは表示のときにリンクにする（テキスト本文は `splitLinks()`、HTML本文は `linkifyHtml()`。http(s)だけ）。AI分析は本文から抜き出した番号つきの候補（`mailLinkCandidates()`）をモデルに渡し、**番号と説明だけを返させる**（最大3件。`src/lib/mail/body-links.ts`・`test/mail-body-links.test.ts`）。
+
+- **モデルにURLを書かせない・保存しない。** `MailAnalysisResult` に入るのは番号・ホスト・説明だけで、画面へ返すたびに今の本文から引き直す（`present()`。`analyze.ts`。新規・メモリ・DBの3経路が通る）。認証用の使い切りURLをDBに残さないため。候補の手掛かりにもクエリは載せない
+- 番号の指す先のホストが保存時と違えば出さない。画面はドメインを必ず併記し、押したときだけ新しいタブで開く
+- この機能より前に保存した分析にはリンクが無い（「分析し直す」で出る）
+
 ### メール詳細の操作と要約（#717）
 
 - **本文を開いた時点で未読なら自動で既読にする**（#835。`MailDetailActions` のeffect。開いたメールごとに1回だけで、成功の表示は出さず失敗だけ赤字。「未読に戻す」を押しても再度は既読にしない）
@@ -1140,7 +1158,7 @@ AI分析（#766）が、未完了のタスクと前後の予定（`list_tasks`�
 
 ## 外部サービスとの接続（MCP）
 
-**AIDEの道具名は接頭辞の無い「動作_対象」（`list_events`・`import_payment`など。aide#927・#1263）。** Morrowのサーバーの呼び出しは新しい名前で行い、改名前のAIDEが「未知のツール」と実行前に断った回だけ旧名で呼び直す（#1270。`src/lib/mcp/old-aide-fallback.ts`。本番のAIDEの改名後に消す）。そのほか残りうる入力（承認待ちの提案・古い `SOUL.md` からの提案・過去の会話）だけを `src/lib/hermes/legacy-tool-names.ts` で読み替える。移行の順番（許可リスト→AIDEの本番→`SOUL.md`。Morrowの本番はAIDEと前後してよい）は `docs/hermes-route.md`「AIDEの道具名の改名」。
+**AIDEの道具名は接頭辞の無い「動作_対象」（`list_events`・`import_payment`など。aide#927・#1263）。** 改名前の名前は呼び出しに使わず（本番のAIDEの改名後、公開時の呼び直し〔#1270〕は#1271で消した）、残りうる入力（承認待ちの提案・古い `SOUL.md` からの提案・過去の会話）だけを `src/lib/hermes/legacy-tool-names.ts` で読み替える。移行の順番（許可リスト→AIDEの本番→`SOUL.md`）は `docs/hermes-route.md`「AIDEの道具名の改名」。
 
 **#675で朝の見通し・先回りの提案を廃止したので、いまMCPを使うのはダッシュボードの天気・予定（`src/lib/mcp/direct-call.ts` の直接呼び出し）だけ。** Codexへ接続を渡す口（`toCodexMcpServers()`・`briefingTools`）は消した（`runCodexExec()` 側の `mcpServers` 対応は残る）。以下のCodex向けの記述は、戻すときの参考として残してある。
 

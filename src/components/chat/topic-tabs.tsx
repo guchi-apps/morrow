@@ -12,6 +12,9 @@ import { cn } from "@/lib/utils";
 // モジュール全体（`node:child_process` に触れる依存を含む）をクライアントの束へ引き込む。
 import type { TopicRow } from "@/lib/topics";
 
+import { TopicDetail } from "./topic-detail";
+import { ExternalArrow, TopicVisual } from "./topic-visual";
+
 const ALL_TAB_ID = "all";
 /** これより短い横移動はページの縦スクロールとして扱い、タブは切り替えない。 */
 const SWIPE_THRESHOLD_PX = 48;
@@ -57,6 +60,8 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
   }, [categories, allTopics, byCategory]);
 
   const [activeId, setActiveId] = useState<string>(ALL_TAB_ID);
+  // 開いている詳細（#1269）。一覧は後ろに残すので、閉じてもタブ・スクロール位置・NEWの印は変わらない。
+  const [opened, setOpened] = useState<TopicRow | null>(null);
   const activeIndex = Math.max(
     0,
     tabs.findIndex((tab) => tab.id === activeId),
@@ -117,12 +122,12 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
   };
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col">
       <div
         ref={tabListRef}
         role="tablist"
         aria-label="ニュースのテーマ"
-        className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex gap-1.5 overflow-x-auto px-4 pt-3 pb-1 md:px-7 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => (
           <button
@@ -145,26 +150,23 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
         ))}
       </div>
 
-      {tabs.length > 2 && <p className="text-[0.625rem] text-muted">左右にスワイプでテーマを切り替えられます</p>}
+      <p className="flat-sec !pt-1 !pb-2 text-[0.625rem] text-muted">{tabs.length > 2 && "左右にスワイプでテーマを切り替えられます"}</p>
 
       {/* 右スワイプは前のテーマに使うので、メニューは開かない（#1245）。 */}
       <div data-swipe-drawer-ignore onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
         {active.rows.length === 0 ? (
-          <p
-            key={active.id}
-            className="topic-tab-fade rounded-xl border border-border bg-surface px-4 py-3 text-xs leading-relaxed text-muted"
-          >
+          <p key={active.id} className="topic-tab-fade flat-sec text-xs leading-relaxed text-muted">
             {active.id === ALL_TAB_ID ? "まだニュースがありません。" : `「${active.label}」のニュースはまだありません。`}
           </p>
         ) : (
-          <section key={active.id} className="topic-tab-fade flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
-            <h2 className="text-[0.8125rem] font-bold">
-              {active.label}のニュース（{active.rows.length}件）
-            </h2>
-            <Timeline rows={active.rows} categories={categories} seenAt={seenAt} todayKey={todayKey} />
+          <section key={active.id} aria-label={`${active.label}のニュース`} className="topic-tab-fade">
+            <Timeline rows={active.rows} categories={categories} seenAt={seenAt} todayKey={todayKey} onOpen={setOpened} />
           </section>
         )}
       </div>
+
+      {/* 詳細はスワイプの判定の外に置く（中の操作でタブが切り替わらないように）。 */}
+      {opened && <TopicDetail topic={opened} categories={categories} onClose={() => setOpened(null)} />}
     </div>
   );
 }
@@ -175,11 +177,13 @@ function Timeline({
   categories,
   seenAt,
   todayKey,
+  onOpen,
 }: {
   rows: TopicRow[];
   categories: TopicCategory[];
   seenAt: Date | null;
   todayKey: string;
+  onOpen: (topic: TopicRow) => void;
 }) {
   const entries = useMemo(() => buildTimeline(rows, seenAt), [rows, seenAt]);
   return (
@@ -189,146 +193,103 @@ function Timeline({
           const dayKey = jstDayKey(entry.startedAt);
           const date = dayKey === todayKey ? "" : `${Number(dayKey.slice(5, 7))}/${Number(dayKey.slice(8, 10))} `;
           return (
-            <div key={entry.key} className="flex items-center gap-2 pb-1.5 pt-3 text-[0.6875rem] text-muted first:pt-0">
+            <div key={entry.key} className="flex items-center gap-2 border-b border-border bg-background px-4 py-1.5 text-[0.6875rem] text-muted md:px-7">
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-topic" />
               <b className="text-xs tabular-nums text-foreground">
                 {date}
                 {jstTimeLabel(entry.startedAt)}
               </b>
               <span>に取り込み・{entry.count}件</span>
-              <span aria-hidden="true" className="h-px flex-1 bg-border" />
             </div>
           );
         }
         if (entry.kind === "seen") {
           return (
-            <div key={entry.key} role="separator" className="flex items-center gap-2 py-1.5 text-[0.6875rem] font-bold text-accent">
+            <div key={entry.key} role="separator" className="flex items-center gap-2 border-b border-border px-4 py-2 text-[0.6875rem] font-bold text-accent md:px-7">
               <span aria-hidden="true" className="h-0.5 flex-1 bg-accent/55" />
               <span className="whitespace-nowrap">ここまで未読（前回の続き）</span>
               <span aria-hidden="true" className="h-0.5 flex-1 bg-accent/55" />
             </div>
           );
         }
-        return <TopicArticle key={entry.key} topic={entry.row} categories={categories} unread={entry.unread} />;
+        return <TopicArticle key={entry.key} topic={entry.row} categories={categories} unread={entry.unread} onOpen={onOpen} />;
       })}
     </div>
   );
 }
 
 /**
- * 1件ぶん。見出し（出典へのリンク）・要点・秘書の一言・媒体の4段。
+ * 1件ぶん（#1269）。左に種類の頭文字、右に見出し・要点・画像（無ければリンクカード）・種類と媒体の行。
  *
- * 見出しと「開く」を1つのリンクにまとめる（`/notices` の `Title` と同じ理由）。出典は外部の
- * 記事なので常に新しいタブで開く。
+ * **押すと詳細を開き、外へは飛ばさない。** 見出しのボタンを記事全体へ広げ（`after:inset-0`）、
+ * 出典への直接のリンクだけをその上（`z-10`）に置く。
  */
-function TopicArticle({ topic, categories, unread }: { topic: TopicRow; categories: TopicCategory[]; unread: boolean }) {
-  const meta = [topic.sourceName, topic.publishedOn].filter((part) => part !== "");
+function TopicArticle({
+  topic,
+  categories,
+  unread,
+  onOpen,
+}: {
+  topic: TopicRow;
+  categories: TopicCategory[];
+  unread: boolean;
+  onOpen: (topic: TopicRow) => void;
+}) {
+  const category = topicCategoryShort(categories, topic.category);
 
   return (
-    <article
-      className={cn(
-        "flex flex-col gap-1 border-b border-border py-2.5 last:border-b-0 last:pb-0",
-      )}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        {unread && (
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.625rem] font-bold tracking-wider">
-            <span aria-hidden="true" className="size-2 rounded-full bg-accent" />
-            NEW
-          </span>
-        )}
-        <span className="shrink-0 rounded-full bg-topic-surface px-2 py-0.5 text-[0.625rem] font-bold tracking-wider text-topic">
-          {topicCategoryShort(categories, topic.category)}
-        </span>
-        {topic.url ? (
-          <a
-            href={topic.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${topic.title}の記事を開く`}
-            className="inline-flex flex-wrap items-center gap-1.5 no-underline"
+    <article className="relative flex gap-3 border-b border-border px-4 py-4 md:px-7">
+      <span
+        aria-hidden="true"
+        className="grid size-10 shrink-0 place-items-center rounded-xl bg-topic-surface text-base font-extrabold text-topic"
+      >
+        {Array.from(category)[0]}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[1.03rem] font-bold leading-snug [overflow-wrap:anywhere]">
+          {unread && (
+            <>
+              <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full bg-accent align-middle" />
+              <span className="sr-only">NEW </span>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => onOpen(topic)}
+            className="text-left font-bold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-accent"
           >
-            <span
-              className={cn(
-                "text-sm font-semibold underline underline-offset-4",
-                unread ? "decoration-accent/70" : "text-foreground/80 decoration-muted/60",
-              )}
-            >
-              {topic.title}
-            </span>
-            <span
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 text-[0.6875rem] font-bold",
-                unread ? "text-accent" : "text-muted",
-              )}
-            >
-              開く
-              <svg
-                viewBox="0 0 24 24"
-                className="size-2.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+            {topic.title}
+          </button>
+        </h3>
+        <p className="mt-1 text-sm leading-relaxed [overflow-wrap:anywhere]">{topic.summary}</p>
+        <TopicVisual topic={topic} className="mt-2.5" />
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+          <span className="font-bold text-topic">{category}</span>
+          {topic.sourceName !== "" &&
+            (topic.url ? (
+              <a
+                href={topic.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="relative z-10 inline-flex items-center gap-0.5 underline underline-offset-2"
               >
-                <path d="M7 17 17 7" />
-                <path d="M9 7h8v8" />
-              </svg>
-            </span>
-          </a>
-        ) : (
-          <span className="text-sm font-semibold">{topic.title}</span>
-        )}
-        {/* PCでは右端へ寄せ、スマホでは折り返して次の行の先頭へ落とす。 */}
-        <span className="w-full shrink-0 text-[0.6875rem] tabular-nums text-muted md:ml-auto md:w-auto">
-          {jstTimeLabel(topic.fetchedAt)}に仕入れました
-        </span>
-      </div>
-      <p className="m-0 text-[0.8125rem] leading-relaxed">{topic.summary}</p>
-      {/* 吹き出しに出る一言。要約と見分けるため、引用の形にする。 */}
-      <p className="m-0 rounded-lg bg-foreground/5 px-2.5 py-1.5 text-[0.8125rem] leading-relaxed">
-        <span className="mr-1.5 text-[0.625rem] tracking-wider text-muted">秘書の一言</span>
-        {topic.lead}
-      </p>
-      {(meta.length > 0 || topic.alsoReported.length > 0) && (
-        <div className="flex flex-wrap items-center gap-1.5 text-[0.6875rem] text-muted">
+                {topic.sourceName}
+                <ExternalArrow />
+              </a>
+            ) : (
+              <span>{topic.sourceName}</span>
+            ))}
+          {topic.publishedOn !== "" && <span className="tabular-nums">{topic.publishedOn}</span>}
           {topic.alsoReported.length > 0 && (
-            <span className="rounded-md bg-accent-surface px-2 py-0.5 font-bold text-accent">
+            <span className="rounded-md bg-accent-surface px-2 py-0.5 text-[0.6875rem] font-bold text-accent">
               {topic.alsoReported.length + 1}社が報道
             </span>
           )}
-          {meta.map((part, index) => (
-            <span key={part + index}>
-              {index > 0 && <span className="mr-1.5 opacity-50">・</span>}
-              {part}
-            </span>
-          ))}
+          <span aria-hidden="true" className="ml-auto">
+            詳しく ›
+          </span>
         </div>
-      )}
-      {topic.alsoReported.length > 0 && (
-        <div className="mt-0.5 flex flex-col gap-1 rounded-lg border border-dashed border-border px-2.5 py-2 text-xs">
-          <span className="text-[0.6875rem] text-muted">同じ出来事の他の記事</span>
-          {topic.alsoReported.map((other, index) => (
-            <div key={(other.url ?? other.title) + index} className="flex flex-col gap-0.5">
-              {other.url ? (
-                <a
-                  href={other.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline decoration-muted underline-offset-[3px]"
-                >
-                  {other.title}
-                </a>
-              ) : (
-                <span>{other.title}</span>
-              )}
-              {other.sourceName !== "" && <span className="text-[0.6875rem] text-muted">{other.sourceName}</span>}
-            </div>
-          ))}
-        </div>
-      )}
+      </div>
     </article>
   );
 }

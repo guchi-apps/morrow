@@ -1,7 +1,7 @@
 /**
  * 改名前のAIDEの道具名 → 今の名前（aide#927・#1263。純粋。`hermes-bridge` からも読むので依存を持たない）。
  *
- * **Morrowから呼ぶ名前には使わない**（改名前のAIDEへの呼び直しは `src/lib/mcp/old-aide-fallback.ts`。#1270）。改名前の名前が残りうる入力を読むためだけの表:
+ * **Morrowから呼ぶ名前には使わない。** 改名前の名前が残りうる入力を読むためだけの表:
  * 承認待ち・結果不明の提案の行、subpcの古い `SOUL.md` から出る提案、改名前の会話の道具名。
  */
 const LEGACY_AIDE_TOOL_NAMES: Readonly<Record<string, string>> = {

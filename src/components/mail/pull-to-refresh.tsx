@@ -37,7 +37,7 @@ export function PullIndicator() {
         </div>
       )}
       {failed && !running && (
-        <p role="alert" className="rounded-lg border border-danger/30 bg-danger-surface px-3 py-2 text-xs text-danger">
+        <p role="alert" className="border-b border-danger/30 bg-danger-surface px-4 py-2 text-xs text-danger md:px-7">
           更新に失敗しました（通信できませんでした）。
         </p>
       )}
