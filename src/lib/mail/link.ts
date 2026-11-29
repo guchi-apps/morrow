@@ -8,6 +8,7 @@ import {
   mergeTaskCandidates,
   nextTaskCursor,
   linkKey,
+  parseLinkSource,
   type LinkCandidate,
   type LinkKind,
   type LinkSource,
@@ -32,7 +33,7 @@ function view(row: { id: string; messageId: string; kind: string; targetId: stri
     calendarId: row.calendarId,
     title: row.title,
     dateText: row.dateText,
-    source: row.source === "created" ? "created" : "manual",
+    source: parseLinkSource(row.source),
   };
 }
 

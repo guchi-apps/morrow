@@ -196,6 +196,8 @@ export interface SessionSummary {
   /** 最後に動いた時刻（epochミリ秒）。分からなければ null。 */
   lastActiveAt: number | null;
   messageCount: number;
+  /** メール本文の画面から始めた会話（#1284）のメールID。Morrowの `/api/hermes/sessions` が添える（ブリッジは返さない）。 */
+  mailId?: string;
 }
 
 export interface SessionListBody {

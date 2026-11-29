@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2, Plus, SendHorizontal, Square } from "lucide-react";
+import { Loader2, Mail, Plus, SendHorizontal, Square } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 
@@ -12,6 +13,7 @@ import { useMailAction } from "@/components/mail/use-mail-action";
 import { locateOnce } from "@/lib/geolocation";
 import { publishChatLink, resetChatLink } from "@/lib/hermes/chat-link";
 import { isAideHealth, type AideHealth } from "@/lib/hermes/aide-health";
+import { takeMailChatDraft } from "@/lib/hermes/mail-chat-draft";
 import { AideAlert } from "./aide-alert";
 import { describeHermesError, type ChatConnection } from "@/lib/hermes/errors";
 import {
@@ -77,7 +79,25 @@ type Props = {
    * 端末に覚えた会話と違えば差し替えて、その会話の履歴を取り直す。
    */
   openSessionId?: string | null;
+  /**
+   * メール本文の画面から始める会話（#1284。`/chat?mail=<id>`）。サーバーが持ち主を確かめたメールだけが渡る。
+   * 新しい会話として開き、メールの画面で書いた頼みごと（`mail-chat-draft.ts`）があれば自動で送る。最初の発言に `mailId` を付ける。
+   */
+  startMail?: MailBand | null;
 };
+
+/** 「このメールについての会話」帯（#1284）。件名が取れなければnull（リンクだけ出す）。 */
+type MailBand = { id: string; subject: string | null; from: string | null };
+
+async function fetchSessionMail(sessionId: string, signal: AbortSignal): Promise<MailBand | null> {
+  try {
+    const response = await fetch(`/api/hermes/sessions/${encodeURIComponent(sessionId)}/mail`, { cache: "no-store", signal });
+    const data = (await response.json().catch(() => null)) as { mail?: MailBand | null } | null;
+    return response.ok && data?.mail && typeof data.mail.id === "string" ? data.mail : null;
+  } catch {
+    return null;
+  }
+}
 
 const STATUS_TEXT: Record<ChatConnection, string> = {
   unknown: "接続を確認しています…",
@@ -168,9 +188,16 @@ function interruptStorage(): InterruptStorage | null {
   }
 }
 
-export function ChatView({ userId, initialPending, openSessionId }: Props) {
+export function ChatView({ userId, initialPending, openSessionId, startMail }: Props) {
   // 控えがあれば取り直さず即表示する。画面を離れるとこのコンポーネントは捨てられるため、戻るたびの履歴取得を避ける
   const [{ snapshot, resumeFrom }] = useState(() => {
+    // メールから始める会話（#1284）は、覚えた会話を開かずに新しい会話にする
+    if (startMail) {
+      clearSessionId(browserStorage());
+      clearChatSnapshot();
+      clearActiveTurn();
+      return { snapshot: null, resumeFrom: null };
+    }
     // 通知から開いた会話を、覚えた会話より先に決める（控えは別の会話のものになるので使われず、履歴を取り直す）
     if (openSessionId && openSessionId !== loadSessionId(browserStorage(), userId)) saveSessionId(browserStorage(), userId, openSessionId);
     const saved = snapshotFor(userId);
@@ -198,6 +225,11 @@ export function ChatView({ userId, initialPending, openSessionId }: Props) {
   // 前回の会話の復元の中断口。復元中に「新しい会話」を選んだとき、遅れて届いた旧履歴で画面を上書きさせない（#936）
   const restoreAbortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  // メールについての会話（#1284）。帯の中身と、それがどの会話のものか（"start" はメールから始めてまだidが無い会話）
+  const [mailBand, setMailBand] = useState<MailBand | null>(startMail ?? null);
+  const mailBandSessionRef = useRef<string | null>(startMail ? "start" : null);
+  // 最初の発言に付けるメールID（会話idが付く前だけ使う）
+  const startMailIdRef = useRef<string | null>(startMail?.id ?? null);
 
   const attachments = useImageAttachments();
   const router = useRouter();
@@ -488,7 +520,7 @@ export function ChatView({ userId, initialPending, openSessionId }: Props) {
       const response = await fetch("/api/hermes/turns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(chat.sessionId ? { sessionId: chat.sessionId } : {}), ...(location ? { location } : {}) }),
+        body: JSON.stringify({ text, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(chat.sessionId ? { sessionId: chat.sessionId } : startMailIdRef.current ? { mailId: startMailIdRef.current } : {}), ...(location ? { location } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -601,6 +633,10 @@ export function ChatView({ userId, initialPending, openSessionId }: Props) {
     clearChatSnapshot();
     setResumed(false);
     setChat(initialChatState);
+    // メールの帯も外す（開き直した会話がメールのものなら、下の取得で出し直す）
+    setMailBand(null);
+    mailBandSessionRef.current = null;
+    startMailIdRef.current = null;
   }, []);
 
   const newConversation = useCallback(() => {
@@ -619,6 +655,42 @@ export function ChatView({ userId, initialPending, openSessionId }: Props) {
     },
     [resetConversation, startRestore, userId],
   );
+
+  // メールから始めた会話（#1284）: 画面で書いた頼みごとを自動で送り、URLの `?mail=` を外す（読み込み直しで再び新しい会話にしない）
+  useEffect(() => {
+    if (!startMail) return;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("mail");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    } catch {
+      // URLを書き換えられなくても表示は変わらない
+    }
+    // 控えは取り出した時点で消えるので、送るのは1回だけ（開発時の効果の二重実行でも二重に送らない）
+    const timer = window.setTimeout(() => {
+      const draft = takeMailChatDraft(startMail.id);
+      if (draft) void send(draft);
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // 開いた時点の1回だけ（sendの作り直しで再び送らない）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startMail]);
+
+  // 開いている会話がメールに結ばれていれば帯を出す（#1284）。メールから始めた会話は、idが付いたらその会話のものにする
+  useEffect(() => {
+    const sessionId = chat.sessionId;
+    if (!sessionId || mailBandSessionRef.current === sessionId) return;
+    if (mailBandSessionRef.current === "start") {
+      mailBandSessionRef.current = sessionId;
+      return;
+    }
+    mailBandSessionRef.current = sessionId;
+    const controller = new AbortController();
+    void fetchSessionMail(sessionId, controller.signal).then((band) => {
+      if (!controller.signal.aborted && mailBandSessionRef.current === sessionId) setMailBand(band);
+    });
+    return () => controller.abort();
+  }, [chat.sessionId]);
 
   // メニューの会話の履歴（#1228）へ、開いている会話と切り替え方を渡す。一覧は会話が変わった・実行が終わったときに取り直す
   const listKey = `${chat.sessionId ?? ""}:${chat.running ? "run" : "idle"}`;
@@ -681,6 +753,24 @@ export function ChatView({ userId, initialPending, openSessionId }: Props) {
 
       {aideDown && aide && <AideAlert health={aide} onHealth={setAide} />}
 
+      {mailBand && (
+        <div className="flex items-center gap-2 border-b border-border bg-accent-surface px-4 py-2 text-xs lg:px-7">
+          <Mail className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+          <p className="min-w-0 flex-1 truncate">
+            <b>このメールについての会話</b>
+            {mailBand.subject !== null && (
+              <span className="text-muted">
+                　{mailBand.subject || "（件名なし）"}
+                {mailBand.from ? ` · ${mailBand.from}` : ""}
+              </span>
+            )}
+          </p>
+          <Link href={`/mail/${encodeURIComponent(mailBand.id)}?back=/chat`} className="shrink-0 text-accent hover:underline">
+            メールを開く ›
+          </Link>
+        </div>
+      )}
+
       <div onClick={openMailLink} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 lg:px-7">
         <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
           {pending.length > 0 && (
@@ -698,7 +788,9 @@ export function ChatView({ userId, initialPending, openSessionId }: Props) {
 
           {empty && (
             <p className="py-10 text-center text-sm text-muted">
-              Hermesに指示を書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。
+              {mailBand
+                ? "このメールについて頼みたいことを書いてください。内容の質問、タスク・予定の作成や完了などを頼めます。作ったタスク・予定はメールに紐づきます。"
+                : "Hermesに指示を書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。"}
             </p>
           )}
 

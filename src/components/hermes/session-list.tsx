@@ -111,7 +111,7 @@ export function SessionList({
           >
             <span className="block truncate text-[0.8125rem] font-medium">{sessionLabel(session.title)}</span>
             <span className="block text-[0.6875rem] text-muted">
-              {[lastActiveLabel(session.lastActiveAt, loadedAt), `${session.messageCount}件`].filter(Boolean).join(" · ")}
+              {[session.mailId ? "📧 メール" : null, lastActiveLabel(session.lastActiveAt, loadedAt), `${session.messageCount}件`].filter(Boolean).join(" · ")}
             </span>
           </Link>
         );
