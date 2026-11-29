@@ -262,8 +262,8 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "チャットに添付する写真を撮るためにカメラを使います。撮った写真はHermesへの指示にだけ使い、Morrowには保存しません。";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "現在地の天気・雨雲を表示するために、アプリを使っている間だけ位置情報を使います。バックグラウンドでは使わず、位置は保存しません。";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "音声バーで秘書に話しかけるためにマイクを使います。";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "話した内容を文字にして秘書へ送るために音声認識を使います。";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "チャットの入力欄で話した内容を文字にするためにマイクを使います。音声は保存しません。";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "チャットの入力欄で話した内容を文字にするために音声認識を使います。音声も文字も保存しません。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -303,8 +303,8 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "チャットに添付する写真を撮るためにカメラを使います。撮った写真はHermesへの指示にだけ使い、Morrowには保存しません。";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "現在地の天気・雨雲を表示するために、アプリを使っている間だけ位置情報を使います。バックグラウンドでは使わず、位置は保存しません。";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "音声バーで秘書に話しかけるためにマイクを使います。";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "話した内容を文字にして秘書へ送るために音声認識を使います。";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "チャットの入力欄で話した内容を文字にするためにマイクを使います。音声は保存しません。";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "チャットの入力欄で話した内容を文字にするために音声認識を使います。音声も文字も保存しません。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

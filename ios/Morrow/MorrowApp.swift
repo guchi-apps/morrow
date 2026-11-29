@@ -48,6 +48,8 @@ struct ContentView: View {
             if phase == .active, model.needsRetry { model.retry() }
             // 開いていた画面を保存する（クライアント側の遷移で開いた画面は読み込み完了を通らない）
             if phase != .active { model.saveSnapshotIfPossible() }
+            // 聞き取り中の音声入力は裏へ回ったらやめる（#1313）
+            if phase != .active { model.stopSpeech() }
         }
     }
 }

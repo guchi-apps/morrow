@@ -121,9 +121,15 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 - 通信できない・5xx のときは `ConnectionErrorView` が理由と「再読み込み」を出す。回線が戻れば自動で読み直す。再接続後はサーバーの履歴がそのまま読める（送信中に切れた発言は、再読み込み後の履歴に残っているかで確認する）
 - `alert` / `confirm` は `WKUIDelegate` で実装（無いと確認が常に「キャンセル」になる）
 
-### 音声機能の対応状況（初版）
+### チャットの音声入力（#1313）
 
-音声バー（「話しかける」）はブラウザの Web Speech API（`SpeechRecognition`）に依存します。**WKWebView ではこの API が使えない可能性が高く**、使えない場合はWeb側がマイクを出さないので、文字での相談は妨げられません。**実機での可否は下の確認表に記録してください**（WebView化だけで既知の音声問題が解消するとは見なさない）。ネイティブの音声入出力は後続Issueです。
+チャットの入力欄のマイクは、殻の口 `morrowSpeech`（`SpeechProvider.swift`）で聞き取る。WKWebViewでWeb Speech APIが動くかは確かめていないので、**殻ではWeb Speech APIへ落とさない**（Web側は `src/lib/speech-input.ts`。ブラウザだけWeb Speech API）。
+
+- **認識器**: iOS 26以降で日本語のモデルが取り込み済みなら SpeechAnalyzer／SpeechTranscriber（端末内のAIモデル）。未取り込みなら裏で取り込みを始め、その回は SFSpeechRecognizer（端末内で認識できる端末では `requiresOnDeviceRecognition`）。iOS 18〜25も SFSpeechRecognizer
+- **1回押して1回聞き取るだけ**（旧音声バーの不具合〔#155・#164・#179・#197〕は、読み上げの後に続けて聞き取る連続会話で起きた）。止まるのは、もう一度押す・話し始めてから2秒の無音・話し始める前の8秒・60秒の上限・アプリが裏へ回ったとき（`WebViewModel.stopSpeech()`）
+- 途中経過は `callAsyncJavaScript` でWebのイベント `morrow-speech`（`{ id, type: "text" | "end", text?, error? }`）として返す。`id` は開始の返事の番号で、Webは別の回のイベントを捨てる。口の名前・イベント名は `ios/scripts/check-consistency.mjs` が照合する
+- 音声・文字は保存しない・Morrowのサーバーへ送らない（文字は利用者が送信したときだけHermesへ渡る）。利用目的は `INFOPLIST_KEY_NSMicrophoneUsageDescription`・`INFOPLIST_KEY_NSSpeechRecognitionUsageDescription`
+- **subpcにXcodeが無いので、Swiftのコンパイルは配布のCI（Xcode 27）で初めて確かめる。** SpeechAnalyzer（iOS 26のAPI）は実機で未確認
 
 ### チャットの画像添付（#1157）
 
@@ -161,11 +167,12 @@ PRのマージとTestFlight確認は別です。**この表が埋まるまで #4
 | 機内モードで再試行画面が出て、戻すと自動で読み込まれる | 未確認 |
 | Safari・PWA・PCの既存ログイン・会話・通知が今までどおり動く（アプリのログインでSafari側がログアウトされない） | 未確認 |
 | TestFlightから初回インストールでき、上記が通る | 未確認 |
-| 音声バー（マイク）が出るか・動くか | 3.12.1（202610031350）: NG（出るが、利用目的の宣言とWebViewの許可が無く使えない。#477で対応）。対応後のビルドで再確認する（未確認） |
+| 音声バー（マイク）が出るか・動くか | 3.12.1（202610031350）: NG（出るが、利用目的の宣言とWebViewの許可が無く使えない。#477で対応）。音声バーは#574で廃止 |
+| チャットの音声入力（マイク）で聞き取れる・2回目以降も聞き取れる・裏へ回すと止まる（#1313） | 未確認（iOS 26以降とiOS 18〜25で見る） |
 
 ## 初版スコープ外（後続Issue）
 
-ネイティブプッシュ通知・通知からの画面遷移 / 共有メニューから文章・URLを渡す機能 / App Intents・ショートカット・ウィジェット / 音声入出力のネイティブ実装・常時マイク / TestFlight配布のCI自動化 / App Store公開 / 会話画面のSwift化。
+ネイティブプッシュ通知・通知からの画面遷移 / 共有メニューから文章・URLを渡す機能 / App Intents・ショートカット・ウィジェット / 音声の読み上げ・常時マイク / TestFlight配布のCI自動化 / App Store公開 / 会話画面のSwift化。
 
 ## プッシュ通知（APNs。#475）
 

@@ -76,6 +76,22 @@ export function checkConsistency() {
     problems.push("AppConfig.notificationTarget が // と制御文字を弾いていません");
   }
 
+  // チャットの音声入力（#1313）: 口の名前・イベント名・登録
+  const speechSwift = read("ios/Morrow/SpeechProvider.swift");
+  const speechTs = read("src/lib/speech-input-core.ts");
+  const handler = speechSwift.match(/handlerName = "([^"]+)"/)?.[1];
+  if (!handler || handler !== speechTs.match(/NATIVE_SPEECH_HANDLER = "([^"]+)"/)?.[1]) {
+    problems.push(`音声入力の口の名前が一致しません: Swift=${handler}`);
+  }
+  const eventName = speechSwift.match(/eventName = "([^"]+)"/)?.[1];
+  if (!eventName || eventName !== speechTs.match(/NATIVE_SPEECH_EVENT = "([^"]+)"/)?.[1]) {
+    problems.push(`音声入力のイベント名が一致しません: Swift=${eventName}`);
+  }
+  if (!webViewModel.includes("SpeechBridge.handlerName")) problems.push("WebViewModel.swift が音声入力の口を登録していません");
+  for (const key of ["NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"]) {
+    if (!pbxproj.includes(`INFOPLIST_KEY_${key} =`)) problems.push(`pbxproj に ${key} がありません`);
+  }
+
   return problems;
 }
 
