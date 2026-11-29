@@ -123,7 +123,7 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 | `import_utility_bill`・`import_hourly_power_usage` | 明細の取り込み（PDF・CSV）で、チャットの指示から作る値ではない（`import_utility_bill` は請求メールの分析からMorrowのサーバーだけが呼ぶ。#1100） |
 | `press_room_button` | 押すボタンの効果が道具から分からない（物理操作）。要るならボタンごとに分類して足す |
 | `create_notification`・`create_task_candidate`・`save_daily_brief`・`report_work`・`import_weekly_industry_report` | 他のエージェント・自動処理のための口。窓口からの指示で使う用途が無い |
-| `claim_fix`・`release_fix`・`report_fix_review`・`upload_issue_image` などissue-deckの道具（修正の引き受け・解放・レビュー結果の報告・画像） | 開発運用（Claude Code・issue-deckの領域）。Discord側の用途 |
+| `claim_fix`・`release_fix`・`report_fix_review`・`upload_issue_image` などissue-deckの道具（修正の引き受け・解放・レビュー結果の報告・画像） | 開発運用（Claude Code・issue-deckの領域）。Discord側の用途。`upload_issue_image` はモデルに画像のデータが無いのでHermesに持たせず、利用者が「Issueに貼る」をオンにした回だけMorrowのサーバーが呼ぶ（#1282。`docs/hermes-route.md`「画像をIssueに貼る」） |
 
 ### Hermes自身の道具（シェル・ファイル・ブラウザなど）
 

@@ -8,6 +8,8 @@ import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
 import { describeHermesError, RATE_LIMITED } from "@/lib/hermes/errors";
 import { markNotesReported, pendingHermesNotes, recordAutoAction, ingestStreamToolStart } from "@/lib/hermes/proposals";
 import { checkImageBase64, IMAGE_ONLY_TEXT, imageNotice, parseTurnImages, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
+import { uploadIssueImages } from "@/lib/hermes/issue-image";
+import { issueImageFailure, issueImageNotice, issueImagePrompt } from "@/lib/hermes/issue-image-core";
 import { buildPrompt } from "@/lib/hermes/prompt-attachment";
 import { parseProposalEvent } from "@/lib/hermes/proposal-core";
 import { recordHermesTurnUsage } from "@/lib/hermes/record-usage";
@@ -35,6 +37,7 @@ import { weatherContextFor } from "@/lib/weather/chat-context";
  * - **画面の接続が切れてもターンは続く**（#1000。溜め `turn-pump.ts` と `turns/<id>/events` で続きを受け直す）。「止める」・1ターンの上限で止まる
  * - 画面を見ていない間に終わった・質問（`clarify`）が来たときは「チャットの返答」（`hermes-reply`）を通知する（#1150）
  * - 最初のイベントは `turn`（ブリッジの契約）。レスポンス前に受けてidを `x-hermes-turn-id` で渡す（#1005）
+ * - `issueImages: true` の回は、添付画像をIssueDeckへ保存してURLを発言へ添える（#1282）。保存できなければターンを始めない
  * - 使用量はターンの終わりに1行（`recordHermesTurnUsage()`。#737）
  */
 
@@ -88,6 +91,17 @@ export async function POST(request: Request) {
   }
   lastStarts.set(user.id, now);
 
+  // 利用者が「Issueに貼る」をオンにした回だけ、画像をIssueDeckへ保存する（#1282）。失敗したら送らない（画像の欠けたIssueを作らせない）
+  let issueUrls: string[] = [];
+  if (body?.issueImages === true && images.length > 0) {
+    const uploaded = await uploadIssueImages(user.id, images);
+    if (!uploaded.ok) {
+      lastStarts.delete(user.id);
+      return NextResponse.json({ error: issueImageFailure(uploaded.reason), kind: "invalid" }, { status: 502 });
+    }
+    issueUrls = uploaded.urls;
+  }
+
   // 前の発言以降に実行・取り下げされた提案を、先頭に付けてHermesへ伝える（送れたら伝達済みにする）
   const notes = continuing ? await pendingHermesNotes(user.id, continuing) : { text: "", ids: [] };
   // 天気について聞く指示なら、現在地（無ければ自宅）の予報を添える（#930。失敗してもターンは止めない）
@@ -95,7 +109,7 @@ export async function POST(request: Request) {
   // 予定・タスクなど今日の状態を聞く指示なら、取得済みの値を添える（#1149。同じ会話・同じ日は一度だけ。失敗してもターンは止めない）
   const todayContext = await todayContextFor(user.id, continuing, text);
   const prompt = buildPrompt(
-    [notes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null],
+    [notes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
     text,
   );
 
@@ -120,6 +134,7 @@ export async function POST(request: Request) {
   // ブリッジのストリームはブラウザの接続と無関係に読み切る（#1000）。画面が離れても（iOSで別アプリへ移るなど）ターンは続き、
   // 戻った画面は `turns/<id>/events` で続きを受ける。止めるのは「止める」と1ターンの上限だけ
   const log = new TurnLog<RelayEvent>();
+  if (issueUrls.length > 0) log.push({ type: "notice", data: { text: issueImageNotice(issueUrls.length) } });
   if (weatherContext) log.push({ type: "notice", data: { text: weatherContext.label } });
   if (todayContext) log.push({ type: "notice", data: { text: todayContext.label } });
 

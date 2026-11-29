@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { issueImageArgs } from "@/lib/hermes/issue-image-core";
 import { buildToolArgs, normalizeProposal, readHermesOutcome } from "@/lib/hermes/proposal-core";
 import { normalizeSuggestion, toolCallFor } from "@/lib/mail/suggest-core";
 import { importArgs, normalizeUtilityBill } from "@/lib/mail/utility-bill-core";
@@ -70,6 +71,16 @@ const SCHEMAS: Record<string, Schema> = {
       dryRun: { type: "boolean" },
     },
     required: ["repo", "title"],
+  },
+  // #1282。2026-11-29に `tools/list`（コネクタ）と guchi-apps/aide の develop（`src/mcp/tools/issue-deck.ts`）で確認。
+  // `dryRun: true` は実物を呼んで応答を確かめた（アップロードは未実施）
+  upload_issue_image: {
+    props: {
+      dataBase64: { type: "string" },
+      mimeType: { type: "string", enum: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"] },
+      dryRun: { type: "boolean" },
+    },
+    required: ["dataBase64", "mimeType"],
   },
   get_mail: { props: { ids: { type: "array", minItems: 1, maxItems: 5 } }, required: ["ids"] },
   list_events: {
@@ -429,6 +440,14 @@ describe("給与明細PDFの取り込みの呼び出し（#1170）", () => {
   it("承認状態・読み戻し", () => {
     assertValid("get_salary_approval_status", { previewId: "cm1preview" });
     assertValid("get_salary", { salaryId: "cm1salary" });
+  });
+});
+
+describe("Issueに貼る画像の保存の呼び出し（#1282）", () => {
+  it("引数は dataBase64・mimeType だけで、入力の範囲内", () => {
+    const input = issueImageArgs({ data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64") });
+    assert.ok(input.ok);
+    assertValid("upload_issue_image", input.args);
   });
 });
 
