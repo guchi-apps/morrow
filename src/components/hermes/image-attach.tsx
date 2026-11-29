@@ -3,7 +3,8 @@
 import { ImagePlus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { checkImageBase64, IMAGE_JPEG_QUALITY, IMAGE_MAX_EDGE, TURN_IMAGE_MAX_BYTES, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
+import { checkImageBase64, IMAGE_JPEG_QUALITY, IMAGE_MAX_EDGE, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
+import { ISSUE_UPLOAD_MAX_BYTES } from "@/lib/hermes/issue-image-core";
 
 /** 送る前の画像1枚。`data` はbase64（`data:` の枠なし）、`preview` はサムネイル用のobject URL。 */
 export interface AttachedImage {
@@ -31,6 +32,7 @@ function canvasBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | 
 /**
  * 画像を長辺 {@link IMAGE_MAX_EDGE}px・JPEGへ縮める（#1157）。HEICなどブラウザが読める形式はここでJPEGになる。
  * 読めない形式（`createImageBitmap` が断る）は理由つきで例外にする。容量を超えたら品質・大きさを下げて作り直す。
+ * 目標はIssueへ貼る上限（{@link ISSUE_UPLOAD_MAX_BYTES}。#1282）で、チャットの上限より小さい。
  */
 export async function shrinkImage(file: File): Promise<string> {
   let bitmap: ImageBitmap;
@@ -57,7 +59,7 @@ export async function shrinkImage(file: File): Promise<string> {
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       const blob = await canvasBlob(canvas, quality);
-      if (blob && blob.size <= TURN_IMAGE_MAX_BYTES) return blobToBase64(blob);
+      if (blob && blob.size <= ISSUE_UPLOAD_MAX_BYTES) return blobToBase64(blob);
     }
   } finally {
     bitmap.close();
@@ -70,6 +72,8 @@ export function useImageAttachments() {
   const [items, setItems] = useState<AttachedImage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 「Issueに貼る」（#1282）。既定はオフで、送れたら・画像が無くなったら戻す。 */
+  const [toIssue, setToIssue] = useState(false);
   const nextId = useRef(1);
   const itemsRef = useRef<AttachedImage[]>([]);
   useEffect(() => {
@@ -112,7 +116,9 @@ export function useImageAttachments() {
     setItems((current) => {
       const target = current.find((item) => item.id === id);
       if (target) URL.revokeObjectURL(target.preview);
-      return current.filter((item) => item.id !== id);
+      const rest = current.filter((item) => item.id !== id);
+      if (rest.length === 0) setToIssue(false);
+      return rest;
     });
   }, []);
 
@@ -129,17 +135,18 @@ export function useImageAttachments() {
 
   /** 送信が済んだ（もう戻さない）。サムネイルのURLを解放する。 */
   const release = useCallback((taken: AttachedImage[]) => {
+    if (taken.length > 0) setToIssue(false);
     for (const item of taken) URL.revokeObjectURL(item.preview);
   }, []);
 
-  return { items, error, busy, add, remove, take, restore, release };
+  return { items, error, busy, toIssue, setToIssue, add, remove, take, restore, release };
 }
 
 type Attachments = ReturnType<typeof useImageAttachments>;
 
 /** サムネイル・取り消し・個人情報の注意・エラー。入力欄の上に置く。 */
 export function ImageAttachThumbs({ attachments, disabled }: { attachments: Attachments; disabled: boolean }) {
-  const { items, error, remove } = attachments;
+  const { items, error, remove, toIssue, setToIssue } = attachments;
   if (items.length === 0 && !error) return null;
   return (
     <div className="mx-auto mb-2 max-w-[760px]">
@@ -163,6 +170,11 @@ export function ImageAttachThumbs({ attachments, disabled }: { attachments: Atta
             ))}
           </ul>
           <p className="text-[11px] text-muted">この画像はHermesへ渡されます。口座番号・住所などが写っていないか確かめてから送ってください。</p>
+          <label className="mt-1 flex min-h-8 items-center gap-2 text-xs">
+            <input type="checkbox" className="size-4 accent-accent" checked={toIssue} disabled={disabled} onChange={(event) => setToIssue(event.target.checked)} />
+            Issueに貼る（IssueDeckへ保存）
+          </label>
+          {toIssue && <p className="text-[11px] text-muted">送ると画像がIssueDeckに保存されます。Morrowからは削除できません。</p>}
         </>
       )}
       {error && (

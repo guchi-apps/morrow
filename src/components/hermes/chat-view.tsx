@@ -477,6 +477,7 @@ export function ChatView({ userId, initialPending, openSessionId }: Props) {
     if (text === "" || sendBlocked || attachments.busy) return;
     setSending(true);
     setInput("");
+    const issueImages = sentImages.length > 0 && attachments.toIssue;
     if (sentImages.length > 0) attachments.take();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -487,7 +488,7 @@ export function ChatView({ userId, initialPending, openSessionId }: Props) {
       const response = await fetch("/api/hermes/turns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(chat.sessionId ? { sessionId: chat.sessionId } : {}), ...(location ? { location } : {}) }),
+        body: JSON.stringify({ text, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(chat.sessionId ? { sessionId: chat.sessionId } : {}), ...(location ? { location } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
