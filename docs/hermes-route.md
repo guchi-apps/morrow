@@ -395,8 +395,9 @@ Hermes自身が、AIDEのMCPの読み取り道具 `search_mail`（検索。件�
 AIDEの道具名を接頭辞の無い「動作_対象」へ改名した（例: `aide_schedule` → `list_events`）。AIDEは旧名を `tools/call` だけ受け付け、
 `tools/list` には新しい名前しか出ない。`tools.include` は `tools/list` の名前で照合するので、新しい名前が無いと道具が見えなくなる。
 
-**順番: ①許可リストへ新しい名前を併記 → ②AIDEの改名がmainへ出る → ③Morrowをmainへ出す → ④subpcの反映。**
-旧名の受け口は改名後のAIDEにしか無い「旧名 → 新しい名前」の向きなので、**改名前のAIDEへ新しい名前で呼ぶと失敗する**（③を②より先にしない）。
+**順番: ①許可リストへ新しい名前を併記 → ②AIDEの改名がmainへ出る → ③subpcの反映。**
+Morrowのサーバーが直接呼ぶ分は、AIDEとどちらが先にmainへ出てもよい（#1270）。改名前のAIDEが「未知のツール」と実行前に断った回だけ、
+旧名で1回呼び直す（`src/lib/mcp/old-aide-fallback.ts`。**本番のAIDEの改名を確かめたら消す**）。`SOUL.md` はHermesがAIDEを直接呼ぶので、②より先に反映しない。
 
 | # | 作業 | 状態・確かめ方 |
 |---|---|---|
@@ -406,7 +407,7 @@ AIDEの道具名を接頭辞の無い「動作_対象」へ改名した（例: `
 | 4 | 動作を確かめたら `tools.include` から旧名35件（`aide_`・`asset_manager_`・`kurashio_` で始まる行）を消す | `grep -cE -- '- (aide|asset_manager|kurashio)_' ~/.hermes/profiles/morrow/config.yaml` が0 |
 
 Morrowは改名前の名前が残りうる入力（承認待ちの提案の行・古い `SOUL.md` からの提案・過去の会話の道具名）だけを
-`src/lib/hermes/legacy-tool-names.ts` で読み替える。呼び出しには使わない。
+`src/lib/hermes/legacy-tool-names.ts` で読み替える。この表は呼び出しには使わない（呼び出しの互換は上の `old-aide-fallback.ts`）。
 
 ## 買い物リスト（#1258・aide#926）
 
