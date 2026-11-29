@@ -120,6 +120,27 @@
 }
 
 /*
+ * 横幅いっぱいの面の区切り（#1269）。読む画面（ホーム・天気・ニュース・メール）は角丸のカードで囲まず、
+ * 地を `--surface` にして端から端までの線で区切る。`flat-band` は大きなまとまりの境目の帯。
+ */
+@layer components {
+  .flat-sec {
+    border-bottom: 1px solid var(--border);
+    padding: 0.875rem 1rem;
+  }
+  .flat-band {
+    height: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--background);
+  }
+  @media (min-width: 768px) {
+    .flat-sec {
+      padding-inline: 1.75rem;
+    }
+  }
+}
+
+/*
  * スマホの下部固定ナビ（#916。`MobileTabBar`）のリキッドグラス。背面をぼかして透かし、
  * 上縁にハイライトを入れる。backdrop-filter非対応なら不透明寄りの地へ落とす。
  * 画面キーボードが出ている間は隠す。

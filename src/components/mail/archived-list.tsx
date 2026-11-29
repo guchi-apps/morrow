@@ -23,17 +23,19 @@ export type ArchivedGroup = { label: string; items: ArchivedItem[] };
 export function ArchivedList({ groups, back }: { groups: ArchivedGroup[]; back: string }) {
   const action = useMailAction();
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-xs leading-relaxed text-muted">
+    <div className="flex flex-col">
+      <p className="flat-sec text-xs leading-relaxed text-muted">
         Morrowでアーカイブしたメールを、アーカイブした順に表示します（直近7日・最大30通）。Gmailなどで直接アーカイブしたものは出ません。
       </p>
-      <MailNotice notice={action.notice} />
+      <div className="px-4 py-2 empty:hidden md:px-7">
+        <MailNotice notice={action.notice} />
+      </div>
       {groups.map((group) => (
-        <section key={group.label} aria-label={group.label} className="flex flex-col gap-1.5">
-          <h2 className="px-0.5 text-xs text-muted">{group.label}</h2>
-          <ul className="overflow-hidden rounded-xl border border-border bg-surface">
+        <section key={group.label} aria-label={group.label} >
+          <h2 className="border-b border-border bg-background px-4 py-1.5 text-xs text-muted md:px-7">{group.label}</h2>
+          <ul>
             {group.items.map((item) => (
-              <li key={item.id} className="flex items-center gap-2.5 border-b border-border px-3 py-2.5 last:border-b-0 md:px-3.5">
+              <li key={item.id} className="flex items-center gap-2.5 border-b border-border px-4 py-3 md:px-7">
                 <Link href={`/mail/${encodeURIComponent(item.id)}?back=${encodeURIComponent(back)}`} className="grid min-w-0 flex-1 gap-0.5">
                   <span className="truncate text-[0.8125rem] font-medium">{item.from ? senderName(item.from) : "（取得できませんでした）"}</span>
                   <span className="truncate text-xs text-muted">{item.subject ?? "メールを開いて確かめる"}</span>

@@ -45,7 +45,7 @@ export function MailLinks({ id, links }: { id: string; links: LinkView[] }) {
   }
 
   return (
-    <section aria-label="このメールに紐づけた予定・タスク" className="rounded-[10px] border border-accent/30 bg-surface px-3 py-2.5 text-xs leading-relaxed">
+    <section aria-label="このメールに紐づけた予定・タスク" className="flat-sec text-xs leading-relaxed">
       <b className="text-accent">🔗 このメールに紐づけた予定・タスク</b>
       {rows.length === 0 ? (
         <p className="mt-1 text-muted">まだ紐づけた予定・タスクはありません。</p>

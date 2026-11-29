@@ -14,8 +14,8 @@ import { safeMailBack } from "@/lib/mail/back-path";
  */
 export function MailBackLink({ href, archived = false, children }: { href: string; archived?: boolean; children?: ReactNode }) {
   return (
-    <div className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur-md">
-      <div className="mx-auto flex min-h-[52px] w-full max-w-[900px] items-center gap-2 px-3.5 py-1.5 md:px-7">
+    <div className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur-md">
+      <div className="mx-auto flex min-h-[52px] w-full max-w-[900px] items-center gap-2 px-4 py-1.5 md:px-7">
         <Link href={href} className="py-2 text-xs text-accent hover:underline">
           {href === "/chat" ? "← チャットへ戻る" : "← 一覧へ戻る"}
         </Link>

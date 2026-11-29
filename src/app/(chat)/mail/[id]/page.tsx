@@ -67,7 +67,7 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
   const flowStates = flowRowStates(flowRecords);
 
   return (
-    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto">
+    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface">
       {/* 上端に固定するバー（#987）。取得できたときは操作つき（MailDetailActions）、できなければ戻るだけ */}
       {result.ok ? (
         <MailDetailActions
@@ -80,10 +80,9 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
       ) : (
         <MailBackLink href={back} />
       )}
-      <div className="mx-auto flex w-full max-w-[900px] flex-col gap-3.5 px-3.5 py-4 md:px-7 md:py-6">
-
+      <div className="mx-auto flex w-full max-w-[900px] flex-col">
         {!result.ok ? (
-          <p role="alert" className="rounded-[10px] border border-danger/30 bg-danger-surface px-3.5 py-2.5 text-xs leading-relaxed text-danger">
+          <p role="alert" className="border-b border-danger/30 bg-danger-surface px-4 py-2.5 text-xs leading-relaxed text-danger md:px-7">
             {MAIL_FAILURE_MESSAGES[result.kind]}
           </p>
         ) : (
@@ -112,7 +111,7 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
                 {/* 判定の結果と、学習の印（#833）。知らせなかったメールにも出して「これは知らせて」を押せるようにする */}
                 <div
                   className={
-                    "rounded-[10px] px-3 py-2.5 text-xs leading-relaxed " + (triage?.needed ? "bg-accent-surface" : "bg-border/50")
+                    "border-b border-border px-4 py-3 text-xs leading-relaxed md:px-7 " + (triage?.needed ? "bg-accent-surface" : "bg-background")
                   }
                 >
                   {triage?.needed ? (
@@ -136,8 +135,9 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
                   />
                 </div>
 
-                <article className="overflow-hidden rounded-xl border border-border bg-surface">
-                  <header className="flex flex-col gap-2 px-4 py-4">
+                <div className="flat-band" />
+                <article className="border-b border-border">
+                  <header className="flex flex-col gap-2 px-4 py-4 md:px-7">
                     <h2 className="text-[1.0625rem] font-bold leading-snug">{message.subject || "（件名なし）"}</h2>
                     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
                       <dt className="text-muted">差出人</dt>

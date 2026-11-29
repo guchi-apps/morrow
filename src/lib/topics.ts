@@ -5,6 +5,8 @@ import type { Topic } from "@prisma/client";
 import { modelFor } from "@/lib/chat-model-server";
 import { runCodexRecorded } from "@/lib/codex-run";
 import { db } from "@/lib/db";
+import { fetchLinkPreview } from "@/lib/link-preview";
+import { safeImageUrl } from "@/lib/link-preview-core";
 import { safeNoticeUrl } from "@/lib/notice-url";
 import { SCHEDULED_PUSH_ALL } from "@/lib/scheduled-push-rule";
 import { groupDuplicateTopics, unspokenGroups, type TopicGroup } from "@/lib/topic-dedupe";
@@ -105,6 +107,10 @@ export type TopicRow = {
   url: string | null;
   sourceName: string;
   publishedOn: string;
+  /** 元記事の共有用の画像（#1269）。まとめた記事は代表に無ければ他の記事から借りる。 */
+  imageUrl: string | null;
+  /** 元記事の紹介文（#1269）。詳細画面に出す。代表の記事のものだけ。 */
+  excerpt: string | null;
   fetchedAt: Date;
   /**
    * 初めて取り込んだ時刻（#418）。**仕入れ直しでは進まない**（`fetchedAt` は進む）。話題の画面の
@@ -174,6 +180,9 @@ function toRow(topic: Topic, others: Topic[] = []): TopicRow {
     url: safeNoticeUrl(topic.url),
     sourceName: topic.sourceName,
     publishedOn: topic.publishedOn,
+    // 保存時にも通しているが、`<img>` へ渡す前にもう一度通す。
+    imageUrl: [topic, ...others].map((item) => safeImageUrl(item.imageUrl)).find((value) => value !== null) ?? null,
+    excerpt: topic.excerpt,
     fetchedAt: topic.fetchedAt,
     createdAt: new Date(Math.max(topic.createdAt.getTime(), ...others.map((other) => other.createdAt.getTime()))),
     alsoReported: others.map((other) => ({
@@ -418,10 +427,16 @@ async function fetchTopics(userId: string, categories: TopicCategory[], now: Dat
     return 0;
   }
 
+  // 元記事の共有用の画像と紹介文（#1269）。まとめて並行に読み、取れなくても仕入れは続ける。
+  const previews = await Promise.all(topics.map((topic) => fetchLinkPreview(topic.url)));
+
   // 同じ記事が仕入れ直されたら `fetchedAt` を進めて前へ戻す。upsertなので二重には増えない。
-  for (const topic of topics) {
+  for (const [index, topic] of topics.entries()) {
     const { url, sourceName, publishedOn, ...rest } = topic;
-    const data = { ...rest, url, sourceName, publishedOn, fetchedAt: now };
+    const { imageUrl, excerpt } = previews[index];
+    // 今回読めなかった項目は書かない（前に取れた画像を消さない）。
+    const preview = { ...(imageUrl ? { imageUrl } : {}), ...(excerpt ? { excerpt } : {}) };
+    const data = { ...rest, ...preview, url, sourceName, publishedOn, fetchedAt: now };
     await db.topic.upsert({
       where: { userId_urlHash: { userId, urlHash: urlHashOf(url) } },
       create: { userId, urlHash: urlHashOf(url), ...data },

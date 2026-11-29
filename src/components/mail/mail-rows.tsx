@@ -109,9 +109,9 @@ export function MailRows({ messages: listed, labels, supportsLabels, inTrash, sh
   }
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col">
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 rounded-[10px] bg-topic-surface px-2.5 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-topic-surface px-4 py-2 text-xs md:px-7">
           <b className="mr-1 text-topic">
             {selectedName ? `${selectedName}・` : ""}
             {selected.size}通を選択中
@@ -157,16 +157,16 @@ export function MailRows({ messages: listed, labels, supportsLabels, inTrash, sh
         </div>
       )}
       {queued > 0 && (
-        <p role="status" className="flex items-center gap-2 rounded-[10px] border border-border bg-surface px-3.5 py-2.5 text-xs text-muted">
+        <p role="status" className="flex items-center gap-2 border-b border-border px-4 py-2.5 text-xs text-muted md:px-7">
           <span aria-hidden className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-border border-t-emerald-500" />
           アーカイブ中…（残り{queued}通）
         </p>
       )}
       {/* 失敗は処理中でも隠さない（本文の画面から裏で流した失敗を含む。#1023） */}
-      {(queued === 0 || notice?.error) && <MailNotice notice={notice} />}
+      <div className="px-4 py-2 empty:hidden md:px-7">{(queued === 0 || notice?.error) && <MailNotice notice={notice} />}</div>
 
       {messages.length > 0 && (
-      <ul className="overflow-hidden rounded-xl border border-border bg-surface">
+      <ul className="border-b border-border">
         {messages.map((message) => {
           const locked = lockedOut(message.id);
           const rowAccountKey = mailAccountKeyOf(message.id);
@@ -184,7 +184,7 @@ export function MailRows({ messages: listed, labels, supportsLabels, inTrash, sh
               enabled={!inTrash && message.labelIds.includes("INBOX")}
               onArchive={() => archiveRow(message.id, message.unread)}
               className={cn(
-                "flex items-start gap-2.5 px-3 py-2.5 transition-colors md:items-center md:px-3.5",
+                "flex items-start gap-2.5 px-4 py-3 transition-colors md:items-center md:px-7",
                 opening === message.id ? "bg-accent-surface" : "bg-surface hover:bg-rail",
                 locked && "opacity-45",
                 dimmed && "text-muted",

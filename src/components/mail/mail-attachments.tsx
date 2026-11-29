@@ -86,7 +86,7 @@ export function MailAttachments({ messageId, attachments }: { messageId: string;
   };
 
   return (
-    <section className="border-t border-border px-4 py-2.5" aria-label="添付ファイル">
+    <section className="border-t border-border px-4 py-2.5 md:px-7" aria-label="添付ファイル">
       <h3 className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 text-xs font-semibold text-muted">
         <span>添付ファイル（{attachments.length}）</span>
         <span className="text-[0.6875rem] font-normal">保存を押すと中身を検査してから保存します</span>
