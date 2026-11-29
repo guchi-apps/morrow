@@ -36,7 +36,7 @@ export default async function TopicsPage() {
   ]);
 
   // 「前回開いた時刻」は読むだけで、ここでは更新しない（更新は画面が開いたときの1回のPOST。#418）。
-  // ここで書くと、同じ画面の `router.refresh()` のたびに境目が消える。
+  // ここで書くと、同じ画面の `router.refresh()` のたびに「NEW」が消える。
   return (
     <TopicsView board={board} now={now} seenAt={user.topicsSeenAt} schedules={schedules} hasDevice={deviceCount > 0} />
   );
