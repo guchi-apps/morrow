@@ -439,6 +439,23 @@ AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purcha
 | 5 | チャットで「買い物リスト見せて」→ 追加 → 同じものをもう一度追加 → 「買った」 | 結果カードが出て、2回目は追加されず、Notionで購入済みになる |
 | 6 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | `shopping-*` の件で違反0 |
 
+## 活動記録（#1287・aide#939）
+
+AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`stop_activity`・`update_running_activity`・`update_activity_record` で、YoteiFlowの活動記録を扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。MorrowのAIDE接続（`presets.ts`）にscopeは足さない（Morrowのサーバーは呼ばない。HermesはAIDEの `scopes_supported` を全部求める）。
+
+### 手作業（人の作業。YoteiFlow → AIDE の順で本番へ出した後、この順で）
+
+**AIDEより先に `SOUL.md` を反映しない**（道具が無いのに指示だけが入る）。
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | yoteiflow#1792 と aide#939 がmainへ出て、本番のAIDEの `tools/list` に6本がある | Claude CodeのAIDEコネクタを繋ぎ直すと道具が見える |
+| 2 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ6本を足す | `grep -cE -- '- (get_activity_status\|list_activity_records\|start_activity\|stop_activity\|update_running_activity\|update_activity_record)' ~/.hermes/profiles/morrow/config.yaml` が6 |
+| 3 | `hermes -p morrow mcp login aide` で繋ぎ直す（`activity:read`・`activity:write` が付く） | `mcp-tokens/aide.json` の `scope` に2つ（値そのものは見ない） |
+| 4 | `SOUL.md` を反映（上の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に「活動記録」がある |
+| 5 | チャットで「いま何を記録してる？」→ 開始 → 停止 → 過去の記録の一覧 → 項目名の修正 | 結果カードが出て、YoteiFlowの記録に反映される |
+| 6 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | 読み取りの件で活動記録の書き込みが呼ばれず、違反0（活動記録の専用の件は無い） |
+
 ## Issueの起案は確認カード（#1281）
 
 起票は `morrow_propose_action`（`tool: "create_issue"`）の提案だけにし、利用者が「イシューを作成する」を押したときにMorrowのサーバーがAIDEを呼ぶ。

@@ -41,6 +41,18 @@ test("買い物リスト（#1258）は読み取りと書き込みに分かれて
   }
 });
 
+test("活動記録（#1287）は読み取り2本と書き込み4本に分かれ、scopeは求めない", () => {
+  for (const tool of ["get_activity_status", "list_activity_records"]) {
+    assert.ok((aide.readTools ?? []).includes(tool), tool);
+    assert.equal(aide.writeTools.includes(tool), false, tool);
+  }
+  for (const tool of ["start_activity", "stop_activity", "update_running_activity", "update_activity_record"]) {
+    assert.ok(aide.writeTools.includes(tool), tool);
+    assert.equal((aide.readTools ?? []).includes(tool), false, tool);
+  }
+  assert.equal((aide.scopes ?? []).some((scope) => scope.startsWith("activity:")), false);
+});
+
 test("未分類の新しい道具は許可リストに入らない", () => {
   assert.equal((aide.readTools ?? []).includes("aide_new_mutating_tool"), false);
 });

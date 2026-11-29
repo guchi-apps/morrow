@@ -60,6 +60,33 @@ const SCHEMAS: Record<string, Schema> = {
     props: { itemId: { type: "string" }, purchased: { type: "boolean" }, dryRun: { type: "boolean" } },
     required: ["itemId"],
   },
+  // #1287。**Morrowのサーバーは呼ばない**（Hermesが呼ぶ）。2026-11-29にguchi-apps/aideのdevelop
+  // （`src/mcp/tools/activities.ts` の inputSchema。aide#939・PR #941）のソースで確認（本番反映前で実物は未呼び出し）
+  get_activity_status: { props: {} },
+  list_activity_records: { props: { from: { type: "string" }, to: { type: "string" } } },
+  start_activity: {
+    props: { title: { type: "string" }, presetId: { type: "string" }, startedAt: { type: "string" }, dryRun: { type: "boolean" } },
+  },
+  stop_activity: {
+    props: { expectedTitle: { type: "string" }, expectedStartedAt: { type: "string" }, endedAt: { type: "string" }, dryRun: { type: "boolean" } },
+    required: ["expectedTitle", "expectedStartedAt"],
+  },
+  update_running_activity: {
+    props: { startedAt: { type: "string" }, expectedTitle: { type: "string" }, expectedStartedAt: { type: "string" }, dryRun: { type: "boolean" } },
+    required: ["startedAt", "expectedTitle", "expectedStartedAt"],
+  },
+  update_activity_record: {
+    props: {
+      recordId: { type: "string" },
+      calendarId: { type: "string" },
+      expectedTitle: { type: "string" },
+      title: { type: "string" },
+      start: { type: "string" },
+      end: { type: "string" },
+      dryRun: { type: "boolean" },
+    },
+    required: ["recordId", "calendarId", "expectedTitle"],
+  },
   // #1281。2026-11-29にguchi-apps/aideのmain（`src/mcp/tools/issue.ts` の inputSchema）のソースで確認（実物は未呼び出し）。
   // 件名の200文字は `core/connectors/github/write.ts` の上限
   create_issue: {
@@ -513,6 +540,28 @@ describe("Hermesが呼ぶ買い物リスト（#1258・aide#926）", () => {
       assert.deepEqual(Object.keys(item).sort(), ["category", "id", "memo", "name", "priority", "purchased"]);
       assert.equal(item.purchased, false);
     }
+  });
+});
+
+describe("Hermesが呼ぶ活動記録（#1287・aide#939）", () => {
+  it("入力（読み取り2本・書き込み4本）", () => {
+    const expected = { expectedTitle: "読書", expectedStartedAt: "2026-11-29T00:00:00.000Z" };
+    assertValid("get_activity_status", {});
+    assertValid("list_activity_records", { from: "2026-11-01", to: "2026-11-29" });
+    assertValid("start_activity", { title: "勉強", startedAt: "2026-11-29T09:00" });
+    assertValid("stop_activity", expected);
+    assertValid("update_running_activity", { ...expected, startedAt: "2026-11-29T09:00" });
+    assertValid("update_activity_record", { recordId: "rec-1", calendarId: "c", expectedTitle: "運動", title: "散歩" });
+    assert.notDeepEqual(violations(SCHEMAS.stop_activity, {}), []);
+    assert.notDeepEqual(violations(SCHEMAS.update_activity_record, { recordId: "rec-1" }), []);
+  });
+
+  it("評価のスタブの読み取りの応答は契約の形", () => {
+    const status = READ_RESPONSES.get_activity_status as { running: object; presets: object[] };
+    assert.deepEqual(Object.keys(status).sort(), ["ok", "presets", "recordsAvailable", "running", "timeZone"]);
+    assert.deepEqual(Object.keys(status.running).sort(), ["startedAt", "startedAtLocal", "title"]);
+    const list = READ_RESPONSES.list_activity_records as { records: object[] };
+    assert.deepEqual(Object.keys(list.records[0]).sort(), ["calendarId", "end", "endLocal", "id", "minutes", "start", "startLocal", "title"]);
   });
 });
 
