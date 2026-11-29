@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { allowedUserIds } from "@/lib/allowed-user-ids";
 import { modelFor } from "@/lib/chat-model-server";
-import { runCodexRecorded } from "@/lib/codex-run";
+import { runLlmRecorded } from "@/lib/llm/run";
 import { db } from "@/lib/db";
 import { prefetchAnalysesSafely } from "@/lib/mail/analyze";
 import { extractSecurityCode } from "@/lib/mail/security-code";
@@ -178,7 +178,7 @@ async function check(user: CheckUser, now: Date): Promise<MailCheckResult> {
   const learnedRules = normalizeLearnedRules(user.mailLearnedRules, "");
   let decisions;
   try {
-    const result = await runCodexRecorded({
+    const result = await runLlmRecorded({
       userId: user.id,
       feature: "mail",
       label: "メールの判定",

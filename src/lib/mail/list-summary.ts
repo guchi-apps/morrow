@@ -1,5 +1,5 @@
 import { modelFor } from "@/lib/chat-model-server";
-import { runCodexRecorded } from "@/lib/codex-run";
+import { runLlmRecorded } from "@/lib/llm/run";
 import { db } from "@/lib/db";
 
 import { getMail, type MailUser } from "@/lib/mail/aide-client";
@@ -88,7 +88,7 @@ async function summarizeMissing(user: MailUser, messageIds: string[]): Promise<v
       lastFailure.set(user.id, Date.now());
       return;
     }
-    const result = await runCodexRecorded({
+    const result = await runLlmRecorded({
       userId: user.id,
       feature: "mail_list_summary",
       label: "メール一覧の要約",

@@ -421,7 +421,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 いま使うのは朝の見通し・先回りの提案・話題の仕入れ（お知らせの選定は#663で廃止）。以下はCodexを呼ぶ全経路に共通の事実。
 
 - **`turn.completed` の `usage` にトークン数が載る**（#133）。取れないのはChatGPTサブスクの
-  利用枠（5時間ローリング・週次）の消費率だけ。`runCodexExec()` はこれを `CodexResult.usage` で
+  利用枠（5時間ローリング・週次）の消費率だけ。`runCodexExec()` はこれを `LlmResult.usage` で
   返し、呼び出し側が `ApiUsage` の1行として残す（「APIの消費量」を参照）
 - **`codex exec --json` はトークン単位でストリーミングしない。** 実機確認では、応答全体が
   1つの `item.completed`（`item.type === "agent_message"`）イベントとして届いた。本文は完了時にしか届かない
@@ -462,7 +462,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **アカウントが対応していないモデルは、GPT-5.6系へ1度だけ落としてやり直す**（#358）。`models_cache.json` に載っていても、
   ChatGPTアカウントの契約によっては実行時に `The 'gpt-6-luna' model is not supported when using Codex with a ChatGPT account.`
   （400）で断られる（DeskMiniでは通り、本番のアカウントでだけ出た）。`runCodexExec()` が起動の時点でこのエラーが返った回だけ、
-  `UNSUPPORTED_MODEL_FALLBACKS`（astra→5.6-sol、sol→5.6-terra、luna→5.6-luna）でやり直す。本文が届いた後は再実行しない。
+  モデル一覧（`src/lib/llm/catalog.ts`）の `fallback`（astra→5.6-sol、sol→5.6-terra、luna→5.6-luna）でやり直す。本文が届いた後は再実行しない。
   使用量の記録のモデル名は指定した方（GPT-6系）のまま。`test/codex-fallback.test.ts` が固定する
 - **利用可能なモデル名を確認できるCLIコマンドは無い。** `~/.codex/models_cache.json` の
   `models[].slug` から拾う（2026-08-31時点: `gpt-5.6-sol` / `gpt-5.6-terra` /
@@ -473,12 +473,19 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
   全体をデプロイ成果物へ含めようとする。ファイルパスではなくPATH解決するコマンド名なら
   `/* turbopackIgnore: true */` を呼び出し直前に付けて対象から外す（`src/lib/codex.ts`）
 
+## LLMの提供元とモデル（#1302）
+
+**LLMを呼ぶ機能は `runLlmRecorded()`（`src/lib/llm/run.ts`）を通し、提供元を直接知らない。** 提供元とモデル（ID・表示名・単価・代替モデル）の
+正は `src/lib/llm/catalog.ts` の1か所で、型・設定の選択肢・費用の換算はそこから導く。`src/lib/codex.ts` は提供元「Codex CLI」のアダプターで、
+`src/lib/llm/runners.ts` 以外からimportしない。提供元の分岐は `Record<LlmProviderId, …>` か `switch`＋網羅検査で書く。
+提供元・モデルを足す手順は `docs/llm-providers.md`。以下の「Codex」の記述は、Codex CLIアダプターの事実と、いま唯一の提供元である前提のもの。
+
 ## モデルの選択（#71・#128・#349）
 
 **Codex CLIに渡すモデルは、用途ごとに「モデル」の画面（`/models`。設定の「モデル」タブ。#1244）から選ぶ。** 選べるのは
 `gpt-6-astra`（最高性能）・`gpt-6-sol`（バランス）・`gpt-6-luna`（高速）。#349でGPT-5.6系から移した
 （5.6系は選択肢から外れ、過去の使用量の記録にだけ残る）。サブスクの定額制なので、賢さとサブスクの利用枠
-（5時間ローリング＋週次）の減りの速さのトレードオフで選ぶ。
+（5時間ローリング＋週次）の減りの速さのトレードオフで選ぶ。選べるモデルそのものの正は `src/lib/llm/catalog.ts`（上の節）。
 
 - **用途の正は `src/lib/chat-model.ts` の `MODEL_USES` / `MODEL_USE_META` / `DEFAULT_MODELS`。** 3用途
   （朝の見通し・先回りの提案・話題の仕入れ。#574で相談専用の5用途を消した。保存済みの値に
@@ -672,16 +679,13 @@ issue-deckの共有トークンAPIから実行時に取る**（`src/lib/shared-t
   届いた回にしか `usage` を載せないので、**行そのものを作らない**（推定で埋めない）
 - **使用量の記録に失敗しても本筋は止めない。** `ApiUsage` の書き込みは独立したtry/catchに置き、
   失敗はログにだけ残す（記録できないことより、通知が届かないことの方が重い）
-- **Codexを呼ぶ経路は `src/lib/codex-run.ts` を通す**（#229）。朝の見通し・先回りの提案・
-  お知らせの選定・話題は `runCodexRecorded()` が「呼ぶ → 使用量を残す →
-  打ち切り・失敗を投げる」までを行う。違いは引数（`feature`・`label`・`model`・`timeoutMs`）と、
-  投げられたものをどう扱うかだけで、後者は呼び出し側に残してある（お知らせ選定は `lastRuns` を更新せず戻り、
-  朝の見通しはその日の記録を残さない）。
-  **使用量は失敗より先に残す**（読めない形で返ってきた回も量は使い終わっている）。**新しい経路を
-  足すときは `runCodexExec()` を直接呼ばず、ここを通す**——記録の書き忘れを塞ぐ。
-  打ち切り・失敗の判定（`throwIfCodexFailed()`）はDBに触れない純粋な関数で `codex.ts` にあり、
-  `test/codex-failure.test.ts` が文言を固定する（ログにそのまま出る）。**プロンプトの文面は
-  この関数の外で組み立てて渡す**——1文字でも変わるとCodexのキャッシュが一度外れる
+- **LLMを呼ぶ経路は `runLlmRecorded()`（`src/lib/llm/run.ts`）を通す**（#229・#1302）。「呼ぶ → 使用量を残す →
+  打ち切り・失敗を投げる」までを行う。違いは引数（`feature`・`label`・`model`・`timeoutMs`）と、投げられたものをどう扱うかだけで、
+  後者は呼び出し側に残してある。**使用量は失敗より先に残す**（読めない形で返ってきた回も量は使い終わっている）。
+  **新しい経路もアダプターや `runLlm()` を直接呼ばず、ここを通す**——記録の書き忘れを塞ぐ。
+  打ち切り・失敗の判定（`throwIfLlmFailed()`）はDBに触れない純粋な関数で `src/lib/llm/types.ts` にあり、
+  `test/llm-failure.test.ts` が文言を固定する（ログにそのまま出る）。**プロンプトの文面はこの関数の外で組み立てて渡す**
+  ——1文字でも変わるとCodexのキャッシュが一度外れる
 - **`inputTokens` はキャッシュに載らなかった残りだけを指す**（#56）。入力ぶんの合計は
   `inputTokens + cacheReadTokens + cacheWriteTokens`
 - **`src/lib/usage.ts` はサーバー専用。** Prismaを引き込むため、クライアントコンポーネントから
@@ -691,7 +695,7 @@ issue-deckの共有トークンAPIから実行時に取る**（`src/lib/shared-t
 
 ### モデル画面の使用量グラフ（#945）
 
-モデル画面（`/models`）の上部に、利用者自身の `ApiUsage` を日本時間の日付×用途で積んだ棒グラフ（7／14／30日。棒を押すとその日の内訳）を出す。**金額は公開API価格での換算の目安として出す**（#996。Codexはサブスク定額で実請求は無い。単価は StatusHub の `src/lib/ai-app-usage/models.ts` の写しを `src/lib/model-pricing.ts` に持つ二重管理で、StatusHub 側が変わったら直す。単価の無いモデル〔`gpt-6-astra`〕は金額に含めず「単価未確認」と出す。円換算は固定レート150円）。
+モデル画面（`/models`）の上部に、利用者自身の `ApiUsage` を日本時間の日付×用途で積んだ棒グラフ（7／14／30日。棒を押すとその日の内訳）を出す。**金額は公開API価格での換算の目安として出す**（#996。Codexはサブスク定額で実請求は無い。単価は StatusHub の `src/lib/ai-app-usage/models.ts` の写しをモデル一覧（`src/lib/llm/catalog.ts`。#1302）に持つ二重管理で、StatusHub 側が変わったら直す。単価の無いモデル〔`gpt-6-astra`〕は金額に含めず「単価未確認」と出す。円換算は固定レート150円）。
 
 - 集計は純粋な `src/lib/usage-daily.ts`（`test/usage-daily.test.ts`）、DBの取り出しは `dailyUsageRows()`（`usage.ts`）、画面は `src/components/models/usage-chart.tsx`（依存は足さずdivで描く）。取得に失敗してもモデルの選択は開ける
 - 「その他」の行の下には機能名ごとの内訳を出す（#1252。`otherBreakdown()`。名前は `USAGE_FEATURE_LABELS`、対応表に無い値は「機能の記録なし」）。**Hermesのチャットは「その他」に含めず独立した系列**（棒の色は紫。系列はニュース・メールの分析・メールの判定・Hermesのチャット・その他の5つ）
@@ -763,7 +767,7 @@ ops-dashboardの「アプリ別のAI利用」（ops-dashboard#325）が、`GET /
   印を前回の記録へ戻す。朝の見通しの `inFlight` と同じ形
 - **`--search` は `exec` のサブコマンドではなく `codex` 本体の引数。** `codex exec --help` には
   出ず、`codex --help` にだけ出る。`spawn` の引数は `["--search", "exec", ...]` の順
-  （`runCodexExec({ search: true })`）。読み取り専用のサンドボックスと両立する
+  （`runCodexExec({ webSearch: true })`）。読み取り専用のサンドボックスと両立する
 - **`--search` 付きでは「調べます」の一言が別の `agent_message` として先に届く**（実測）。
   `CodexResult.text` はそれも連結するので、形を決めて読み取る経路は `messages` の最後の1件を読む。
   JSONLには `web_search` の `item.started` / `item.completed` も混ざる（`id` キーが重複した行だが
@@ -1330,7 +1334,7 @@ CI専用のプレースホルダーでよい。
   `isInternalPath()` / `safeInternalPath()`・`safeNoticeUrl()`・`public/sw.js` の `safeTarget()`
   との一致・`readJsonObject()`（#262）・`buildAiUsageReport()` /
   `hasValidBearer()`（`ai-usage-report.ts`・`bearer-auth.ts`。使用量APIの組み立てとBearer検証。#297）・
-  `throwIfCodexFailed()`（`codex.ts`。Codexの打ち切り・失敗の文言。#229）。**PrismaやSupabaseへ触れる
+  `throwIfLlmFailed()`（`llm/types.ts`。打ち切り・失敗の文言。#229）。**PrismaやSupabaseへ触れる
   モジュールはimportしない**（テストからDBへ繋がない）。**DBに触れるモジュールの中にある計算を
   テストしたいなら、純粋な関数として別ファイルへ切り出す**。生成物を実行時にimportするだけのものは素のNodeでも読める
 - **入力の表は `test/cases.ts` に1つだけ置き、3か所に流す。** `sw.js` は `node:vm` で読み込んで
