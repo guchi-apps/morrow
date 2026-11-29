@@ -142,6 +142,10 @@ export const MCP_PRESETS: McpPreset[] = [
       "commit_salary",
       // #1211。追跡番号を既存タスクのメモへ書き足す（`TASK_MEMO_WRITE_TOOLS`）。メール画面で押したときだけ。
       "update_task",
+      // #1258。買い物リストの追加と購入済み。Hermesがmorrow profileの許可リストで呼ぶだけで、Morrowのサーバーは呼ばない
+      // （そのためOAuthのscope `shopping:*` も求めない）。
+      "add_shopping_item",
+      "mark_shopping_item_purchased",
     ],
     // #366。読み取り・疎通確認だけの道具。AIDEが道具を足しても、ここへ足すまでは
     // 書き込みを渡さない回に見えない。足すときは道具の説明文が「読み取りだけ」と言えるか確かめる。
@@ -175,6 +179,8 @@ export const MCP_PRESETS: McpPreset[] = [
       "list_claude_sessions",
       "get_garbage_collection",
       "get_printer_status",
+      // #1258。固定の買い物リストの未購入を読むだけ
+      "list_shopping_items",
     ],
   },
   {

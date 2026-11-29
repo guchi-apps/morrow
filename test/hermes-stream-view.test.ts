@@ -216,6 +216,40 @@ describe("道具の表示名", () => {
     assert.ok(argLines({ memo: "あ".repeat(200) })[0].value.endsWith("…"));
   });
 
+  it("買い物リスト（#1258）の道具は表示名を持ち、結果カードに項目と変えなかった理由を出す", () => {
+    assert.equal(toolLabel("mcp_aide_list_shopping_items"), "買い物リストの確認");
+    assert.equal(toolLabel("mcp_aide_add_shopping_item"), "買い物リストに追加");
+    assert.equal(toolLabel("mark_shopping_item_purchased"), "買い物リストを更新");
+    assert.ok(isAutoWriteTool("mcp_aide_add_shopping_item"));
+    assert.ok(isAutoWriteTool("mcp_aide_mark_shopping_item_purchased"));
+    assert.ok(!isAutoWriteTool("mcp_aide_list_shopping_items"));
+    assert.deepEqual(argLines({ name: "洗剤", category: "日用品", priority: "中", memo: "詰め替え" }), [
+      { label: "名称", value: "洗剤" },
+      { label: "メモ", value: "詰め替え" },
+      { label: "カテゴリ", value: "日用品" },
+      { label: "優先度", value: "中" },
+    ]);
+
+    // AIDEは結果を `content[].text` のJSON文字列で返す
+    const wrap = (body: unknown) => ({ content: [{ type: "text", text: JSON.stringify(body) }], isError: false });
+    const item = { id: "11111111-1111-4111-8111-111111111111", name: "牛乳", purchased: false };
+    assert.equal(resultSummary(wrap({ ok: true, created: true, item })), null);
+    assert.equal(resultSummary(wrap({ ok: true, created: false, item }))?.note, "同じ名前の未購入があるため、追加していません: 「牛乳」");
+    assert.equal(
+      resultSummary(wrap({ ok: true, created: false, dryRun: true, item: { name: "洗剤" } }))?.note,
+      "下見だけで、追加していません: 「洗剤」",
+    );
+    assert.equal(resultSummary(wrap({ ok: true, changed: true, item: { ...item, purchased: true } }))?.note, "「牛乳」を購入済みにしました");
+    assert.equal(resultSummary(wrap({ ok: true, changed: false, item: { ...item, purchased: true } }))?.note, "「牛乳」はすでに購入済みです");
+    assert.equal(resultSummary(wrap({ ok: true, changed: true, item }))?.note, "「牛乳」を未購入にしました");
+
+    // `ok:false` は `isError` が立たなくても失敗にする
+    const failed = wrap({ ok: false, kind: "not_found", reason: "買い物リストにその項目はありません" });
+    assert.ok(resultFailed(failed));
+    assert.equal(resultSummary(failed)?.failure, "買い物リストにその項目はありません");
+    assert.equal(resultSummary(failed)?.note, null);
+  });
+
   it("結果が失敗に見えるか。形が分からなければ失敗にしない", () => {
     assert.ok(resultFailed({ isError: true }));
     assert.ok(resultFailed('{"error":"x"}'));
