@@ -199,6 +199,18 @@ export async function callSalaryWriteToolJson(
 }
 
 /**
+ * チャットの添付画像をIssueDeckの画像置き場へ保存する（#1282）。利用者が送信前に「Issueに貼る」をオンにした回だけ呼ぶ。
+ * **引数は `dataBase64`・`mimeType` に固定する。** 保存した画像はこの経路から消せない。
+ */
+export async function callIssueImageUploadToolJson(
+  server: ConnectedServer,
+  args: { dataBase64: string; mimeType: string },
+): Promise<ToolJson> {
+  // AIDEからIssueDeckへの送信は30秒まで待つので、それより長く待つ
+  return callTool(server, "upload_issue_image", { dataBase64: args.dataBase64, mimeType: args.mimeType }, 40_000);
+}
+
+/**
  * Hermesの提案（#748）を利用者が承認したあとだけ、Morrowのサーバーが呼ぶ書き込みの許可リスト。
  * メール用（上）とは型を分けてあり、広げても `callWriteToolJson()` の3本は変わらない。
  * `docs/hermes-actions.md` の「取り消せない書き込み」の表と揃える。
@@ -210,6 +222,7 @@ export const HERMES_WRITE_TOOLS = [
   "add_subscription_price",
   "update_subscription",
   "record_subscription_cancellation",
+  "create_issue",
 ] as const;
 export type HermesWriteTool = (typeof HERMES_WRITE_TOOLS)[number];
 

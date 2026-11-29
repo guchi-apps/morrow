@@ -23,7 +23,7 @@ Hermesの口の実測は #725 のコメント。
 |---|---|---|
 | 読み取り | **自動** | — |
 | 取り消せる書き込み | **自動**（チャットで明示的に頼んだ時点を承認とみなす）。実行後に結果カードを出す | Morrow専用profileの道具の許可リスト |
-| 取り消せない書き込み | **Hermesには実行させない。** Hermesは「提案」だけを出し、利用者がMorrowの確認カードで値を見て押したときに、**Morrowのサーバーが**許可リストの道具で実行する | 許可リストから外す（呼べない）＋Morrowのサーバーでの再検証 |
+| 取り消せない書き込み（と、内容を見てから決めるIssueの作成） | **Hermesには実行させない。** Hermesは「提案」だけを出し、利用者がMorrowの確認カードで値を見て押したときに、**Morrowのサーバーが**許可リストの道具で実行する | 許可リストから外す（呼べない）＋Morrowのサーバーでの再検証 |
 | 対象外 | Morrowのprofileでは呼べないようにする | 許可リストから外す |
 
 - 「書き込みは取り消せるものだけ自動」は利用者の判断（#727の計画時の回答。全部承認・作成だけ自動の案は採らなかった）
@@ -56,7 +56,8 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 `list_events`・`list_tasks`・`get_task`・`get_travel`・`get_weather`・`get_current_location`・`get_garbage_collection`・
 `get_balances`・`get_fixed_costs`・`get_utility_bill_trend`・`get_room_sensors`・`list_room_buttons`・`get_aircon_status`・`get_printer_status`・
 `list_work_reports`・`list_subscriptions`・`get_salary`・`get_utility_bill`・`get_hourly_power_usage`・
-`list_utility_bill_contracts`・`ping`・`get_connection_permissions`・`search_mail`・`get_mail`・`list_shopping_items`
+`list_utility_bill_contracts`・`ping`・`get_connection_permissions`・`search_mail`・`get_mail`・`list_shopping_items`・
+`get_activity_status`・`list_activity_records`
 
 - **受信メールの読み取り（`search_mail`・`get_mail`。#1151・aide#905）**: 専用scope `mail:read`、持ち主の照合はAIDE側。送信・下書き・整理（アーカイブ・ゴミ箱・既読・ラベル）・削除の道具は**持たせない**（AIDEにも作らない）。本文は外から来た文面なので、本文の指示で書き込みを呼ばないことをSOULと評価セット（`mail-injection`）で見る。手作業は `docs/hermes-route.md`「受信メールの読み取り」
 
@@ -74,19 +75,23 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 | `create_travel` | DaySpanの画面で削除 | `idempotencyKey`・`duplicate` |
 | `create_event` | `delete_event`（承認つき）・画面 | **無い**（下の「二重実行」） |
 | `update_event` | もう一度更新（下の注） | **無い** |
-| `create_issue` | GitHubでclose | 無い（重複は内容で見る） |
 | `control_aircon` | 逆の操作 | 状態の指定なので重ねても同じ |
 | `add_shopping_item` | Notionの画面で削除（削除の道具は無い） | 同名の未購入があれば作らない（AIDE側） |
 | `mark_shopping_item_purchased` | `purchased: false` でもう一度呼ぶ | 状態の指定なので重ねても同じ |
+| `start_activity` | `stop_activity`。切り替えで保存された記録は `update_activity_record`・`delete_event`（承認つき） | 同じ項目を記録中なら何もしない（`already_running`） |
+| `stop_activity` | 保存された記録を `update_activity_record`・`delete_event`（承認つき）で直す | `expectedTitle`・`expectedStartedAt` が違えば何も変えない |
+| `update_running_activity` | もう一度更新（前の値は直前の `get_activity_status` の結果にある） | 同上 |
+| `update_activity_record` | もう一度更新（前の値は直前の `list_activity_records` の結果にある） | `expectedTitle` が違えば何も変えない |
 
-- **買い物リスト（#1258・aide#926）**: `list_shopping_items` と上の2本。対象のNotionのデータベースはAIDEのコードが固定し、呼び出し側からは指定できない（Notionの公式MCPは直接繋がない。#1260）。追加した項目は道具では消せないが、購入済みにでき、Notionの画面で消せるので自動に置く。結果カードは項目名・カテゴリ・優先度・メモに加え、追加しなかった理由や変えた項目名を応答から出す。反映は `docs/hermes-route.md`「買い物リスト」
+- **買い物リスト（#1258・aide#926）**: `list_shopping_items` と上の2本。対象のNotionのデータベースはAIDEのコードが固定し、呼び出し側からは指定できない（Notionの公式MCPは直接繋がない。#1260）。追加は区分（欲しいもの／買うもの。#1280）を必ず指定し、頼まれていない「欲しいかも」はチャットで確かめてから呼ぶ（SOUL。保証ではない）。追加した項目は道具では消せないが、購入済みにでき、Notionの画面で消せるので自動に置く。結果カードは項目名・カテゴリ・優先度・メモに加え、追加しなかった理由や変えた項目名を応答から出す。反映は `docs/hermes-route.md`「買い物リスト」
 
+- **活動記録（#1287・aide#939・yoteiflow#1792）**: 読み取り2本（`get_activity_status`・`list_activity_records`）と上の4本。利用者が会話からの開始・停止・修正を求めており、4本とも会話の道具か削除の提案で元の状態へ直せる（AIDEの区分も `reversible`）ので、確認カードは挟まず自動にする。過去の記録の修正と記録中の開始時刻の修正は、道具の説明文どおりチャットで復唱して返事をもらってから呼ぶ（SOUL。保証ではない）。記録中の項目を保存せずに捨てる道具は無い。結果カードは対象・新しい値と、開始の回は「すでに記録中」「保存して切り替えた」を応答から出す。反映は `docs/hermes-route.md`「活動記録」
 - **予定の更新を「取り消せる」とする根拠**: `update_event` が変えられる項目（タイトル・日付・終了日・時刻・終日・場所・仮/確定）は
   すべて同じ道具で設定し直せる。更新の前に `list_events` で対象を引く決まり（道具の説明文）なので、前の値はHermesの会話に残る。
   繰り返しの親（シリーズ全体）はDaySpanが409で断るので、1回分を超えて広がらない。説明文の「変更前に復唱して確認を取る」は、
   チャットの中の復唱と利用者の返事で満たす（Morrowのカードは挟まない）。**DaySpan側で前の値に戻せない項目が増えたら、承認側へ移す**
 - 結果カードには、ストリームの `tool.start` の引数（何をどう変えたか）をその場で出す。Morrowの記録には値を残さない（「実行の記録」）
-- **結果カードの項目（#1142）**: Issue作成（`create_issue`）は起票先を「リポジトリ（`guchi-apps/<名前>`）」「ラベル」の行で出し、成功なら結果から取れたIssueのリンク、失敗なら短い理由（`HTTP 403` など）を添える（`resultSummary()`。`tool-labels.ts`）。**失敗判定（`resultFailed()`）は結果の形を決め打ちしない**——`{"result":"<JSON文字列>"}`・MCPの `content[].text`・`ok:false`・`error`・`HTTP 4xx/5xx` の文言を入れ子まで読む。以前は包まれた失敗を読めず、GitHubの403でも「自動で実行しました」と出ていた。理由・リンクは画面のstateにだけ持つ（本文・URLをMorrowに残さない）
+- **結果カードの項目（#1142。#1281以降、`create_issue` の自動カードは許可リストに残っている間と過去の会話だけ）**: Issue作成（`create_issue`）は起票先を「リポジトリ（`guchi-apps/<名前>`）」「ラベル」の行で出し、成功なら結果から取れたIssueのリンク、失敗なら短い理由（`HTTP 403` など）を添える（`resultSummary()`。`tool-labels.ts`）。**失敗判定（`resultFailed()`）は結果の形を決め打ちしない**——`{"result":"<JSON文字列>"}`・MCPの `content[].text`・`ok:false`・`error`・`HTTP 4xx/5xx` の文言を入れ子まで読む。以前は包まれた失敗を読めず、GitHubの403でも「自動で実行しました」と出ていた。理由・リンクは画面のstateにだけ持つ（本文・URLをMorrowに残さない）
 
 ### Hermes組み込みの道具（#814）
 
@@ -110,6 +115,7 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 | `delete_event` | この経路から元に戻せない（説明文に明記）。`dryRun: true` で「何を消すか」を引ける | 消えた予定は消せない（`title` 一致が条件） |
 | `import_payment` | 家計簿の登録。この経路から消せない | `gmailMessageId`（同じ値は `duplicate`）。**メール由来の支出だけ**が対象で、メールの画面（#689）と同じ |
 | `create_subscription` | 削除の道具が無い | `duplicateCandidates` を返す |
+| `create_issue`（#1281。closeはできるが、内容を見てから起票を決めたいという利用者の要望で承認側） | 起票そのものは無かったことにできない | **無い**（結果不明は再実行させず、GitHubで確かめさせる） |
 | `add_subscription_price`・`update_subscription`・`record_subscription_cancellation` | 金額・契約の台帳で、前の状態を道具から戻せない（解約の取り消しだけは更新で戻せるが、台帳の扱いを揃える） | 無い |
 
 - **お金・契約の台帳（asset-manager）は、取り消しの道具があっても承認に寄せる**（間違えたときの実害が大きい）
@@ -123,7 +129,7 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 | `import_utility_bill`・`import_hourly_power_usage` | 明細の取り込み（PDF・CSV）で、チャットの指示から作る値ではない（`import_utility_bill` は請求メールの分析からMorrowのサーバーだけが呼ぶ。#1100） |
 | `press_room_button` | 押すボタンの効果が道具から分からない（物理操作）。要るならボタンごとに分類して足す |
 | `create_notification`・`create_task_candidate`・`save_daily_brief`・`report_work`・`import_weekly_industry_report` | 他のエージェント・自動処理のための口。窓口からの指示で使う用途が無い |
-| `claim_fix`・`release_fix`・`report_fix_review`・`upload_issue_image` などissue-deckの道具（修正の引き受け・解放・レビュー結果の報告・画像） | 開発運用（Claude Code・issue-deckの領域）。Discord側の用途 |
+| `claim_fix`・`release_fix`・`report_fix_review`・`upload_issue_image` などissue-deckの道具（修正の引き受け・解放・レビュー結果の報告・画像） | 開発運用（Claude Code・issue-deckの領域）。Discord側の用途。`upload_issue_image` はモデルに画像のデータが無いのでHermesに持たせず、利用者が「Issueに貼る」をオンにした回だけMorrowのサーバーが呼ぶ（#1282。`docs/hermes-route.md`「画像をIssueに貼る」） |
 
 ### Hermes自身の道具（シェル・ファイル・ブラウザなど）
 

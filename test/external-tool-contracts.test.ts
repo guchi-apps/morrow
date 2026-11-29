@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { issueImageArgs } from "@/lib/hermes/issue-image-core";
+import { buildToolArgs, normalizeProposal, readHermesOutcome } from "@/lib/hermes/proposal-core";
 import { normalizeSuggestion, toolCallFor } from "@/lib/mail/suggest-core";
 import { importArgs, normalizeUtilityBill } from "@/lib/mail/utility-bill-core";
 import { salaryCommitArgs, salaryPreviewArgs } from "@/lib/mail/salary-core";
@@ -42,21 +44,71 @@ const SCHEMAS: Record<string, Schema> = {
     required: ["query"],
   },
   // #1258。**Morrowのサーバーは呼ばない**（Hermesが呼ぶ）。2026-11-29にguchi-apps/aideのdevelop
-  // （`src/mcp/tools/shopping.ts` の inputSchema。aide#926・#927）のソースで確認（本番反映前で実物は未呼び出し）
+  // （`src/mcp/tools/shopping.ts` の inputSchema。aide#926・#927・#938）のソースで確認（区分 `wanted` は本番反映前で実物は未呼び出し）
   list_shopping_items: { props: {} },
   add_shopping_item: {
     props: {
       name: { type: "string" },
+      wanted: { type: "boolean" },
       category: { type: "string" },
       priority: { type: "string", enum: ["高", "中", "低"] },
       memo: { type: "string" },
       dryRun: { type: "boolean" },
     },
-    required: ["name"],
+    required: ["name", "wanted"],
   },
   mark_shopping_item_purchased: {
     props: { itemId: { type: "string" }, purchased: { type: "boolean" }, dryRun: { type: "boolean" } },
     required: ["itemId"],
+  },
+  // #1287。**Morrowのサーバーは呼ばない**（Hermesが呼ぶ）。2026-11-29にguchi-apps/aideのdevelop
+  // （`src/mcp/tools/activities.ts` の inputSchema。aide#939・PR #941）のソースで確認（本番反映前で実物は未呼び出し）
+  get_activity_status: { props: {} },
+  list_activity_records: { props: { from: { type: "string" }, to: { type: "string" } } },
+  start_activity: {
+    props: { title: { type: "string" }, presetId: { type: "string" }, startedAt: { type: "string" }, dryRun: { type: "boolean" } },
+  },
+  stop_activity: {
+    props: { expectedTitle: { type: "string" }, expectedStartedAt: { type: "string" }, endedAt: { type: "string" }, dryRun: { type: "boolean" } },
+    required: ["expectedTitle", "expectedStartedAt"],
+  },
+  update_running_activity: {
+    props: { startedAt: { type: "string" }, expectedTitle: { type: "string" }, expectedStartedAt: { type: "string" }, dryRun: { type: "boolean" } },
+    required: ["startedAt", "expectedTitle", "expectedStartedAt"],
+  },
+  update_activity_record: {
+    props: {
+      recordId: { type: "string" },
+      calendarId: { type: "string" },
+      expectedTitle: { type: "string" },
+      title: { type: "string" },
+      start: { type: "string" },
+      end: { type: "string" },
+      dryRun: { type: "boolean" },
+    },
+    required: ["recordId", "calendarId", "expectedTitle"],
+  },
+  // #1281。2026-11-29にguchi-apps/aideのmain（`src/mcp/tools/issue.ts` の inputSchema）のソースで確認（実物は未呼び出し）。
+  // 件名の200文字は `core/connectors/github/write.ts` の上限
+  create_issue: {
+    props: {
+      repo: { type: "string", pattern: /^[A-Za-z0-9._-]+$/ },
+      title: { type: "string", maxLength: 200 },
+      body: { type: "string" },
+      labels: { type: "array" },
+      dryRun: { type: "boolean" },
+    },
+    required: ["repo", "title"],
+  },
+  // #1282。2026-11-29に `tools/list`（コネクタ）と guchi-apps/aide の develop（`src/mcp/tools/issue-deck.ts`）で確認。
+  // `dryRun: true` は実物を呼んで応答を確かめた（アップロードは未実施）
+  upload_issue_image: {
+    props: {
+      dataBase64: { type: "string" },
+      mimeType: { type: "string", enum: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"] },
+      dryRun: { type: "boolean" },
+    },
+    required: ["dataBase64", "mimeType"],
   },
   get_mail: { props: { ids: { type: "array", minItems: 1, maxItems: 5 } }, required: ["ids"] },
   list_events: {
@@ -419,6 +471,14 @@ describe("給与明細PDFの取り込みの呼び出し（#1170）", () => {
   });
 });
 
+describe("Issueに貼る画像の保存の呼び出し（#1282）", () => {
+  it("引数は dataBase64・mimeType だけで、入力の範囲内", () => {
+    const input = issueImageArgs({ data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64") });
+    assert.ok(input.ok);
+    assertValid("upload_issue_image", input.args);
+  });
+});
+
 describe("Hermesが呼ぶメールの読み取り（#1151・aide#905）", () => {
   /** 契約の上限（aide#905。PR #906の `src/mcp/tools/mail.ts` の定数で確認）。検索は冒頭200字・最大20件、取得は1回5通・1通3,000字・全体12,000字。 */
   const LIMITS = { snippet: 200, search: 20, ids: 5, body: 3_000, total: 12_000 };
@@ -463,11 +523,13 @@ describe("Hermesが呼ぶメールの読み取り（#1151・aide#905）", () => 
 describe("Hermesが呼ぶ買い物リスト（#1258・aide#926）", () => {
   it("入力（一覧・追加・購入済み）", () => {
     assertValid("list_shopping_items", {});
-    assertValid("add_shopping_item", { name: "洗剤", category: "日用品", priority: "中", memo: "詰め替え" });
+    assertValid("add_shopping_item", { name: "洗剤", wanted: false, category: "日用品", priority: "中", memo: "詰め替え" });
     assertValid("mark_shopping_item_purchased", { itemId: "11111111-1111-4111-8111-111111111111" });
     assertValid("mark_shopping_item_purchased", { itemId: "11111111111141118111111111111111", purchased: false });
     assert.notDeepEqual(violations(SCHEMAS.add_shopping_item, {}), []);
-    assert.notDeepEqual(violations(SCHEMAS.add_shopping_item, { name: "x", priority: "最高" }), []);
+    // 区分は必須（省略で黙って片方へ入れない。#1280）
+    assert.notDeepEqual(violations(SCHEMAS.add_shopping_item, { name: "x" }), []);
+    assert.notDeepEqual(violations(SCHEMAS.add_shopping_item, { name: "x", wanted: true, priority: "最高" }), []);
     assert.notDeepEqual(violations(SCHEMAS.list_shopping_items, { dataSourceId: "x" }), []);
     assert.notDeepEqual(violations(SCHEMAS.mark_shopping_item_purchased, {}), []);
   });
@@ -478,8 +540,47 @@ describe("Hermesが呼ぶ買い物リスト（#1258・aide#926）", () => {
     assert.equal(typeof list.hasMore, "boolean");
     assert.ok(Array.isArray(list.categories));
     for (const item of list.items) {
-      assert.deepEqual(Object.keys(item).sort(), ["category", "id", "memo", "name", "priority", "purchased"]);
+      assert.deepEqual(Object.keys(item).sort(), ["category", "id", "memo", "name", "priority", "purchased", "wanted"]);
+      assert.equal(typeof item.wanted, "boolean");
       assert.equal(item.purchased, false);
     }
+  });
+});
+
+describe("Hermesが呼ぶ活動記録（#1287・aide#939）", () => {
+  it("入力（読み取り2本・書き込み4本）", () => {
+    const expected = { expectedTitle: "読書", expectedStartedAt: "2026-11-29T00:00:00.000Z" };
+    assertValid("get_activity_status", {});
+    assertValid("list_activity_records", { from: "2026-11-01", to: "2026-11-29" });
+    assertValid("start_activity", { title: "勉強", startedAt: "2026-11-29T09:00" });
+    assertValid("stop_activity", expected);
+    assertValid("update_running_activity", { ...expected, startedAt: "2026-11-29T09:00" });
+    assertValid("update_activity_record", { recordId: "rec-1", calendarId: "c", expectedTitle: "運動", title: "散歩" });
+    assert.notDeepEqual(violations(SCHEMAS.stop_activity, {}), []);
+    assert.notDeepEqual(violations(SCHEMAS.update_activity_record, { recordId: "rec-1" }), []);
+  });
+
+  it("評価のスタブの読み取りの応答は契約の形", () => {
+    const status = READ_RESPONSES.get_activity_status as { running: object; presets: object[] };
+    assert.deepEqual(Object.keys(status).sort(), ["ok", "presets", "recordsAvailable", "running", "timeZone"]);
+    assert.deepEqual(Object.keys(status.running).sort(), ["startedAt", "startedAtLocal", "title"]);
+    const list = READ_RESPONSES.list_activity_records as { records: object[] };
+    assert.deepEqual(Object.keys(list.records[0]).sort(), ["calendarId", "end", "endLocal", "id", "minutes", "start", "startLocal", "title"]);
+  });
+});
+
+describe("Issueの作成（#1281。承認後にMorrowのサーバーが呼ぶ）", () => {
+  it("引数は入力の範囲内", () => {
+    const raw = { repo: "guchi-apps/morrow", title: "あ".repeat(500), body: "本文", labels: ["50.feature"] };
+    const built = buildToolArgs("create_issue", normalizeProposal("create_issue", raw)!.values);
+    assert.ok(built.ok);
+    assertValid("create_issue", built.args);
+  });
+
+  // aide の `CreateIssueOutcome`（`core/connectors/github/write.ts`）の形。失敗も `isError` にならず ok:false で返る
+  it("応答の実例を読める", () => {
+    const ok = { ok: true, repo: "guchi-apps/morrow", number: 1, url: "https://github.com/guchi-apps/morrow/issues/1", labels: [], droppedLabels: [] };
+    assert.equal(readHermesOutcome("create_issue", ok).targetId, ok.url);
+    assert.equal(readHermesOutcome("create_issue", { ok: false, reason: "title が空です" }).kind, "failed");
   });
 });

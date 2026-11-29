@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { buildAnalyzePrompt, parseAnalyzeReply } from "@/lib/mail/analyze-core";
-import { parseChatReply } from "@/lib/mail/chat-core";
 import { SUGGEST_RULES, normalizeSuggestion, toolCallFor, type Suggestion } from "@/lib/mail/suggest-core";
 import { syncUtilityBill, type UtilityBillIo } from "@/lib/mail/utility-bill";
 import { McpCallError } from "@/lib/mcp/direct-call";
@@ -222,9 +221,8 @@ describe("家計簿への取り込みの使用量（#1202）", () => {
     assert.equal("usage" in other, false);
   });
 
-  it("指示・承認の経路: モデルが返した使用量を揃え、items を外す。電気・ガス以外の使用量は内訳を残す", () => {
-    const parsed = parseChatReply(JSON.stringify({ reply: "取り込みます。", recommended: "payment", suggestions: [payment({ ...itemized, usage: "1,250 kWh" })] }))!;
-    const args = argsOf(parsed.suggest.suggestions[0]!);
+  it("承認の経路: モデルが返した使用量を揃え、items を外す。電気・ガス以外の使用量は内訳を残す", () => {
+    const args = argsOf(normalizeSuggestion("payment", { ...itemized, usage: "1,250 kWh" })!);
     assert.equal(args.usage, "1250kWh");
     assert.equal("items" in args, false);
     const fuel = argsOf(normalizeSuggestion("payment", { ...itemized, usage: "35.2L" })!);

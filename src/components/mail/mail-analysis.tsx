@@ -19,12 +19,27 @@ import { type BalanceCheck, type CardCheck } from "@/lib/mail/withdrawal-core";
  * メールのAI分析（#766）。開いた時点で自動で要約と処理の提案を取り（`POST /api/mail/flow/analyze`。Codexは1回）、
  * 1枚のカードに並べる。提案の行には入力欄を出さず、押すとハーフモーダル（`FlowSheet`）が開く。
  * 以前の「📝 要約する」（#717）と「✨ このメールをどうする？」（#689）の2つのボタンを置き換えた。
- * カードの末尾に、本文への指示（#784。`MailChat`）を置く。提案の行の状態とハーフモーダルは両方で共有する（`useFlowCards`）。
+ * カードの末尾に、Hermesのチャットで頼む入口（#1284。`MailChat`。#784のCodexの指示を置き換えた）を置く。Hermesのprofileの持ち主だけ。
  * 型だけをimportする（`*-core.ts` の値は読み込まない）。
  */
 
 
-export function MailAnalysis({ id, registeredKinds, registeredKeys = [], receiptState = null, linkedKeys = [] }: { id: string; registeredKinds: string[]; registeredKeys?: string[]; receiptState?: ReceiptState | null; linkedKeys?: string[] }) {
+export function MailAnalysis({
+  id,
+  registeredKinds,
+  registeredKeys = [],
+  receiptState = null,
+  linkedKeys = [],
+  chatEnabled = false,
+}: {
+  id: string;
+  registeredKinds: string[];
+  registeredKeys?: string[];
+  receiptState?: ReceiptState | null;
+  linkedKeys?: string[];
+  /** Hermesのチャットで頼む入口を出すか（profileの持ち主だけ。#1284） */
+  chatEnabled?: boolean;
+}) {
   const [loading, setLoading] = useState(true);
   const [waiting, setWaiting] = useState<"busy" | "network" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -248,7 +263,7 @@ export function MailAnalysis({ id, registeredKinds, registeredKeys = [], receipt
         </>
       )}
 
-      <MailChat id={id} analyzing={loading} flow={flow} />
+      {chatEnabled && <MailChat id={id} kinds={cards.map((card) => card.kind)} />}
 
       {flow.sheet}
     </section>

@@ -18,6 +18,8 @@ export const HERMES_PROPOSAL_TOOLS = [
   "add_subscription_price",
   "update_subscription",
   "record_subscription_cancellation",
+  // #1281。起票はcloseできるが、利用者が内容を見てから決める（ボタンを押すまで作らない）
+  "create_issue",
 ] as const;
 export type HermesProposalTool = (typeof HERMES_PROPOSAL_TOOLS)[number];
 
@@ -43,6 +45,7 @@ export const PROPOSAL_LABELS: Record<HermesProposalTool, string> = {
   add_subscription_price: "サブスクの料金改定",
   update_subscription: "サブスクの契約情報の更新",
   record_subscription_cancellation: "サブスクの解約の記録",
+  create_issue: "Issueの作成",
 };
 
 export function idempotencyKeyFor(proposalId: string): string {
@@ -54,7 +57,7 @@ export function idempotencyKeyFor(proposalId: string): string {
  * - 家計簿: `gmailMessageId`（同じ値は `duplicate`）
  * - 予定の削除: `title` 一致が条件（消えた予定は消せない）
  * - サブスクの登録: `duplicateCandidates`（同名があれば登録しない）
- * 料金改定・契約更新・解約の記録には防ぐ手段が無いので、自動では再試行せず利用者に確かめさせる。
+ * 料金改定・契約更新・解約の記録・Issueの作成には防ぐ手段が無いので、自動では再試行せず利用者に確かめさせる。
  */
 export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
   delete_event: true,
@@ -63,6 +66,7 @@ export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
   add_subscription_price: false,
   update_subscription: false,
   record_subscription_cancellation: false,
+  create_issue: false,
 };
 
 /** 取り消せない書き込みの確認で「削除」と分かる赤い見た目にするか。 */
@@ -73,11 +77,13 @@ export const DANGEROUS: Record<HermesProposalTool, boolean> = {
   add_subscription_price: false,
   update_subscription: false,
   record_subscription_cancellation: false,
+  create_issue: false,
 };
 
 // ---- 項目の定義 ----
 
-type FieldKind = "text" | "int" | "number" | "date" | "bool" | "enum";
+/** `repo`＝guchi-apps配下のリポジトリ名、`multiline`＝改行を残す本文、`labels`＝カンマ区切りで持つラベル名（#1281）。 */
+type FieldKind = "text" | "int" | "number" | "date" | "bool" | "enum" | "repo" | "multiline" | "labels";
 export type FieldValue = string | number | boolean | null;
 export type FieldValues = Record<string, FieldValue>;
 
@@ -113,7 +119,20 @@ const PRICE_FIELDS: FieldSpec[] = [
   date("effectiveFrom", "適用開始日", true),
 ];
 
+/** 起票先のowner。AIDEの `create_issue` はownerを含まない名前だけを受ける。 */
+export const ISSUE_OWNER = "guchi-apps";
+/** AIDEは件名を200文字まで受ける。切ったときの「…」を足して200に収める。 */
+const ISSUE_TITLE_MAX = 199;
+/** AIDEが本文を切る長さ。 */
+const ISSUE_BODY_MAX = 20_000;
+
 const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
+  create_issue: [
+    { key: "repo", label: "リポジトリ", kind: "repo", required: true, editable: true, max: 100 },
+    text("title", "件名", true, ISSUE_TITLE_MAX),
+    { key: "body", label: "内容", kind: "multiline", required: false, editable: true, max: ISSUE_BODY_MAX },
+    { key: "labels", label: "ラベル", kind: "labels", required: false, editable: true },
+  ],
   delete_event: [id("eventId", "予定のid"), id("calendarId", "カレンダーのid"), id("title", "予定のタイトル")],
   import_payment: [
     id("gmailMessageId", "元メールのid"),
@@ -190,6 +209,26 @@ function coerce(spec: FieldSpec, raw: unknown): FieldValue {
     }
     case "date":
       return validDate(raw);
+    case "repo": {
+      if (typeof raw !== "string") return null;
+      const trimmed = raw.trim();
+      const name = trimmed.startsWith(`${ISSUE_OWNER}/`) ? trimmed.slice(ISSUE_OWNER.length + 1) : trimmed;
+      return /^[A-Za-z0-9._-]+$/.test(name) && !/^\.+$/.test(name) && name.length <= (spec.max ?? 100) ? name : null;
+    }
+    case "multiline": {
+      if (typeof raw !== "string") return null;
+      const cleaned = raw
+        .replace(/\r\n?/g, "\n")
+        .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
+        .trim()
+        .slice(0, spec.max ?? ISSUE_BODY_MAX);
+      return cleaned === "" ? null : cleaned;
+    }
+    case "labels": {
+      const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[,、]/) : [];
+      const names = parts.filter((p): p is string => typeof p === "string").map((p) => flattenText(p, 50)).filter((p) => p !== "");
+      return names.length > 0 ? [...new Set(names)].join(", ") : null;
+    }
     case "bool":
       return typeof raw === "boolean" ? raw : null;
     case "enum": {
@@ -263,6 +302,8 @@ export function buildToolArgs(
   for (const [key, value] of Object.entries(normalized.values)) {
     if (value !== null) args[key] = value;
   }
+  // ラベルは配列で渡す。空欄なら渡さない（AIDEの既定ラベルが付く）
+  if (tool === "create_issue" && typeof args.labels === "string") args.labels = args.labels.split(", ");
   if (tool === "import_payment") args.confidence = typeof args.confidence === "number" && args.confidence <= 1 ? args.confidence : 0.5;
   return { ok: true, args };
 }
@@ -355,6 +396,14 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
   const status = typeof json.status === "string" ? json.status : null;
   const failed = (code: string): ToolOutcome => ({ kind: "failed", code, targetId: null, reason: reasonOf(json) });
 
+  if (tool === "create_issue") {
+    // AIDEは起票できなかった回も `isError` にせず `{ok:false, reason}` を返す。形が読めない回は成功と言わない
+    if (json.ok === false) return failed("issueRejected");
+    if (json.ok !== true) return failed("issueUnreadable");
+    const url = typeof json.url === "string" ? (issueLinkOf(json.url)?.url ?? null) : null;
+    const dropped = Array.isArray(json.droppedLabels) && json.droppedLabels.length > 0;
+    return { kind: "done", code: dropped ? "issueCreatedLabelsDropped" : "issueCreated", targetId: url, reason: null };
+  }
   if (tool === "import_payment") {
     const receipt = idOf(json.receiptId);
     if (status === "imported") return { kind: "done", code: "imported", targetId: receipt, reason: null };
@@ -376,7 +425,21 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
   return { kind: "done", code: "updated", targetId: target, reason: null };
 }
 
+export type IssueLink = { url: string; label: string };
+
+/** 作成したIssueのリンク。guchi-appsのIssueのURLだけを通す。 */
+export function issueLinkOf(url: string | null | undefined): IssueLink | null {
+  const found = /^https:\/\/github\.com\/guchi-apps\/([A-Za-z0-9._-]+)\/issues\/(\d+)$/.exec(url ?? "");
+  return found ? { url: found[0], label: `${ISSUE_OWNER}/${found[1]} #${found[2]} を開く` } : null;
+}
+
+const ISSUE_UNKNOWN_TEXT = "結果を確認できませんでした。GitHubで作られたかを確かめてください（二重作成を避けるため、再実行はできません）。";
+
 const OUTCOME_TEXT: Record<string, string> = {
+  issueCreated: "Issueを作成しました。",
+  issueCreatedLabelsDropped: "Issueを作成しました。付けられなかったラベルがあるので、GitHubで確かめてください。",
+  issueRejected: "作成できませんでした。もう一度作るには、チャットで頼み直してください。",
+  issueUnreadable: "結果を読めませんでした。GitHubで作られたかを確かめてください。",
   imported: "家計簿へ取り込みました。",
   pendingReview: "取り込みました（Asset Managerで確認待ちです）。",
   duplicate: "取り込み済みでした。",
@@ -392,7 +455,8 @@ const OUTCOME_TEXT: Record<string, string> = {
   unknown_expired: "結果不明のまま期限が過ぎました。反映されたかを画面で確かめてください。",
 };
 
-export function outcomeMessage(status: ProposalStatus, outcome: string | null): string | null {
+export function outcomeMessage(status: ProposalStatus, outcome: string | null, tool?: HermesProposalTool): string | null {
+  if (tool === "create_issue" && (status === "unknown" || outcome === "unknown_expired")) return ISSUE_UNKNOWN_TEXT;
   if (status === "cancelled") return "取り下げました。";
   if (status === "expired") return outcome && OUTCOME_TEXT[outcome] ? OUTCOME_TEXT[outcome]! : "期限（1時間）が過ぎたため押せません。同じことをするなら頼み直してください。";
   if (status === "executing") return "実行しています。このまま閉じても続きます。";
@@ -432,6 +496,8 @@ export type ProposalView = {
   /** 「やめる」（取り下げ）を出すか。 */
   canCancel: boolean;
   message: string | null;
+  /** 作成したIssueへのリンク（#1281）。 */
+  link: IssueLink | null;
   /** 画面に出す理由（実行直後の応答でだけ入る。保存しない）。 */
   reason: string | null;
 };
@@ -442,6 +508,7 @@ export type ProposalRow = {
   status: string;
   expiresAt: Date;
   outcome: string | null;
+  targetId?: string | null;
   args: unknown;
 };
 
@@ -497,7 +564,8 @@ export function proposalView(row: ProposalRow): ProposalView | null {
     canExecute: live && missing.size === 0 && (!needsPreview || !!args?.preview),
     canRetry: status === "unknown" && RETRY_SAFE[tool] && !!args,
     canCancel: status === "pending" || status === "unknown",
-    message: outcomeMessage(status, row.outcome),
+    message: outcomeMessage(status, row.outcome, tool),
+    link: tool === "create_issue" && status === "done" ? issueLinkOf(row.targetId) : null,
     reason: null,
   };
 }

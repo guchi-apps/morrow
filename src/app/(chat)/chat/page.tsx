@@ -4,7 +4,9 @@ import { ChatView } from "@/components/hermes/chat-view";
 import { getCurrentUser } from "@/lib/auth-user";
 import { SESSION_ID_PATTERN } from "@/lib/hermes/contract";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
+import { mailHeaderFor } from "@/lib/hermes/mail-context";
 import { listProposals } from "@/lib/hermes/proposals";
+import { isMailMessageId } from "@/lib/mail/contract";
 import { ownsHermesSession } from "@/lib/hermes/session-owner";
 
 /**
@@ -14,7 +16,7 @@ import { ownsHermesSession } from "@/lib/hermes/session-owner";
 
 export const dynamic = "force-dynamic";
 
-export default async function ChatPage({ searchParams }: { searchParams: Promise<{ session?: string | string[] }> }) {
+export default async function ChatPage({ searchParams }: { searchParams: Promise<{ session?: string | string[]; mail?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   // 共有morrow profileは持ち主だけが使える（#1181）
@@ -23,12 +25,26 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   }
 
   // 通知「Hermesの返答が届きました」から開いた会話（#1150）。自分のセッションだけ渡す（他人のid・形の違う値は無視）
-  const requested = (await searchParams).session;
+  const query = await searchParams;
+  const requested = query.session;
   const sessionParam = typeof requested === "string" && SESSION_ID_PATTERN.test(requested) ? requested : null;
   const openSessionId = sessionParam && (await ownsHermesSession(user.id, sessionParam).catch(() => false)) ? sessionParam : null;
+
+  // メール本文の画面から始める会話（#1284。`/chat?mail=<id>`）。帯に出す件名を取る（持ち主の照合込み。取れなければ件名なし）
+  const mailParam = typeof query.mail === "string" && isMailMessageId(query.mail) && !openSessionId ? query.mail : null;
+  const startMail = mailParam ? await mailHeaderFor(user, mailParam) : null;
 
   const proposals = await listProposals(user.id);
   const pending = proposals.filter((p) => p.status === "pending" || p.status === "executing" || p.status === "unknown");
 
-  return <ChatView userId={user.id} initialPending={pending} openSessionId={openSessionId} />;
+  return (
+    <ChatView
+      // メールから始める会話は、同じ画面のまま移ってきても新しく作り直す（#1284）
+      key={startMail ? `mail:${startMail.id}` : "chat"}
+      userId={user.id}
+      initialPending={pending}
+      openSessionId={openSessionId}
+      startMail={startMail}
+    />
+  );
 }

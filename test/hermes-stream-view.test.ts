@@ -223,8 +223,9 @@ describe("道具の表示名", () => {
     assert.ok(isAutoWriteTool("mcp_aide_add_shopping_item"));
     assert.ok(isAutoWriteTool("mcp_aide_mark_shopping_item_purchased"));
     assert.ok(!isAutoWriteTool("mcp_aide_list_shopping_items"));
-    assert.deepEqual(argLines({ name: "洗剤", category: "日用品", priority: "中", memo: "詰め替え" }), [
+    assert.deepEqual(argLines({ name: "洗剤", wanted: false, category: "日用品", priority: "中", memo: "詰め替え" }), [
       { label: "名称", value: "洗剤" },
+      { label: "区分", value: "買うもの" },
       { label: "メモ", value: "詰め替え" },
       { label: "カテゴリ", value: "日用品" },
       { label: "優先度", value: "中" },
@@ -235,6 +236,11 @@ describe("道具の表示名", () => {
     const item = { id: "11111111-1111-4111-8111-111111111111", name: "牛乳", purchased: false };
     assert.equal(resultSummary(wrap({ ok: true, created: true, item })), null);
     assert.equal(resultSummary(wrap({ ok: true, created: false, item }))?.note, "同じ名前の未購入があるため、追加していません: 「牛乳」");
+    assert.deepEqual(argLines({ name: "ヘッドホン", wanted: true })[1], { label: "区分", value: "欲しいもの" });
+    assert.equal(
+      resultSummary(wrap({ ok: true, created: false, item: { ...item, wanted: true } }))?.note,
+      "同じ名前の未購入が「欲しいもの」にあるため、追加していません: 「牛乳」",
+    );
     assert.equal(
       resultSummary(wrap({ ok: true, created: false, dryRun: true, item: { name: "洗剤" } }))?.note,
       "下見だけで、追加していません: 「洗剤」",
@@ -247,6 +253,37 @@ describe("道具の表示名", () => {
     const failed = wrap({ ok: false, kind: "not_found", reason: "買い物リストにその項目はありません" });
     assert.ok(resultFailed(failed));
     assert.equal(resultSummary(failed)?.failure, "買い物リストにその項目はありません");
+    assert.equal(resultSummary(failed)?.note, null);
+  });
+
+  it("活動記録（#1287）の道具は表示名を持ち、結果カードに対象と何も変えなかった回を出す", () => {
+    assert.equal(toolLabel("mcp_aide_get_activity_status"), "活動記録の状態の確認");
+    assert.equal(toolLabel("list_activity_records"), "活動記録の一覧の確認");
+    for (const tool of ["start_activity", "stop_activity", "update_running_activity", "update_activity_record"]) {
+      assert.ok(isAutoWriteTool(`mcp_aide_${tool}`), tool);
+    }
+    assert.ok(!isAutoWriteTool("get_activity_status"));
+    assert.ok(!isAutoWriteTool("list_activity_records"));
+    assert.deepEqual(
+      argLines({ recordId: "r1", calendarId: "c1", expectedTitle: "運動", title: "散歩", start: "2026-11-29T19:00" }),
+      [
+        { label: "対象", value: "運動" },
+        { label: "件名", value: "散歩" },
+        { label: "開始", value: "2026-11-29T19:00" },
+      ],
+    );
+
+    const wrap = (body: unknown) => ({ content: [{ type: "text", text: JSON.stringify(body) }], isError: false });
+    const running = { title: "勉強", startedAt: "2026-11-29T00:00:00.000Z", startedAtLocal: "2026-11-29T09:00" };
+    const saved = { start: "2026-11-28T23:00:00.000Z", end: "2026-11-29T00:00:00.000Z" };
+    const noteOf = (body: unknown) => resultSummary(wrap(body))?.note;
+    assert.equal(noteOf({ ok: true, status: "started", running, saved: null }), "「勉強」の記録を始めました");
+    assert.equal(noteOf({ ok: true, status: "started", running, saved }), "「勉強」の記録を始め、それまでの記録は保存しました");
+    assert.equal(noteOf({ ok: true, status: "already_running", running, saved: null }), "「勉強」はすでに記録中のため、何も変えていません");
+    assert.equal(noteOf({ ok: true, dryRun: true, wouldSend: { title: "勉強" } }), "下見だけで、変更していません");
+
+    const failed = wrap({ ok: false, kind: "conflict", reason: "HTTP 409" });
+    assert.ok(resultFailed(failed));
     assert.equal(resultSummary(failed)?.note, null);
   });
 

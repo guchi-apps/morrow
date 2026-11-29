@@ -8,6 +8,8 @@ import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
 import { describeHermesError, RATE_LIMITED } from "@/lib/hermes/errors";
 import { markNotesReported, pendingHermesNotes, recordAutoAction, ingestStreamToolStart } from "@/lib/hermes/proposals";
 import { checkImageBase64, IMAGE_ONLY_TEXT, imageNotice, parseTurnImages, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
+import { uploadIssueImages } from "@/lib/hermes/issue-image";
+import { issueImageFailure, issueImageNotice, issueImagePrompt } from "@/lib/hermes/issue-image-core";
 import { buildPrompt } from "@/lib/hermes/prompt-attachment";
 import { parseProposalEvent } from "@/lib/hermes/proposal-core";
 import { recordHermesTurnUsage } from "@/lib/hermes/record-usage";
@@ -25,6 +27,9 @@ import { sendPushToUser } from "@/lib/push/subscriptions";
 import { parseChatLocation } from "@/lib/weather/chat-context-core";
 import { markTodayInjected, todayContextFor } from "@/lib/hermes/today-context";
 import { weatherContextFor } from "@/lib/weather/chat-context";
+import { createdLinkTarget } from "@/lib/hermes/mail-context-core";
+import { linkCreatedToMail, linkSessionToMail, mailContextFor, mailOfSession } from "@/lib/hermes/mail-context";
+import { isMailMessageId } from "@/lib/mail/contract";
 
 /**
  * チャットの1ターン（#794）。ブラウザ → ここ → ブリッジ（`hermesClient().startTurn()`）のSSE中継。設計は `docs/hermes-route.md`・`docs/hermes-actions.md`。
@@ -35,7 +40,10 @@ import { weatherContextFor } from "@/lib/weather/chat-context";
  * - **画面の接続が切れてもターンは続く**（#1000。溜め `turn-pump.ts` と `turns/<id>/events` で続きを受け直す）。「止める」・1ターンの上限で止まる
  * - 画面を見ていない間に終わった・質問（`clarify`）が来たときは「チャットの返答」（`hermes-reply`）を通知する（#1150）
  * - 最初のイベントは `turn`（ブリッジの契約）。レスポンス前に受けてidを `x-hermes-turn-id` で渡す（#1005）
+ * - `issueImages: true` の回は、添付画像をIssueDeckへ保存してURLを発言へ添える（#1282）。保存できなければターンを始めない
  * - 使用量はターンの終わりに1行（`recordHermesTurnUsage()`。#737）
+ * - `mailId` 付きで始めた新しい会話は、そのメールの件名・本文・紐づけ済みの予定・タスクを添えてメールへ結ぶ（#1284）。
+ *   メールに結ばれた会話で予定・タスクが作られたら、メールの「紐づけた予定・タスク」へ載せる（由来 `chat`）
  */
 
 export const dynamic = "force-dynamic";
@@ -66,6 +74,10 @@ export async function POST(request: Request) {
   // 画像だけを送ったときの既定の指示
   const text = typeof body?.text === "string" && body.text.trim() !== "" ? body.text.trim() : images.length > 0 ? IMAGE_ONLY_TEXT : "";
   const sessionId = body?.sessionId;
+  const mailId = body?.mailId;
+  if (mailId !== undefined && mailId !== null && !isMailMessageId(mailId)) {
+    return NextResponse.json({ error: "メールを指定できませんでした。", kind: "invalid" }, { status: 400 });
+  }
   if (
     text === "" ||
     text.length > MAX_TEXT ||
@@ -88,6 +100,31 @@ export async function POST(request: Request) {
   }
   lastStarts.set(user.id, now);
 
+  // 利用者が「Issueに貼る」をオンにした回だけ、画像をIssueDeckへ保存する（#1282）。失敗したら送らない（画像の欠けたIssueを作らせない）
+  let issueUrls: string[] = [];
+  if (body?.issueImages === true && images.length > 0) {
+    const uploaded = await uploadIssueImages(user.id, images);
+    if (!uploaded.ok) {
+      lastStarts.delete(user.id);
+      return NextResponse.json({ error: issueImageFailure(uploaded.reason), kind: "invalid" }, { status: 502 });
+    }
+    issueUrls = uploaded.urls;
+  }
+
+  // メール本文の画面から始めた会話（#1284）。新しい会話の最初の発言だけに添える。読めなければ始めない（メールの無い会話にしない）
+  const startMail = !continuing && typeof mailId === "string" ? mailId : null;
+  let mailContext: { prompt: string; label: string } | null = null;
+  if (startMail) {
+    const context = await mailContextFor(user, startMail);
+    if (!context.ok) {
+      lastStarts.delete(user.id);
+      return NextResponse.json({ error: context.message, kind: "invalid" }, { status: 502 });
+    }
+    mailContext = context;
+  }
+  // 予定・タスクを作ったときに紐づけるメール（続きの会話は、結ばれていれば）
+  const linkedMail = startMail ?? (continuing ? await mailOfSession(user.id, continuing) : null);
+
   // 前の発言以降に実行・取り下げされた提案を、先頭に付けてHermesへ伝える（送れたら伝達済みにする）
   const notes = continuing ? await pendingHermesNotes(user.id, continuing) : { text: "", ids: [] };
   // 天気について聞く指示なら、現在地（無ければ自宅）の予報を添える（#930。失敗してもターンは止めない）
@@ -95,7 +132,7 @@ export async function POST(request: Request) {
   // 予定・タスクなど今日の状態を聞く指示なら、取得済みの値を添える（#1149。同じ会話・同じ日は一度だけ。失敗してもターンは止めない）
   const todayContext = await todayContextFor(user.id, continuing, text);
   const prompt = buildPrompt(
-    [notes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null],
+    [mailContext?.prompt, notes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
     text,
   );
 
@@ -120,6 +157,8 @@ export async function POST(request: Request) {
   // ブリッジのストリームはブラウザの接続と無関係に読み切る（#1000）。画面が離れても（iOSで別アプリへ移るなど）ターンは続き、
   // 戻った画面は `turns/<id>/events` で続きを受ける。止めるのは「止める」と1ターンの上限だけ
   const log = new TurnLog<RelayEvent>();
+  if (mailContext) log.push({ type: "notice", data: { text: mailContext.label } });
+  if (issueUrls.length > 0) log.push({ type: "notice", data: { text: issueImageNotice(issueUrls.length) } });
   if (weatherContext) log.push({ type: "notice", data: { text: weatherContext.label } });
   if (todayContext) log.push({ type: "notice", data: { text: todayContext.label } });
 
@@ -147,6 +186,7 @@ export async function POST(request: Request) {
         lastStarts.delete(user.id);
         return NextResponse.json({ error: "会話を始められませんでした。もう一度お試しください。", kind: "hermes_down" }, { status: 502 });
       }
+      if (startMail) await linkSessionToMail(user.id, sessionIdOfTurn, startMail);
       if (todayContext) markTodayInjected(user.id, sessionIdOfTurn, todayContext.day);
       registerTurn(turnId, user.id);
       registerTurnLog(turnId, user.id, log as TurnLog<unknown>);
@@ -170,7 +210,7 @@ export async function POST(request: Request) {
     lastStarts.delete(user.id);
     return NextResponse.json({ error: "Hermesとの接続が途中で切れました。", kind: "hermes_down" }, { status: 502 });
   }
-  void pumpTurn({ events: rest, log, userId: user.id, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn });
+  void pumpTurn({ events: rest, log, userId: user.id, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn, mailId: linkedMail });
 
   return new Response(streamOf(log, 0), {
     headers: {
@@ -192,6 +232,8 @@ async function pumpTurn(options: {
   /** 最初の `turn` イベントは呼び出し側で処理済み（#1005）。無ければnull。 */
   turnId: string | null;
   sessionId: string;
+  /** 会話が結ばれたメール（#1284）。作った予定・タスクをここへ紐づける。無ければnull。 */
+  mailId: string | null;
 }): Promise<void> {
   const { events, log, userId, turnId, profileOwner } = options;
   const user = { id: userId };
@@ -200,6 +242,8 @@ async function pumpTurn(options: {
   let proposalsCreated = 0;
   let skillsStaged = 0;
   let memoriesStaged = 0;
+  // 作成の道具の引数（`tool.complete` には載らないので、`tool.start` で控えて順に対応させる。#1284）
+  const createArgs: unknown[] = [];
   /** ターンの終わり方（#1150の通知の文面）。 */
   let ending: "complete" | "interrupted" | "error" | null = null;
 
@@ -207,6 +251,7 @@ async function pumpTurn(options: {
     for await (const event of events) {
       if (event.type === "tool.start") {
         toolCount += 1;
+        if (options.mailId && isCreateTool(event.data.name)) createArgs.push(event.data.args);
         if (isProposeTool(event.data.name)) {
           // 提案は確認カードにして流す。生の呼び出し（引数）はブラウザへ渡さない
           if (parseProposalEvent(event.data.name, event.data.args)) {
@@ -239,6 +284,10 @@ async function pumpTurn(options: {
         // 記憶の追加・変更が保留に入った（#1155。`memory.write_approval` で `{"staged":true}` が返る）
         if (event.data.name === "memory" && /"staged"\s*:\s*true/.test(typeof event.data.result === "string" ? event.data.result : JSON.stringify(event.data.result ?? ""))) {
           memoriesStaged += 1;
+        }
+        if (options.mailId && isCreateTool(event.data.name)) {
+          const target = createdLinkTarget(event.data.name, createArgs.shift(), event.data.result);
+          if (target) await linkCreatedToMail(user.id, options.mailId, target);
         }
         if (isAutoWriteTool(event.data.name) && event.data.name) {
           await recordAutoAction({
@@ -279,6 +328,11 @@ async function pumpTurn(options: {
     if (profileOwner && memoriesStaged > 0) await notifyMemoryPending(user.id, memoriesStaged);
     if (unattended && (ending === "complete" || ending === "error")) await notifyReply(user.id, currentSessionId, ending);
   }
+}
+
+function isCreateTool(name: string | undefined): boolean {
+  const key = knownToolKey(name);
+  return key === "create_task" || key === "create_event";
 }
 
 /**

@@ -110,15 +110,15 @@ describe("applyEdits", () => {
 });
 
 describe("重複防止と結果", () => {
-  it("手段の無い3道具は自動で再試行しない", () => {
-    for (const tool of ["add_subscription_price", "update_subscription", "record_subscription_cancellation"] as const) {
+  it("手段の無い4道具は自動で再試行しない", () => {
+    for (const tool of ["add_subscription_price", "update_subscription", "record_subscription_cancellation", "create_issue"] as const) {
       assert.equal(RETRY_SAFE[tool], false, tool);
     }
     assert.equal(RETRY_SAFE.import_payment, true);
   });
 
-  it("表は6本で、冪等キーは提案idから作る", () => {
-    assert.equal(HERMES_PROPOSAL_TOOLS.length, 6);
+  it("表は7本で、冪等キーは提案idから作る", () => {
+    assert.equal(HERMES_PROPOSAL_TOOLS.length, 7);
     assert.equal(idempotencyKeyFor("abc"), "morrow-hermes-abc");
   });
 
@@ -188,8 +188,51 @@ describe("dryRunの固定（direct-call.ts）", () => {
     assert.match(exec, /"dryRun" in args/);
   });
 
-  it("許可リストは表の6本と一致する", () => {
+  it("許可リストは表の7本と一致する", () => {
     const list = source.slice(source.indexOf("HERMES_WRITE_TOOLS = ["), source.indexOf("] as const", source.indexOf("HERMES_WRITE_TOOLS = [")));
     for (const tool of HERMES_PROPOSAL_TOOLS) assert.ok(list.includes(`"${tool}"`), tool);
+  });
+});
+
+describe("Issueの作成（#1281）", () => {
+  const issue = { repo: "morrow", title: "件名", body: "## 要望\r\n\r\n一覧を消したい", labels: ["50.feature", "50.feature"] };
+
+  it("本文の改行を残し、ラベルは配列で渡す", () => {
+    const built = buildToolArgs("create_issue", normalizeProposal("create_issue", issue)!.values);
+    assert.ok(built.ok);
+    assert.deepEqual(built.args, { repo: "morrow", title: "件名", body: "## 要望\n\n一覧を消したい", labels: ["50.feature"] });
+  });
+
+  it("空欄の本文・ラベルは渡さない。ownerは外し、他のownerは要確認", () => {
+    const stored = normalizeProposal("create_issue", issue)!.values;
+    const built = buildToolArgs("create_issue", applyEdits("create_issue", stored, { repo: "guchi-apps/aide", body: "", labels: "" }));
+    assert.ok(built.ok);
+    assert.deepEqual(built.args, { repo: "aide", title: "件名" });
+    assert.deepEqual(normalizeProposal("create_issue", { ...issue, repo: "other/morrow" })!.missing, ["repo"]);
+    assert.equal(String(normalizeProposal("create_issue", { ...issue, title: "あ".repeat(300) })!.values.title).length, 200);
+  });
+
+  it("AIDEの応答を読み替える", () => {
+    const url = "https://github.com/guchi-apps/morrow/issues/1290";
+    assert.deepEqual(readHermesOutcome("create_issue", { ok: true, url, number: 1290, droppedLabels: [] }), {
+      kind: "done",
+      code: "issueCreated",
+      targetId: url,
+      reason: null,
+    });
+    assert.equal(readHermesOutcome("create_issue", { ok: true, url, droppedLabels: ["x"] }).code, "issueCreatedLabelsDropped");
+    assert.equal(readHermesOutcome("create_issue", { ok: false, reason: "HTTP 403" }).reason, "HTTP 403");
+    assert.equal(readHermesOutcome("create_issue", {}).kind, "failed");
+    assert.equal(readHermesOutcome("create_issue", { ok: true, url: "https://example.com/x" }).targetId, null);
+  });
+
+  it("成功した行はリンクを出し、結果不明は再実行を出さない", () => {
+    const base = { id: "p2", tool: "create_issue", expiresAt: new Date(), outcome: "issueCreated", args: null };
+    const done = proposalView({ ...base, status: "done", targetId: "https://github.com/guchi-apps/morrow/issues/1290" })!;
+    assert.equal(done.link?.label, "guchi-apps/morrow #1290 を開く");
+    assert.equal(done.message, "Issueを作成しました。");
+    const unknown = proposalView({ ...base, status: "unknown", outcome: "unknown", args: { values: issue, summary: "" } })!;
+    assert.equal(unknown.canRetry, false);
+    assert.ok(unknown.message?.includes("GitHub"));
   });
 });
