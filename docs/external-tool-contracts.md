@@ -52,17 +52,40 @@ Hermes（morrow profile）が許可リストで呼ぶ。Morrowの評価のスタ
 | `search_mail` | `query`（必須・1〜200字。Gmailの検索式可、追加アカウント〔IMAP〕は語の全文検索だけ）・`view`（`inbox`/`all`。既定 `all`）・`limit`（1〜20。既定10） | `{partial, failedAccounts[], messages[].{id, from, subject, receivedAt, snippet(200字), unread, inInbox}}`。`receivedAt` はISO8601（UTC）か `null`。ゴミ箱・迷惑メールは対象外。0件は `messages: []` | `mail:read`（無ければ道具の一覧に出ない）。本人記録の無い古いトークン・持ち主でない・取得できないは `isError`（どれも「メールが0件という意味ではありません」を含む文） |
 | `get_mail` | `ids`（必須・1〜5件の文字列。重複は1つにまとめる） | `{notice, messages[].{id, from, to, subject, receivedAt, body(1通3,000字), truncated}, missing[]}`。HTMLだけの本文はタグを除いたテキスト。全体12,000字を超えた分は後ろの通から削って `truncated: true`。見つからないidは `missing`（全体は失敗にしない）。添付は返さない | 同上 |
 
-### Hermesが呼ぶ買い物リスト（#1258・aide#926。Morrowのサーバーは呼ばない）
+### Hermesが呼ぶ買い物リスト（#1258・aide#926、区分は#1280・aide#938。Morrowのサーバーは呼ばない）
 
-Hermes（morrow profile）が許可リストで呼ぶ。**2026-11-29に `guchi-apps/aide` のdevelop（`src/mcp/tools/shopping.ts`・`src/core/connectors/notion/shopping.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。`test/external-tool-contracts.test.ts` が入力と一覧のスタブの形を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。
+Hermes（morrow profile）が許可リストで呼ぶ。**2026-11-29に `guchi-apps/aide` のdevelop（`src/mcp/tools/shopping.ts`・`src/core/connectors/notion/shopping.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。区分 `wanted` は同日にaideのPR #940マージ後のdevelopで確認した（同じく本番反映前）。`wanted` は `true`＝欲しいもの（Notionの `ほしい物`）、`false`＝買うもの。`test/external-tool-contracts.test.ts` が入力と一覧のスタブの形を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。
 
 | 道具 | 入力 | 応答 | scope・失敗 |
 |---|---|---|---|
-| `list_shopping_items` | なし | `{ok:true, items[].{id, name, category, priority, memo, purchased}, hasMore, categories[]}`。未購入だけ | `shopping:read` |
-| `add_shopping_item` | `name`（必須・200字まで）・`category`（100字まで。カンマ不可）・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo`（2000字まで）・`dryRun` | `{ok:true, created, item}`。同名の未購入があれば作らず `created:false`・`reason`。`dryRun` は `wouldCreate` を足し、作らない（`item` に `id` が無い） | `shopping:write` |
+| `list_shopping_items` | なし | `{ok:true, items[].{id, name, category, priority, memo, purchased, wanted}, hasMore, categories[]}`。未購入だけ | `shopping:read` |
+| `add_shopping_item` | `name`（必須・200字まで）・`wanted`（必須の真偽値。省略は `invalid`）・`category`（100字まで。カンマ不可）・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo`（2000字まで）・`dryRun` | `{ok:true, created, item}`。同名の未購入があれば区分が違っても作らず `created:false`・`reason`（`item.wanted` がある側）。`dryRun` は `wouldCreate` を足し、作らない（`item` に `id` が無い） | `shopping:write` |
 | `mark_shopping_item_purchased` | `itemId`（必須）・`purchased`（省略時 `true`）・`dryRun` | `{ok:true, changed, item}`。`dryRun` は `wouldChange` | `shopping:write`。固定のリストの行でなければ `not_found` |
 
 失敗は `isError` ではなく `{ok:false, kind, reason}`（`kind`: `unauthorized`・`invalid`・`not_found`・`unavailable`・`unknown`。トークン未設定も `unavailable`）。削除の道具は無い。
+
+### Hermesが呼ぶ活動記録（#1287・aide#939。Morrowのサーバーは呼ばない）
+
+Hermes（morrow profile）が許可リストで呼ぶ。**2026-11-29に `guchi-apps/aide` のdevelop（PR #941・`src/mcp/tools/activities.ts`・`src/core/connectors/dayspan/activities.ts`）と `guchi-apps/yoteiflow` のdevelop（`docs/internal-api.md`）のソースで確認した**（本番反映前で、実物は未呼び出し）。時刻の入力はYoteiFlowの設定タイムゾーンの `YYYY-MM-DDTHH:mm`。
+
+| 道具 | 入力 | 応答（`ok:true` に続く項目） | scope |
+|---|---|---|---|
+| `get_activity_status` | なし | `timeZone`・`running{title, startedAt, startedAtLocal}`か`null`・`presets[].{id,name}`・`recordsAvailable` | `activity:read` |
+| `list_activity_records` | `from`・`to`（YYYY-MM-DD。省略時は今日までの7日・最大31日） | `timeZone`・`range`・`records[].{id, calendarId, title, start, end, startLocal, endLocal, minutes}` | `activity:read` |
+| `start_activity` | `title` か `presetId` の一方・`startedAt`・`dryRun` | `status`（`started`/`already_running`）・`running`・`saved`（切り替えで保存した時間帯か`null`） | `activity:write` |
+| `stop_activity` | `expectedTitle`・`expectedStartedAt`（必須）・`endedAt`・`dryRun` | `saved{start, end}` | `activity:write` |
+| `update_running_activity` | `startedAt`・`expectedTitle`・`expectedStartedAt`（必須）・`dryRun` | `running` | `activity:write` |
+| `update_activity_record` | `recordId`・`calendarId`・`expectedTitle`（必須）・`title`・`start`・`end`（1つ以上）・`dryRun` | `record` | `activity:write` |
+
+書き込みの成功には `next` が付く。`dryRun` は `{ok:true, dryRun:true, wouldSend, note}`。失敗は `isError` ではなく `{ok:false, kind, reason, next}`（`kind`: `unauthorized`・`invalid`・`forbidden`・`not_found`・`conflict`・`unavailable`・`failed`・`result_unknown`。未設定の回は `kind` が無い）。
+
+### `create_issue`（#1281）
+
+Hermesの提案を利用者が「イシューを作成する」で承認したあと、Morrowのサーバーが呼ぶ（`HERMES_WRITE_TOOLS`）。2026-11-29にaideのmainのソースで確認（実物は未呼び出し）。
+
+- 入力: `repo`（必須。ownerなし。`guchi-apps` 固定）・`title`（必須・200文字まで）・`body`・`labels`（省略時 `70.needs-decision`）・`dryRun`。OAuthの追加scopeは要らない
+- 応答: 成功 `{ok:true, repo, number, url, labels, droppedLabels, warning?}`。**失敗も `isError` にならず `{ok:false, reason}`**
+- 冪等キーは無い。AIDEは直前と同じリポジトリ・件名の起票を断るが、当てにせず結果不明のときは再実行しない
 
 ### AIDEのメールAPI（REST。MCPではない）の添付（#1101・aide#867）
 

@@ -30,7 +30,7 @@ type Props = {
   byCategory: Record<string, TopicRow[]>;
   /**
    * 前回この画面を開いた時刻（#418）。**初回のpropsを `useState` に固定して使う**——`router.refresh()` で
-   * 描き直されて新しい値が届いても、開いたばかりの「NEW」と境目の線をその場で消さないため。
+   * 描き直されて新しい値が届いても、開いたばかりの「NEW」をその場で消さないため。
    */
   seenAt: Date | null;
   /** 取り込み回の見出しに日付を添えるか（今日以外）の判定に使う。 */
@@ -127,7 +127,7 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
         ref={tabListRef}
         role="tablist"
         aria-label="ニュースのテーマ"
-        className="flex gap-1.5 overflow-x-auto px-4 pt-3 pb-1 md:px-7 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex gap-1.5 overflow-x-auto border-b border-border px-4 py-3 md:px-7 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => (
           <button
@@ -150,8 +150,6 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
         ))}
       </div>
 
-      <p className="flat-sec !pt-1 !pb-2 text-[0.625rem] text-muted">{tabs.length > 2 && "左右にスワイプでテーマを切り替えられます"}</p>
-
       {/* 右スワイプは前のテーマに使うので、メニューは開かない（#1245）。 */}
       <div data-swipe-drawer-ignore onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
         {active.rows.length === 0 ? (
@@ -171,7 +169,10 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
   );
 }
 
-/** 取り込み回の見出しと、未読の境目の線を差し込んだ一覧（#418）。 */
+/**
+ * 取り込み回ごとの一覧（#418）。見出しは `sticky` で一覧の上端に固定し、次の回の見出しに押し出されて
+ * 入れ替わる（#1290）。固定が回の終わりで外れるように、見出しと記事は回ごとの `<section>` に包む。
+ */
 function Timeline({
   rows,
   categories,
@@ -185,34 +186,28 @@ function Timeline({
   todayKey: string;
   onOpen: (topic: TopicRow) => void;
 }) {
-  const entries = useMemo(() => buildTimeline(rows, seenAt), [rows, seenAt]);
+  const batches = useMemo(() => buildTimeline(rows, seenAt), [rows, seenAt]);
   return (
     <div className="flex flex-col">
-      {entries.map((entry) => {
-        if (entry.kind === "batch") {
-          const dayKey = jstDayKey(entry.startedAt);
-          const date = dayKey === todayKey ? "" : `${Number(dayKey.slice(5, 7))}/${Number(dayKey.slice(8, 10))} `;
-          return (
-            <div key={entry.key} className="flex items-center gap-2 border-b border-border bg-background px-4 py-1.5 text-[0.6875rem] text-muted md:px-7">
+      {batches.map((batch) => {
+        const dayKey = jstDayKey(batch.startedAt);
+        const date = dayKey === todayKey ? "" : `${Number(dayKey.slice(5, 7))}/${Number(dayKey.slice(8, 10))} `;
+        return (
+          <section key={batch.key} className="flex flex-col">
+            {/* 記事の出典リンク（`z-10`）より上に重ねる。 */}
+            <h3 className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-background px-4 py-1.5 text-[0.6875rem] font-normal text-muted md:px-7">
               <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-topic" />
               <b className="text-xs tabular-nums text-foreground">
                 {date}
-                {jstTimeLabel(entry.startedAt)}
+                {jstTimeLabel(batch.startedAt)}
               </b>
-              <span>に取り込み・{entry.count}件</span>
-            </div>
-          );
-        }
-        if (entry.kind === "seen") {
-          return (
-            <div key={entry.key} role="separator" className="flex items-center gap-2 border-b border-border px-4 py-2 text-[0.6875rem] font-bold text-accent md:px-7">
-              <span aria-hidden="true" className="h-0.5 flex-1 bg-accent/55" />
-              <span className="whitespace-nowrap">ここまで未読（前回の続き）</span>
-              <span aria-hidden="true" className="h-0.5 flex-1 bg-accent/55" />
-            </div>
-          );
-        }
-        return <TopicArticle key={entry.key} topic={entry.row} categories={categories} unread={entry.unread} onOpen={onOpen} />;
+              <span>に取り込み・{batch.rows.length}件</span>
+            </h3>
+            {batch.rows.map(({ row, unread }) => (
+              <TopicArticle key={row.id} topic={row} categories={categories} unread={unread} onOpen={onOpen} />
+            ))}
+          </section>
+        );
       })}
     </div>
   );
@@ -239,20 +234,17 @@ function TopicArticle({
 
   return (
     <article className="relative flex gap-3 border-b border-border px-4 py-4 md:px-7">
-      <span
-        aria-hidden="true"
-        className="grid size-10 shrink-0 place-items-center rounded-xl bg-topic-surface text-base font-extrabold text-topic"
-      >
-        {Array.from(category)[0]}
-      </span>
+      <div className="flex shrink-0 flex-col items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className="grid size-10 place-items-center rounded-xl bg-topic-surface text-base font-extrabold text-topic"
+        >
+          {Array.from(category)[0]}
+        </span>
+        {unread && <span className="text-[0.625rem] font-extrabold leading-none tracking-wide text-accent">NEW</span>}
+      </div>
       <div className="min-w-0 flex-1">
-        <h3 className="text-[1.03rem] font-bold leading-snug [overflow-wrap:anywhere]">
-          {unread && (
-            <>
-              <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full bg-accent align-middle" />
-              <span className="sr-only">NEW </span>
-            </>
-          )}
+        <h4 className="text-[1.03rem] font-bold leading-snug [overflow-wrap:anywhere]">
           <button
             type="button"
             onClick={() => onOpen(topic)}
@@ -260,7 +252,7 @@ function TopicArticle({
           >
             {topic.title}
           </button>
-        </h3>
+        </h4>
         <p className="mt-1 text-sm leading-relaxed [overflow-wrap:anywhere]">{topic.summary}</p>
         <TopicVisual topic={topic} className="mt-2.5" />
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">

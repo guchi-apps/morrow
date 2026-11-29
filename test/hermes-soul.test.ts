@@ -13,7 +13,7 @@ describe("hermes-bridge/profile/SOUL.md", () => {
     assert.ok(soul.includes(PROPOSE_TOOL_NAME));
   });
 
-  it("取り消せない書き込みの6本をすべて挙げている", () => {
+  it("提案だけを出す道具の7本をすべて挙げている", () => {
     for (const tool of HERMES_PROPOSAL_TOOLS) {
       assert.ok(soul.includes(tool), `${tool} がSOULに無い`);
     }

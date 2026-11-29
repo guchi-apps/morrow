@@ -351,10 +351,10 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **Hermesが作るスキルは、`/skills` の確認カードで承認してから登録する（#1154。`docs/hermes-route.md`「スキルの確認・承認」）。** `skills.write_approval: true` で `skill_manage` の書き込みを `pending/skills/<id>.json` へ保留させ、ブリッジ（`hermes-bridge/skills.ts`）が読み、承認・却下は `command.dispatch` の `skills approve|reject <id>`（`arg` は許可リストの形だけ）。**Morrowは承認のたびに保留を読み直して `validatePendingSkill()`（`skill-core.ts`）で検証し直し**、個人情報らしき文字列（`detectSensitive()`）があれば `confirmed: true` を要る。通知は種類 `hermes-skill`（#488）。**ブリッジの更新と、`MORROW_HERMES_HOME`・morrow profileの `skills.write_approval`・`skills` ツールセットの有効化は人の作業**（入力トークンが約7,700増える）。ナッジの自動見直しが後から作った保留は通知されない。`skills.guard_agent_created` は実測まで無効のまま
 - **Hermesの記憶も同じ形で、`/memory` の確認カードで承認してから保存する（#1155。`docs/hermes-route.md`「記憶の確認・承認とスキルの棚卸し」）。** `memory.write_approval: true` で `memory` 道具の書き込みを `pending/memory/<id>.json` へ保留させ、ブリッジ（`hermes-bridge/memory.ts`）が読み、承認・却下は `command.dispatch` の `memory approve|reject <id>`（`isAllowedMemoryArg()`。`diff` は通さない）。**Morrowは承認のたびに保留を読み直して `validatePendingMemory()`（`memory-core.ts`）で検証し直し**、`detectSensitive()` があれば `confirmed: true` を要る。確認カードの部品は `review-parts.tsx` をスキルと共有する。**保存済みの記憶の削除は `memories/*.md`（`\n§\n` 区切り）の直接書き換え**で、全文が一致した1項目だけを外す（Hermesはflockを使うがNodeに標準のflockは無い）。**Hermesは会話の開始時に記憶を固定して読むので、承認・削除は新しい会話から効く**。通知は種類 `hermes-memory`、ナッジ由来の保留は通知されないので左メニューの「設定」と「記憶」タブの件数バッジで補う。**Discordとは記憶を共有しない。記憶に入れてよいのはMorrow専用の事実だけ（SOULに明記）。ブリッジの更新と、morrow profileの `memory.write_approval`・`memory` ツールセットの有効化・スキルの棚卸しは人の作業**
 - **Notionの公式MCPをmorrow profileへ直接繋がない（#1260）。** OAuthがワークスペース単位で対象ページを絞れず、受信メールも読むチャットからは指示文でしか止められないため、#1251の直接接続は公開前に取り下げた。買い物リストは、対象DBをサーバー側で固定するAIDEの道具（aide#926）で扱う（次の項）
-- **買い物リストはAIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（#1258）。** 追加と購入済みは取り消せる書き込み（自動・結果カード）。表示名と結果カードは `tool-labels.ts`、使い方はSOUL。**Morrowのサーバーは呼ばないので、AIDE接続のscope `shopping:*` は求めない**（`presets.ts` の `readTools`／`writeTools` に分類だけする）。profileの許可リスト・AIDEの繋ぎ直し・SOULの反映は人の作業で、AIDEの本番反映の後（`docs/hermes-route.md`「買い物リスト」）
+- **買い物リストはAIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（#1258）。** 追加と購入済みは取り消せる書き込み（自動・結果カード）。表示名と結果カードは `tool-labels.ts`、使い方はSOUL。**区分は必須の引数 `wanted`（true＝欲しいもの、false＝買うもの。#1280・aide#938）で、「欲しいかも」のように頼まれていない言い方は確かめてから追加する**（`docs/hermes-route.md`「欲しいもの」の区分）。**Morrowのサーバーは呼ばないので、AIDE接続のscope `shopping:*` は求めない**（`presets.ts` の `readTools`／`writeTools` に分類だけする）。profileの許可リスト・AIDEの繋ぎ直し・SOULの反映は人の作業で、AIDEの本番反映の後（`docs/hermes-route.md`「買い物リスト」）
 - **Hermesの動作は評価セット（#1152。`hermes-bridge/eval/`）で確かめる。** SOUL・許可リスト・注入する文脈を変えたら、評価専用profile（`setup-profile.sh`。本番の `morrow` は書かない）＋AIDEのスタブで実Hermesを回し、**呼ばれた道具の集合**（合否ではない）・探索回数・所要時間を前後で比べる。許可リスト外・禁止道具が呼ばれたときだけ失敗。手順・結果の見方は `docs/hermes-route.md`「評価セット」。サブスク枠を使うので、変えたときだけ回す
 - **画像の添付（#1157。`docs/hermes-route.md`「画像の添付」）**: 入力欄から最大4枚（端末で長辺1600pxのJPEGへ縮小。1枚1.5MB）。`POST /api/hermes/turns` の `images: [{data}]`（base64）→ ブリッジが `prompt.submit` の前に `image.attach_bytes`。検査は `image-core.ts`（署名でPNG/JPEG/GIF/WebPだけ。サーバー・ブリッジ・画面で共有）。**Morrowは画像をDB・ログ・溜めに残さない**。送った直後の画面だけ、自分の発言の上に画像を出す（#1219。画面のメモリの `data:` URLだけで、端末にもサーバーにも保存しない）。履歴の復元・再読み込みは「画像 N 枚」だけ、画像つきの回は自動再送しない。`vision` は不要（モデルが直接読む。実測済み）。**Hermesは画像を `<profile>/images/` へ置き自動では消えない**ので、subpcのcronで `hermes-bridge/prune-images.sh` を流す。**ブリッジの更新・cron・iOSの新ビルド（`NSCameraUsageDescription` を足した）は人の作業**
-- **添付画像をIssueに貼る（#1282。`docs/hermes-route.md`「画像をIssueに貼る」）**: 利用者が送信前に「Issueに貼る」をオンにした回（`issueImages: true`）だけ、Morrowのサーバーが AIDEの `upload_issue_image`（本文1MBまで＝画像750,000バイト）で保存し、URLを発言の先頭へ添えて `create_issue` の本文に書かせる。保存できなければターンを始めない。**発言の語から自動で保存しない**（消せない外部への保存）。Hermesの許可リストにこの道具は足さない
+- **添付画像をIssueに貼る（#1282。`docs/hermes-route.md`「画像をIssueに貼る」）**: 利用者が送信前に「Issueに貼る」をオンにした回（`issueImages: true`）だけ、Morrowのサーバーが AIDEの `upload_issue_image`（本文1MBまで＝画像750,000バイト）で保存し、URLを発言の先頭へ添えて起案の提案（`create_issue`。#1281）の本文に書かせる。保存できなければターンを始めない。**発言の語から自動で保存しない**（消せない外部への保存）。Hermesの許可リストにこの道具は足さない
 - **履歴（#752）はブリッジの `GET /sessions/<id>/messages` とMorrowの `hermesClient().history()`。チャット画面は #929 から `GET /api/hermes/sessions/<id>/messages` 経由で発言だけを復元する**（#728は実装せずにクローズ）。`source` が `morrow` のセッションだけを、発言者・本文・時刻・道具の名前に絞って返す（`api_content`・推論・道具の引数と結果は返さない）。Morrowは保存しない。詳細は `docs/hermes-route.md`「会話の履歴」
 
 - **会話の一覧と再開（#1156）**: Morrowの `GET /api/hermes/sessions`（**`HermesSession` で自分のidを先に引く**〔新しい順100件。他の利用者・持ち主不明・Discordは載らない〕）→ ブリッジ `GET /sessions?ids=`（idごとに `/api/sessions/{id}` を読み、`source: morrow` の題名・最終更新・件数だけ。本文は返さない）→ `SessionList`（#1228から全画面の左メニューの上部。見えている間だけ取り、チャット画面が開いていれば `chat-link.ts` でその場で切り替え、他の画面からは `/chat?session=<id>` へ移る。チャット画面内の左の列・下シートは廃止）。選ぶと記憶のセッションidを差し替えて既存の履歴復元（#929）で続きから話せる。題名は最初の発言の先頭30字（`session-title.ts`）を `title` で送る。**ブリッジの更新が要る**（古いと404。#1175から、ブリッジの404 `not_found` は `bridge_outdated` として画面に「ブリッジの更新が必要」と出す。最終更新は `last_active` がnullの行もあるので `last_activity_at`・`ended_at` も見る）。**過去の会話の検索（`session_search`）はmorrow profileでの有効化が人の作業**（手順・実測項目は `docs/hermes-route.md`）。セッションの削除は対象外
@@ -363,6 +363,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 詳細・道具ごとの分類表は `docs/hermes-actions.md`。**AIDEが道具を増やしたら、その表とprofileの許可リストを揃える。**
 
+- **Issueの作成は取り消せる書き込みでも承認側**（#1281）
 - **読み取りと取り消せる書き込み（タスク・移動・予定の作成や更新など）は自動**（チャットで明示的に頼んだ時点を承認とみなし、実行後に結果カード）
 - **取り消せない書き込み（予定の削除・家計簿の登録・サブスクの台帳）はHermesに呼ばせない。** Hermesは提案（`morrow_propose_action`）だけを出し、
   利用者がMorrowの確認カードで値を見て押したら、**Morrowのサーバーが検証し直して**許可リストの道具で実行する（#689と同じ形）
@@ -373,11 +374,12 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 ### Hermesの提案の受け口と承認の実行（#748）
 
-取り消せない書き込み6本（予定削除・家計簿登録・サブスク4本）の提案を受けて、確認カードの承認後にMorrowのサーバーが実行する。詳細は `docs/hermes-actions.md`。
+取り消せない書き込み6本（予定削除・家計簿登録・サブスク4本）とIssueの作成（#1281）の提案を受けて、確認カードの承認後にMorrowのサーバーが実行する。詳細は `docs/hermes-actions.md`。
 
 - 実行できる道具の正は `HERMES_PROPOSAL_TOOLS`（`proposal-core.ts`）と `HERMES_WRITE_TOOLS`（`direct-call.ts`）。**この2つとdocsの表を揃える**（`test/hermes-proposal.test.ts` が2つの一致を見る）。メール用 `MAIL_FLOW_WRITE_TOOLS` とは別の入口
 - `pending → executing` を `updateMany` の件数で1回だけ進めた側が実行する。**引数は承認待ち・実行中・結果不明の間だけDBに持ち**、確定したら消す（金額・相手先をMorrowに残さない）
 - 重複防止は道具ごと。**冪等キー1本を前提にしない**。手段の無い道具は結果不明のとき自動再試行しない
+- **Issueの起案は確認カードの「イシューを作成する」を押したときだけ起票する**（#1281。`create_issue`）。件名・本文・リポジトリ・ラベルはカードで直せ、成功ならリンク（`targetId` にURL）を出す。冪等キーが無いので結果不明は再実行させない。AIDEは失敗も `isError` にせず `{ok:false, reason}` で返す。保証はmorrow profileの許可リストから `create_issue` を外すこと（`docs/hermes-route.md`「Issueの起案は確認カード」）
 - `dryRun` は確認用の `previewDeleteEvent()` だけが持つ。実行用は `dryRun` を断る
 - 通知の種類 `hermes-approval`・チャット画面への組み込みは #794 で実装済み
 
@@ -811,12 +813,12 @@ ops-dashboardの「アプリ別のAI利用」（ops-dashboard#325）が、`GET /
 - **押した先は `/topics`。**
 - **設定の置き場は話題の画面（`/topics`）のヘッダー右上のアイコン「取得する時間」**（#418。#1040で「通知する時間」から改名し、モーダル先頭の「定時のお知らせ」見出し・説明文を廃止。以前は設定画面。#956で折りたたみ行からヘッダーのアイコン＋モーダルへ。`HeaderDialog`〔`src/components/chat/header-dialog.tsx`。メールの #951 と同じ作り〕。「最近の記事を取得する」もヘッダーのアイコン。仕入れる種類は同じく「取得する内容」のモーダル）。**ボタンは件数バッジを出さず、アイコンの右に次に迎える定時の時刻（`nextScheduledLabel()`。24時間以内は `18:00`、先は `水 06:30`、無ければ「未登録」。#1037）を並べた横長**（`HeaderDialog` の `trailing`）。設定画面には案内リンクだけを残してある。
   カード本体は `ScheduledPushSettingsCard` のまま。通知の判定・送信は変えていない。**モーダルは開いている間だけ中身を描く**（開くたびに最新の値で初期化。ニュースを先に読めるように、本文には何も置かない）
-- **話題の画面は取り込み回ごとに区切り、未読の境目に線を引く**（#418。`src/lib/topic-timeline.ts`。純粋・`test/topic-timeline.test.ts`）。
+- **話題の画面は取り込み回ごとに区切り、回の見出し（「○時に取り込み・○件」）を一覧の上端に固定する**（#418・#1290。回ごとの `<section>` に `sticky` の見出し。次の回に押し出されて入れ替わる。未読は左のアイコンの下の「NEW」で、未読の境目の線は引かない。`src/lib/topic-timeline.ts`。純粋・`test/topic-timeline.test.ts`）。
   **並びも回の区切りも `Topic.createdAt`（初めて取り込んだ時刻）**で作る。`fetchedAt` は仕入れ直しで進むので、使うと既読の記事が
-  新しい回へ移って「ここまで未読」の線が1本で引けない。`createdAt` は行ごとのinsertでずれるので、隣り合う記事が2分以内なら同じ回。
+  新しい回へ移る。`createdAt` は行ごとのinsertでずれるので、隣り合う記事が2分以内なら同じ回。
   未読は `createdAt > User.topicsSeenAt`。**「通知で届けた」の印は出さない**（`spokenAt` は朝のニュース・定時のどちらでも付く）
 - **`topicsSeenAt` を書くのは画面が開いたときの `POST /api/topics/seen` の1回だけ**（`TopicSeenMarker`）。ページの描画（`after()`）で書くと、
-  同じ画面の `router.refresh()`（種類の追加など）で境目が消える。**送るのは描いた時刻**で、サーバーは現在時刻に丸め、古い値では巻き戻さない。
+  同じ画面の `router.refresh()`（種類の追加など）で「NEW」が消える。**送るのは描いた時刻**で、サーバーは現在時刻に丸め、古い値では巻き戻さない。
   画面側の基準（`seenAt`）は `TopicTabs` が初回のpropsを `useState` に固定する。初回（null）は全件を既読として出す。
   `recentTopics()`（ダッシュボードなどと共有）の並び・期間は変えていない（並べ替えは `buildTimeline()` の中だけ）
 - 1人8件まで（`SCHEDULED_PUSH_LIMIT`）。設定は `ScheduledPush` テーブル（cronが読むのでCookieにしない）。
