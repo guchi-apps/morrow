@@ -44,17 +44,18 @@ const SCHEMAS: Record<string, Schema> = {
     required: ["query"],
   },
   // #1258。**Morrowのサーバーは呼ばない**（Hermesが呼ぶ）。2026-11-29にguchi-apps/aideのdevelop
-  // （`src/mcp/tools/shopping.ts` の inputSchema。aide#926・#927）のソースで確認（本番反映前で実物は未呼び出し）
+  // （`src/mcp/tools/shopping.ts` の inputSchema。aide#926・#927・#938）のソースで確認（区分 `wanted` は本番反映前で実物は未呼び出し）
   list_shopping_items: { props: {} },
   add_shopping_item: {
     props: {
       name: { type: "string" },
+      wanted: { type: "boolean" },
       category: { type: "string" },
       priority: { type: "string", enum: ["高", "中", "低"] },
       memo: { type: "string" },
       dryRun: { type: "boolean" },
     },
-    required: ["name"],
+    required: ["name", "wanted"],
   },
   mark_shopping_item_purchased: {
     props: { itemId: { type: "string" }, purchased: { type: "boolean" }, dryRun: { type: "boolean" } },
@@ -522,11 +523,13 @@ describe("Hermesが呼ぶメールの読み取り（#1151・aide#905）", () => 
 describe("Hermesが呼ぶ買い物リスト（#1258・aide#926）", () => {
   it("入力（一覧・追加・購入済み）", () => {
     assertValid("list_shopping_items", {});
-    assertValid("add_shopping_item", { name: "洗剤", category: "日用品", priority: "中", memo: "詰め替え" });
+    assertValid("add_shopping_item", { name: "洗剤", wanted: false, category: "日用品", priority: "中", memo: "詰め替え" });
     assertValid("mark_shopping_item_purchased", { itemId: "11111111-1111-4111-8111-111111111111" });
     assertValid("mark_shopping_item_purchased", { itemId: "11111111111141118111111111111111", purchased: false });
     assert.notDeepEqual(violations(SCHEMAS.add_shopping_item, {}), []);
-    assert.notDeepEqual(violations(SCHEMAS.add_shopping_item, { name: "x", priority: "最高" }), []);
+    // 区分は必須（省略で黙って片方へ入れない。#1280）
+    assert.notDeepEqual(violations(SCHEMAS.add_shopping_item, { name: "x" }), []);
+    assert.notDeepEqual(violations(SCHEMAS.add_shopping_item, { name: "x", wanted: true, priority: "最高" }), []);
     assert.notDeepEqual(violations(SCHEMAS.list_shopping_items, { dataSourceId: "x" }), []);
     assert.notDeepEqual(violations(SCHEMAS.mark_shopping_item_purchased, {}), []);
   });
@@ -537,7 +540,8 @@ describe("Hermesが呼ぶ買い物リスト（#1258・aide#926）", () => {
     assert.equal(typeof list.hasMore, "boolean");
     assert.ok(Array.isArray(list.categories));
     for (const item of list.items) {
-      assert.deepEqual(Object.keys(item).sort(), ["category", "id", "memo", "name", "priority", "purchased"]);
+      assert.deepEqual(Object.keys(item).sort(), ["category", "id", "memo", "name", "priority", "purchased", "wanted"]);
+      assert.equal(typeof item.wanted, "boolean");
       assert.equal(item.purchased, false);
     }
   });

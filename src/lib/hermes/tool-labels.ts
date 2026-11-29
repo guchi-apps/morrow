@@ -216,6 +216,8 @@ const ARG_LABELS: Record<string, string> = {
   expectedTitle: "対象",
   title: "件名",
   name: "名称",
+  // 買い物リスト（#1280・aide#938）の区分
+  wanted: "区分",
   date: "日付",
   startDate: "開始日",
   endDate: "終了日",
@@ -263,6 +265,11 @@ function show(value: unknown): string | null {
   return null;
 }
 
+/** 買い物リストの区分の呼び名（#1280）。AIDEの `wanted` は true＝欲しいもの、false＝買うもの。 */
+function shoppingListName(wanted: boolean): string {
+  return wanted ? "欲しいもの" : "買うもの";
+}
+
 /** 道具の引数を、結果カードの「何をどう変えたか」の行へ。JSON文字列で届く場合も読む。最大6行。 */
 export function argLines(rawArgs: unknown): ArgLine[] {
   let args: unknown = rawArgs;
@@ -284,6 +291,8 @@ export function argLines(rawArgs: unknown): ArgLine[] {
     } else if (key === "labels" && Array.isArray(raw)) {
       const names = raw.map((x) => show(x)).filter((x): x is string => x !== null);
       value = names.length > 0 ? show(names.join(", ")) : null;
+    } else if (key === "wanted") {
+      value = typeof raw === "boolean" ? shoppingListName(raw) : null;
     } else {
       value = show(raw);
     }
@@ -365,13 +374,17 @@ const REASON_LIMIT = 80;
 function shoppingNote(r: Record<string, unknown>): string | null {
   const item = r.item;
   if (r.ok !== true || typeof item !== "object" || item === null) return null;
-  const { name, id, purchased } = item as Record<string, unknown>;
+  const { name, id, purchased, wanted } = item as Record<string, unknown>;
   const shown = typeof name === "string" ? clip(name) : null;
   if (shown === null) return null;
   const target = `「${shown}」`;
   if (typeof r.created === "boolean") {
     if (r.created) return null;
-    if (typeof id === "string") return `同じ名前の未購入があるため、追加していません: ${target}`;
+    if (typeof id === "string") {
+      // 同名の判定は区分をまたぐので、頼んだ区分と違う側にあることがある
+      const where = typeof wanted === "boolean" ? `「${shoppingListName(wanted)}」に` : "";
+      return `同じ名前の未購入が${where}あるため、追加していません: ${target}`;
+    }
     return `下見だけで、追加していません: ${target}`;
   }
   if (typeof r.changed !== "boolean" || typeof purchased !== "boolean") return null;
