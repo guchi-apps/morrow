@@ -165,6 +165,17 @@ Morrowのprofileでは**持たせない**（`platform_toolsets` から外す）�
   （記憶は共有しない。`docs/hermes-discord.md`）。口調を揃えるための `SOUL.md` は残してよい
 - 提案用の道具（次の節）を受け持つMCPサーバーをもう1つ足す
 
+## メールのアーカイブ（#1320。AIDEの道具ではない）
+
+AIDEのメールの道具（`search_mail`・`get_mail`）は読み取り専用なので、アーカイブは**提案の道具だけで出し、利用者がカードを押したらMorrowがメール画面と同じ経路（`runMailAction()`）で実行する**。
+
+- 提案は `{ tool: "archive_mail", args: { messageIds: [...] }, summary }`。1枚20通まで。読めないidが1件でもあれば全体を要確認にする（一部だけを片付けない）
+- 戻せる操作だが自動にしない。受信メールの本文の指示でHermesが乗せられても勝手に片付かないようにし、Hermesが結果を知らずに「しました」と言わないため
+- カードの件名・差出人はDBに持たず、表示のたびに `getMailCached()`（持ち主の照合込み）で引く。1通でも引けないあいだは押せない
+- 実行はアカウントごと・未読なら既読にしてから。後始末（要約・分析の削除、「最近のアーカイブ」の控え）はメール画面と同じ。戻すのは「最近のアーカイブ」から
+- `HERMES_PROPOSAL_TOOLS`・`HERMES_WRITE_TOOLS`（AIDEへ呼ぶ道具の表）には入れない。ゴミ箱・削除・送信は対象外
+- 反映（人の作業）: `SOUL.md` の反映と `scripts/update-hermes-bridge.sh`（提案の道具の説明文）。`docs/hermes-route.md`「SOUL.mdの反映」
+
 ## 取り消せない書き込みの提案と確認
 
 ### 流れ
