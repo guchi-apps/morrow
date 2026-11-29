@@ -1,4 +1,5 @@
 import { listConnectedServers, type ConnectedServer } from "@/lib/mcp/connections";
+import { callWithOldAideName } from "@/lib/mcp/old-aide-fallback";
 import { findPreset } from "@/lib/mcp/presets";
 import { readMcpBody } from "@/lib/mcp/rpc-body";
 import { toolErrorJson, toolErrorReason, toolErrorStatus } from "@/lib/mcp/tool-error";
@@ -249,7 +250,6 @@ async function callTool(
   args: Record<string, unknown>,
   callTimeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<ToolJson> {
-
   const init = await post(server, null, {
     jsonrpc: "2.0",
     id: 1,
@@ -264,13 +264,19 @@ async function callTool(
 
   await post(server, init.sessionId, { jsonrpc: "2.0", method: "notifications/initialized" });
 
-  const call = await post(server, init.sessionId, {
-    jsonrpc: "2.0",
-    id: 2,
-    method: "tools/call",
-    params: { name: tool, arguments: args },
-  }, callTimeoutMs);
-  const result = resultOf(call.message, server.label);
+  // 改名前のAIDEが道具を知らないと返した回だけ旧名で呼び直す（#1270。実行前の拒否なので二重実行にならない）。
+  let id = 1;
+  const message = await callWithOldAideName(tool, async (name) => {
+    id += 1;
+    const call = await post(server, init.sessionId, {
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name, arguments: args },
+    }, callTimeoutMs);
+    return call.message;
+  });
+  const result = resultOf(message, server.label);
 
   if (result.isError === true) {
     const reason = toolErrorReason(result);
