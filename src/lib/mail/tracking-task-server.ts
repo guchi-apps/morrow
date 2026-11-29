@@ -12,7 +12,7 @@ import { appendTrackingMemo, memoHasTrackingNumber, parseTaskSnapshot, TASK_MEMO
  *
  * - **先に `getMail()` で持ち主を照合する**（#683）
  * - 毎回タスクを読み直し、同じ番号があれば足さない。書くのは `taskId`・`version`・`memo` だけ（版が変わっていれば書かれない）
- * - `aide_update_task` に冪等キーの口は無い。結果が分からない回は読み直して確かめる
+ * - `update_task` に冪等キーの口は無い。結果が分からない回は読み直して確かめる
  * - メモ・番号はログに出さない
  */
 
@@ -22,7 +22,7 @@ export type TrackingTaskOutcome =
 
 async function readTask(server: ConnectedServer, taskId: string): Promise<TaskSnapshot | null> {
   try {
-    return parseTaskSnapshot(await callToolJson(server, "aide_get_task", { taskId }));
+    return parseTaskSnapshot(await callToolJson(server, "get_task", { taskId }));
   } catch (error) {
     console.error("[aide-bot] 追跡番号の追記先のタスクを読めなかった", error instanceof Error ? error.message : error);
     return null;
@@ -53,7 +53,7 @@ export async function appendTrackingToTask(user: MailUser, messageId: string, ta
 
   let written: ToolJson | null = null;
   try {
-    written = await callTaskMemoWriteToolJson(server, "aide_update_task", { taskId, version: task.version, memo: next.memo });
+    written = await callTaskMemoWriteToolJson(server, "update_task", { taskId, version: task.version, memo: next.memo });
   } catch (error) {
     console.error("[aide-bot] 追跡番号の追記に失敗した", error instanceof Error ? error.message : error);
   }

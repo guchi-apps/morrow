@@ -3,7 +3,7 @@
  * クライアントからも型をimportするので、依存を持たない。
  *
  * 台帳（Asset Manager）の複製の正は作らない（#732）: 応答は保存せず、画面に出すだけ。
- * 契約の正は `docs/external-tool-contracts.md`（`asset_manager_subscriptions`）。
+ * 契約の正は `docs/external-tool-contracts.md`（`list_subscriptions`）。
  */
 
 import type { Suggestion } from "@/lib/mail/suggest-core";
@@ -52,7 +52,7 @@ export function normalizeSubscriptionName(value: string): string {
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-/** `asset_manager_subscriptions` の応答から契約の一覧を読む。形が違えばnull（「無い」と混ぜない）。 */
+/** `list_subscriptions` の応答から契約の一覧を読む。形が違えばnull（「無い」と混ぜない）。 */
 export function parseRegisteredSubscriptions(json: unknown): RegisteredSubscription[] | null {
   if (!json || typeof json !== "object") return null;
   const root = json as Record<string, unknown>;

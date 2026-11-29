@@ -56,7 +56,7 @@ export async function ingestStreamToolStart(input: {
   const args = parsed.args;
 
   // 予定の削除は、Morrowが先に dryRun で「消える予定の実物」を引いてカードに出す。取れなければ実行させない。
-  if (parsed.tool === "aide_delete_event" && parsed.missing.length === 0) {
+  if (parsed.tool === "delete_event" && parsed.missing.length === 0) {
     try {
       const server = await connectedServerFor(input.userId, "aide");
       if (!server) throw new Error("AIDE未接続");
@@ -143,7 +143,7 @@ export async function executeProposal(userId: string, id: string, edits: unknown
   const values = retrying ? stored.values : applyEdits(tool, stored.values, edits);
   const built = buildToolArgs(tool, values);
   if (!built.ok) return { ok: false, status: 400, message: built.reason };
-  if (tool === "aide_delete_event" && !stored.preview) {
+  if (tool === "delete_event" && !stored.preview) {
     return { ok: false, status: 409, message: "消える予定を確認できていないため実行できません。頼み直してください。" };
   }
 

@@ -1,5 +1,5 @@
 /**
- * AIDEの道具（`aide_weather`・`aide_schedule`）の応答を、ダッシュボードの型へ読み替える（#573）。
+ * AIDEの道具（`get_weather`・`list_events`）の応答を、ダッシュボードの型へ読み替える（#573）。
  *
  * **「取得できなかった」と「無い」を混ぜない**（#214・AIDE README）。天気は `state` が `ok` 以外なら
  * 予報が無いのであって「そういう天気」ではない。予定は `configured: false`（未設定）・
@@ -24,7 +24,7 @@ export type WeatherDay = {
 };
 
 /**
- * 予報の地点（#586）。AIDEの `aide_weather` が `location`（`name`・`latitude`・`longitude`）を返すようになってから入る。
+ * 予報の地点（#586）。AIDEの `get_weather` が `location`（`name`・`latitude`・`longitude`）を返すようになってから入る。
  * それまで（項目が無い応答）はnullで、画面は市町村名を出さない。名前だけ・座標だけでも読める方を使う。
  */
 export type WeatherLocation = { name: string | null; latitude: number | null; longitude: number | null };
@@ -116,7 +116,7 @@ function weatherLocation(value: unknown): WeatherLocation | null {
 }
 
 /**
- * `aide_weather` の応答から自宅の地点だけを読む（#1116）。予報（`data`）や `state`・`stale` は読まない——日別予報は
+ * `get_weather` の応答から自宅の地点だけを読む（#1116）。予報（`data`）や `state`・`stale` は読まない——日別予報は
  * Morrowが自宅の地点からOpen-Meteoで直接作る。`state` が `ok` 以外・同期が止まっている応答でも、地点は読めれば返す。
  * 読めない・無ければnull。
  */

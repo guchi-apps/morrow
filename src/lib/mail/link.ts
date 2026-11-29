@@ -87,7 +87,7 @@ export async function eventCandidates(userId: string): Promise<CandidateResult> 
   const server = await connectedServerFor(userId, "aide");
   if (!server) return { ok: false, kind: "unconfigured", message: "AIDEが接続されていません。設定の接続から繋いでください。" };
   try {
-    const json = await callToolJson(server, "aide_schedule", { offsetDays: -7, days: 14 });
+    const json = await callToolJson(server, "list_events", { offsetDays: -7, days: 14 });
     if (json.configured === false || json.complete === false) {
       return { ok: false, kind: "failed", message: "予定を取得できませんでした（一部が読めません）。時間をおいて試してください。" };
     }
@@ -99,7 +99,7 @@ export async function eventCandidates(userId: string): Promise<CandidateResult> 
 }
 
 /**
- * `aide_tasks` は `dateField` を省くと期限のあるタスクしか返さない（YoteiFlowの既定が `due`。#1211）ので、3通りを取って合わせる。
+ * `list_tasks` は `dateField` を省くと期限のあるタスクしか返さない（YoteiFlowの既定が `due`。#1211）ので、3通りを取って合わせる。
  * また1ページは絞り込み前の件数なので、続き（`hasMore`）を辿る（上限つき）。
  */
 const TASK_DATE_FIELDS = ["due", "planned", "none"] as const;
@@ -109,9 +109,9 @@ async function openTaskPages(server: ConnectedServer, dateField: (typeof TASK_DA
   const pages: unknown[] = [];
   let cursor: string | null = null;
   do {
-    const json: Record<string, unknown> = await callToolJson(server, "aide_tasks", { status: "open", dateField, limit: 100, ...(cursor ? { cursor } : {}) });
+    const json: Record<string, unknown> = await callToolJson(server, "list_tasks", { status: "open", dateField, limit: 100, ...(cursor ? { cursor } : {}) });
     // 道具の失敗（`ok: false`）を「0件」と混ぜない
-    if (json.ok === false) throw new McpCallError("aide_tasks が失敗を返しました");
+    if (json.ok === false) throw new McpCallError("list_tasks が失敗を返しました");
     pages.push(json);
     cursor = nextTaskCursor(json);
   } while (cursor && pages.length < TASK_PAGE_MAX);

@@ -52,7 +52,7 @@ const rememberedLocations = new Map<string, RememberedLocation>();
 
 /**
  * 自宅の地点（座標・市町村名）。**予報そのものはAIDEから読まない**（#1116。Open-Meteoから直接作る）。
- * AIDEの `aide_weather` から地点だけを読み、座標つきで読めたら30日覚える。取得に失敗した回・地点の無い応答の回は
+ * AIDEの `get_weather` から地点だけを読み、座標つきで読めたら30日覚える。取得に失敗した回・地点の無い応答の回は
  * 覚えている地点を返す（`chooseHomeLocation()`）。失敗は例外にも「failed」にもしない——地点が無いだけで、画面は「自宅の地点が届いていません」を出す。
  */
 export function homeLocation(userId: string, now = new Date()): Promise<HomeLocationView> {
@@ -61,7 +61,7 @@ export function homeLocation(userId: string, now = new Date()): Promise<HomeLoca
     try {
       const server = await connectedServerFor(userId, "aide");
       if (!server) return { status: "unconnected" };
-      fresh = parseWeatherLocation(await callToolJson(server, "aide_weather"));
+      fresh = parseWeatherLocation(await callToolJson(server, "get_weather"));
     } catch (error) {
       console.error("[aide-bot] 自宅の地点を取得できなかった", error);
     }
@@ -90,7 +90,7 @@ export function scheduleSource(userId: string, now = new Date(), offset = 0): Pr
       if (!server) return { status: "unconnected" };
       // `date` は渡さない（DaySpanの設定タイムゾーンでの今日。こちらで日付を作り直さない）。前後の日は `offsetDays` でずらす。
       const args = offset === 0 ? { days: SCHEDULE_DAYS } : { days: 1, offsetDays: offset };
-      return { status: "ok", json: await callToolJson(server, "aide_schedule", args) };
+      return { status: "ok", json: await callToolJson(server, "list_events", args) };
     } catch (error) {
       console.error("[aide-bot] ダッシュボードの予定を取得できなかった", error);
       return { status: "failed", detail: failureDetail(error) };
