@@ -544,3 +544,46 @@ body {
     opacity: 0;
   }
 }
+
+/* チャットの音声入力（#1313）。聞き取り中のマイクの輪と、状態の点 */
+.chat-mic-on {
+  position: relative;
+}
+
+.chat-mic-on::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 2px solid var(--accent);
+  animation: chat-mic-pulse 1.4s ease-out infinite;
+  pointer-events: none;
+}
+
+.chat-mic-dot {
+  animation: chat-mic-blink 1s ease-in-out infinite;
+}
+
+@keyframes chat-mic-pulse {
+  from {
+    transform: scale(0.9);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes chat-mic-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-mic-on::after,
+  .chat-mic-dot {
+    animation: none;
+  }
+}
