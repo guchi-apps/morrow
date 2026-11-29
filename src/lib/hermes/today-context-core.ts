@@ -36,7 +36,7 @@ export type ProposalLine = { label: string; summary: string };
 
 export type TodayInput = {
   today: string;
-  /** `aide_schedule` の応答（取れなければnull。予定の節を出さない）。 */
+  /** `list_events` の応答（取れなければnull。予定の節を出さない）。 */
   scheduleJson: unknown;
   tasks: TaskLine[] | null;
   proposals: ProposalLine[] | null;
@@ -75,7 +75,7 @@ function daySection(label: string, date: string | null, items: ScheduleItem[] | 
 }
 
 /**
- * `aide_tasks` の複数の応答（`dateField` 3通り。#1212）を、idで1件にまとめて並べる。件数は切らない（「ほかN件」に使う）。
+ * `list_tasks` の複数の応答（`dateField` 3通り。#1212）を、idで1件にまとめて並べる。件数は切らない（「ほかN件」に使う）。
  */
 export function mergeTaskLines(responses: unknown[]): TaskLine[] {
   const byId = new Map<string, TaskLine>();

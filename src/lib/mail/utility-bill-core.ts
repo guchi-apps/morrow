@@ -5,7 +5,7 @@ import { flattenText } from "@/lib/mail/triage-core";
  * `test/mail-utility-bill.test.ts` が固定する。
  *
  * メールのAI分析（#766）が本文から請求の確定額・使用量・請求月（`utilityBill`）を読み取り、AIDEの
- * `kurashio_import_utility_bill` で登録する。**登録は取り消せない**（AIDEは既存の行を書き換えず、訂正の経路も無い）ので、
+ * `import_utility_bill` で登録する。**登録は取り消せない**（AIDEは既存の行を書き換えず、訂正の経路も無い）ので、
  * 確度が低い・契約が1つに決まらない・額が読めないときは書かず、理由を出すだけにする。
  * クラシオの保存値・結果はMorrowのDB・ログに残さない（#732。開くたびに読み直す）。
  */
@@ -101,7 +101,7 @@ export function isAutoReflectable(bill: UtilityBill): boolean {
 
 export type BillContract = { contractKey: string; planName: string | null; latestBillingMonth: string | null };
 
-/** `kurashio_utility_bill_contracts` の応答から契約候補を読む。形が違えばnull（「候補なし」と混ぜない）。 */
+/** `list_utility_bill_contracts` の応答から契約候補を読む。形が違えばnull（「候補なし」と混ぜない）。 */
 export function parseContracts(json: Record<string, unknown>): BillContract[] | null {
   if (json.status !== "ok" || !Array.isArray(json.contracts)) return null;
   const out: BillContract[] = [];
@@ -125,7 +125,7 @@ export function pickContract(contracts: BillContract[], planName: string | null)
   return hits.length === 1 ? hits[0]! : null;
 }
 
-/** `kurashio_get_utility_bill` の `found` の応答から保存済みの額・使用量を読む。 */
+/** `get_utility_bill` の `found` の応答から保存済みの額・使用量を読む。 */
 export type SavedBill = { amountYen: number; usageValue: number | null; usageUnit: string | null };
 
 export function parseSavedBill(json: Record<string, unknown>): SavedBill | null {
@@ -140,7 +140,7 @@ export function parseSavedBill(json: Record<string, unknown>): SavedBill | null 
   };
 }
 
-/** `kurashio_import_utility_bill` へ渡す引数。`confirmNewContract` は付けない（候補に無い契約は登録しない）。 */
+/** `import_utility_bill` へ渡す引数。`confirmNewContract` は付けない（候補に無い契約は登録しない）。 */
 export function importArgs(bill: UtilityBill, contractKey: string, messageId: string, receivedAt: number | null): Record<string, unknown> {
   return {
     billingMonth: bill.billingMonth,

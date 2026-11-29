@@ -41,7 +41,7 @@ export function toolErrorReason(result: Record<string, unknown>): string | null 
 }
 
 /**
- * `isError` の結果のJSONにある `status`（AIDEの `kurashio_import_utility_bill` の `conflict`・`contract_unresolved` など。#1100）。
+ * `isError` の結果のJSONにある `status`（AIDEの `import_utility_bill` の `conflict`・`contract_unresolved` など。#1100）。
  * 英数字と `_` だけの短い値のときだけ返す。無ければnull。
  */
 export function toolErrorStatus(result: Record<string, unknown>): string | null {

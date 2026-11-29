@@ -60,7 +60,7 @@ export type McpPreset = {
    * 認可のときに求めるOAuthのscope（#788）。接続先が道具ごとに権限を分けている場合に要る。
    *
    * AIDEは `tasks:write` などを付与していないトークンでは該当の道具を断る（`requiredScopes`）。
-   * 求めずに繋ぐとscopeが空のトークンになり、メールの提案の「タスクを作る」（`aide_create_task`）が
+   * 求めずに繋ぐとscopeが空のトークンになり、メールの提案の「タスクを作る」（`create_task`）が
    * 必ず失敗していた。**Morrowのサーバーが実際に呼ぶ道具の分だけ**を挙げる（広げない）。
    * scopeはトークンの更新では変わらないので、ここを変えたら利用者の繋ぎ直しが要る。
    */
@@ -72,30 +72,30 @@ export const MCP_PRESETS: McpPreset[] = [
     id: "aide",
     label: "AIDE",
     url: "https://aide.gucchii.com/mcp",
-    // メールの提案の「タスクを作る」（`aide_create_task`。#689・#788）と、メールの紐づけの候補の
-    // 「未完了のタスク」（`aide_tasks`。#834・#922）。AIDEは読み取りにも `tasks:read` を求め、`tasks:write` では読めない。
+    // メールの提案の「タスクを作る」（`create_task`。#689・#788）と、メールの紐づけの候補の
+    // 「未完了のタスク」（`list_tasks`。#834・#922）。AIDEは読み取りにも `tasks:read` を求め、`tasks:write` では読めない。
     // 予定・家計簿・天気などはscope不要。
-    // 電気・ガスの請求のクラシオへの反映（`kurashio_*`。#1100）は `kurashio-bills:read`（契約候補・保存済みの確認）と
+    // 電気・ガスの請求のクラシオへの反映（#1100）は `kurashio-bills:read`（契約候補・保存済みの確認）と
     // `kurashio-bills:write`（登録）。足した後は利用者のAIDEの繋ぎ直しが要る。
-    // 給与明細PDFの取り込み（`asset_manager_salary_*`。#1170）は `salary-agent:read`（解析・承認状態・読み戻し）と
+    // 給与明細PDFの取り込み（`preview_salary` など。#1170）は `salary-agent:read`（解析・承認状態・読み戻し）と
     // `salary-agent:write`（保存）。これも繋ぎ直しが要る。
     scopes: ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write"],
     description: "資産と固定費・部屋の状態・VPS・DeskMini・Mac miniの稼働・今日の見通し・開発状況",
     provides: [
-      "いまの室温・湿度・CO2（aide_room_sensors）とエアコンの運転状態（aide_aircon_status）",
-      // aide#373で `aide_daily_briefing` を畳み、予定は `aide_schedule`、天気はこちらへ分けた。
-      "今日と明日の天気予報（aide_weather）。自宅の地域のもの",
+      "いまの室温・湿度・CO2（get_room_sensors）とエアコンの運転状態（get_aircon_status）",
+      // aide#373で `aide_daily_briefing` を畳み、予定は `list_events`、天気はこちらへ分けた。
+      "今日と明日の天気予報（get_weather）。自宅の地域のもの",
       // Googleカレンダーへは直接繋がない。DaySpanが統合したものをAIDEが読む（aide#173）。
-      "予定と空いている時間帯（aide_schedule）。今日から最大14日ぶんで、Googleカレンダーの予定に" +
+      "予定と空いている時間帯（list_events）。今日から最大14日ぶんで、Googleカレンダーの予定に" +
         "Notionのタスク・日付リマインド・移動が混ざったもの",
-      "残高・保有銘柄（aide_balances）と、固定費・引き落とし予定（aide_fixed_costs）",
-      "VPS・DeskMini・Mac miniの稼働（aide_host_status）・外形監視（aide_uptime_monitors）・AIやGitHub Actionsの残枠（aide_service_quotas）",
-      "開発状況（aide_dev_status）と、リポジトリごとの状況・ラベル（aide_repo_status・aide_repo_labels）",
-      "放置しているClaudeのセッション（aide_claude_sessions）",
+      "残高・保有銘柄（get_balances）と、固定費・引き落とし予定（get_fixed_costs）",
+      "VPS・DeskMini・Mac miniの稼働（get_host_status）・外形監視（list_uptime_monitors）・AIやGitHub Actionsの残枠（get_service_quotas）",
+      "開発状況（get_dev_status）と、リポジトリごとの状況・ラベル（get_repo_status・list_repo_labels）",
+      "放置しているClaudeのセッション（list_claude_sessions）",
       // DaySpan（dayspan#550）→ AIDE（aide#243）の順に口が作られ、#185でaide-bot側も配線した。
-      "予定の登録（aide_create_event）。GoogleカレンダーへDaySpan経由で1件作成する",
-      // aide#493・dayspan#805。対象は aide_schedule が返す id・calendarId で名指しする（#372）。
-      "予定の変更（aide_update_event）と取り消し（aide_delete_event）。1回分の予定だけ。取り消しは現在のタイトルの一致が要る",
+      "予定の登録（create_event）。GoogleカレンダーへDaySpan経由で1件作成する",
+      // aide#493・dayspan#805。対象は list_events が返す id・calendarId で名指しする（#372）。
+      "予定の変更（update_event）と取り消し（delete_event）。1回分の予定だけ。取り消しは現在のタイトルの一致が要る",
     ],
     missing: [
       "電車の遅延・乗換（交通のコネクタが未実装。guchi-apps/aide#33）",
@@ -112,69 +112,69 @@ export const MCP_PRESETS: McpPreset[] = [
     // ここも足すこと。
     writeTools: [
       "aide_zaim_payment",
-      "aide_create_issue",
-      "aide_create_notification",
-      "aide_create_task_candidate",
-      "aide_save_daily_brief",
-      "asset_manager_import_payment",
-      "aide_create_event",
+      "create_issue",
+      "create_notification",
+      "create_task_candidate",
+      "save_daily_brief",
+      "import_payment",
+      "create_event",
       // #372。aide#493。取り消しは元に戻せない。
-      "aide_update_event",
-      "aide_delete_event",
+      "update_event",
+      "delete_event",
       // #366。AIDEの登録簿（catalog.ts）にあるのに挙がっていなかった状態変更の道具。
       // dryRunできるものも、書き込みの道具として同じに扱う。
-      "aide_room_press",
-      "aide_aircon_control",
-      "issue_deck_upload_image",
-      "asset_manager_create_subscription",
-      "asset_manager_add_subscription_price",
+      "press_room_button",
+      "control_aircon",
+      "upload_issue_image",
+      "create_subscription",
+      "add_subscription_price",
       // #748。Hermesの提案を承認したあとだけMorrowのサーバーが呼ぶ（`HERMES_WRITE_TOOLS`）。台帳の更新。
-      "asset_manager_update_subscription",
-      "asset_manager_record_subscription_cancellation",
+      "update_subscription",
+      "record_subscription_cancellation",
       // #910。メールの確定額でカード引き落とし見込みを上書きする（`CARD_WITHDRAWAL_WRITE_TOOLS`）。
-      "asset_manager_confirm_card_withdrawal",
+      "confirm_card_withdrawal",
       // #1100。電気・ガスの請求をクラシオへ登録する（`UTILITY_BILL_WRITE_TOOLS`）。AIDE側が冪等で、既存の行は書き換えない。
-      "kurashio_import_utility_bill",
-      "aide_research_desk_import_weekly_report",
+      "import_utility_bill",
+      "import_weekly_industry_report",
       // #1170。給与明細の解析（Asset Managerに承認待ちの記録を作る）と保存。メール画面で押したときだけ
       // `SALARY_WRITE_TOOLS` から呼ぶ。承認状態・読み戻し（`_approval_status`・`_lookup`）は読み取りなので挙げない。
-      "asset_manager_salary_preview",
-      "asset_manager_salary_commit",
+      "preview_salary",
+      "commit_salary",
       // #1211。追跡番号を既存タスクのメモへ書き足す（`TASK_MEMO_WRITE_TOOLS`）。メール画面で押したときだけ。
-      "aide_update_task",
+      "update_task",
     ],
     // #366。読み取り・疎通確認だけの道具。AIDEが道具を足しても、ここへ足すまでは
     // 書き込みを渡さない回に見えない。足すときは道具の説明文が「読み取りだけ」と言えるか確かめる。
     readTools: [
-      "aide_ping",
-      "aide_room_sensors",
-      "aide_room_buttons",
-      "aide_aircon_status",
-      "aide_weather",
-      "aide_schedule",
+      "ping",
+      "get_room_sensors",
+      "list_room_buttons",
+      "get_aircon_status",
+      "get_weather",
+      "list_events",
       // メールの紐づけ（#834）の候補。固定タスクDBの読み取りだけ
-      "aide_tasks",
+      "list_tasks",
       // #1211。追記の直前に今のメモと版を読む
-      "aide_get_task",
-      "aide_balances",
-      "aide_fixed_costs",
-      "aide_utility_bills",
+      "get_task",
+      "get_balances",
+      "get_fixed_costs",
+      "get_utility_bill_trend",
       "aide_zaim_master",
-      "asset_manager_subscriptions",
+      "list_subscriptions",
       // #910。カード引き落とし見込みの読み取りだけ
-      "asset_manager_card_withdrawals",
+      "list_card_withdrawals",
       // #1100。クラシオの電気・ガスの契約候補と保存済みの請求の読み取りだけ
-      "kurashio_utility_bill_contracts",
-      "kurashio_get_utility_bill",
-      "aide_host_status",
-      "aide_uptime_monitors",
-      "aide_service_quotas",
-      "aide_dev_status",
-      "aide_repo_status",
-      "aide_repo_labels",
-      "aide_claude_sessions",
-      "aide_garbage_collection",
-      "aide_printer_status",
+      "list_utility_bill_contracts",
+      "get_utility_bill",
+      "get_host_status",
+      "list_uptime_monitors",
+      "get_service_quotas",
+      "get_dev_status",
+      "get_repo_status",
+      "list_repo_labels",
+      "list_claude_sessions",
+      "get_garbage_collection",
+      "get_printer_status",
     ],
   },
   {

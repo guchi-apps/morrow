@@ -5,7 +5,7 @@
  * `jstDayKey()` と同じ形で、ここでは暦の足し引きだけをUTCで行う（タイムゾーンに依らない）。
  */
 
-/** 今日から前後にめくれる日数。予定（`aide_schedule` の `offsetDays`）・予報（Open-Meteoの前後）もこの幅で取る。 */
+/** 今日から前後にめくれる日数。予定（`list_events` の `offsetDays`）・予報（Open-Meteoの前後）もこの幅で取る。 */
 export const DAY_RANGE = 7;
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;

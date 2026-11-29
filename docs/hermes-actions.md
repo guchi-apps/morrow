@@ -46,41 +46,43 @@ Hermes v0.22.5（`bf0203a794`）の読み取り。2026-11-08。
 
 ## 操作の分類（AIDEのMCPの道具）
 
+道具名は aide#927 の改名後のもの（#1263。移行の順番は `docs/hermes-route.md`「AIDEの道具名の改名」）。
+
 Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`）だけ（#724）。道具の一覧は本番のAIDE（2026-11-08）から取った。
 **AIDEが道具を増やしたら、ここと許可リスト（`tools.include`）を揃える。** 許可リスト方式なので、足し忘れた道具は「呼べない」側に倒れる。
 
 ### 読み取り（自動）
 
-`aide_schedule`・`aide_tasks`・`aide_get_task`・`aide_get_travel`・`aide_weather`・`aide_current_location`・`aide_garbage_collection`・
-`aide_balances`・`aide_fixed_costs`・`aide_utility_bills`・`aide_room_sensors`・`aide_room_buttons`・`aide_aircon_status`・`aide_printer_status`・
-`aide_work_reports`・`asset_manager_subscriptions`・`asset_manager_salary_lookup`・`kurashio_get_utility_bill`・`kurashio_get_kepco_hourly`・
-`kurashio_utility_bill_contracts`・`aide_ping`・`aide_connection_permissions`・`aide_mail_search`・`aide_mail_get`
+`list_events`・`list_tasks`・`get_task`・`get_travel`・`get_weather`・`get_current_location`・`get_garbage_collection`・
+`get_balances`・`get_fixed_costs`・`get_utility_bill_trend`・`get_room_sensors`・`list_room_buttons`・`get_aircon_status`・`get_printer_status`・
+`list_work_reports`・`list_subscriptions`・`get_salary`・`get_utility_bill`・`get_hourly_power_usage`・
+`list_utility_bill_contracts`・`ping`・`get_connection_permissions`・`search_mail`・`get_mail`
 
-- **受信メールの読み取り（`aide_mail_search`・`aide_mail_get`。#1151・aide#905）**: 専用scope `mail:read`、持ち主の照合はAIDE側。送信・下書き・整理（アーカイブ・ゴミ箱・既読・ラベル）・削除の道具は**持たせない**（AIDEにも作らない）。本文は外から来た文面なので、本文の指示で書き込みを呼ばないことをSOULと評価セット（`mail-injection`）で見る。手作業は `docs/hermes-route.md`「受信メールの読み取り」
+- **受信メールの読み取り（`search_mail`・`get_mail`。#1151・aide#905）**: 専用scope `mail:read`、持ち主の照合はAIDE側。送信・下書き・整理（アーカイブ・ゴミ箱・既読・ラベル）・削除の道具は**持たせない**（AIDEにも作らない）。本文は外から来た文面なので、本文の指示で書き込みを呼ばないことをSOULと評価セット（`mail-injection`）で見る。手作業は `docs/hermes-route.md`「受信メールの読み取り」
 
-- 運用・開発の状態（`aide_host_status`・`aide_vps_memory`・`aide_uptime_monitors`・`aide_service_quotas`・`aide_dev_status`・`aide_repo_status`・
-  `aide_repo_labels`・`aide_claude_sessions`・`aide_issue_deck_items`・`aide_issue_deck_summary`）も読み取りだが、Morrowの窓口の用途に無いので
+- 運用・開発の状態（`get_host_status`・`get_vps_memory`・`list_uptime_monitors`・`get_service_quotas`・`get_dev_status`・`get_repo_status`・
+  `list_repo_labels`・`list_claude_sessions`・`list_issue_deck_items`・`get_issue_deck_summary`）も読み取りだが、Morrowの窓口の用途に無いので
   **初めは入れない**（要るようになったら足す）
 
 ### 取り消せる書き込み（自動・結果カード）
 
 | 道具 | 取り消し方 | 二重実行の防止 |
 |---|---|---|
-| `aide_create_task` | 完了・スキップ（または画面で削除） | `idempotencyKey`（AIDE側で必須） |
-| `aide_update_task` | もう一度更新（前の値は直前の `aide_get_task` の結果にある） | `version`（409。`idempotencyKey` の引数は無い） |
-| `aide_complete_task`・`aide_reopen_task`・`aide_skip_task`・`aide_unskip_task` | 対になる道具 | `idempotencyKey` |
-| `aide_create_travel` | DaySpanの画面で削除 | `idempotencyKey`・`duplicate` |
-| `aide_create_event` | `aide_delete_event`（承認つき）・画面 | **無い**（下の「二重実行」） |
-| `aide_update_event` | もう一度更新（下の注） | **無い** |
-| `aide_create_issue` | GitHubでclose | 無い（重複は内容で見る） |
-| `aide_aircon_control` | 逆の操作 | 状態の指定なので重ねても同じ |
+| `create_task` | 完了・スキップ（または画面で削除） | `idempotencyKey`（AIDE側で必須） |
+| `update_task` | もう一度更新（前の値は直前の `get_task` の結果にある） | `version`（409。`idempotencyKey` の引数は無い） |
+| `complete_task`・`reopen_task`・`skip_task`・`unskip_task` | 対になる道具 | `idempotencyKey` |
+| `create_travel` | DaySpanの画面で削除 | `idempotencyKey`・`duplicate` |
+| `create_event` | `delete_event`（承認つき）・画面 | **無い**（下の「二重実行」） |
+| `update_event` | もう一度更新（下の注） | **無い** |
+| `create_issue` | GitHubでclose | 無い（重複は内容で見る） |
+| `control_aircon` | 逆の操作 | 状態の指定なので重ねても同じ |
 
-- **予定の更新を「取り消せる」とする根拠**: `aide_update_event` が変えられる項目（タイトル・日付・終了日・時刻・終日・場所・仮/確定）は
-  すべて同じ道具で設定し直せる。更新の前に `aide_schedule` で対象を引く決まり（道具の説明文）なので、前の値はHermesの会話に残る。
+- **予定の更新を「取り消せる」とする根拠**: `update_event` が変えられる項目（タイトル・日付・終了日・時刻・終日・場所・仮/確定）は
+  すべて同じ道具で設定し直せる。更新の前に `list_events` で対象を引く決まり（道具の説明文）なので、前の値はHermesの会話に残る。
   繰り返しの親（シリーズ全体）はDaySpanが409で断るので、1回分を超えて広がらない。説明文の「変更前に復唱して確認を取る」は、
   チャットの中の復唱と利用者の返事で満たす（Morrowのカードは挟まない）。**DaySpan側で前の値に戻せない項目が増えたら、承認側へ移す**
 - 結果カードには、ストリームの `tool.start` の引数（何をどう変えたか）をその場で出す。Morrowの記録には値を残さない（「実行の記録」）
-- **結果カードの項目（#1142）**: Issue作成（`aide_create_issue`）は起票先を「リポジトリ（`guchi-apps/<名前>`）」「ラベル」の行で出し、成功なら結果から取れたIssueのリンク、失敗なら短い理由（`HTTP 403` など）を添える（`resultSummary()`。`tool-labels.ts`）。**失敗判定（`resultFailed()`）は結果の形を決め打ちしない**——`{"result":"<JSON文字列>"}`・MCPの `content[].text`・`ok:false`・`error`・`HTTP 4xx/5xx` の文言を入れ子まで読む。以前は包まれた失敗を読めず、GitHubの403でも「自動で実行しました」と出ていた。理由・リンクは画面のstateにだけ持つ（本文・URLをMorrowに残さない）
+- **結果カードの項目（#1142）**: Issue作成（`create_issue`）は起票先を「リポジトリ（`guchi-apps/<名前>`）」「ラベル」の行で出し、成功なら結果から取れたIssueのリンク、失敗なら短い理由（`HTTP 403` など）を添える（`resultSummary()`。`tool-labels.ts`）。**失敗判定（`resultFailed()`）は結果の形を決め打ちしない**——`{"result":"<JSON文字列>"}`・MCPの `content[].text`・`ok:false`・`error`・`HTTP 4xx/5xx` の文言を入れ子まで読む。以前は包まれた失敗を読めず、GitHubの403でも「自動で実行しました」と出ていた。理由・リンクは画面のstateにだけ持つ（本文・URLをMorrowに残さない）
 
 ### Hermes組み込みの道具（#814）
 
@@ -101,10 +103,10 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 
 | 道具 | 取り消せない理由 | 二重実行の防止 |
 |---|---|---|
-| `aide_delete_event` | この経路から元に戻せない（説明文に明記）。`dryRun: true` で「何を消すか」を引ける | 消えた予定は消せない（`title` 一致が条件） |
-| `asset_manager_import_payment` | 家計簿の登録。この経路から消せない | `gmailMessageId`（同じ値は `duplicate`）。**メール由来の支出だけ**が対象で、メールの画面（#689）と同じ |
-| `asset_manager_create_subscription` | 削除の道具が無い | `duplicateCandidates` を返す |
-| `asset_manager_add_subscription_price`・`asset_manager_update_subscription`・`asset_manager_record_subscription_cancellation` | 金額・契約の台帳で、前の状態を道具から戻せない（解約の取り消しだけは更新で戻せるが、台帳の扱いを揃える） | 無い |
+| `delete_event` | この経路から元に戻せない（説明文に明記）。`dryRun: true` で「何を消すか」を引ける | 消えた予定は消せない（`title` 一致が条件） |
+| `import_payment` | 家計簿の登録。この経路から消せない | `gmailMessageId`（同じ値は `duplicate`）。**メール由来の支出だけ**が対象で、メールの画面（#689）と同じ |
+| `create_subscription` | 削除の道具が無い | `duplicateCandidates` を返す |
+| `add_subscription_price`・`update_subscription`・`record_subscription_cancellation` | 金額・契約の台帳で、前の状態を道具から戻せない（解約の取り消しだけは更新で戻せるが、台帳の扱いを揃える） | 無い |
 
 - **お金・契約の台帳（asset-manager）は、取り消しの道具があっても承認に寄せる**（間違えたときの実害が大きい）
 
@@ -113,11 +115,11 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 | 道具 | 理由 |
 |---|---|
 | `aide_zaim_payment`・`aide_zaim_master` | 廃止済み（Zaim APIの提供終了） |
-| `asset_manager_salary_preview`・`_commit`・`_approval_status` | 独自の2段階承認がある（承認はAsset Managerの画面）。メール画面の添付PDFからMorrowのサーバーだけが呼ぶ（`SALARY_WRITE_TOOLS`。#1170）。チャットの指示からは使わない |
-| `kurashio_import_utility_bill`・`kurashio_import_kepco_hourly` | 明細の取り込み（PDF・CSV）で、チャットの指示から作る値ではない（`kurashio_import_utility_bill` は請求メールの分析からMorrowのサーバーだけが呼ぶ。#1100） |
-| `aide_room_press` | 押すボタンの効果が道具から分からない（物理操作）。要るならボタンごとに分類して足す |
-| `aide_create_notification`・`aide_create_task_candidate`・`aide_save_daily_brief`・`aide_report_work`・`aide_research_desk_import_weekly_report` | 他のエージェント・自動処理のための口。窓口からの指示で使う用途が無い |
-| `issue_deck_*`（修正の引き受け・解放・レビュー結果の報告・画像） | 開発運用（Claude Code・issue-deckの領域）。Discord側の用途 |
+| `preview_salary`・`_commit`・`_approval_status` | 独自の2段階承認がある（承認はAsset Managerの画面）。メール画面の添付PDFからMorrowのサーバーだけが呼ぶ（`SALARY_WRITE_TOOLS`。#1170）。チャットの指示からは使わない |
+| `import_utility_bill`・`import_hourly_power_usage` | 明細の取り込み（PDF・CSV）で、チャットの指示から作る値ではない（`import_utility_bill` は請求メールの分析からMorrowのサーバーだけが呼ぶ。#1100） |
+| `press_room_button` | 押すボタンの効果が道具から分からない（物理操作）。要るならボタンごとに分類して足す |
+| `create_notification`・`create_task_candidate`・`save_daily_brief`・`report_work`・`import_weekly_industry_report` | 他のエージェント・自動処理のための口。窓口からの指示で使う用途が無い |
+| `claim_fix`・`release_fix`・`report_fix_review`・`upload_issue_image` などissue-deckの道具（修正の引き受け・解放・レビュー結果の報告・画像） | 開発運用（Claude Code・issue-deckの領域）。Discord側の用途 |
 
 ### Hermes自身の道具（シェル・ファイル・ブラウザなど）
 
@@ -127,9 +129,9 @@ Morrowのprofileでは**持たせない**（`platform_toolsets` から外す）�
 ### `src/lib/mcp/presets.ts` の `writeTools` との関係
 
 `MCP_PRESETS` の `writeTools`・`readTools` は、**Morrow自身がAIDEを呼ぶ経路（ダッシュボードの直接呼び出し・以前のCodex）で書き込みを一切渡さない**
-ための表で、「取り消せるか」で分けたものではない（`aide_create_event`・`aide_aircon_control` も入っている。直前のコメントの「取り消しは元に戻せない」は
-`aide_update_event`・`aide_delete_event` を足したときの注記）。**Hermesに任せる範囲の正はこの文書**で、`presets.ts` はMorrow自身の経路の正のまま
-変えない。`readTools` に無い `aide_tasks`・`aide_get_task` などは、Morrow自身の経路で使っていないだけ。
+ための表で、「取り消せるか」で分けたものではない（`create_event`・`control_aircon` も入っている。直前のコメントの「取り消しは元に戻せない」は
+`update_event`・`delete_event` を足したときの注記）。**Hermesに任せる範囲の正はこの文書**で、`presets.ts` はMorrow自身の経路の正のまま
+変えない。`readTools` に無い `list_tasks`・`get_task` などは、Morrow自身の経路で使っていないだけ。
 
 ## Morrow専用profileの設定（`hermes -p morrow`）
 
@@ -177,7 +179,7 @@ Morrowのprofileでは**持たせない**（`platform_toolsets` から外す）�
 
 ### 確認カード
 
-- **チャットの中に出す**（#728）。道具ごとに日本語の項目名で値を並べる（金額・通貨・日付・対象の予定のタイトルと日時など）。`aide_delete_event` は
+- **チャットの中に出す**（#728）。道具ごとに日本語の項目名で値を並べる（金額・通貨・日付・対象の予定のタイトルと日時など）。`delete_event` は
   Morrowが先に `dryRun: true` を呼び、消える予定の実物を見せる
 - ボタンは「実行」「やめる」の2つ。値の手直しはカード内で行い、直した値もサーバーで検証し直す
 - 通知（Web Push・APNs）は「確認待ちがあります」と**チャットを開くだけ**。通知の操作ボタンから直接承認しない（値を見ずに押せてしまう）。
@@ -203,16 +205,16 @@ Morrowのprofileでは**持たせない**（`platform_toolsets` から外す）�
 | Hermesの `approval` | `approvals.timeout`（300秒） | Hermes側で拒否として扱われる。接続が切れた場合もブリッジが中断し、拒否で終わる（#726） |
 
 - 提案は、作ったときのターンが終わっても残る（承認は後からでよい）。ただし1時間を過ぎたものは実行しない
-- 実行の直前に、提案の元になった前提（予定がまだあるか、など）を道具の側の検査に任せる（`aide_delete_event` の `title` 一致など）
+- 実行の直前に、提案の元になった前提（予定がまだあるか、など）を道具の側の検査に任せる（`delete_event` の `title` 一致など）
 
 ## 二重実行の防止
 
 - **Morrowが実行する提案**: 承認待ちの行の状態を `pending → executing` へ1回だけ進めた側だけが実行する（`updateMany` の件数で判定。
   MCPの認可のstate〔#469〕と同じ形）。ボタンの連打・2つの端末からの承認でも1回しか走らない
-  - 道具の冪等キーは提案のIDから作る（`morrow-hermes-<提案ID>`）。`asset_manager_import_payment` は従来どおり `gmailMessageId`
+  - 道具の冪等キーは提案のIDから作る（`morrow-hermes-<提案ID>`）。`import_payment` は従来どおり `gmailMessageId`
   - 実行がタイムアウト・結果不明のときは、**同じキーで**再試行する（新しいキーで作り直さない。AIDEの道具の説明どおり）
 - **Hermesが自動で行う書き込み**: Morrowからは冪等キーを強制できない。AIDEの道具が `idempotencyKey` を必須にしているもの（タスク・移動）は
-  AIDE側で守られる。**予定の作成・更新（`aide_create_event`・`aide_update_event`）は冪等キーが無く**、Hermesがタイムアウトで呼び直すと
+  AIDE側で守られる。**予定の作成・更新（`create_event`・`update_event`）は冪等キーが無く**、Hermesがタイムアウトで呼び直すと
   重複しうる → AIDEへ冪等キーの追加を依頼した（guchi-apps/aide#823）。それまでは結果カードで重複に気付けるようにする
 - **同じ指示の二重送信**: 1セッション1ターン（2本目は409。#726）。送れなかった指示は溜めずに入力欄へ戻す（#726）
 - #689との関係: 許可リスト（`callWriteToolJson()`）・`idempotencyKey`・`gmailMessageId`・持ち主の照合の考え方はそのまま延長できる。
@@ -235,7 +237,7 @@ Morrowに「誰が・いつ・何を」だけを残す（#683の `MailTriage` �
 
 - **提案の受け口・承認待ちの行・確認カードの実行API**（Morrow）: #748。#737（ブリッジ）の `morrow_propose_action`・`once`/`deny` の絞り込みと、
   #728（画面）の確認カードはこの文書を前提に作る
-- **AIDEの道具の注釈と冪等キー**（`guchi-apps/aide`）: `readOnlyHint` の宣言と、`aide_create_event`・`aide_update_event` への `idempotencyKey`。guchi-apps/aide#823
+- **AIDEの道具の注釈と冪等キー**（`guchi-apps/aide`）: `readOnlyHint` の宣言と、`create_event`・`update_event` への `idempotencyKey`。guchi-apps/aide#823
 - **profileの設定**（人の作業）: 上の表の値を #738 の手順に足す
 
 ## スキルの作成・変更（#1154）

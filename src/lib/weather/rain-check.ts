@@ -1,7 +1,7 @@
 /**
  * 時間と場所ごとの天気・行き先の雨（#586）の、DBにもネットワークにも触れない部分。
  *
- * - 予定（`aide_schedule` の応答）から「どこに・いつ居るか」の区間を作る（`buildStays()`）
+ * - 予定（`list_events` の応答）から「どこに・いつ居るか」の区間を作る（`buildStays()`）
  * - 国土地理院の住所検索・市町村コード表、Open-Meteoの予報を読む
  * - 区間の時間帯の天気をまとめ、雨かどうかを決める
  *
@@ -30,7 +30,7 @@ export type StayDay = { date: string; stays: Stay[] };
 
 const DAY_START = "00:00";
 const DAY_END = "24:00";
-/** 終日の予定・行き先に居る終わりが分からないときの時間帯（`aide_schedule` の `freeWindow` の既定と同じ）。 */
+/** 終日の予定・行き先に居る終わりが分からないときの時間帯（`list_events` の `freeWindow` の既定と同じ）。 */
 const ALL_DAY_FROM = "08:00";
 const ALL_DAY_TO = "22:00";
 
@@ -261,7 +261,7 @@ export function staysForDay(day: Record<string, unknown>, withHome: boolean): St
 }
 
 /**
- * `aide_schedule` の応答から、日ごとの区間を作る。**1日目（今日）だけ自宅の区間を含める**
+ * `list_events` の応答から、日ごとの区間を作る。**1日目（今日）だけ自宅の区間を含める**
  * （明日以降は行き先の雨だけを見せる）。日付は各日の `date` を使う。形が読めなければnull。
  */
 export function buildStays(json: unknown): StayDay[] | null {
@@ -582,7 +582,7 @@ export function windArrowRotation(degrees: number): number {
   return (((degrees + 180) % 360) + 360) % 360;
 }
 
-/** 天気コードの訳語。**AIDEの `describeWeatherCode()`（`aide_weather` の `summary`）と同じ表**にして、自宅と行き先で表現を揃える。 */
+/** 天気コードの訳語。**AIDEの `describeWeatherCode()`（`get_weather` の `summary`）と同じ表**にして、自宅と行き先で表現を揃える。 */
 const WEATHER_CODE_TEXT = new Map<number, string>([
   [0, "快晴"],
   [1, "おおむね晴れ"],

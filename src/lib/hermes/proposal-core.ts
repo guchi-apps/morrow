@@ -1,3 +1,4 @@
+import { currentToolName } from "@/lib/hermes/legacy-tool-names";
 import { flattenText } from "@/lib/mail/triage-core";
 
 /**
@@ -11,12 +12,12 @@ import { flattenText } from "@/lib/mail/triage-core";
  */
 
 export const HERMES_PROPOSAL_TOOLS = [
-  "aide_delete_event",
-  "asset_manager_import_payment",
-  "asset_manager_create_subscription",
-  "asset_manager_add_subscription_price",
-  "asset_manager_update_subscription",
-  "asset_manager_record_subscription_cancellation",
+  "delete_event",
+  "import_payment",
+  "create_subscription",
+  "add_subscription_price",
+  "update_subscription",
+  "record_subscription_cancellation",
 ] as const;
 export type HermesProposalTool = (typeof HERMES_PROPOSAL_TOOLS)[number];
 
@@ -36,12 +37,12 @@ export const RETENTION_DAYS = 90;
 export type ProposalStatus = "pending" | "executing" | "done" | "cancelled" | "expired" | "failed" | "unknown";
 
 export const PROPOSAL_LABELS: Record<HermesProposalTool, string> = {
-  aide_delete_event: "予定の削除",
-  asset_manager_import_payment: "家計簿への登録",
-  asset_manager_create_subscription: "サブスクの登録",
-  asset_manager_add_subscription_price: "サブスクの料金改定",
-  asset_manager_update_subscription: "サブスクの契約情報の更新",
-  asset_manager_record_subscription_cancellation: "サブスクの解約の記録",
+  delete_event: "予定の削除",
+  import_payment: "家計簿への登録",
+  create_subscription: "サブスクの登録",
+  add_subscription_price: "サブスクの料金改定",
+  update_subscription: "サブスクの契約情報の更新",
+  record_subscription_cancellation: "サブスクの解約の記録",
 };
 
 export function idempotencyKeyFor(proposalId: string): string {
@@ -56,22 +57,22 @@ export function idempotencyKeyFor(proposalId: string): string {
  * 料金改定・契約更新・解約の記録には防ぐ手段が無いので、自動では再試行せず利用者に確かめさせる。
  */
 export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
-  aide_delete_event: true,
-  asset_manager_import_payment: true,
-  asset_manager_create_subscription: true,
-  asset_manager_add_subscription_price: false,
-  asset_manager_update_subscription: false,
-  asset_manager_record_subscription_cancellation: false,
+  delete_event: true,
+  import_payment: true,
+  create_subscription: true,
+  add_subscription_price: false,
+  update_subscription: false,
+  record_subscription_cancellation: false,
 };
 
 /** 取り消せない書き込みの確認で「削除」と分かる赤い見た目にするか。 */
 export const DANGEROUS: Record<HermesProposalTool, boolean> = {
-  aide_delete_event: true,
-  asset_manager_import_payment: false,
-  asset_manager_create_subscription: false,
-  asset_manager_add_subscription_price: false,
-  asset_manager_update_subscription: false,
-  asset_manager_record_subscription_cancellation: false,
+  delete_event: true,
+  import_payment: false,
+  create_subscription: false,
+  add_subscription_price: false,
+  update_subscription: false,
+  record_subscription_cancellation: false,
 };
 
 // ---- 項目の定義 ----
@@ -113,8 +114,8 @@ const PRICE_FIELDS: FieldSpec[] = [
 ];
 
 const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
-  aide_delete_event: [id("eventId", "予定のid"), id("calendarId", "カレンダーのid"), id("title", "予定のタイトル")],
-  asset_manager_import_payment: [
+  delete_event: [id("eventId", "予定のid"), id("calendarId", "カレンダーのid"), id("title", "予定のタイトル")],
+  import_payment: [
     id("gmailMessageId", "元メールのid"),
     text("place", "支払先", true),
     text("name", "品目", true),
@@ -125,7 +126,7 @@ const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
     text("originalCurrency", "外貨の通貨", false, 3),
     { key: "confidence", label: "確信度", kind: "number", required: false, editable: false, hidden: true, min: 0 },
   ],
-  asset_manager_create_subscription: [
+  create_subscription: [
     text("name", "サブスク名", true),
     text("paymentMethodName", "支払い方法", true, 50),
     date("startDate", "契約開始日", true),
@@ -133,13 +134,13 @@ const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
     text("planName", "プラン名", false),
     text("priceMemo", "料金のメモ", false, 300),
   ],
-  asset_manager_add_subscription_price: [
+  add_subscription_price: [
     id("subscriptionId", "契約id", "int"),
     ...PRICE_FIELDS,
     text("planName", "プラン名", false),
     text("memo", "メモ", false, 300),
   ],
-  asset_manager_update_subscription: [
+  update_subscription: [
     id("subscriptionId", "契約id", "int"),
     id("expectedName", "契約名（照合用）"),
     text("name", "新しい契約名", false),
@@ -152,7 +153,7 @@ const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
     text("paymentMethodName", "新しい支払い方法", false, 50),
     date("paymentMethodEffectiveFrom", "支払い方法の適用開始日", false),
   ],
-  asset_manager_record_subscription_cancellation: [
+  record_subscription_cancellation: [
     id("subscriptionId", "契約id", "int"),
     id("expectedName", "契約名（照合用）"),
     choice("stage", "段階", true, ["considering", "procedure_completed"]),
@@ -212,7 +213,7 @@ export function normalizeProposal(tool: HermesProposalTool, rawArgs: unknown): N
   const values: FieldValues = {};
   for (const spec of specs) values[spec.key] = coerce(spec, raw[spec.key]);
   if (typeof values.originalCurrency === "string") values.originalCurrency = values.originalCurrency.toUpperCase();
-  if (tool === "asset_manager_import_payment" && typeof values.originalCurrency === "string" && !/^[A-Z]{3}$/.test(values.originalCurrency)) {
+  if (tool === "import_payment" && typeof values.originalCurrency === "string" && !/^[A-Z]{3}$/.test(values.originalCurrency)) {
     values.originalCurrency = null;
   }
   // 外貨の金額と通貨は両方そろうときだけ使う
@@ -225,10 +226,10 @@ export function normalizeProposal(tool: HermesProposalTool, rawArgs: unknown): N
 
   const missing = specs.filter((s) => s.required && values[s.key] === null).map((s) => s.key);
   if ("billingMonth" in values && values.billingCycle === "YEARLY" && values.billingMonth === null) missing.push("billingMonth");
-  if (tool === "asset_manager_record_subscription_cancellation" && values.stage === "procedure_completed" && values.usableUntil === null) {
+  if (tool === "record_subscription_cancellation" && values.stage === "procedure_completed" && values.usableUntil === null) {
     missing.push("usableUntil");
   }
-  if (tool === "asset_manager_update_subscription") {
+  if (tool === "update_subscription") {
     const changes = specs.filter((s) => s.editable && s.key !== "paymentMethodEffectiveFrom").some((s) => values[s.key] !== null);
     if (!changes) missing.push("name");
     if (values.paymentMethodName !== null && values.paymentMethodEffectiveFrom === null) missing.push("paymentMethodEffectiveFrom");
@@ -262,7 +263,7 @@ export function buildToolArgs(
   for (const [key, value] of Object.entries(normalized.values)) {
     if (value !== null) args[key] = value;
   }
-  if (tool === "asset_manager_import_payment") args.confidence = typeof args.confidence === "number" && args.confidence <= 1 ? args.confidence : 0.5;
+  if (tool === "import_payment") args.confidence = typeof args.confidence === "number" && args.confidence <= 1 ? args.confidence : 0.5;
   return { ok: true, args };
 }
 
@@ -296,7 +297,7 @@ export function parseProposalEvent(name: unknown, rawArgs: unknown): IngestedPro
   }
   const record = asRecord(top);
   if (!record) return null;
-  const toolName = typeof record.tool === "string" ? record.tool.replace(/^mcp_aide_/, "") : record.tool;
+  const toolName = typeof record.tool === "string" ? currentToolName(record.tool.replace(/^mcp_+aide_+/, "")) : record.tool;
   if (!isHermesProposalTool(toolName)) return null;
   let toolArgs: unknown = record.args;
   if (typeof toolArgs === "string") {
@@ -316,7 +317,7 @@ export function parseProposalEvent(name: unknown, rawArgs: unknown): IngestedPro
 
 export type DeletePreview = { title: string; when: string | null; calendar: string | null };
 
-/** `aide_delete_event` の `dryRun: true` の応答から「何を消すか」を読む。形が読めなければnull（その提案は実行させない）。 */
+/** `delete_event` の `dryRun: true` の応答から「何を消すか」を読む。形が読めなければnull（その提案は実行させない）。 */
 export function parseDeletePreview(json: unknown): DeletePreview | null {
   const top = asRecord(json);
   if (!top || top.ok === false || top.error) return null;
@@ -354,7 +355,7 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
   const status = typeof json.status === "string" ? json.status : null;
   const failed = (code: string): ToolOutcome => ({ kind: "failed", code, targetId: null, reason: reasonOf(json) });
 
-  if (tool === "asset_manager_import_payment") {
+  if (tool === "import_payment") {
     const receipt = idOf(json.receiptId);
     if (status === "imported") return { kind: "done", code: "imported", targetId: receipt, reason: null };
     if (status === "pendingReview") return { kind: "done", code: "pendingReview", targetId: receipt, reason: null };
@@ -362,10 +363,10 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
     return failed(status === "ignored" ? "ignored" : "error");
   }
   if (json.ok === false || status === "error" || json.applied === false || json.kind === "conflict") return failed("rejected");
-  if (tool === "aide_delete_event") {
+  if (tool === "delete_event") {
     return status === "dryRun" ? failed("rejected") : { kind: "done", code: "deleted", targetId: null, reason: null };
   }
-  if (tool === "asset_manager_create_subscription") {
+  if (tool === "create_subscription") {
     if (status === "duplicateCandidates") return failed("duplicateCandidates");
     const sub = asRecord(json.subscription);
     return { kind: "done", code: "created", targetId: idOf(json.subscriptionId, json.id, sub?.id), reason: null };
@@ -461,13 +462,14 @@ export function readProposalArgs(value: unknown): ProposalArgs | null {
 }
 
 export function proposalView(row: ProposalRow): ProposalView | null {
-  if (!isHermesProposalTool(row.tool)) return null;
+  const tool = currentToolName(row.tool);
+  if (!isHermesProposalTool(tool)) return null;
   const status = row.status as ProposalStatus;
   const args = readArgs(row.args);
-  const normalized = args ? normalizeProposal(row.tool, args.values) : null;
+  const normalized = args ? normalizeProposal(tool, args.values) : null;
   const missing = new Set(normalized?.missing ?? []);
   const fields: FieldView[] = args
-    ? SPECS[row.tool]
+    ? SPECS[tool]
         .filter((s) => !s.hidden)
         .map((s) => ({
           key: s.key,
@@ -480,20 +482,20 @@ export function proposalView(row: ProposalRow): ProposalView | null {
           needsCheck: missing.has(s.key),
         }))
     : [];
-  const needsPreview = row.tool === "aide_delete_event";
+  const needsPreview = tool === "delete_event";
   const live = status === "pending" && !!args;
   return {
     id: row.id,
-    tool: row.tool,
-    label: PROPOSAL_LABELS[row.tool],
-    danger: DANGEROUS[row.tool],
+    tool: tool,
+    label: PROPOSAL_LABELS[tool],
+    danger: DANGEROUS[tool],
     status,
     expiresAt: row.expiresAt.toISOString(),
     summary: args?.summary ?? "",
     fields,
     preview: args?.preview ?? null,
     canExecute: live && missing.size === 0 && (!needsPreview || !!args?.preview),
-    canRetry: status === "unknown" && RETRY_SAFE[row.tool] && !!args,
+    canRetry: status === "unknown" && RETRY_SAFE[tool] && !!args,
     canCancel: status === "pending" || status === "unknown",
     message: outcomeMessage(status, row.outcome),
     reason: null,
@@ -513,9 +515,10 @@ const NOTE_VERB: Record<string, string> = {
 export function hermesNote(rows: { tool: string; status: string; outcome: string | null }[]): string {
   const lines: string[] = [];
   for (const row of rows) {
-    if (!isHermesProposalTool(row.tool)) continue;
+    const tool = currentToolName(row.tool);
+    if (!isHermesProposalTool(tool)) continue;
     const verb = row.status === "done" && row.outcome === "duplicate" ? "実行済みでした（重複）" : NOTE_VERB[row.status];
-    if (verb) lines.push(`（Morrow: 提案「${PROPOSAL_LABELS[row.tool]}」を${verb}）`);
+    if (verb) lines.push(`（Morrow: 提案「${PROPOSAL_LABELS[tool]}」を${verb}）`);
   }
   return lines.join("\n");
 }

@@ -57,11 +57,11 @@ describe("イベントの畳み込み", () => {
 
   it("Hermes組み込みの道具は日本語名と手掛かりで出す（#814）", () => {
     assert.equal(toolLabel("web_search"), "ウェブ検索");
-    assert.equal(toolLabel("mcp_aide_aide_mail_search"), "メールの検索");
-    assert.equal(toolLabel("aide_mail_get"), "メールの読み取り");
-    assert.equal(isAutoWriteTool("aide_mail_get"), false);
-    assert.equal(toolHint("aide_mail_search", { query: "クリーニング 仕上がり" }), "「クリーニング 仕上がり」");
-    assert.equal(toolHint("aide_mail_get", { ids: ["m1"] }), null);
+    assert.equal(toolLabel("mcp_aide_search_mail"), "メールの検索");
+    assert.equal(toolLabel("get_mail"), "メールの読み取り");
+    assert.equal(isAutoWriteTool("get_mail"), false);
+    assert.equal(toolHint("search_mail", { query: "クリーニング 仕上がり" }), "「クリーニング 仕上がり」");
+    assert.equal(toolHint("get_mail", { ids: ["m1"] }), null);
     assert.equal(toolHint("web_search", { query: "高槻市 天気" }), "「高槻市 天気」");
     assert.equal(toolLabel("mcp_x_web_extract"), "ウェブページの読み取り");
     // URLのパス・クエリは出さずドメインだけ
@@ -76,10 +76,10 @@ describe("イベントの畳み込み", () => {
   it("tool_callの中継は呼び先の名前で表示する。知らない道具は名前を添える", () => {
     const args = JSON.stringify({ calls: [{ name: "desktop_project", arguments: { action: "list" } }] });
     assert.equal(toolLabel("tool_call", args), "プロジェクトを確認");
-    assert.equal(toolLabel("tool_call", { calls: [{ name: "aide_weather" }] }), "天気の確認");
+    assert.equal(toolLabel("tool_call", { calls: [{ name: "get_weather" }] }), "天気の確認");
     assert.equal(toolLabel("something_new"), "その他の操作");
     assert.equal(toolHint("something_new", {}), "something_new");
-    assert.equal(toolHint("aide_schedule", {}), null);
+    assert.equal(toolHint("list_events", {}), null);
     const state = run([{ type: "tool.start", data: { name: "web_search", args: { query: "天気" } } }]);
     const item = state.items[1];
     assert.ok(item.kind === "tool" && item.label === "ウェブ検索" && item.hint === "「天気」");
@@ -90,8 +90,8 @@ describe("イベントの畳み込み", () => {
     assert.equal(none.items.filter((i) => i.kind === "assistant").length, 1);
     const some = run([
       { type: "message.delta", data: { text: "確認します" } },
-      { type: "tool.start", data: { name: "aide_schedule", args: {} } },
-      { type: "tool.complete", data: { name: "aide_schedule" } },
+      { type: "tool.start", data: { name: "list_events", args: {} } },
+      { type: "tool.complete", data: { name: "list_events" } },
       { type: "message.complete", data: { text: "確認します予定は空です" } },
     ]);
     assert.equal(some.items.filter((i) => i.kind === "assistant").length, 1);
@@ -99,8 +99,8 @@ describe("イベントの畳み込み", () => {
 
   it("道具は実行中→完了。取り消せる書き込みは引数の行を持ち、読み取りは持たない", () => {
     const started = run([
-      { type: "tool.start", data: { name: "mcp_aide_aide_create_event", args: { title: "歯医者", date: "2026-11-09", idempotencyKey: "k" } } },
-      { type: "tool.start", data: { name: "aide_schedule", args: { days: 3 } } },
+      { type: "tool.start", data: { name: "mcp_aide_create_event", args: { title: "歯医者", date: "2026-11-09", idempotencyKey: "k" } } },
+      { type: "tool.start", data: { name: "list_events", args: { days: 3 } } },
     ]);
     const [, write, read] = started.items;
     assert.ok(write.kind === "tool" && write.auto && write.status === "running");
@@ -110,15 +110,15 @@ describe("イベントの畳み込み", () => {
     ]);
     assert.ok(read.kind === "tool" && !read.auto && read.lines.length === 0);
 
-    const done = applyEvent(started, { type: "tool.complete", data: { name: "mcp_aide_aide_create_event", result: { ok: true } } });
+    const done = applyEvent(started, { type: "tool.complete", data: { name: "mcp_aide_create_event", result: { ok: true } } });
     assert.ok(done.items[1].kind === "tool" && done.items[1].status === "done");
     assert.ok(done.items[2].kind === "tool" && done.items[2].status === "running");
-    const failed = applyEvent(done, { type: "tool.complete", data: { name: "aide_schedule", result: { error: "x" } } });
+    const failed = applyEvent(done, { type: "tool.complete", data: { name: "list_events", result: { error: "x" } } });
     assert.ok(failed.items[2].kind === "tool" && failed.items[2].status === "failed");
   });
 
   it("対応する実行中の道具が無いtool.completeは無視する", () => {
-    const state = run([{ type: "tool.complete", data: { name: "aide_schedule" } }]);
+    const state = run([{ type: "tool.complete", data: { name: "list_events" } }]);
     assert.equal(state.items.length, 1);
   });
 
@@ -147,19 +147,19 @@ describe("イベントの畳み込み", () => {
   });
 
   it("tool.completeを受けずに終わった道具は成功にせず結果不明にする", () => {
-    const state = endTurn(run([{ type: "tool.start", data: { name: "aide_create_task", args: {} } }]));
+    const state = endTurn(run([{ type: "tool.start", data: { name: "create_task", args: {} } }]));
     assert.ok(state.items[1].kind === "tool" && state.items[1].status === "unknown");
     const completed = endTurn(
       run([
-        { type: "tool.start", data: { name: "aide_create_task", args: {} } },
-        { type: "tool.complete", data: { name: "aide_create_task", result: "{}" } },
+        { type: "tool.start", data: { name: "create_task", args: {} } },
+        { type: "tool.complete", data: { name: "create_task", result: "{}" } },
       ]),
     );
     assert.ok(completed.items[1].kind === "tool" && completed.items[1].status === "done");
   });
 
   it("endTurnは実行中の道具と生成中の吹き出しを閉じる", () => {
-    const state = endTurn(run([{ type: "message.delta", data: { text: "a" } }, { type: "tool.start", data: { name: "aide_tasks", args: {} } }]));
+    const state = endTurn(run([{ type: "message.delta", data: { text: "a" } }, { type: "tool.start", data: { name: "list_tasks", args: {} } }]));
     assert.ok(state.items.every((i) => (i.kind === "assistant" ? i.done : i.kind !== "tool" || i.status !== "running")));
   });
 
@@ -181,9 +181,17 @@ describe("ブラウザ向けSSE", () => {
 });
 
 describe("道具の表示名", () => {
+  it("改名前の道具名（過去の会話）も今の名前で引く（#1263）", () => {
+    assert.equal(knownToolKey("mcp_aide_aide_schedule"), "list_events");
+    assert.equal(toolLabel("aide_create_task"), "タスクを作成");
+    assert.equal(isAutoWriteTool("mcp_aide_aide_create_task"), true);
+    assert.equal(knownToolKey("mcp_aide_aide_unskip_task"), "unskip_task");
+    assert.equal(toolHint("mcp_aide_aide_mail_search", { query: "請求" }), "「請求」");
+  });
+
   it("mcp_<サーバー>_の接頭辞があっても既知の名前で照合し、知らない道具は名前を見せない", () => {
-    assert.equal(knownToolKey("mcp_aide_aide_schedule"), "aide_schedule");
-    assert.equal(toolLabel("mcp_aide_aide_schedule"), "予定の確認");
+    assert.equal(knownToolKey("mcp_aide_list_events"), "list_events");
+    assert.equal(toolLabel("mcp_aide_list_events"), "予定の確認");
     assert.equal(toolLabel("terminal"), "その他の操作");
     // Hermes組み込みの道具（#809）
     assert.equal(toolLabel("tool_search"), "使える道具の検索");
@@ -194,12 +202,12 @@ describe("道具の表示名", () => {
   });
 
   it("自動実行の書き込みと提案の道具を見分ける。取り消せない書き込みは自動に含めない", () => {
-    assert.ok(isAutoWriteTool("aide_create_task"));
-    assert.ok(!isAutoWriteTool("aide_delete_event"));
-    assert.ok(!isAutoWriteTool("asset_manager_import_payment"));
-    assert.ok(!isAutoWriteTool("aide_schedule"));
+    assert.ok(isAutoWriteTool("create_task"));
+    assert.ok(!isAutoWriteTool("delete_event"));
+    assert.ok(!isAutoWriteTool("import_payment"));
+    assert.ok(!isAutoWriteTool("list_events"));
     assert.ok(isProposeTool("mcp_morrow_morrow_propose_action"));
-    assert.ok(!isProposeTool("aide_create_task"));
+    assert.ok(!isProposeTool("create_task"));
   });
 
   it("引数の行は項目名のあるものだけ。JSON文字列でも読み、長い値は切る", () => {
@@ -251,8 +259,8 @@ describe("道具の表示名", () => {
 
   it("tool.completeで自動書き込みの失敗理由が項目に載る（#1142）", () => {
     const state = run([
-      { type: "tool.start", data: { name: "aide_create_issue", args: { repo: "morrow", title: "t" } } },
-      { type: "tool.complete", data: { name: "aide_create_issue", result: "GitHubへの起票が HTTP 403 で失敗" } },
+      { type: "tool.start", data: { name: "create_issue", args: { repo: "morrow", title: "t" } } },
+      { type: "tool.complete", data: { name: "create_issue", result: "GitHubへの起票が HTTP 403 で失敗" } },
     ]);
     const item = state.items.find((i) => i.kind === "tool");
     assert.ok(item?.kind === "tool" && item.status === "failed" && item.result?.failure === "HTTP 403");
@@ -279,7 +287,7 @@ describe("進捗・使用量・再送（#1158）", () => {
 
   it("道具は始めた時刻を持ち、完了で所要秒を持つ（reasoning・tool.progressは畳まない）", () => {
     let state = startTurn(initialChatState, "予定は？", T0);
-    state = applyEventAt(state, { type: "tool.start", data: { name: "aide_schedule", args: {} } }, T0 + 1000);
+    state = applyEventAt(state, { type: "tool.start", data: { name: "list_events", args: {} } }, T0 + 1000);
     state = applyEventAt(state, { type: "reasoning.delta", data: { text: "秘密の推論" } }, T0 + 2000);
     state = applyEventAt(state, { type: "tool.progress", data: { preview: "メール本文" } }, T0 + 3000);
     const running = state.items.find((i) => i.kind === "tool");
@@ -288,15 +296,15 @@ describe("進捗・使用量・再送（#1158）", () => {
     assert.equal(JSON.stringify(state.items).includes("メール本文"), false);
     assert.equal(state.activityAt, T0 + 3000);
 
-    state = applyEventAt(state, { type: "tool.complete", data: { name: "aide_schedule", result: { ok: true }, durationSeconds: 4.2 } }, T0 + 5000);
+    state = applyEventAt(state, { type: "tool.complete", data: { name: "list_events", result: { ok: true }, durationSeconds: 4.2 } }, T0 + 5000);
     const done = state.items.find((i) => i.kind === "tool");
     assert.ok(done?.kind === "tool" && done.status === "done" && done.durationSeconds === 4.2);
   });
 
   it("所要秒が届かなければ開始からの差で補い、ターンの終わりで時計を止める", () => {
     let state = startTurn(initialChatState, "x", T0);
-    state = applyEventAt(state, { type: "tool.start", data: { name: "aide_schedule", args: {} } }, T0);
-    state = applyEventAt(state, { type: "tool.complete", data: { name: "aide_schedule", result: {} } }, T0 + 3000);
+    state = applyEventAt(state, { type: "tool.start", data: { name: "list_events", args: {} } }, T0);
+    state = applyEventAt(state, { type: "tool.complete", data: { name: "list_events", result: {} } }, T0 + 3000);
     const done = state.items.find((i) => i.kind === "tool");
     assert.ok(done?.kind === "tool" && done.durationSeconds === 3);
     state = applyEventAt(state, { type: "message.complete", data: { text: "ok", status: "complete" } }, T0 + 4000);
@@ -305,7 +313,7 @@ describe("進捗・使用量・再送（#1158）", () => {
   });
 
   it("reduce に渡しても index を時刻と取り違えない", () => {
-    const events: RelayEvent[] = [{ type: "tool.start", data: { name: "aide_schedule", args: {} } }];
+    const events: RelayEvent[] = [{ type: "tool.start", data: { name: "list_events", args: {} } }];
     const state = events.reduce(applyEvent, startTurn(initialChatState, "x"));
     const tool = state.items.find((i) => i.kind === "tool");
     assert.ok(tool?.kind === "tool" && typeof tool.startedAt === "number" && tool.startedAt > 1_000_000_000_000);
@@ -324,14 +332,14 @@ describe("進捗・使用量・再送（#1158）", () => {
 
   it("失敗した回は再送の材料を持つ。書き込みが走った可能性があれば risky", () => {
     const readOnly = run([
-      { type: "tool.start", data: { name: "aide_schedule", args: {} } },
+      { type: "tool.start", data: { name: "list_events", args: {} } },
       { type: "error", data: { reason: "hermes_error", message: "失敗" } },
     ]);
     const notice = readOnly.items.at(-1);
     assert.ok(notice?.kind === "notice" && notice.retry?.text === "こんにちは" && notice.retry.risky === false);
 
     const wrote = run([
-      { type: "tool.start", data: { name: "mcp_aide_aide_create_event", args: { title: "x" } } },
+      { type: "tool.start", data: { name: "mcp_aide_create_event", args: { title: "x" } } },
       { type: "error", data: { reason: "hermes_error", message: "失敗" } },
     ]);
     assert.equal(retryOf(wrote)?.risky, true);

@@ -102,7 +102,7 @@ describe("toolCallFor", () => {
     const a = toolCallFor(s, mail, "u1");
     const b = toolCallFor(s, mail, "u1");
     assert.ok(a.ok && b.ok);
-    assert.equal(a.tool, "aide_create_task");
+    assert.equal(a.tool, "create_task");
     assert.equal(a.args.idempotencyKey, b.args.idempotencyKey);
     assert.match(String(a.args.memo), /\/mail\/m-1/);
   });
@@ -110,7 +110,7 @@ describe("toolCallFor", () => {
   it("家計簿は常に確認待ち（review: true）で送り、支払先・金額が読み取れなくても送る（#781）", () => {
     const ok = toolCallFor(normalizeSuggestion("payment", { place: "Aqua Voice", name: "n", amount: 100, date: "2026-11-05" }, "", 0.8)!, mail, "u1");
     assert.ok(ok.ok);
-    assert.equal(ok.tool, "asset_manager_import_payment");
+    assert.equal(ok.tool, "import_payment");
     assert.equal(ok.args.review, true);
     assert.equal(ok.args.place, "Aqua Voice");
     assert.equal(ok.args.amount, 100);
@@ -213,7 +213,7 @@ describe("toolCallFor", () => {
     assert.equal(toolCallFor(normalizeSuggestion("event", { title: "t" })!, mail, "u1").ok, false);
   });
 
-  it("予定の場所は正規化されて aide_create_event の location に載り、空なら載せない（#949）", () => {
+  it("予定の場所は正規化されて create_event の location に載り、空なら載せない（#949）", () => {
     const withPlace = toolCallFor(normalizeSuggestion("event", { title: "オイル交換", date: "2026-11-15", startTime: "17:45", location: "オートバックス高槻店" })!, mail, "u1");
     assert.ok(withPlace.ok);
     assert.equal(withPlace.args.location, "オートバックス高槻店");

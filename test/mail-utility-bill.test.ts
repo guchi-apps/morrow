@@ -89,7 +89,7 @@ describe("自動で登録してよいか・契約の決め方", () => {
   });
 });
 
-describe("importArgs（AIDEの kurashio_import_utility_bill の入力）", () => {
+describe("importArgs（AIDEの import_utility_bill の入力）", () => {
   it("必須項目と、あるときだけの任意項目を渡し、confirmNewContract は付けない", () => {
     const args = importArgs(bill(), "k1", "msg-1", Date.parse("2026-11-05T09:12:00+09:00"));
     assert.deepEqual(args, {
@@ -146,13 +146,13 @@ describe("契約を1つに決められないとき（#1200）", () => {
   const found = (amountYen: number) => ({ status: "found", record: { amountYen } });
   const none = { status: "not_found" };
 
-  /** 契約k1・k2の2件。`rows` は契約ごとの `kurashio_get_utility_bill` の応答（Errorなら照会失敗）。 */
+  /** 契約k1・k2の2件。`rows` は契約ごとの `get_utility_bill` の応答（Errorなら照会失敗）。 */
   async function run(rows: Record<string, Record<string, unknown> | Error>) {
     const writes: string[] = [];
     const io: UtilityBillIo = {
       connect: async () => ({}) as never,
       read: async (_server, tool, args) => {
-        if (tool === "kurashio_utility_bill_contracts") return { status: "ok", contracts: [{ contractKey: "k1" }, { contractKey: "k2" }] };
+        if (tool === "list_utility_bill_contracts") return { status: "ok", contracts: [{ contractKey: "k1" }, { contractKey: "k2" }] };
         const { contractKey, billingMonth } = args as { contractKey: string; billingMonth: string };
         assert.equal(billingMonth, b.billingMonth);
         const row = rows[contractKey]!;

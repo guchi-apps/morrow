@@ -13,8 +13,8 @@ import {
 } from "@/lib/mail/utility-bill-core";
 
 /**
- * 電気・ガスの請求メールのクラシオへの反映（#1100）。**サーバー専用。** 契約候補（`kurashio_utility_bill_contracts`）→
- * 同じ請求月の保存済みの行（`kurashio_get_utility_bill`）→ 無ければ `kurashio_import_utility_bill`、の順に進める。
+ * 電気・ガスの請求メールのクラシオへの反映（#1100）。**サーバー専用。** 契約候補（`list_utility_bill_contracts`）→
+ * 同じ請求月の保存済みの行（`get_utility_bill`）→ 無ければ `import_utility_bill`、の順に進める。
  * 結果はどこにも保存しない（#732。クラシオが持つ。開くたびに読み直す）。呼び出し側が先にメールの持ち主を照合する。
  *
  * - **自動で書くのは「確度が足りて、契約が1つに決まり、同じ月の行が無い」ときだけ**。登録は取り消せない
@@ -47,9 +47,9 @@ const DEFAULT_IO: UtilityBillIo = {
 
 /** 保存済みの行。`not_found` だけを「行が無い」とし、読めない応答は失敗にする（#214）。 */
 async function savedFor(io: UtilityBillIo, server: ConnectedServer, bill: UtilityBill, contractKey: string) {
-  const json = await io.read(server, "kurashio_get_utility_bill", { kind: bill.kind, contractKey, billingMonth: bill.billingMonth });
+  const json = await io.read(server, "get_utility_bill", { kind: bill.kind, contractKey, billingMonth: bill.billingMonth });
   const saved = parseSavedBill(json);
-  if (!saved && json.status !== "not_found") throw new Error("kurashio_get_utility_bill の応答を読めない");
+  if (!saved && json.status !== "not_found") throw new Error("get_utility_bill の応答を読めない");
   return saved;
 }
 
@@ -82,7 +82,7 @@ export async function syncUtilityBill(
   const server = await io.connect(userId).catch(() => null);
   if (!server) return { status: "unavailable", bill, reason: "AIDEが接続されていません", scope: false };
   try {
-    const contracts = parseContracts(await io.read(server, "kurashio_utility_bill_contracts", { kind: bill.kind }));
+    const contracts = parseContracts(await io.read(server, "list_utility_bill_contracts", { kind: bill.kind }));
     if (!contracts) return { status: "unavailable", bill, reason: "契約候補を読めませんでした", scope: false };
     const contract = pickContract(contracts, bill.planName);
     if (!contract) return await checkCandidates(io, server, bill, contracts);
@@ -95,7 +95,7 @@ export async function syncUtilityBill(
 
     let json: ToolJson;
     try {
-      json = await io.write(server, "kurashio_import_utility_bill", importArgs(bill, contract.contractKey, messageId, receivedAt));
+      json = await io.write(server, "import_utility_bill", importArgs(bill, contract.contractKey, messageId, receivedAt));
     } catch (error) {
       const status = error instanceof McpCallError ? error.status : null;
       if (status === "contract_unresolved" || status === "contract_month_conflict") return { status: "unresolved", bill, candidates: contracts.length };

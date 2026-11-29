@@ -625,7 +625,7 @@ describe("認証とルーティング", () => {
     const noToken = await startBridge(probing(failed, { ok: false, tools: [], error: "no cached tokens", oauth_needed: true, oauth_tokens_present: false }));
     assert.deepEqual(await noToken.client.health(), { bridge: "ok", hermes: "ok", aide: "login_required" });
     // 2026-11-28の誤警告: 待機で畳まれていた（configured）だけで、繋げば道具は読める
-    const parked = await startBridge(probing({ status: "configured", connected: false, tools: 0 }, { ok: true, tools: [{ name: "aide_ping" }], oauth_needed: true, oauth_tokens_present: true }));
+    const parked = await startBridge(probing({ status: "configured", connected: false, tools: 0 }, { ok: true, tools: [{ name: "ping" }], oauth_needed: true, oauth_tokens_present: true }));
     assert.deepEqual(await parked.client.health(), { bridge: "ok", hermes: "ok", aide: "ok" });
     const unprobed = await startBridge(probing({ status: "configured", connected: false, tools: 0 }, new Error("timeout")));
     assert.deepEqual(await unprobed.client.health(), { bridge: "ok", hermes: "ok" });
@@ -668,7 +668,7 @@ describe("提案用のMCP（morrow_propose_action）", () => {
     const list = await post({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     assert.deepEqual(list.json?.result.tools.map((tool) => tool.name), [PROPOSE_TOOL_NAME]);
 
-    const call = await post({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: PROPOSE_TOOL_NAME, arguments: { tool: "aide_delete_event", args: {}, summary: "x" } } });
+    const call = await post({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: PROPOSE_TOOL_NAME, arguments: { tool: "delete_event", args: {}, summary: "x" } } });
     assert.equal(call.json?.result.content[0].text, PROPOSE_RESULT_TEXT);
     assert.match(PROPOSE_RESULT_TEXT, /実行済みとは言わない/);
 
@@ -692,12 +692,12 @@ describe("履歴の絞り込み（#752）", () => {
         id: 2,
         role: "assistant",
         content: "",
-        tool_calls: JSON.stringify([{ id: "c1", type: "function", function: { name: "aide_schedule", arguments: '{"days":1}' } }]),
+        tool_calls: JSON.stringify([{ id: "c1", type: "function", function: { name: "list_events", arguments: '{"days":1}' } }]),
         codex_reasoning_items: '[{"encrypted_content":"secret"}]',
         reasoning: "考えた中身",
         timestamp: 1794145888,
       },
-      { id: 3, role: "tool", tool_name: "aide_schedule", content: '{"events":[{"title":"歯医者"}]}', timestamp: 1794145889 },
+      { id: 3, role: "tool", tool_name: "list_events", content: '{"events":[{"title":"歯医者"}]}', timestamp: 1794145889 },
       { id: 4, role: "assistant", content: "10時に歯医者です。", timestamp: 1794145890 },
       { id: 5, role: "assistant", content: "要約", display_kind: "compaction_summary" },
       { id: 6, role: "system", content: "システム" },
@@ -708,7 +708,7 @@ describe("履歴の絞り込み（#752）", () => {
     assert.equal(truncated, false);
     assert.deepEqual(messages, [
       { role: "user", text: "明日の予定は？", at: 1794145887768 },
-      { role: "assistant", text: "", at: 1794145888000, tools: ["aide_schedule"] },
+      { role: "assistant", text: "", at: 1794145888000, tools: ["list_events"] },
       { role: "assistant", text: "10時に歯医者です。", at: 1794145890000 },
       { role: "user", text: "ありがとう", at: null },
     ]);

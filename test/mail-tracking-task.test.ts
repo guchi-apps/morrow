@@ -32,7 +32,7 @@ describe("追跡番号をタスクのメモに残す（#1211）", () => {
   });
 
   it("タスクの応答を読む。失敗・memoの無い応答はnull", () => {
-    // aide_get_task の実応答の形（2026-11-27に読み取りで確認）
+    // get_task の実応答の形（2026-11-27に読み取りで確認）
     const task = { id: "t1", title: "受け取る", status: "open", due: null, planned: "2026-12-01", memo: null, version: "2026-11-22T11:23:00.000Z" };
     assert.deepEqual(parseTaskSnapshot({ task }), task);
     assert.equal(parseTaskSnapshot({ ok: false, kind: "conflict", reason: "HTTP 409" }), null);

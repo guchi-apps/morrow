@@ -1,7 +1,7 @@
 import type { WeatherLocation } from "@/lib/dashboard/parse";
 
 /**
- * 自宅の地点を覚えておく長さ（#1116）。地点（座標・市町村名）はAIDEの `aide_weather` が持つが、AIDEの同期が止まったり
+ * 自宅の地点を覚えておく長さ（#1116）。地点（座標・市町村名）はAIDEの `get_weather` が持つが、AIDEの同期が止まったり
  * AIDEへ届かなかったりしても、前回の地点でMorrowが予報を作れるようにする。自宅はめったに変わらないので長く持つ。
  */
 export const HOME_LOCATION_TTL_MS = 30 * 24 * 60 * 60 * 1000;

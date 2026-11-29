@@ -9,7 +9,7 @@ export async function loadRegisteredSubscriptions(userId: string): Promise<Regis
   const server = await connectedServerFor(userId, "aide");
   if (!server) return null;
   try {
-    return parseRegisteredSubscriptions(await callToolJson(server, "asset_manager_subscriptions", {}));
+    return parseRegisteredSubscriptions(await callToolJson(server, "list_subscriptions", {}));
   } catch (error) {
     console.error("[aide-bot] サブスクの照合に失敗した", error instanceof Error ? error.message : error);
     return null;
