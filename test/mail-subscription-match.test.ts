@@ -7,7 +7,7 @@ import { differingInvoiceAmount, registeredDetails, registeredSummary } from "@/
 
 /**
  * Asset Managerの登録済みサブスクとの照合（#884）。
- * 応答の例は2026-11-14にAIDEの `asset_manager_subscriptions`（読み取り）を実際に呼んで得た形（名前「JAF」・金額などは実値の一部、不要な項目は省略）。
+ * 応答の例は2026-11-14にAIDEの `list_subscriptions`（読み取り）を実際に呼んで得た形（名前「JAF」・金額などは実値の一部、不要な項目は省略）。
  */
 const response = {
   status: "ok",
@@ -59,7 +59,7 @@ describe("matchSubscriptions", () => {
 
 /**
  * 名前で見つからなければ金額で照合する（#896）。KDDIの請求（2円）が「iPhone15」（2円・毎月30日）として登録されていた実例
- * （2026-11-14にAIDEの `asset_manager_subscriptions` で確認）。
+ * （2026-11-14にAIDEの `list_subscriptions` で確認）。
  */
 describe("matchRegistered", () => {
   const list = parseRegisteredSubscriptions({

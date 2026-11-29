@@ -57,7 +57,7 @@ describe("aideHealthFrom", () => {
   });
 
   it("suspect は確かめた結果で決める（実測の形: 2026-11-28）", () => {
-    const connected = probe({ ok: true, tools: [{ name: "aide_ping" }], prompts: 0, resources: 0, oauth_needed: true, oauth_tokens_present: true });
+    const connected = probe({ ok: true, tools: [{ name: "ping" }], prompts: 0, resources: 0, oauth_needed: true, oauth_tokens_present: true });
     assert.equal(aideHealthFrom("suspect", connected), "ok");
     assert.equal(aideHealthFrom("suspect", probe({ ok: false, tools: [], error: "x", oauth_needed: true, oauth_tokens_present: false })), "login_required");
     assert.equal(aideHealthFrom("suspect", probe({ ok: false, tools: [], error: "HTTP 401 Unauthorized", oauth_needed: true, oauth_tokens_present: true })), "login_required");

@@ -47,7 +47,7 @@ function record(value: unknown): Record<string, unknown> | null {
 const day = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null);
 
 /**
- * `aide_get_task`・`aide_update_task` の応答（`{ task: {…} }`）を読む。失敗（`{ ok: false, kind, … }`）や形の違う応答はnull。
+ * `get_task`・`update_task` の応答（`{ task: {…} }`）を読む。失敗（`{ ok: false, kind, … }`）や形の違う応答はnull。
  * `memo` の無い応答は読めないとみなす（空と取り違えて今のメモを消さない）。
  */
 export function parseTaskSnapshot(json: unknown): TaskSnapshot | null {

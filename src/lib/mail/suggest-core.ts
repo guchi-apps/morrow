@@ -85,9 +85,9 @@ export type EventFields = {
   location: string | null;
   /** 終了日（日またぐ時刻予定だけ。開始日と同じ・時刻なしなら null。#908） */
   endDate: string | null;
-  /** 保存先カレンダーのid（`aide_schedule` の calendarId。null は DaySpan の既定。#908） */
+  /** 保存先カレンダーのid（`list_events` の calendarId。null は DaySpan の既定。#908） */
   calendarId: string | null;
-  /** メモ。AIDEの `aide_create_event` に受け口が無いので画面に持つだけで、登録には載せない（#908） */
+  /** メモ。AIDEの `create_event` に受け口が無いので画面に持つだけで、登録には載せない（#908） */
   memo: string;
 };
 
@@ -465,7 +465,7 @@ const MEMO_JOIN = "\n";
 
 /** AIDEの道具へ渡す引数（検証済みの値だけから作る）。 */
 export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: string):
-  | { ok: true; tool: "aide_create_task" | "aide_create_event" | "asset_manager_import_payment"; args: Record<string, unknown> }
+  | { ok: true; tool: "create_task" | "create_event" | "import_payment"; args: Record<string, unknown> }
   | { ok: false; reason: string } {
   // サブスクはAsset Managerの画面で登録する（Morrowからは書き込まない。リンクは `subscription-link.ts`）
   if (suggestion.kind === "subscription") return { ok: false, reason: "サブスクはAsset Managerの画面で登録してください。" };
@@ -484,7 +484,7 @@ export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: strin
       .join(MEMO_JOIN);
     // 同じメールから同じ内容を二度作らない（再送でも同じキー）
     const key = createHash("sha256").update(`${userId}\n${mail.messageId}\ntask\n${title}\n${due ?? ""}\n${dueTime ?? ""}\n${planned ?? ""}\n${plannedTime ?? ""}${tracking ? `\n${tracking.number}` : ""}`).digest("hex").slice(0, 40);
-    return { ok: true, tool: "aide_create_task", args: { title, ...(dueValue ? { due: dueValue } : {}), ...(plannedValue ? { planned: plannedValue } : {}), memo: note, idempotencyKey: `morrow-mail-${key}` } };
+    return { ok: true, tool: "create_task", args: { title, ...(dueValue ? { due: dueValue } : {}), ...(plannedValue ? { planned: plannedValue } : {}), memo: note, idempotencyKey: `morrow-mail-${key}` } };
   }
   if (suggestion.kind === "event") {
     const { title, date, startTime, endTime, location, endDate, calendarId } = suggestion.fields;
@@ -493,7 +493,7 @@ export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: strin
     if (startTime && endTime && !endDate && endTime <= startTime) return { ok: false, reason: "終了時刻は開始時刻より後にしてください（日をまたぐときは終了日を入力）。" };
     return {
       ok: true,
-      tool: "aide_create_event",
+      tool: "create_event",
       args: {
         title,
         date,
@@ -514,7 +514,7 @@ export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: strin
   if (blocker || !date) return { ok: false, reason: blocker ?? "購入日がありません。" };
   return {
     ok: true,
-    tool: "asset_manager_import_payment",
+    tool: "import_payment",
     args: {
       gmailMessageId: mail.messageId,
       date: time ? `${date}T${time}` : date,
@@ -534,7 +534,7 @@ export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: strin
 }
 
 /**
- * 予定の作成（`aide_create_event`）には冪等キーを渡す口が無い（AIDE側の引数は固定）ため、作る前に同じ日の予定を引き、
+ * 予定の作成（`create_event`）には冪等キーを渡す口が無い（AIDE側の引数は固定）ため、作る前に同じ日の予定を引き、
  * 同じタイトル・同じ時刻の予定がすでにあれば作らない。応答を取りこぼした後の再試行・別タブからの二重実行を止める。
  * `status` が `unreadable` のときは「あるかどうか分からない」ので、呼び出し側は作らずに断る。
  */

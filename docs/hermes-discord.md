@@ -83,10 +83,10 @@ Hermes以外が投稿するチャンネル（#アプリ-本番リリース・#�
 ### 二重処理になりうるもの: 請求メールの家計簿への取り込み
 
 - Morrowのメールの提案（#689）と、subpcの `billing_mail_import.py`（guchi-apps/subpc の `configs/hermes/scripts/`。**2026-11-08時点でcronに登録されていない**）は、
-  どちらも `asset_manager_import_payment` を呼ぶ。両方とも `gmailMessageId` を渡すので、同じメールは2回目が `duplicate` になり、二重登録はされない
+  どちらも `import_payment` を呼ぶ。両方とも `gmailMessageId` を渡すので、同じメールは2回目が `duplicate` になり、二重登録はされない
 - 再びcronへ登録するときは、Morrowの提案で押したメールと重なっても上の冪等キーで止まることを前提にしてよい
 - `kepco_bill_auto_import.py`（kurashio）は#1100から**Morrowのメール分析の自動反映と重なる**。Morrowは電気・ガスの請求メールを分析したとき
-  `kurashio_import_utility_bill` で登録し（`src/lib/mail/utility-bill.ts`）、すでに同じ請求月の行があれば書かず「反映済み」と出す。
+  `import_utility_bill` で登録し（`src/lib/mail/utility-bill.ts`）、すでに同じ請求月の行があれば書かず「反映済み」と出す。
   AIDE側が冪等（既存の行は書き換えない）なので、どちらが先でも二重にならない。Hermes側を止めるかは、Morrowの反映が安定してから決める
 
 ### これから足す通知（#728）

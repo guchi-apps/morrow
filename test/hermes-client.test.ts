@@ -190,7 +190,7 @@ describe("履歴の応答の検証（#752）", () => {
     hasMore: true,
     messages: [
       { role: "user", text: "やあ", at: 1 },
-      { role: "assistant", text: "", at: null, tools: ["aide_schedule"], extra: "捨てる" },
+      { role: "assistant", text: "", at: null, tools: ["list_events"], extra: "捨てる" },
     ],
   };
 
@@ -201,7 +201,7 @@ describe("履歴の応答の検証（#752）", () => {
       hasMore: true,
       messages: [
         { role: "user", text: "やあ", at: 1 },
-        { role: "assistant", text: "", at: null, tools: ["aide_schedule"] },
+        { role: "assistant", text: "", at: null, tools: ["list_events"] },
       ],
     });
   });

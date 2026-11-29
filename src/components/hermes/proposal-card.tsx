@@ -95,7 +95,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
           <div className="text-xs text-muted">Morrowが削除前に実物を確認した内容です（削除はしていません）</div>
         </div>
       ) : null}
-      {view.tool === "aide_delete_event" && live && !view.preview ? (
+      {view.tool === "delete_event" && live && !view.preview ? (
         <p className="mt-2 text-xs text-amber-700">消える予定を確認できませんでした。実行できないので、頼み直してください。</p>
       ) : null}
 
@@ -135,7 +135,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
         {live ? (
           <button
             type="button"
-            disabled={busy || blocked || (view.tool === "aide_delete_event" && !view.preview)}
+            disabled={busy || blocked || (view.tool === "delete_event" && !view.preview)}
             onClick={() => send("execute")}
             className={`rounded-lg px-4 py-2 text-white disabled:opacity-45 ${view.danger ? "bg-red-600" : "bg-accent"}`}
           >

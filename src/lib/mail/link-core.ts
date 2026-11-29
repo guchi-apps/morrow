@@ -80,7 +80,7 @@ export function normalizeLinkTarget(body: Record<string, unknown> | null): LinkT
 
 export type LinkCandidate = LinkTarget & { time: string | null };
 
-/** `aide_schedule` の応答から、紐づけの候補になる予定を集める（複数日。活動記録・中止は除く）。 */
+/** `list_events` の応答から、紐づけの候補になる予定を集める（複数日。活動記録・中止は除く）。 */
 export function parseEventCandidates(json: unknown): LinkCandidate[] {
   const out: LinkCandidate[] = [];
   const root = record(json);
@@ -106,7 +106,7 @@ export type CalendarChoice = { id: string; name: string };
 const CALENDAR_CHOICE_MAX = 20;
 
 /**
- * `aide_schedule` の応答から、予定の保存先に選べるカレンダーを集める（#908）。専用の一覧の道具が無いので、期間内の予定が持つ
+ * `list_events` の応答から、予定の保存先に選べるカレンダーを集める（#908）。専用の一覧の道具が無いので、期間内の予定が持つ
  * calendarId・calendarName から作る（予定が1件も無いカレンダーは出ない）。活動記録（実績）は除く。
  */
 export function parseCalendarChoices(json: unknown): CalendarChoice[] {
@@ -124,7 +124,7 @@ export function parseCalendarChoices(json: unknown): CalendarChoice[] {
   return [...seen].map(([id, name]) => ({ id, name })).slice(0, CALENDAR_CHOICE_MAX);
 }
 
-/** タスクの一覧（`aide_tasks`）の配列を探す。形が少し違っても読めるよう、よくある置き場所を順に見る。 */
+/** タスクの一覧（`list_tasks`）の配列を探す。形が少し違っても読めるよう、よくある置き場所を順に見る。 */
 function taskRows(json: unknown): Record<string, unknown>[] {
   const root = record(json);
   if (!root) return [];
@@ -135,10 +135,10 @@ function taskRows(json: unknown): Record<string, unknown>[] {
   return [];
 }
 
-/** `aide_tasks` の1件（idと題名が読めたものだけ）。期限（`due`）と予定日（`planned`）は分けて持つ。 */
+/** `list_tasks` の1件（idと題名が読めたものだけ）。期限（`due`）と予定日（`planned`）は分けて持つ。 */
 export type OpenTaskRow = { id: string; title: string; due: string | null; planned: string | null };
 
-/** `aide_tasks` の応答から、idと題名の読めるタスクを並び順のまま集める（件数の上限なし）。 */
+/** `list_tasks` の応答から、idと題名の読めるタスクを並び順のまま集める（件数の上限なし）。 */
 export function parseTaskRows(json: unknown): OpenTaskRow[] {
   const out: OpenTaskRow[] = [];
   for (const row of taskRows(json)) {
@@ -150,7 +150,7 @@ export function parseTaskRows(json: unknown): OpenTaskRow[] {
   return out;
 }
 
-/** `aide_tasks` の応答から、紐づけの候補になるタスクを集める。 */
+/** `list_tasks` の応答から、紐づけの候補になるタスクを集める。 */
 export function parseTaskCandidates(json: unknown): LinkCandidate[] {
   return parseTaskRows(json)
     .slice(0, CANDIDATE_MAX)
@@ -158,7 +158,7 @@ export function parseTaskCandidates(json: unknown): LinkCandidate[] {
 }
 
 /**
- * `aide_tasks` の複数の応答を1つの候補にまとめる（#1211）。同じidは1件にし、日付の近い順（日付なしは後ろ）で上限まで。
+ * `list_tasks` の複数の応答を1つの候補にまとめる（#1211）。同じidは1件にし、日付の近い順（日付なしは後ろ）で上限まで。
  */
 export function mergeTaskCandidates(responses: unknown[]): LinkCandidate[] {
   const byId = new Map<string, LinkCandidate>();
@@ -175,7 +175,7 @@ export function nextTaskCursor(response: unknown): string | null {
   return root?.hasMore === true && typeof root.nextCursor === "string" && root.nextCursor !== "" ? root.nextCursor : null;
 }
 
-/** 作成の応答（`aide_create_event`／`aide_create_task`）から、作ったもののidを探す。無ければnull。 */
+/** 作成の応答（`create_event`／`create_task`）から、作ったもののidを探す。無ければnull。 */
 export function createdIdFrom(kind: LinkKind, json: Record<string, unknown>): { targetId: string; calendarId: string | null } | null {
   const holders = [json, record(json.event), record(json.task), record(json.data), record(json.result)].filter((h): h is Record<string, unknown> => h !== null);
   for (const holder of holders) {
@@ -190,7 +190,7 @@ export function createdIdFrom(kind: LinkKind, json: Record<string, unknown>): { 
 
 const norm = (v: string) => v.normalize("NFKC").replace(/\s+/g, " ").trim();
 
-/** 作成の応答にidが無かったとき、作った予定を `aide_schedule`（作成日の1日ぶん）から探す。タイトル・時刻が一致する1件だけ採る。 */
+/** 作成の応答にidが無かったとき、作った予定を `list_events`（作成日の1日ぶん）から探す。タイトル・時刻が一致する1件だけ採る。 */
 export function findCreatedEvent(
   scheduleJson: unknown,
   args: { title?: unknown; startTime?: unknown; endTime?: unknown },

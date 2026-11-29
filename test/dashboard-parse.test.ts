@@ -2,7 +2,7 @@
  * ダッシュボードの天気・予定の読み替え（#573）と、MCPの応答本文の読み取り。
  *
  * 「取得できなかった」と「無い」を混ぜないこと（#214）を中心に固定する。応答の形は
- * 2026-10-19に本番のAIDEから取った `aide_weather`・`aide_schedule` の実物に合わせてある。
+ * 2026-10-19に本番のAIDEから取った `get_weather`・`list_events` の実物に合わせてある。
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

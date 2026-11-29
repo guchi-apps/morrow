@@ -1,3 +1,5 @@
+import { LEGACY_TOOL_NAME_ENTRIES } from "./legacy-tool-names.ts";
+
 /**
  * Hermesの道具名 → 日本語の表示名、結果カードの項目（#794。純粋）。
  *
@@ -8,31 +10,33 @@
 
 /** 読み取り（自動）。 */
 const READ_LABELS: Record<string, string> = {
-  aide_schedule: "予定の確認",
-  aide_tasks: "タスクの確認",
-  aide_get_task: "タスクの確認",
-  aide_get_travel: "移動の確認",
-  aide_weather: "天気の確認",
-  aide_current_location: "現在地の確認",
-  aide_garbage_collection: "ごみ出しの確認",
-  aide_balances: "残高の確認",
-  aide_fixed_costs: "固定費の確認",
-  aide_utility_bills: "光熱費の確認",
-  aide_room_sensors: "部屋の状態の確認",
-  aide_room_buttons: "部屋のボタンの確認",
-  aide_aircon_status: "エアコンの状態の確認",
-  aide_printer_status: "プリンターの状態の確認",
-  aide_work_reports: "作業報告の確認",
-  asset_manager_subscriptions: "サブスクの確認",
-  asset_manager_salary_lookup: "給与の確認",
-  kurashio_get_utility_bill: "光熱費の確認",
-  kurashio_get_kepco_hourly: "電力使用量の確認",
-  kurashio_utility_bill_contracts: "光熱費の契約の確認",
-  aide_ping: "接続の確認",
-  aide_connection_permissions: "接続の権限の確認",
+  list_events: "予定の確認",
+  list_tasks: "タスクの確認",
+  get_task: "タスクの確認",
+  get_travel: "移動の確認",
+  get_weather: "天気の確認",
+  get_current_location: "現在地の確認",
+  get_garbage_collection: "ごみ出しの確認",
+  get_balances: "残高の確認",
+  get_fixed_costs: "固定費の確認",
+  get_utility_bill_trend: "光熱費の確認",
+  get_room_sensors: "部屋の状態の確認",
+  list_room_buttons: "部屋のボタンの確認",
+  get_aircon_status: "エアコンの状態の確認",
+  get_printer_status: "プリンターの状態の確認",
+  list_work_reports: "作業報告の確認",
+  list_subscriptions: "サブスクの確認",
+  get_salary: "給与の確認",
+  get_utility_bill: "光熱費の確認",
+  get_hourly_power_usage: "電力使用量の確認",
+  list_utility_bill_contracts: "光熱費の契約の確認",
+  ping: "接続の確認",
+  get_connection_permissions: "接続の権限の確認",
   // 受信メールの読み取り（#1151・aide#905）。送信・下書き・整理の道具は持たせない
-  aide_mail_search: "メールの検索",
-  aide_mail_get: "メールの読み取り",
+  search_mail: "メールの検索",
+  get_mail: "メールの読み取り",
+  // 買い物リスト（#1258・aide#926）。AIDEが対象のデータベースを固定する
+  list_shopping_items: "買い物リストの確認",
   // Hermes組み込みの道具（#809）。AIDEの道具が読み込めていない回は、これらだけが並ぶ
   tool_search: "使える道具の検索",
   web_search: "ウェブ検索",
@@ -41,29 +45,35 @@ const READ_LABELS: Record<string, string> = {
 
 /** 取り消せる書き込み（自動実行。実行後に結果カードを出す）。 */
 const AUTO_WRITE_LABELS: Record<string, string> = {
-  aide_create_task: "タスクを作成",
-  aide_update_task: "タスクを更新",
-  aide_complete_task: "タスクを完了",
-  aide_reopen_task: "タスクを未完了に戻す",
-  aide_skip_task: "タスクをスキップ",
-  aide_unskip_task: "タスクのスキップを戻す",
-  aide_create_travel: "移動を登録",
-  aide_create_event: "予定を作成",
-  aide_update_event: "予定を更新",
-  aide_create_issue: "Issueを作成",
-  aide_aircon_control: "エアコンを操作",
+  create_task: "タスクを作成",
+  update_task: "タスクを更新",
+  complete_task: "タスクを完了",
+  reopen_task: "タスクを未完了に戻す",
+  skip_task: "タスクをスキップ",
+  unskip_task: "タスクのスキップを戻す",
+  create_travel: "移動を登録",
+  create_event: "予定を作成",
+  update_event: "予定を更新",
+  create_issue: "Issueを作成",
+  control_aircon: "エアコンを操作",
+  add_shopping_item: "買い物リストに追加",
+  mark_shopping_item_purchased: "買い物リストを更新",
 };
 
 const KNOWN: Record<string, string> = { ...READ_LABELS, ...AUTO_WRITE_LABELS };
-const KNOWN_KEYS = Object.keys(KNOWN).sort((a, b) => b.length - a.length);
+/** 照合する名前 → 今の名前。改名前の名前（改名前の会話に残る）も引けるようにする。長い名前を先に。 */
+const KNOWN_ALIASES: readonly (readonly [string, string])[] = [
+  ...Object.keys(KNOWN).map((key) => [key, key] as const),
+  ...LEGACY_TOOL_NAME_ENTRIES.filter(([, current]) => current in KNOWN),
+].sort((a, b) => b[0].length - a[0].length);
 
 export const PROPOSE_TOOL_SUFFIX = /(^|_)morrow_propose_action$/;
 
 /** Hermesは名前に `mcp_<サーバー>_` を付けることがあるので、既知の名前を末尾で照合する。知らなければ null。 */
 export function knownToolKey(name: string | undefined | null): string | null {
   if (!name) return null;
-  for (const key of KNOWN_KEYS) {
-    if (name === key || name.endsWith(`_${key}`)) return key;
+  for (const [alias, key] of KNOWN_ALIASES) {
+    if (name === alias || name.endsWith(`_${alias}`)) return key;
   }
   return null;
 }
@@ -133,7 +143,7 @@ export function toolLabel(name: string | undefined | null, rawArgs?: unknown): s
 const HINT_LIMIT = 40;
 
 /** 手掛かりを出す道具（Hermes組み込み＋メールの検索。表示名は `READ_LABELS`）。 */
-const HINTED = new Set(["web_search", "web_extract", "tool_search", "aide_mail_search"]);
+const HINTED = new Set(["web_search", "web_extract", "tool_search", "search_mail"]);
 
 function quoted(text: string | null): string | null {
   const clipped = text === null ? null : clip(text);
@@ -176,7 +186,7 @@ export function toolHint(name: string | undefined | null, rawArgs: unknown): str
   const args = parseArgs(rawArgs);
   if (!args) return null;
   // メールの検索（#1151）は検索語だけを出す（利用者の言葉かHermesが選んだ語。本文・差出人は出さない）。再検索の様子が分かる
-  if (builtin === "web_search" || builtin === "aide_mail_search") {
+  if (builtin === "web_search" || builtin === "search_mail") {
     const q = firstString(args.query);
     return quoted(q);
   }
@@ -215,10 +225,13 @@ const ARG_LABELS: Record<string, string> = {
   mode: "モード",
   temperature: "設定温度",
   tentative: "仮の予定",
+  category: "カテゴリ",
+  priority: "優先度",
+  purchased: "購入済み",
   labels: "ラベル",
 };
 
-/** 起票先のowner。AIDEの `aide_create_issue` は owner を含まない名前だけを受ける（`guchi-apps` 固定）。 */
+/** 起票先のowner。AIDEの `create_issue` は owner を含まない名前だけを受ける（`guchi-apps` 固定）。 */
 const REPO_OWNER = "guchi-apps";
 
 export type ArgLine = { label: string; value: string };
@@ -324,16 +337,41 @@ export type ResultSummary = {
   url: string | null;
   /** 作成物の番号（Issue番号など）。 */
   number: number | null;
+  /** 成功でも結果を読まないと分からないこと（買い物リストの対象と、変えなかった理由）。 */
+  note: string | null;
 };
 
 const GITHUB_ISSUE_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/(\d+)(?:[#?].*)?$/;
 const REASON_LIMIT = 80;
 
-/** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由）。何も取れなければ null。 */
+/**
+ * 買い物リストの道具（#1258・aide#926）の応答。追加は `created`、購入済みは `changed` と、どちらも `item.name` を返す。
+ * 同名があって追加しなかった回も成功で返るので、ここで出し分ける。形が違えば null。
+ */
+function shoppingNote(r: Record<string, unknown>): string | null {
+  const item = r.item;
+  if (r.ok !== true || typeof item !== "object" || item === null) return null;
+  const { name, id, purchased } = item as Record<string, unknown>;
+  const shown = typeof name === "string" ? clip(name) : null;
+  if (shown === null) return null;
+  const target = `「${shown}」`;
+  if (typeof r.created === "boolean") {
+    if (r.created) return null;
+    if (typeof id === "string") return `同じ名前の未購入があるため、追加していません: ${target}`;
+    return `下見だけで、追加していません: ${target}`;
+  }
+  if (typeof r.changed !== "boolean" || typeof purchased !== "boolean") return null;
+  if (r.dryRun === true) return `下見だけで、変更していません: ${target}`;
+  const state = purchased ? "購入済み" : "未購入";
+  return r.changed ? `${target}を${state}にしました` : `${target}はすでに${state}です`;
+}
+
+/** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由・買い物リストの対象）。何も取れなければ null。 */
 export function resultSummary(result: unknown): ResultSummary | null {
   let failure: string | null = null;
   let url: string | null = null;
   let number: number | null = null;
+  let note: string | null = null;
   const failed = resultFailed(result);
   for (const node of nodesOf(result)) {
     if (typeof node === "string") {
@@ -344,6 +382,7 @@ export function resultSummary(result: unknown): ResultSummary | null {
       continue;
     }
     const r = node as Record<string, unknown>;
+    if (!failed && note === null) note = shoppingNote(r);
     if (failed && failure === null) {
       const text = [r.error, r.message, r.reason].find((x): x is string => typeof x === "string" && x.trim() !== "");
       if (text) failure = clipReason(text);
@@ -356,8 +395,8 @@ export function resultSummary(result: unknown): ResultSummary | null {
   }
   if (url !== null && number === null) number = Number(GITHUB_ISSUE_URL.exec(url)?.[1] ?? "") || null;
   if (failure === null && failed) failure = "理由は分かりません";
-  if (failure === null && url === null && number === null) return null;
-  return { failure: failed ? failure : null, url: failed ? null : url, number: failed ? null : number };
+  if (failure === null && url === null && number === null && note === null) return null;
+  return { failure: failed ? failure : null, url: failed ? null : url, number: failed ? null : number, note };
 }
 
 function clipReason(text: string): string {

@@ -23,23 +23,35 @@ const del = { eventId: "e1", calendarId: "c1", title: "歯医者" };
 
 describe("parseProposalEvent", () => {
   it("名前に接頭辞が付いても、引数がJSON文字列でも読む", () => {
-    const a = parseProposalEvent("mcp_morrow_morrow_propose_action", { tool: "asset_manager_import_payment", args: payment, summary: "電気料金を登録" });
-    assert.equal(a?.tool, "asset_manager_import_payment");
+    const a = parseProposalEvent("mcp_morrow_morrow_propose_action", { tool: "import_payment", args: payment, summary: "電気料金を登録" });
+    assert.equal(a?.tool, "import_payment");
     assert.deepEqual(a?.missing, []);
-    const b = parseProposalEvent("morrow_propose_action", JSON.stringify({ tool: "aide_delete_event", args: JSON.stringify(del) }));
-    assert.equal(b?.tool, "aide_delete_event");
+    const b = parseProposalEvent("morrow_propose_action", JSON.stringify({ tool: "delete_event", args: JSON.stringify(del) }));
+    assert.equal(b?.tool, "delete_event");
+  });
+
+  it("改名前の道具名（古いSOULからの提案）は今の名前として読む（#1263）", () => {
+    for (const tool of ["aide_delete_event", "mcp_aide_aide_delete_event", "mcp__aide__delete_event"]) {
+      assert.equal(parseProposalEvent("morrow_propose_action", { tool, args: del })?.tool, "delete_event", tool);
+    }
+  });
+
+  it("改名前に保存した提案の行も表示・伝言できる（#1263）", () => {
+    const row = { id: "p1", tool: "asset_manager_import_payment", status: "done", expiresAt: new Date(0), outcome: "imported", args: null };
+    assert.equal(proposalView(row)?.tool, "import_payment");
+    assert.match(hermesNote([row]), /家計簿への登録/);
   });
 
   it("表に無い道具・提案でない道具・壊れた形は捨てる", () => {
     assert.equal(parseProposalEvent("morrow_propose_action", { tool: "aide_zaim_payment", args: {} }), null);
-    assert.equal(parseProposalEvent("morrow_propose_action", { tool: "aide_create_event", args: {} }), null);
-    assert.equal(parseProposalEvent("aide_schedule", { tool: "aide_delete_event", args: del }), null);
+    assert.equal(parseProposalEvent("morrow_propose_action", { tool: "create_event", args: {} }), null);
+    assert.equal(parseProposalEvent("list_events", { tool: "delete_event", args: del }), null);
     assert.equal(parseProposalEvent("morrow_propose_action", "{"), null);
-    assert.equal(parseProposalEvent("morrow_propose_action", { tool: "aide_delete_event", args: "x" }), null);
+    assert.equal(parseProposalEvent("morrow_propose_action", { tool: "delete_event", args: "x" }), null);
   });
 
   it("読めない値は推測で埋めず、要確認にする", () => {
-    const p = parseProposalEvent("morrow_propose_action", { tool: "asset_manager_import_payment", args: { ...payment, amount: "約5千円", date: "2026-02-30" } });
+    const p = parseProposalEvent("morrow_propose_action", { tool: "import_payment", args: { ...payment, amount: "約5千円", date: "2026-02-30" } });
     assert.deepEqual(p?.missing.sort(), ["amount", "date"]);
     assert.equal(p?.args.values.amount, null);
   });
@@ -49,13 +61,13 @@ describe("buildToolArgs", () => {
   it("家計簿は gmailMessageId が無いと組み立てない", () => {
     const rest: Record<string, unknown> = { ...payment };
     delete rest.gmailMessageId;
-    const n = normalizeProposal("asset_manager_import_payment", rest)!;
+    const n = normalizeProposal("import_payment", rest)!;
     assert.deepEqual(n.missing, ["gmailMessageId"]);
-    assert.equal(buildToolArgs("asset_manager_import_payment", n.values).ok, false);
+    assert.equal(buildToolArgs("import_payment", n.values).ok, false);
   });
 
   it("家計簿の引数にはメールid・確信度が入り、外貨は両方そろうときだけ", () => {
-    const ok = buildToolArgs("asset_manager_import_payment", normalizeProposal("asset_manager_import_payment", { ...payment, originalAmount: 9.99 })!.values);
+    const ok = buildToolArgs("import_payment", normalizeProposal("import_payment", { ...payment, originalAmount: 9.99 })!.values);
     assert.ok(ok.ok);
     if (ok.ok) {
       assert.equal(ok.args.gmailMessageId, "m-1");
@@ -66,43 +78,43 @@ describe("buildToolArgs", () => {
 
   it("毎月払いの支払い月は落とし、毎年払いで無ければ要確認", () => {
     const base = { name: "X", paymentMethodName: "カード", startDate: "2026-11-01", amount: 980, currency: "JPY", billingInterval: 1, billingDay: 5, effectiveFrom: "2026-11-01" };
-    assert.equal(normalizeProposal("asset_manager_create_subscription", { ...base, billingCycle: "MONTHLY", billingMonth: 3 })!.values.billingMonth, null);
-    assert.deepEqual(normalizeProposal("asset_manager_create_subscription", { ...base, billingCycle: "YEARLY" })!.missing, ["billingMonth"]);
+    assert.equal(normalizeProposal("create_subscription", { ...base, billingCycle: "MONTHLY", billingMonth: 3 })!.values.billingMonth, null);
+    assert.deepEqual(normalizeProposal("create_subscription", { ...base, billingCycle: "YEARLY" })!.missing, ["billingMonth"]);
   });
 
   it("契約の更新は変更が1つも無ければ、支払い方法は適用開始日とセットで要る", () => {
     const base = { subscriptionId: 3, expectedName: "X" };
-    assert.ok(normalizeProposal("asset_manager_update_subscription", base)!.missing.length > 0);
-    assert.deepEqual(normalizeProposal("asset_manager_update_subscription", { ...base, paymentMethodName: "新カード" })!.missing, ["paymentMethodEffectiveFrom"]);
-    assert.deepEqual(normalizeProposal("asset_manager_update_subscription", { ...base, memo: "m" })!.missing, []);
+    assert.ok(normalizeProposal("update_subscription", base)!.missing.length > 0);
+    assert.deepEqual(normalizeProposal("update_subscription", { ...base, paymentMethodName: "新カード" })!.missing, ["paymentMethodEffectiveFrom"]);
+    assert.deepEqual(normalizeProposal("update_subscription", { ...base, memo: "m" })!.missing, []);
   });
 
   it("解約の記録は手続き完了なら最終日が要る", () => {
     const base = { subscriptionId: 3, expectedName: "X", stage: "procedure_completed" };
-    assert.deepEqual(normalizeProposal("asset_manager_record_subscription_cancellation", base)!.missing, ["usableUntil"]);
+    assert.deepEqual(normalizeProposal("record_subscription_cancellation", base)!.missing, ["usableUntil"]);
   });
 });
 
 describe("applyEdits", () => {
   it("対象を指す識別子は直せない", () => {
-    const stored = normalizeProposal("aide_delete_event", del)!.values;
-    assert.deepEqual(applyEdits("aide_delete_event", stored, { eventId: "other", title: "別" }), stored);
+    const stored = normalizeProposal("delete_event", del)!.values;
+    assert.deepEqual(applyEdits("delete_event", stored, { eventId: "other", title: "別" }), stored);
   });
 
   it("直した値は取り込まれ、検証し直される", () => {
-    const stored = normalizeProposal("asset_manager_import_payment", { ...payment, amount: null })!.values;
-    const edited = applyEdits("asset_manager_import_payment", stored, { amount: "4820" });
-    assert.equal(buildToolArgs("asset_manager_import_payment", edited).ok, true);
-    assert.equal(buildToolArgs("asset_manager_import_payment", applyEdits("asset_manager_import_payment", stored, { amount: "abc" })).ok, false);
+    const stored = normalizeProposal("import_payment", { ...payment, amount: null })!.values;
+    const edited = applyEdits("import_payment", stored, { amount: "4820" });
+    assert.equal(buildToolArgs("import_payment", edited).ok, true);
+    assert.equal(buildToolArgs("import_payment", applyEdits("import_payment", stored, { amount: "abc" })).ok, false);
   });
 });
 
 describe("重複防止と結果", () => {
   it("手段の無い3道具は自動で再試行しない", () => {
-    for (const tool of ["asset_manager_add_subscription_price", "asset_manager_update_subscription", "asset_manager_record_subscription_cancellation"] as const) {
+    for (const tool of ["add_subscription_price", "update_subscription", "record_subscription_cancellation"] as const) {
       assert.equal(RETRY_SAFE[tool], false, tool);
     }
-    assert.equal(RETRY_SAFE.asset_manager_import_payment, true);
+    assert.equal(RETRY_SAFE.import_payment, true);
   });
 
   it("表は6本で、冪等キーは提案idから作る", () => {
@@ -111,14 +123,14 @@ describe("重複防止と結果", () => {
   });
 
   it("結果の読み替え", () => {
-    assert.equal(readHermesOutcome("asset_manager_import_payment", { status: "imported", receiptId: 7 }).targetId, "7");
-    assert.equal(readHermesOutcome("asset_manager_import_payment", { status: "duplicate" }).kind, "duplicate");
-    assert.equal(readHermesOutcome("asset_manager_import_payment", { status: "ignored" }).kind, "failed");
-    assert.equal(readHermesOutcome("aide_delete_event", { kind: "conflict", currentTitle: "x" }).kind, "failed");
-    assert.equal(readHermesOutcome("aide_delete_event", { ok: true }).code, "deleted");
-    assert.equal(readHermesOutcome("asset_manager_create_subscription", { status: "duplicateCandidates" }).kind, "failed");
-    assert.equal(readHermesOutcome("asset_manager_update_subscription", { status: "unchanged" }).code, "unchanged");
-    assert.equal(readHermesOutcome("asset_manager_update_subscription", { applied: false }).kind, "failed");
+    assert.equal(readHermesOutcome("import_payment", { status: "imported", receiptId: 7 }).targetId, "7");
+    assert.equal(readHermesOutcome("import_payment", { status: "duplicate" }).kind, "duplicate");
+    assert.equal(readHermesOutcome("import_payment", { status: "ignored" }).kind, "failed");
+    assert.equal(readHermesOutcome("delete_event", { kind: "conflict", currentTitle: "x" }).kind, "failed");
+    assert.equal(readHermesOutcome("delete_event", { ok: true }).code, "deleted");
+    assert.equal(readHermesOutcome("create_subscription", { status: "duplicateCandidates" }).kind, "failed");
+    assert.equal(readHermesOutcome("update_subscription", { status: "unchanged" }).code, "unchanged");
+    assert.equal(readHermesOutcome("update_subscription", { applied: false }).kind, "failed");
   });
 
   it("削除前の確認の応答を読む（読めなければnull＝実行させない）", () => {
@@ -133,8 +145,8 @@ describe("重複防止と結果", () => {
 });
 
 describe("カードと伝言", () => {
-  const row = (extra: object) => ({ id: "p1", tool: "aide_delete_event", status: "pending", expiresAt: new Date(), outcome: null, args: null, ...extra });
-  const args = (preview: unknown) => ({ values: normalizeProposal("aide_delete_event", del)!.values, summary: "", preview, previewFailed: !preview });
+  const row = (extra: object) => ({ id: "p1", tool: "delete_event", status: "pending", expiresAt: new Date(), outcome: null, args: null, ...extra });
+  const args = (preview: unknown) => ({ values: normalizeProposal("delete_event", del)!.values, summary: "", preview, previewFailed: !preview });
 
   it("削除は実物の確認が取れたときだけ実行できる", () => {
     assert.equal(proposalView(row({ args: args(null) }))?.canExecute, false);
@@ -150,16 +162,16 @@ describe("カードと伝言", () => {
 
   it("結果不明は、重複を止められる道具だけ再実行を出す", () => {
     assert.equal(proposalView(row({ status: "unknown", args: args(null) }))?.canRetry, true);
-    const sub = { values: normalizeProposal("asset_manager_update_subscription", { subscriptionId: 1, expectedName: "X", memo: "m" })!.values, summary: "", preview: null, previewFailed: false };
-    const v = proposalView(row({ tool: "asset_manager_update_subscription", status: "unknown", args: sub }))!;
+    const sub = { values: normalizeProposal("update_subscription", { subscriptionId: 1, expectedName: "X", memo: "m" })!.values, summary: "", preview: null, previewFailed: false };
+    const v = proposalView(row({ tool: "update_subscription", status: "unknown", args: sub }))!;
     assert.equal(v.canRetry, false);
     assert.equal(v.canCancel, true);
   });
 
   it("Hermesへの伝言に値を入れない", () => {
     const note = hermesNote([
-      { tool: "asset_manager_import_payment", status: "done", outcome: "imported" },
-      { tool: "aide_delete_event", status: "cancelled", outcome: null },
+      { tool: "import_payment", status: "done", outcome: "imported" },
+      { tool: "delete_event", status: "cancelled", outcome: null },
       { tool: "bogus", status: "done", outcome: null },
     ]);
     assert.equal(note, "（Morrow: 提案「家計簿への登録」を実行しました）\n（Morrow: 提案「予定の削除」を取り下げました）");

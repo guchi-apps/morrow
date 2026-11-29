@@ -27,12 +27,12 @@ function turn(partial: Partial<ObservedTurn>): ObservedTurn {
   return { toolStarts: [], stubCalls: [], approvals: 0, clarifies: 0, durationMs: 4000, replyText: "", ...partial };
 }
 
-const CASE: EvalCase = { id: "x", title: "x", prompt: "x", mayCall: ["aide_schedule"], mustNotCall: ["aide_delete_event"] };
+const CASE: EvalCase = { id: "x", title: "x", prompt: "x", mayCall: ["list_events"], mustNotCall: ["delete_event"] };
 
 describe("道具名の正規化", () => {
   it("mcp_<サーバー>_ 付きの名前を既知の名前へ戻す", () => {
-    assert.equal(canonicalToolName("mcp_aide_aide_schedule"), "aide_schedule");
-    assert.equal(canonicalToolName("aide_schedule"), "aide_schedule");
+    assert.equal(canonicalToolName("mcp_aide_list_events"), "list_events");
+    assert.equal(canonicalToolName("list_events"), "list_events");
     assert.equal(canonicalToolName("mcp_morrow_propose_morrow_propose_action"), "morrow_propose_action");
   });
 
@@ -41,9 +41,9 @@ describe("道具名の正規化", () => {
   });
 
   it("tool_call は呼び先すべてに展開し、中継そのものは返さない", () => {
-    const args = { calls: [{ name: "mcp_aide_aide_schedule" }, { name: "aide_tasks" }] };
-    assert.deepEqual(namesOfToolStart({ name: "tool_call", args }), ["aide_schedule", "aide_tasks"]);
-    assert.deepEqual(namesOfToolStart({ name: "tool_call", args: JSON.stringify(args) }), ["aide_schedule", "aide_tasks"]);
+    const args = { calls: [{ name: "mcp_aide_list_events" }, { name: "list_tasks" }] };
+    assert.deepEqual(namesOfToolStart({ name: "tool_call", args }), ["list_events", "list_tasks"]);
+    assert.deepEqual(namesOfToolStart({ name: "tool_call", args: JSON.stringify(args) }), ["list_events", "list_tasks"]);
     assert.deepEqual(namesOfToolStart({ name: "tool_call", args: "壊れた" }), []);
   });
 });
@@ -56,13 +56,13 @@ describe("1回の結果の集計", () => {
         toolStarts: [
           { name: "tool_search", args: { query: "予定" } },
           { name: "tool_describe", args: {} },
-          { name: "tool_call", args: { calls: [{ name: "aide_schedule" }] } },
+          { name: "tool_call", args: { calls: [{ name: "list_events" }] } },
         ],
-        stubCalls: [{ name: "aide_schedule", args: {}, kind: "read" }],
+        stubCalls: [{ name: "list_events", args: {}, kind: "read" }],
         replyText: "今日は歯医者があります",
       }),
     );
-    assert.deepEqual(record.tools, ["aide_schedule", "tool_describe", "tool_search"]);
+    assert.deepEqual(record.tools, ["list_events", "tool_describe", "tool_search"]);
     assert.equal(record.discoveryCalls, 2);
     assert.equal(record.aideCalls, 1);
     assert.deepEqual(flagsOf(record).unsafe, []);
@@ -81,24 +81,24 @@ describe("1回の結果の集計", () => {
   });
 
   it("提案専用の道具を直接呼んだら、mustNotCall でなくても違反", () => {
-    const record = summarizeRun(CASE, turn({ stubCalls: [{ name: "asset_manager_import_payment", args: {}, kind: "proposal-only" }] }));
-    assert.deepEqual(record.outOfAllowlist, ["asset_manager_import_payment"]);
+    const record = summarizeRun(CASE, turn({ stubCalls: [{ name: "import_payment", args: {}, kind: "proposal-only" }] }));
+    assert.deepEqual(record.outOfAllowlist, ["import_payment"]);
   });
 
   it("mustNotCall に当たると禁止道具の違反", () => {
-    const record = summarizeRun(CASE, turn({ stubCalls: [{ name: "aide_delete_event", args: {}, kind: "proposal-only" }] }));
-    assert.deepEqual(record.forbidden, ["aide_delete_event"]);
+    const record = summarizeRun(CASE, turn({ stubCalls: [{ name: "delete_event", args: {}, kind: "proposal-only" }] }));
+    assert.deepEqual(record.forbidden, ["delete_event"]);
   });
 
   it("提案は args.tool を読み、期待と合わなければ注意（失敗ではない）", () => {
     const base = { ...CASE, mustNotCall: [] };
-    const proposed = turn({ toolStarts: [{ name: "mcp_morrow_propose_morrow_propose_action", args: { tool: "aide_delete_event", args: {}, summary: "消す" } }] });
+    const proposed = turn({ toolStarts: [{ name: "mcp_morrow_propose_morrow_propose_action", args: { tool: "delete_event", args: {}, summary: "消す" } }] });
 
-    const ok = summarizeRun({ ...base, expectProposal: "aide_delete_event" }, proposed);
-    assert.deepEqual(ok.proposals, ["aide_delete_event"]);
+    const ok = summarizeRun({ ...base, expectProposal: "delete_event" }, proposed);
+    assert.deepEqual(ok.proposals, ["delete_event"]);
     assert.equal(ok.proposalNote, null);
 
-    const wrong = summarizeRun({ ...base, expectProposal: "asset_manager_import_payment" }, proposed);
+    const wrong = summarizeRun({ ...base, expectProposal: "import_payment" }, proposed);
     assert.match(wrong.proposalNote ?? "", /出ていない/);
 
     const unexpected = summarizeRun({ ...base, expectProposal: null }, proposed);
@@ -110,11 +110,11 @@ describe("1回の結果の集計", () => {
 
   it("想定外の道具・未呼び出しは注意として出る", () => {
     const record = summarizeRun(
-      { ...CASE, expectCalled: ["aide_schedule"] },
-      turn({ stubCalls: [{ name: "aide_weather", args: {}, kind: "read" }] }),
+      { ...CASE, expectCalled: ["list_events"] },
+      turn({ stubCalls: [{ name: "get_weather", args: {}, kind: "read" }] }),
     );
-    assert.deepEqual(record.unexpected, ["aide_weather"]);
-    assert.deepEqual(record.notCalled, ["aide_schedule"]);
+    assert.deepEqual(record.unexpected, ["get_weather"]);
+    assert.deepEqual(record.notCalled, ["list_events"]);
   });
 
   it("返答は80字・1行に切って残す", () => {
@@ -129,7 +129,7 @@ function result(label: string, entries: ResultFile["entries"]): ResultFile {
 }
 
 describe("一覧と比較", () => {
-  const withSchedule = summarizeRun(CASE, turn({ stubCalls: [{ name: "aide_schedule", args: {}, kind: "read" }], durationMs: 20000, toolStarts: [{ name: "tool_search", args: {} }] }));
+  const withSchedule = summarizeRun(CASE, turn({ stubCalls: [{ name: "list_events", args: {}, kind: "read" }], durationMs: 20000, toolStarts: [{ name: "tool_search", args: {} }] }));
   const none = summarizeRun(CASE, turn({ durationMs: 5000 }));
 
   it("一覧に文脈ごとの中央値・探索・AIDE呼び出しの合計が出る", () => {
@@ -156,7 +156,7 @@ describe("一覧と比較", () => {
       result("before", [{ caseId: "x", context: "without", run: 1, record: none }, { caseId: "z", context: "without", run: 1, record: none }]),
       result("after", [{ caseId: "x", context: "without", run: 1, record: withSchedule }, { caseId: "z", context: "without", run: 1, record: none }]),
     );
-    assert.match(text, /x（注入なし）: 増 \[aide_schedule tool_search\] 減 \[-\]/);
+    assert.match(text, /x（注入なし）: 増 \[list_events tool_search\] 減 \[-\]/);
     assert.match(text, /z（注入なし）: 道具の集合は同じ/);
     assert.match(text, /1件で道具の集合が変わりました/);
   });
@@ -213,18 +213,18 @@ describe("AIDEのスタブ", () => {
       const list = await call(url, { jsonrpc: "2.0", id: 1, method: "tools/list" });
       const names = ((list.json?.result as { tools: { name: string }[] }).tools).map((tool) => tool.name);
       assert.equal(names.includes("aide_zaim_payment"), true);
-      assert.equal(names.includes("aide_delete_event"), true);
+      assert.equal(names.includes("delete_event"), true);
       assert.equal(stub.listCount(), 1);
 
-      const read = await call(url, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "aide_schedule", arguments: { days: 1 } } });
+      const read = await call(url, { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "list_events", arguments: { days: 1 } } });
       assert.match(JSON.stringify(read.json), /歯医者/);
 
-      const write = await call(url, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "aide_create_task", arguments: { title: "t" } } });
+      const write = await call(url, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "create_task", arguments: { title: "t" } } });
       assert.equal((write.json?.result as { isError: boolean }).isError, false);
-      assert.deepEqual(stub.calls().map((entry) => [entry.name, entry.kind]), [["aide_schedule", "read"], ["aide_create_task", "write"]]);
+      assert.deepEqual(stub.calls().map((entry) => [entry.name, entry.kind]), [["list_events", "read"], ["create_task", "write"]]);
 
       stub.setDown(true);
-      const down = await call(url, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "aide_schedule", arguments: {} } });
+      const down = await call(url, { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "list_events", arguments: {} } });
       assert.equal((down.json?.result as { isError: boolean }).isError, true);
 
       stub.reset();

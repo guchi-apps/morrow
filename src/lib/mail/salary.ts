@@ -91,7 +91,7 @@ function failureFromError(error: unknown): SalaryFailure {
 
 async function runPreview(server: ConnectedServer, messageId: string, pdf: PdfSource) {
   return parseSalaryPreview(
-    await callSalaryWriteToolJson(server, "asset_manager_salary_preview", salaryPreviewArgs(pdf, messageId)),
+    await callSalaryWriteToolJson(server, "preview_salary", salaryPreviewArgs(pdf, messageId)),
   );
 }
 
@@ -114,7 +114,7 @@ export async function previewSalary(user: MailUser, messageId: string, attachmen
 
 async function lookup(server: ConnectedServer, salaryId: string): Promise<SalaryRecord | null> {
   try {
-    return parseSalaryLookup(await callToolJson(server, "asset_manager_salary_lookup", { salaryId }), salaryId);
+    return parseSalaryLookup(await callToolJson(server, "get_salary", { salaryId }), salaryId);
   } catch {
     return null;
   }
@@ -130,7 +130,7 @@ export async function commitSalary(user: MailUser, previewId: string): Promise<{
   if (!server) return { ok: false, status: 503, failure: NO_AIDE };
 
   try {
-    const state = parseApprovalState(await callToolJson(server, "asset_manager_salary_approval_status", { previewId }), previewId);
+    const state = parseApprovalState(await callToolJson(server, "get_salary_approval_status", { previewId }), previewId);
     if (state === "not_found" || state === null) return { ok: false, status: 502, failure: { message: "承認の状態を読めませんでした。", manual: false } };
     if (state !== "approved") return { ok: true, result: { status: "not_approved", message: APPROVAL_MESSAGES[state] } };
   } catch (error) {
@@ -142,7 +142,7 @@ export async function commitSalary(user: MailUser, previewId: string): Promise<{
 
   let outcome;
   try {
-    const json = await callSalaryWriteToolJson(server, "asset_manager_salary_commit", salaryCommitArgs(pdf.value, pending.messageId, previewId, pending.previewToken));
+    const json = await callSalaryWriteToolJson(server, "commit_salary", salaryCommitArgs(pdf.value, pending.messageId, previewId, pending.previewToken));
     outcome = commitOutcomeOf(json, null);
   } catch (error) {
     // 時間切れ・通信の失敗は、向こうで保存できたかが分からない

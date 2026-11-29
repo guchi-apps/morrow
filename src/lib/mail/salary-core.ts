@@ -4,8 +4,8 @@ import { ASSET_MANAGER_ORIGIN } from "@/lib/mail/payment-receipt";
  * 給与明細PDFをAsset Managerの給与台帳へ取り込む（#1170）ときの、画面とサーバーで共有する決まりごと。依存を持たない（純粋。
  * クライアントからもimportする。`test/mail-salary.test.ts`）。
  *
- * 流れ: AIDEの `asset_manager_salary_preview`（解析・承認待ちの記録を作る）→ 本人がAsset Managerの承認画面で支給日を確定して承認
- * → `asset_manager_salary_approval_status` で承認を確かめる → `asset_manager_salary_commit` → `asset_manager_salary_lookup` で読み戻す。
+ * 流れ: AIDEの `preview_salary`（解析・承認待ちの記録を作る）→ 本人がAsset Managerの承認画面で支給日を確定して承認
+ * → `get_salary_approval_status` で承認を確かめる → `commit_salary` → `get_salary` で読み戻す。
  * 契約の正はAIDEの `src/mcp/tools/salary-agent.ts`（aide#725・#728）とAsset Managerの `lib/payroll/agent-import-server.ts`
  * （2026-11-24に両方のソースから写した。`docs/external-tool-contracts.md`）。
  */
@@ -36,12 +36,12 @@ export function salaryMailbox(owner: string): string | null {
   return mailbox.length <= 255 && MAILBOX.test(mailbox) ? mailbox : null;
 }
 
-/** `asset_manager_salary_preview` の引数（`test/external-tool-contracts.test.ts` が入力の範囲を固定する）。 */
+/** `preview_salary` の引数（`test/external-tool-contracts.test.ts` が入力の範囲を固定する）。 */
 export function salaryPreviewArgs(source: { mailbox: string; pdfBase64: string }, messageId: string): Record<string, unknown> {
   return { mailbox: source.mailbox, gmailMessageId: messageId, pdfBase64: source.pdfBase64 };
 }
 
-/** `asset_manager_salary_commit` の引数。承認を得たプレビューのものをそのまま渡す。 */
+/** `commit_salary` の引数。承認を得たプレビューのものをそのまま渡す。 */
 export function salaryCommitArgs(source: { mailbox: string; pdfBase64: string }, messageId: string, previewId: string, previewToken: string): Record<string, unknown> {
   return { ...salaryPreviewArgs(source, messageId), previewId, previewToken };
 }
@@ -108,7 +108,7 @@ function date(value: unknown): string | null {
 }
 
 /**
- * `asset_manager_salary_preview` の成功応答を読む。`previewId`・`previewToken` が無い・形が違うものはnull（「取得できませんでした」）。
+ * `preview_salary` の成功応答を読む。`previewId`・`previewToken` が無い・形が違うものはnull（「取得できませんでした」）。
  */
 export function parseSalaryPreview(json: unknown): { preview: SalaryPreview; previewToken: string } | null {
   const body = record(json);
@@ -177,7 +177,7 @@ export function salaryFailureOf(body: Record<string, unknown> | null, reason: st
 export const SALARY_APPROVAL_STATES = ["pending", "approved", "rejected", "consumed", "expired"] as const;
 export type SalaryApprovalState = (typeof SALARY_APPROVAL_STATES)[number];
 
-/** `asset_manager_salary_approval_status` の応答を読む。読めない・見つからないものはnull。 */
+/** `get_salary_approval_status` の応答を読む。読めない・見つからないものはnull。 */
 export function parseApprovalState(json: unknown, previewId: string): SalaryApprovalState | "not_found" | null {
   const body = record(json);
   if (body.status === "not_found") return "not_found";
@@ -194,7 +194,7 @@ export const APPROVAL_MESSAGES: Record<Exclude<SalaryApprovalState, "approved">,
 };
 
 /**
- * `asset_manager_salary_commit` の結果の読み替え。
+ * `commit_salary` の結果の読み替え。
  * - `saved`: 新しく登録した（読み戻しで確かめる）
  * - `already`: 同じメールの明細が登録済み（新しく作っていない）
  * - `not_approved`: 承認されていない（AIDEが送らなかった）
@@ -248,7 +248,7 @@ export function recheckOutcomeOf(preview: SalaryPreview | null): { kind: "regist
 
 export type SalaryRecord = { id: string; salaryDate: string | null; grossSalary: number | null; netSalary: number | null };
 
-/** `asset_manager_salary_lookup` の応答を読む。見つからない・読めないものはnull。 */
+/** `get_salary` の応答を読む。見つからない・読めないものはnull。 */
 export function parseSalaryLookup(json: unknown, salaryId: string): SalaryRecord | null {
   const body = record(json);
   if (body.status !== "found") return null;

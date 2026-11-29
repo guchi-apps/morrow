@@ -517,7 +517,7 @@ model MailLink {
   messageId  String  @db.VarChar(320)
   /// event / task。
   kind       String  @db.VarChar(10)
-  /// AIDEの予定id（`aide_schedule` の events[].id）またはタスクid（`taskId`）。
+  /// AIDEの予定id（`list_events` の events[].id）またはタスクid（`taskId`）。
   targetId   String  @db.VarChar(120)
   /// 予定だけ: そのカレンダーのid（`events[].calendarId`）。
   calendarId String? @db.VarChar(200)

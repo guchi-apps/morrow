@@ -15,7 +15,7 @@ import {
 } from "@/lib/mail/withdrawal-core";
 
 /**
- * 引き落とし前の残高確認（#842）。**サーバー専用。** AIDEの `aide_balances`（読み取りだけ）を毎回引いて判定する。
+ * 引き落とし前の残高確認（#842）。**サーバー専用。** AIDEの `get_balances`（読み取りだけ）を毎回引いて判定する。
  * 結果は保存もキャッシュもしない（残高が古い判定を30分の分析の記憶に閉じ込めないため。レビュー指摘）。
  * 取得できなかった回は例外にせず `unknown` で返す（「足りる」と混ぜない。#214）。
  */
@@ -23,7 +23,7 @@ export async function checkWithdrawal(userId: string, withdrawal: Withdrawal, no
   let accounts: BalanceAccount[] | null = null;
   try {
     const server = await connectedServerFor(userId, "aide");
-    if (server) accounts = parseBalances(await callToolJson(server, "aide_balances"));
+    if (server) accounts = parseBalances(await callToolJson(server, "get_balances"));
   } catch (error) {
     console.error("[aide-bot] 残高の取得に失敗した", error instanceof Error ? error.message : error);
   }
@@ -36,7 +36,7 @@ const CARD_HORIZON_DAYS = 62;
 async function loadCardItems(userId: string): Promise<CardWithdrawalItem[] | null> {
   try {
     const server = await connectedServerFor(userId, "aide");
-    if (server) return parseCardWithdrawals(await callToolJson(server, "asset_manager_card_withdrawals", { days: CARD_HORIZON_DAYS }));
+    if (server) return parseCardWithdrawals(await callToolJson(server, "list_card_withdrawals", { days: CARD_HORIZON_DAYS }));
   } catch (error) {
     console.error("[aide-bot] カード引き落とし見込みの取得に失敗した", error instanceof Error ? error.message : error);
   }
@@ -71,7 +71,7 @@ export async function confirmCardWithdrawal(userId: string, withdrawal: Withdraw
   // 額が一致していても、確定額として記録すれば Asset Manager で「推計」から「確定」に変わる（#1196）
   if (check.status === "confirmed") return { ok: false, message: "このメールの額はすでに登録されています。" };
   try {
-    const json = await callCardWithdrawalWriteToolJson(server, "asset_manager_confirm_card_withdrawal", cardConfirmArgs(check, messageId));
+    const json = await callCardWithdrawalWriteToolJson(server, "confirm_card_withdrawal", cardConfirmArgs(check, messageId));
     const result = json.result === "unchanged" || json.result === "created" ? json.result : "replaced";
     const previous = typeof json.previousAmountJpy === "number" ? json.previousAmountJpy : null;
     return { ok: true, result, previousAmount: previous, card: { status: "confirmed", cardName: check.cardName, paymentDate: check.paymentDate, amount: withdrawal.amount } };

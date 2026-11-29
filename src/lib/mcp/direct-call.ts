@@ -1,4 +1,5 @@
 import { listConnectedServers, type ConnectedServer } from "@/lib/mcp/connections";
+import { callWithOldAideName } from "@/lib/mcp/old-aide-fallback";
 import { findPreset } from "@/lib/mcp/presets";
 import { readMcpBody } from "@/lib/mcp/rpc-body";
 import { toolErrorJson, toolErrorReason, toolErrorStatus } from "@/lib/mcp/tool-error";
@@ -110,7 +111,7 @@ export async function callToolJson(
  * 利用者が画面で承認した書き込みだけを通す、名指しの許可リスト（#689。メールの提案の実行）。
  * `callToolJson()` の「書き込みは断る」は変えず、ここに挙げた3本だけを呼べる別の入口にしてある。
  */
-export const MAIL_FLOW_WRITE_TOOLS = ["aide_create_task", "aide_create_event", "asset_manager_import_payment"] as const;
+export const MAIL_FLOW_WRITE_TOOLS = ["create_task", "create_event", "import_payment"] as const;
 export type MailFlowWriteTool = (typeof MAIL_FLOW_WRITE_TOOLS)[number];
 
 export async function callWriteToolJson(
@@ -128,7 +129,7 @@ export async function callWriteToolJson(
  * メールの確定額でカードの引き落とし見込みを上書きする書き込み（#910）の許可リスト。
  * 利用者がメール詳細の確認で押したときだけ、Morrowのサーバーが呼ぶ。メール用（上）・Hermes用（下）とは別の入口。
  */
-export const CARD_WITHDRAWAL_WRITE_TOOLS = ["asset_manager_confirm_card_withdrawal"] as const;
+export const CARD_WITHDRAWAL_WRITE_TOOLS = ["confirm_card_withdrawal"] as const;
 export type CardWithdrawalWriteTool = (typeof CARD_WITHDRAWAL_WRITE_TOOLS)[number];
 
 export async function callCardWithdrawalWriteToolJson(
@@ -146,7 +147,7 @@ export async function callCardWithdrawalWriteToolJson(
  * 電気・ガスの請求をクラシオ（kurashio）へ登録する書き込み（#1100）の許可リスト。
  * メールの分析で請求の確定額が読めたときに、Morrowのサーバーが呼ぶ。AIDE側が冪等（同じ内容は `duplicate`、値違いは `conflict`）。
  */
-export const UTILITY_BILL_WRITE_TOOLS = ["kurashio_import_utility_bill"] as const;
+export const UTILITY_BILL_WRITE_TOOLS = ["import_utility_bill"] as const;
 export type UtilityBillWriteTool = (typeof UTILITY_BILL_WRITE_TOOLS)[number];
 
 export async function callUtilityBillWriteToolJson(
@@ -164,7 +165,7 @@ export async function callUtilityBillWriteToolJson(
  * 追跡番号を既存タスクのメモへ書き足す（#1211）書き込みの許可リスト。メール画面で利用者が押したときだけ呼ぶ。
  * **引数は `taskId`・`version`・`memo` に固定する**（題名・期限などは変えない。冪等キーの口は道具に無い）。
  */
-export const TASK_MEMO_WRITE_TOOLS = ["aide_update_task"] as const;
+export const TASK_MEMO_WRITE_TOOLS = ["update_task"] as const;
 export type TaskMemoWriteTool = (typeof TASK_MEMO_WRITE_TOOLS)[number];
 
 export async function callTaskMemoWriteToolJson(
@@ -183,7 +184,7 @@ export async function callTaskMemoWriteToolJson(
  * 解析（preview）はAsset Managerに承認待ちの記録を作るので書き込み扱い。保存（commit）は本人がAsset Managerの画面で
  * 承認した後だけ（AIDE・Asset Managerの両方が承認状態を確かめる）。PDFの解析が重いので待ち時間を長めにとる。
  */
-export const SALARY_WRITE_TOOLS = ["asset_manager_salary_preview", "asset_manager_salary_commit"] as const;
+export const SALARY_WRITE_TOOLS = ["preview_salary", "commit_salary"] as const;
 export type SalaryWriteTool = (typeof SALARY_WRITE_TOOLS)[number];
 const SALARY_CALL_TIMEOUT_MS = 60_000;
 
@@ -204,12 +205,12 @@ export async function callSalaryWriteToolJson(
  * `docs/hermes-actions.md` の「取り消せない書き込み」の表と揃える。
  */
 export const HERMES_WRITE_TOOLS = [
-  "aide_delete_event",
-  "asset_manager_import_payment",
-  "asset_manager_create_subscription",
-  "asset_manager_add_subscription_price",
-  "asset_manager_update_subscription",
-  "asset_manager_record_subscription_cancellation",
+  "delete_event",
+  "import_payment",
+  "create_subscription",
+  "add_subscription_price",
+  "update_subscription",
+  "record_subscription_cancellation",
 ] as const;
 export type HermesWriteTool = (typeof HERMES_WRITE_TOOLS)[number];
 
@@ -236,7 +237,7 @@ export async function previewDeleteEvent(
 ): Promise<ToolJson> {
   return callTool(
     server,
-    "aide_delete_event",
+    "delete_event",
     { eventId: target.eventId, calendarId: target.calendarId, title: target.title, dryRun: true },
     WRITE_CALL_TIMEOUT_MS,
   );
@@ -249,7 +250,6 @@ async function callTool(
   args: Record<string, unknown>,
   callTimeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<ToolJson> {
-
   const init = await post(server, null, {
     jsonrpc: "2.0",
     id: 1,
@@ -264,13 +264,19 @@ async function callTool(
 
   await post(server, init.sessionId, { jsonrpc: "2.0", method: "notifications/initialized" });
 
-  const call = await post(server, init.sessionId, {
-    jsonrpc: "2.0",
-    id: 2,
-    method: "tools/call",
-    params: { name: tool, arguments: args },
-  }, callTimeoutMs);
-  const result = resultOf(call.message, server.label);
+  // 改名前のAIDEが道具を知らないと返した回だけ旧名で呼び直す（#1270。実行前の拒否なので二重実行にならない）。
+  let id = 1;
+  const message = await callWithOldAideName(tool, async (name) => {
+    id += 1;
+    const call = await post(server, init.sessionId, {
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: { name, arguments: args },
+    }, callTimeoutMs);
+    return call.message;
+  });
+  const result = resultOf(message, server.label);
 
   if (result.isError === true) {
     const reason = toolErrorReason(result);

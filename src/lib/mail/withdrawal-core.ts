@@ -4,7 +4,7 @@ import { flattenText } from "@/lib/mail/triage-core";
 /**
  * 口座引き落としのお知らせメールの残高確認（#842）のうち、DB・ネットワークに触れない部分。`test/mail-withdrawal.test.ts` が固定する。
  *
- * メールのAI分析（#766）が本文から引き落とし額・日・口座名を読み取り（`withdrawal`）、AIDEの `aide_balances`（Zaim連携の残高）と突き合わせる。
+ * メールのAI分析（#766）が本文から引き落とし額・日・口座名を読み取り（`withdrawal`）、AIDEの `get_balances`（Zaim連携の残高）と突き合わせる。
  * **足りると言い切れないときは `unknown` に倒す**（残高が古い・最終更新が分からない・口座が特定できない・取得できない）。
  * 残高・金額はMorrowのDB・ログに残さない（#732）。残高は引き落とし日までの他の引き落とし・入金を含まない。
  */
@@ -63,7 +63,7 @@ export function parseWithdrawalReply(answer: string): Withdrawal | null {
 
 export type BalanceAccount = { name: string; amount: number; lastUpdatedAt: string | null };
 
-/** `aide_balances` の応答から口座一覧を読む。`empty: true`（一度も巡回していない）・形が違うときはnull。 */
+/** `get_balances` の応答から口座一覧を読む。`empty: true`（一度も巡回していない）・形が違うときはnull。 */
 export function parseBalances(json: Record<string, unknown>): BalanceAccount[] | null {
   if (json.empty === true || !Array.isArray(json.balances)) return null;
   const accounts: BalanceAccount[] = [];
@@ -165,7 +165,7 @@ export function shortageTask(check: BalanceKnown): TaskFields {
 
 /**
  * メールの確定額で、Asset Managerのカード引き落とし見込みを上書きする（#910）のうち、DB・ネットワークに触れない部分。
- * 読み取りは `asset_manager_card_withdrawals`、書き込みは `asset_manager_confirm_card_withdrawal`（契約は `docs/external-tool-contracts.md`）。
+ * 読み取りは `list_card_withdrawals`、書き込みは `confirm_card_withdrawal`（契約は `docs/external-tool-contracts.md`）。
  * 見込み・確定額はMorrowのDB・ログに残さない（#732）。
  */
 
@@ -184,7 +184,7 @@ export type CardWithdrawalItem = {
   confirmationSourceKey: string | null;
 };
 
-/** `asset_manager_card_withdrawals` の応答から引き落とし予定を読む。形が違う・`status` が ok でなければnull。 */
+/** `list_card_withdrawals` の応答から引き落とし予定を読む。形が違う・`status` が ok でなければnull。 */
 export function parseCardWithdrawals(json: Record<string, unknown>): CardWithdrawalItem[] | null {
   if (json.status !== "ok" || !Array.isArray(json.withdrawals)) return null;
   const items: CardWithdrawalItem[] = [];
@@ -264,7 +264,7 @@ export function evaluateCardWithdrawal(w: Withdrawal, items: readonly CardWithdr
   return { status: "mismatch", cardId: item.cardId, cardName: item.cardName, paymentDate: item.paymentDate, displayedAmount: item.billedAmountJpy, mailAmount: w.amount, source: item.source };
 }
 
-/** `asset_manager_confirm_card_withdrawal` へ渡す引数（`test/external-tool-contracts.test.ts` が入力の範囲内であることを固定する）。 */
+/** `confirm_card_withdrawal` へ渡す引数（`test/external-tool-contracts.test.ts` が入力の範囲内であることを固定する）。 */
 export function cardConfirmArgs(check: Extract<CardCheck, { status: "mismatch" | "match" }>, messageId: string): Record<string, unknown> {
   return {
     cardId: check.cardId,

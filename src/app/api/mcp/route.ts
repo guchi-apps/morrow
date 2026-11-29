@@ -148,7 +148,7 @@ async function callTool(name: string, rawArgs: unknown) {
 
 export async function POST(request: Request) {
   // ツールはNotionのタスク（`aide_task_*`）だけ。`TASK_API_TOKEN` のBearerで通し、未設定なら経路ごと401で閉じる。
-  // お知らせの3ツール（`aide_create_notification` ほか）と `NOTICE_INGEST_TOKEN` での認証は#663で廃止した。
+  // お知らせの3ツール（`create_notification` ほか）と `NOTICE_INGEST_TOKEN` での認証は#663で廃止した。
   const taskAllowed = hasValidBearer(request.headers.get("authorization"), process.env.TASK_API_TOKEN);
   if (!taskAllowed) return NextResponse.json({ error: "認証が必要です。" }, { status: 401 });
 

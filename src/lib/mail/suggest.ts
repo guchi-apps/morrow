@@ -52,17 +52,17 @@ export async function applyFlow(user: MailUser, messageId: string, suggestion: S
   /** 紐づけ用: 作成の応答、または重複確認で引いた予定の一覧（#834） */
   let createJson: Record<string, unknown> | null = null;
   let scheduleJson: Record<string, unknown> | null = null;
-  const lockKey = call.tool === "aide_create_event" ? `${user.id}\n${messageId}\n${JSON.stringify(call.args)}` : null;
+  const lockKey = call.tool === "create_event" ? `${user.id}\n${messageId}\n${JSON.stringify(call.args)}` : null;
   if (lockKey) {
     if (applying.has(lockKey)) return { ok: false, kind: "failed", message: "同じ予定を登録しています。少し待ってください。" };
     applying.add(lockKey);
   }
   try {
-    if (call.tool === "aide_create_event") {
+    if (call.tool === "create_event") {
       // 予定には冪等キーが無いので、作る前に同じ日の既存予定と突き合わせる（応答を取りこぼした後の再試行で増やさない）
       let existing: ReturnType<typeof findExistingEvent> = "unreadable";
       try {
-        scheduleJson = await callToolJson(server, "aide_schedule", { date: call.args.date, days: 1 });
+        scheduleJson = await callToolJson(server, "list_events", { date: call.args.date, days: 1 });
         existing = findExistingEvent(scheduleJson, call.args);
       } catch (error) {
         console.error("[aide-bot] 予定の重複確認に失敗した", error instanceof Error ? error.message : error);
@@ -84,10 +84,10 @@ export async function applyFlow(user: MailUser, messageId: string, suggestion: S
     console.error(`[aide-bot] メールの処理（${call.tool}）に失敗した`, error instanceof Error ? error.message : error);
     // 道具が返した短い理由（`reason`）があれば添える。本文・スタックは出さない
     const reason = error instanceof McpCallError && error.reason ? `（${error.reason}）` : "";
-    if (reason && call.tool !== "aide_create_event") {
+    if (reason && call.tool !== "create_event") {
       return { ok: false, kind: "failed", message: `${suggestion.kind === "payment" ? "取り込めませんでした" : "タスクを作れませんでした"}${reason}。` };
     }
-    return { ok: false, kind: "failed", message: call.tool === "aide_create_event" ? "実行できませんでした。予定は登録済みの可能性があります。確認してから試してください。" : "実行できませんでした。時間をおいて試してください。" };
+    return { ok: false, kind: "failed", message: call.tool === "create_event" ? "実行できませんでした。予定は登録済みの可能性があります。確認してから試してください。" : "実行できませんでした。時間をおいて試してください。" };
   } finally {
     if (lockKey) applying.delete(lockKey);
   }
@@ -144,7 +144,7 @@ async function linkCreated(
       const fields = suggestion.fields;
       const found =
         (createJson ? createdIdFrom("event", createJson) : null) ??
-        findCreatedEvent(await callToolJson(server, "aide_schedule", { date: fields.date ?? undefined, days: 1 }), args) ??
+        findCreatedEvent(await callToolJson(server, "list_events", { date: fields.date ?? undefined, days: 1 }), args) ??
         (scheduleJson ? findCreatedEvent(scheduleJson, args) : null);
       if (found && found.calendarId) target = { kind: "event", targetId: found.targetId, calendarId: found.calendarId, title: fields.title, dateText: fields.date };
     } else if (suggestion.kind === "task") {

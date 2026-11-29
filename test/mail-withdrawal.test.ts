@@ -189,7 +189,7 @@ describe("カード引き落とし見込みとの突き合わせ（#910）", () 
     assert.equal(evaluateCardWithdrawal(mail(), done, "m2")?.status, "match");
   });
   it("実データの形: 全カードが同じ口座から落ち、口座の名前がメールに無くても請求元で1件に決まる（#963）", () => {
-    // 2026-11-15にClaude CodeのAIDEコネクタから asset_manager_card_withdrawals {days:62} を呼んだ応答の一部（額・名前はそのまま）
+    // 2026-11-15にClaude CodeのAIDEコネクタから list_card_withdrawals {days:62} を呼んだ応答の一部（額・名前はそのまま）
     const real = parseCardWithdrawals({
       status: "ok",
       withdrawals: [
@@ -204,7 +204,7 @@ describe("カード引き落とし見込みとの突き合わせ（#910）", () 
     assert.equal(evaluateCardWithdrawal(mail({ account: "VNEO 代表口座" }), real, "m1")?.status, "mismatch");
   });
   it("固有の部分が2文字のカードでも、請求元に丸ごと含まれれば当てる（#1196）", () => {
-    // 2026-11-25にClaude CodeのAIDEコネクタから asset_manager_card_withdrawals {days:10} を呼んだ応答の一部（額・名前はそのまま）
+    // 2026-11-25にClaude CodeのAIDEコネクタから list_card_withdrawals {days:10} を呼んだ応答の一部（額・名前はそのまま）
     const real = parseCardWithdrawals({
       status: "ok",
       withdrawals: [
