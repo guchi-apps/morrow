@@ -400,7 +400,8 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
     // AIDEは起票できなかった回も `isError` にせず `{ok:false, reason}` を返す。形が読めない回は成功と言わない
     if (json.ok === false) return failed("issueRejected");
     if (json.ok !== true) return failed("issueUnreadable");
-    const url = typeof json.url === "string" ? (issueLinkOf(json.url)?.url ?? null) : null;
+    // 控え（`targetId`）にはGitHubのURLのまま残す。IssueDeckのURLへは表示のときに組み立てる（`issueLinkOf()`）
+    const url = typeof json.url === "string" ? githubIssueUrlOf(json.url) : null;
     const dropped = Array.isArray(json.droppedLabels) && json.droppedLabels.length > 0;
     return { kind: "done", code: dropped ? "issueCreatedLabelsDropped" : "issueCreated", targetId: url, reason: null };
   }
@@ -427,10 +428,31 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
 
 export type IssueLink = { url: string; label: string };
 
-/** 作成したIssueのリンク。guchi-appsのIssueのURLだけを通す。 */
+/** IssueDeckの本番のオリジン。作成したIssueのリンクはここの詳細へ向ける（#1312）。 */
+export const ISSUE_DECK_ORIGIN = "https://issuedeck.gucchii.com";
+
+const GITHUB_ISSUE_URL = /^https:\/\/github\.com\/guchi-apps\/([A-Za-z0-9._-]+)\/issues\/([1-9]\d{0,9})$/;
+
+/** AIDEの `create_issue` が返したURLのうち、guchi-appsのIssueのURLだけを通す（控えに残す値）。 */
+export function githubIssueUrlOf(url: string | null | undefined): string | null {
+  const found = GITHUB_ISSUE_URL.exec(url ?? "");
+  return found && found[1] !== "." && found[1] !== ".." ? found[0] : null;
+}
+
+/**
+ * 作成したIssueのリンク（#1312）。控えのGitHubのURLから、IssueDeckの「リポジトリと番号で開く」入口
+ * （`/issues/<owner>/<repo>/<番号>`。guchi-apps/issue-deck#5733）を組み立てる。IssueDeckの詳細URLは
+ * GitHubのIssue IDを要るがMorrowは番号しか持たないため、IDへの解決と未同期のときの見え方はIssueDeck側が持つ。
+ */
 export function issueLinkOf(url: string | null | undefined): IssueLink | null {
-  const found = /^https:\/\/github\.com\/guchi-apps\/([A-Za-z0-9._-]+)\/issues\/(\d+)$/.exec(url ?? "");
-  return found ? { url: found[0], label: `${ISSUE_OWNER}/${found[1]} #${found[2]} を開く` } : null;
+  const valid = githubIssueUrlOf(url);
+  const found = valid ? GITHUB_ISSUE_URL.exec(valid) : null;
+  if (!found) return null;
+  const [, repo, number] = found;
+  return {
+    url: `${ISSUE_DECK_ORIGIN}/issues/${ISSUE_OWNER}/${encodeURIComponent(repo)}/${number}`,
+    label: `IssueDeckで ${ISSUE_OWNER}/${repo} #${number} を開く`,
+  };
 }
 
 const ISSUE_UNKNOWN_TEXT = "結果を確認できませんでした。GitHubで作られたかを確かめてください（二重作成を避けるため、再実行はできません）。";
