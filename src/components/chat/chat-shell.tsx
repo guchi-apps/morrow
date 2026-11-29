@@ -16,12 +16,11 @@ import { useSwipeDrawer } from "./use-swipe-drawer";
 import { useVisualViewportFit } from "./use-visual-viewport";
 
 type Props = {
-  /** 溜まっているニュースの件数（#144）。一覧の下に出す。 */
+  /** 溜まっているニュースの件数（#144）。メニューに出す。 */
   topicCount: number;
   /** Hermesの確認待ちの件数（#794）。 */
   pendingProposalCount: number;
   userLabel: string;
-  userEmail: string | null;
   /** 記憶・スキルのメニューを出すか（Hermes profileの持ち主だけ。#1181）。 */
   showHermesProfile?: boolean;
   appVersion: string;
@@ -60,7 +59,6 @@ export function ChatShell({
   topicCount,
   pendingProposalCount,
   userLabel,
-  userEmail,
   showHermesProfile = false,
   appVersion,
   mailBadgeSlot,
@@ -152,7 +150,6 @@ export function ChatShell({
           pendingProposalCount={pendingProposalCount}
           topicCount={topicCount}
           userLabel={userLabel}
-          userEmail={userEmail}
           showHermesProfile={showHermesProfile}
           appVersion={appVersion}
           historyActive={isWide}
@@ -196,7 +193,6 @@ export function ChatShell({
           pendingProposalCount={pendingProposalCount}
               topicCount={topicCount}
               userLabel={userLabel}
-              userEmail={userEmail}
               showHermesProfile={showHermesProfile}
               appVersion={appVersion}
           historyActive={drawerOpen}

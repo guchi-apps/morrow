@@ -36,7 +36,6 @@ export default async function ChatLayout({ children }: { children: React.ReactNo
       topicCount={topicCount}
       pendingProposalCount={pendingProposalCount}
       userLabel={user.name ?? user.email ?? "ログイン中"}
-      userEmail={user.email}
       showHermesProfile={hermesOwner}
       appVersion={APP_VERSION}
       mailBadgeSlot={
