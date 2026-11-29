@@ -6,7 +6,7 @@ import { hermesClient } from "@/lib/hermes/client";
 import { HermesError } from "@/lib/hermes/client-core";
 import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
 import { describeHermesError, RATE_LIMITED } from "@/lib/hermes/errors";
-import { markNotesReported, pendingHermesNotes, recordAutoAction, ingestStreamToolStart } from "@/lib/hermes/proposals";
+import { markNotesReported, pendingHermesNotes, recordAutoAction, ingestStreamToolStart, withMails } from "@/lib/hermes/proposals";
 import { checkImageBase64, IMAGE_ONLY_TEXT, imageNotice, parseTurnImages, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
 import { uploadIssueImages } from "@/lib/hermes/issue-image";
 import { issueImageFailure, issueImageNotice, issueImagePrompt } from "@/lib/hermes/issue-image-core";
@@ -210,7 +210,7 @@ export async function POST(request: Request) {
     lastStarts.delete(user.id);
     return NextResponse.json({ error: "Hermesとの接続が途中で切れました。", kind: "hermes_down" }, { status: 502 });
   }
-  void pumpTurn({ events: rest, log, userId: user.id, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn, mailId: linkedMail });
+  void pumpTurn({ events: rest, log, userId: user.id, userEmail: user.email, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn, mailId: linkedMail });
 
   return new Response(streamOf(log, 0), {
     headers: {
@@ -227,6 +227,8 @@ async function pumpTurn(options: {
   events: AsyncGenerator<BridgeEvent>;
   log: TurnLog<RelayEvent>;
   userId: string;
+  /** アーカイブの提案（#1320）の件名を引くときの持ち主の照合に使う。 */
+  userEmail: string | null;
   /** 共有profileの持ち主か（記憶・スキルの確認待ち通知は持ち主だけへ送る。#1181。ターンの開始は持ち主に限るが、通知側でも守る）。 */
   profileOwner: boolean;
   /** 最初の `turn` イベントは呼び出し側で処理済み（#1005）。無ければnull。 */
@@ -265,7 +267,7 @@ async function pumpTurn(options: {
               });
               if (proposal) {
                 proposalsCreated += 1;
-                log.push({ type: "proposal", data: { proposal } });
+                log.push({ type: "proposal", data: { proposal: await withMails({ id: user.id, email: options.userEmail }, proposal) } });
               }
             } catch (error) {
               console.error("[aide-bot] Hermesの提案を保存できなかった", error instanceof Error ? error.message : error);

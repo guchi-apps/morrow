@@ -388,6 +388,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - 重複防止は道具ごと。**冪等キー1本を前提にしない**。手段の無い道具は結果不明のとき自動再試行しない
 - **Issueの起案は確認カードの「イシューを作成する」を押したときだけ起票する**（#1281。`create_issue`）。件名・本文・リポジトリ・ラベルはカードで直せ、成功ならリンク（`targetId` にURL）を出す。冪等キーが無いので結果不明は再実行させない。AIDEは失敗も `isError` にせず `{ok:false, reason}` で返す。保証はmorrow profileの許可リストから `create_issue` を外すこと（`docs/hermes-route.md`「Issueの起案は確認カード」）
 - `dryRun` は確認用の `previewDeleteEvent()` だけが持つ。実行用は `dryRun` を断る
+- **メールのアーカイブ（`archive_mail`。#1320）も提案と確認カードで受ける。** AIDEの道具ではなくMorrowがメール画面と同じ `runMailAction()` で実行するので、上の2つの表には入れない。件名・差出人はDBに持たず表示のたびに引き（`withMails()`）、引けないあいだは押せない。詳細は `docs/hermes-actions.md`「メールのアーカイブ」
 - 通知の種類 `hermes-approval`・チャット画面への組み込みは #794 で実装済み
 
 ### DiscordのHermesとの境界（#729。設計のみ）

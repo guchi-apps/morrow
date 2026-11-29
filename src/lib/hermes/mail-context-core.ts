@@ -71,6 +71,9 @@ export function buildMailContext(mail: MailContextInput, links: readonly MailCon
     }
   }
   lines.push("この会話で作った予定・タスクは、Morrowが自動でこのメールに紐づけます。");
+  lines.push(
+    `このメールのアーカイブを利用者に頼まれたら、morrow_propose_action に tool: "archive_mail"、args: {"messageIds": ["${mail.id}"]} を渡して提案します。利用者がカードを押すまで実行されないので、「アーカイブしました」とは言いません。`,
+  );
   return lines.join("\n");
 }
 

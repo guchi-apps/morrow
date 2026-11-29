@@ -76,6 +76,8 @@ export function ProposalCard({ proposal, onChange }: Props) {
   // 直した値でボタンの可否を決めるのはサーバー。ここでは「要確認」が残っているかだけを見て押せなくする
   const blocked = view.fields.some((f) => f.needsCheck && (edits[f.key] === undefined || edits[f.key] === ""));
   const live = view.status === "pending";
+  // 何を片付けるか見えないあいだは押させない（#1320）
+  const unseenMail = view.mails !== null && (view.mails.length === 0 || view.mails.some((mail) => mail.subject === null));
   const issue = view.tool === "create_issue";
   const status = issue && busy && live ? "executing" : view.status;
 
@@ -100,6 +102,23 @@ export function ProposalCard({ proposal, onChange }: Props) {
       {view.tool === "delete_event" && live && !view.preview ? (
         <p className="mt-2 text-xs text-amber-700">消える予定を確認できませんでした。実行できないので、頼み直してください。</p>
       ) : null}
+
+      {view.mails && (live || view.status === "unknown") ? (
+        <ul className="mt-2 flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
+          {view.mails.map((mail) => (
+            <li key={mail.id} className="px-2.5 py-1.5">
+              <a href={`/mail/${encodeURIComponent(mail.id)}?back=/chat`} className="block truncate underline-offset-2 hover:underline">
+                {mail.subject ?? "件名を取得できませんでした"}
+              </a>
+              {mail.from ? <span className="block truncate text-xs text-muted">{mail.from}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {live && view.mails?.some((mail) => mail.subject === null) ? (
+        <p className="mt-2 text-xs text-amber-700">対象を確認できないメールがあるため実行できません。画面を開き直すか、頼み直してください。</p>
+      ) : null}
+      {live && view.mails?.length === 0 ? <p className="mt-2 text-xs text-amber-700">対象のメールを読み取れませんでした。頼み直してください。</p> : null}
 
       {live && view.fields.length > 0 ? (
         <dl className="mt-2 grid grid-cols-[7em_minmax(0,1fr)] gap-x-2.5 gap-y-1">
@@ -165,11 +184,11 @@ export function ProposalCard({ proposal, onChange }: Props) {
         {live ? (
           <button
             type="button"
-            disabled={busy || blocked || (view.tool === "delete_event" && !view.preview)}
+            disabled={busy || blocked || (view.tool === "delete_event" && !view.preview) || unseenMail}
             onClick={() => send("execute")}
             className={`rounded-lg px-4 py-2 text-white disabled:opacity-45 ${view.danger ? "bg-red-600" : "bg-accent"}`}
           >
-            {view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : "実行"}
+            {view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : view.mails ? (busy ? "アーカイブしています…" : "アーカイブする") : "実行"}
           </button>
         ) : null}
         {view.canRetry ? (
