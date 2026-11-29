@@ -127,7 +127,7 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
         ref={tabListRef}
         role="tablist"
         aria-label="ニュースのテーマ"
-        className="flex gap-1.5 overflow-x-auto px-4 pt-3 pb-1 md:px-7 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex gap-1.5 overflow-x-auto border-b border-border px-4 py-3 md:px-7 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => (
           <button
@@ -149,8 +149,6 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
           </button>
         ))}
       </div>
-
-      <p className="flat-sec !pt-1 !pb-2 text-[0.625rem] text-muted">{tabs.length > 2 && "左右にスワイプでテーマを切り替えられます"}</p>
 
       {/* 右スワイプは前のテーマに使うので、メニューは開かない（#1245）。 */}
       <div data-swipe-drawer-ignore onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
