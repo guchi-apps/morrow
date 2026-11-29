@@ -52,9 +52,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
       if (item.auto && item.status !== "running") {
         // 取り消せる書き込み（自動実行済み）の結果カード。値はこの画面にだけ出し、Morrowには残さない
         return (
-          <section
-            className={`max-w-[560px] self-start rounded-xl border border-border border-l-4 bg-surface p-3 text-sm ${item.status === "failed" ? "border-l-red-600" : item.status === "unknown" ? "border-l-amber-500" : "border-l-accent"}`}
-          >
+          <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
             <div className="flex flex-wrap items-center gap-2 font-semibold">
               <span>{item.label}</span>
               <span
@@ -225,7 +223,7 @@ function ApprovalCard({
   }
 
   return (
-    <section className="max-w-[560px] self-start rounded-xl border border-border border-l-4 border-l-amber-500 bg-surface p-3.5 text-sm">
+    <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
         <span>Hermesが許可を求めています</span>
         {item.status !== "waiting" && (
@@ -324,7 +322,7 @@ function ClarifyCard({
   const disabled = busy || !turnId || !waiting;
 
   return (
-    <section className="max-w-[560px] self-start rounded-xl border border-border border-l-4 border-l-accent bg-surface p-3.5 text-sm">
+    <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
         <span>Hermesが確認しています</span>
         {item.status !== "waiting" && (
