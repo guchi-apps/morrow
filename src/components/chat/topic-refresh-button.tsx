@@ -53,7 +53,7 @@ export function TopicRefreshButton() {
       disabled={running}
       aria-label={label}
       title={label}
-      className={cn(HEADER_ICON_BUTTON, "border-accent bg-accent text-accent-foreground hover:bg-accent hover:opacity-90 disabled:opacity-60")}
+      className={HEADER_ICON_BUTTON}
     >
       <RefreshCw className={cn("size-4", running && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
     </button>
