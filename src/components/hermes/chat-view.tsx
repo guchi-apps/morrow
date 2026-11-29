@@ -1,12 +1,13 @@
 "use client";
 
-import { Loader2, Mail, Plus, SendHorizontal, Square } from "lucide-react";
+import { Loader2, Mail, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 
+import { ChatComposer } from "@/components/hermes/chat-composer";
 import { ChatItemView, elapsedText } from "@/components/hermes/chat-items";
-import { ImageAttachButton, ImageAttachThumbs, useImageAttachments } from "@/components/hermes/image-attach";
+import { useImageAttachments } from "@/components/hermes/image-attach";
 import { ProposalCard } from "@/components/hermes/proposal-card";
 import { MailNotice } from "@/components/mail/mail-notice";
 import { useMailAction } from "@/components/mail/use-mail-action";
@@ -224,7 +225,10 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const endedRef = useRef(false);
   // 前回の会話の復元の中断口。復元中に「新しい会話」を選んだとき、遅れて届いた旧履歴で画面を上書きさせない（#936）
   const restoreAbortRef = useRef<AbortController | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // 会話に重ねた入力欄の高さ（#1308）。末尾が隠れないように同じだけ下を空ける
+  const [composerHeight, setComposerHeight] = useState(0);
+  const composerHeightRef = useRef(0);
   // メールについての会話（#1284）。帯の中身と、それがどの会話のものか（"start" はメールから始めてまだidが無い会話）
   const [mailBand, setMailBand] = useState<MailBand | null>(startMail ?? null);
   const mailBandSessionRef = useRef<string | null>(startMail ? "start" : null);
@@ -430,8 +434,19 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   }, [chat.sessionId, userId]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
   }, [chat.items, chat.running]);
+
+  // 入力欄が伸び縮みしても、末尾を見ていたなら末尾のまま保つ（読み返している位置は動かさない）
+  useEffect(() => {
+    const element = scrollRef.current;
+    const grown = composerHeight - composerHeightRef.current;
+    composerHeightRef.current = composerHeight;
+    if (element && element.scrollHeight - element.scrollTop - element.clientHeight - Math.max(0, grown) < 40) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }, [composerHeight]);
 
   // ターンのイベントを画面へ畳み込む。受けた数を数え、終わりのイベントを見たら印を立てる（#1000）
   const consume = useCallback(async (body: ReadableStream<Uint8Array>) => {
@@ -771,101 +786,81 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
         </div>
       )}
 
-      <div onClick={openMailLink} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 lg:px-7">
-        <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
-          {pending.length > 0 && (
-            <section className="flex flex-col gap-2" aria-label="前の会話から残っている確認待ち">
-              <h2 className="text-xs font-medium text-muted">確認待ち（前の会話から）</h2>
-              {pending.map((proposal) => (
-                <ProposalCard
-                  key={proposal.id}
-                  proposal={proposal}
-                  onChange={(next) => setPending((list) => list.map((p) => (p.id === next.id ? next : p)))}
-                />
-              ))}
-            </section>
-          )}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          onClick={openMailLink}
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 lg:px-7"
+          style={{ paddingBottom: composerHeight + 12, scrollPaddingBottom: composerHeight + 12 }}
+        >
+          <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
+            {pending.length > 0 && (
+              <section className="flex flex-col gap-2" aria-label="前の会話から残っている確認待ち">
+                <h2 className="text-xs font-medium text-muted">確認待ち（前の会話から）</h2>
+                {pending.map((proposal) => (
+                  <ProposalCard
+                    key={proposal.id}
+                    proposal={proposal}
+                    onChange={(next) => setPending((list) => list.map((p) => (p.id === next.id ? next : p)))}
+                  />
+                ))}
+              </section>
+            )}
 
-          {empty && (
-            <p className="py-10 text-center text-sm text-muted">
-              {mailBand
-                ? "このメールについて頼みたいことを書いてください。内容の質問、タスク・予定の作成や完了などを頼めます。作ったタスク・予定はメールに紐づきます。"
-                : "Hermesに指示を書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。"}
-            </p>
-          )}
+            {empty && (
+              <p className="py-10 text-center text-sm text-muted">
+                {mailBand
+                  ? "このメールについて頼みたいことを書いてください。内容の質問、タスク・予定の作成や完了などを頼めます。作ったタスク・予定はメールに紐づきます。"
+                  : "Hermesに指示を書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。"}
+              </p>
+            )}
 
-          {restoring && <p className="py-2 text-center text-xs text-muted">前回の会話を読み込んでいます…</p>}
-          {restoreFailed && (
-            <p role="status" className="flex items-center justify-center gap-2 py-2 text-center text-xs text-muted">
-              前回の会話を読み込めませんでした。
-              <button type="button" onClick={retryRestore} className="rounded-md border border-border bg-background px-2 py-0.5 text-foreground">
-                読み込み直す
-              </button>
-            </p>
-          )}
-          {resumed && (
-            <p className="self-center rounded-full bg-rail-active px-3 py-0.5 text-[11px] text-muted">前回の会話を再開しました</p>
-          )}
+            {restoring && <p className="py-2 text-center text-xs text-muted">前回の会話を読み込んでいます…</p>}
+            {restoreFailed && (
+              <p role="status" className="flex items-center justify-center gap-2 py-2 text-center text-xs text-muted">
+                前回の会話を読み込めませんでした。
+                <button type="button" onClick={retryRestore} className="rounded-md border border-border bg-background px-2 py-0.5 text-foreground">
+                  読み込み直す
+                </button>
+              </p>
+            )}
+            {resumed && (
+              <p className="self-center rounded-full bg-rail-active px-3 py-0.5 text-[11px] text-muted">前回の会話を再開しました</p>
+            )}
 
-          {chat.items.map((item) => (
-            <ChatItemView
-              key={item.id}
-              item={item}
-              turnId={chat.turnId}
-              onApproval={onApproval}
-              onClarify={onClarify}
-              onProposalChange={onProposalChange}
-              onRetry={item.id === retryItemId ? onRetry : undefined}
-              now={now}
-            />
-          ))}
-          {progress && (
-            <p role="status" className="flex items-center gap-1.5 self-start text-xs text-muted">
-              <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-              {progress}
-            </p>
-          )}
-          <MailNotice notice={mailNotice} />
-          <div ref={bottomRef} />
+            {chat.items.map((item) => (
+              <ChatItemView
+                key={item.id}
+                item={item}
+                turnId={chat.turnId}
+                onApproval={onApproval}
+                onClarify={onClarify}
+                onProposalChange={onProposalChange}
+                onRetry={item.id === retryItemId ? onRetry : undefined}
+                now={now}
+              />
+            ))}
+            {progress && (
+              <p role="status" className="flex items-center gap-1.5 self-start text-xs text-muted">
+                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+                {progress}
+              </p>
+            )}
+            <MailNotice notice={mailNotice} />
+          </div>
         </div>
+
+        <ChatComposer
+          value={input}
+          onChange={setInput}
+          attachments={attachments}
+          busy={busy}
+          restoring={restoring}
+          onSend={() => void send()}
+          onStop={() => void stop()}
+          onHeightChange={setComposerHeight}
+        />
       </div>
-
-      <form
-        className="mobile-tab-pad-form border-t border-border bg-surface px-3 pt-2.5 lg:px-7"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (busy) void stop();
-          else void send();
-        }}
-      >
-        <ImageAttachThumbs attachments={attachments} disabled={busy} />
-        <div className="mx-auto flex max-w-[760px] items-end gap-2">
-          <ImageAttachButton attachments={attachments} disabled={sendBlocked} />
-          <textarea
-            aria-label="Hermesへの指示"
-            value={input}
-            rows={1}
-            maxLength={4000}
-            placeholder="指示を入力…"
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                if (!sendBlocked) void send();
-              }
-            }}
-            className="max-h-40 min-h-[40px] flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2 text-base"
-          />
-          <button
-            type="submit"
-            disabled={!busy && (restoring || attachments.busy || (input.trim() === "" && attachments.items.length === 0))}
-            className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm text-white disabled:opacity-45 ${busy ? "bg-red-600" : "bg-accent"}`}
-          >
-            {busy ? <Square className="size-3.5" aria-hidden="true" /> : <SendHorizontal className="size-3.5" aria-hidden="true" />}
-            {busy ? "止める" : "送信"}
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

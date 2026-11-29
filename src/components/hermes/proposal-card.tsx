@@ -77,15 +77,9 @@ export function ProposalCard({ proposal, onChange }: Props) {
   const live = view.status === "pending";
   const issue = view.tool === "create_issue";
   const status = issue && busy && live ? "executing" : view.status;
-  const border =
-    (view.danger && live) || view.status === "failed" || view.status === "unknown"
-      ? "border-l-red-600"
-      : issue && view.status === "done"
-        ? "border-l-green-600"
-        : "border-l-amber-500";
 
   return (
-    <section className={`max-w-[560px] rounded-xl border border-border border-l-4 ${border} bg-surface p-3.5 text-sm`}>
+    <section className="max-w-[560px] rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
         <span>{view.label}</span>
         <span className={`rounded-full px-2 py-px text-xs font-normal ${TAG[status]}`}>{STATUS_LABEL[status]}</span>
