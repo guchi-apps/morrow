@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { splitLinks } from "@/lib/hermes/linkify";
 import { attachmentUrl, embeddedImages, externalImageUrls, replaceCids } from "@/lib/mail/body-images";
+import { linkifyHtml } from "@/lib/mail/body-links";
 import { hasRemoteImages, mailSrcdoc, type MailAttachment } from "@/lib/mail/contract";
 
 /**
@@ -13,6 +15,7 @@ import { hasRemoteImages, mailSrcdoc, type MailAttachment } from "@/lib/mail/con
  * - 本文に埋め込まれた画像（`cid:`）も「画像を表示」を押したときだけ、Morrowの中継から取って `data:` に差し替える（#1101）
  * - 表示中は本文の下に「本文の画像」を並べ、埋め込み画像は保存、外部画像は元の画像を開く（#1101）
  * - リンクは新しいタブで開く（`allow-popups-to-escape-sandbox`）。リファラは送らない
+ * - 文字のまま書かれたURLもリンクにする（#1276。テキスト本文・HTML本文の両方。http(s)だけ）
  */
 export function MailBody({
   html,
@@ -30,14 +33,19 @@ export function MailBody({
   const embedded = useMemo(() => (html && messageId ? embeddedImages(html, attachments) : []), [html, messageId, attachments]);
   const external = useMemo(() => (html ? externalImageUrls(html) : []), [html]);
   const dataUrls = useEmbeddedImages(messageId, embedded, showImages);
+  const linked = useMemo(() => (html ? linkifyHtml(html) : ""), [html]);
 
   if (!html) {
-    return <pre className="whitespace-pre-wrap break-words px-4 py-4 font-sans text-[0.8125rem] leading-relaxed">{text || "（本文なし）"}</pre>;
+    return (
+      <pre className="whitespace-pre-wrap break-words px-4 py-4 font-sans text-[0.8125rem] leading-relaxed">
+        {text ? <LinkedText text={text} /> : "（本文なし）"}
+      </pre>
+    );
   }
 
   const remote = hasRemoteImages(html);
   const counts = [remote && external.length > 0 ? `外部 ${external.length}枚` : remote ? "外部" : null, embedded.length > 0 ? `埋め込み ${embedded.length}枚` : null].filter(Boolean).join("・");
-  const body = showImages ? replaceCids(html, dataUrls.urls) : html;
+  const body = showImages ? replaceCids(linked, dataUrls.urls) : linked;
   return (
     <div className="flex flex-col gap-2 py-3">
       {(remote || embedded.length > 0) && (
@@ -72,6 +80,19 @@ export function MailBody({
         <BodyImages messageId={messageId} embedded={embedded} external={external} dataUrls={dataUrls} />
       )}
     </div>
+  );
+}
+
+/** テキスト本文。URLだけを新しいタブで開くリンクにする。 */
+function LinkedText({ text }: { text: string }) {
+  return splitLinks(text).map((part, index) =>
+    part.type === "link" ? (
+      <a key={index} href={part.href} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer" className="break-all text-accent underline">
+        {part.text}
+      </a>
+    ) : (
+      part.text
+    ),
   );
 }
 
