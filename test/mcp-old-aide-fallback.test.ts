@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { currentToolName } from "../src/lib/hermes/legacy-tool-names.ts";
@@ -48,11 +48,6 @@ test("実行されたかもしれない失敗では呼び直さない", async ()
 });
 
 test("Morrowが直接呼ぶ道具はすべて旧名を持つ", () => {
-  const files = [
-    "dashboard/aide.ts", "mail/link.ts", "mail/calendars.ts", "mail/suggest.ts", "mail/suggest-core.ts",
-    "mail/salary.ts", "mail/utility-bill.ts", "mail/withdrawal.ts", "mail/subscription-match.ts",
-    "mail/tracking-task-server.ts",
-  ];
   const direct = readFileSync("src/lib/mcp/direct-call.ts", "utf8");
   const names = new Set<string>();
   // 書き込みの許可リスト（`*_WRITE_TOOLS`）と予定削除の確認。
@@ -61,8 +56,10 @@ test("Morrowが直接呼ぶ道具はすべて旧名を持つ", () => {
   }
   names.add("delete_event");
   // 読み取りの呼び出し。
+  // ファイルは固定の一覧にせず src 全体を見る（呼び出し元が増えても拾う）。
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((path) => /\.tsx?$/.test(path));
   for (const file of files) {
-    const source = readFileSync(`src/lib/${file}`, "utf8");
+    const source = readFileSync(`src/${file}`, "utf8");
     for (const [, name] of source.matchAll(/(?:callToolJson|io\.read)\(\s*[\w.]+,\s*"([a-z_]+)"/g)) names.add(name!);
   }
   assert.ok(names.size >= 20, [...names].join(","));

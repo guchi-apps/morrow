@@ -402,7 +402,7 @@ Morrowのサーバーが直接呼ぶ分は、AIDEとどちらが先にmainへ出
 | # | 作業 | 状態・確かめ方 |
 |---|---|---|
 | 1 | morrow profileの `mcp_servers.aide.tools.include` へ、旧名35件の新しい名前を併記して `morrow-hermes` を再起動 | **2026-11-29に実施済み**（計70件。控えは `config.yaml.bak-1263`） |
-| 2 | AIDEの反映後、`SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで予定を聞いて道具が呼べる。取り消せない操作を頼むと確認カードが出る |
+| 2 | AIDEの反映後、`SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで予定を聞いて道具が呼べる。取り消せない操作を頼むと確認カードが出る。**`SOUL.md` には買い物リストの節も入るので、先に下の「買い物リスト」の手順2・3（許可リスト・繋ぎ直し）を済ませる** |
 | 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | 許可リスト外・禁止道具の違反0 |
 | 4 | 動作を確かめたら `tools.include` から旧名35件（`aide_`・`asset_manager_`・`kurashio_` で始まる行）を消す | `grep -cE -- '- (aide|asset_manager|kurashio)_' ~/.hermes/profiles/morrow/config.yaml` が0 |
 
