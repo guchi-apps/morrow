@@ -2,7 +2,7 @@
 
 import { Menu, X } from "lucide-react";
 
-import { HEADER_ACTIONS_ID } from "@/components/chat/header-actions";
+import { HEADER_ACTIONS_ID, HEADER_STATUS_ID } from "@/components/chat/header-actions";
 import { isSettingsPath } from "@/components/settings/settings-sections";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { usePathname } from "next/navigation";
@@ -16,12 +16,11 @@ import { useSwipeDrawer } from "./use-swipe-drawer";
 import { useVisualViewportFit } from "./use-visual-viewport";
 
 type Props = {
-  /** 溜まっているニュースの件数（#144）。一覧の下に出す。 */
+  /** 溜まっているニュースの件数（#144）。メニューに出す。 */
   topicCount: number;
   /** Hermesの確認待ちの件数（#794）。 */
   pendingProposalCount: number;
   userLabel: string;
-  userEmail: string | null;
   /** 記憶・スキルのメニューを出すか（Hermes profileの持ち主だけ。#1181）。 */
   showHermesProfile?: boolean;
   appVersion: string;
@@ -60,7 +59,6 @@ export function ChatShell({
   topicCount,
   pendingProposalCount,
   userLabel,
-  userEmail,
   showHermesProfile = false,
   appVersion,
   mailBadgeSlot,
@@ -152,7 +150,6 @@ export function ChatShell({
           pendingProposalCount={pendingProposalCount}
           topicCount={topicCount}
           userLabel={userLabel}
-          userEmail={userEmail}
           showHermesProfile={showHermesProfile}
           appVersion={appVersion}
           historyActive={isWide}
@@ -196,7 +193,6 @@ export function ChatShell({
           pendingProposalCount={pendingProposalCount}
               topicCount={topicCount}
               userLabel={userLabel}
-              userEmail={userEmail}
               showHermesProfile={showHermesProfile}
               appVersion={appVersion}
           historyActive={drawerOpen}
@@ -228,9 +224,11 @@ export function ChatShell({
             <span className="sr-only">メニューを開く</span>
           </button>
 
-          <h1 className="min-w-0 max-w-full flex-1 truncate text-sm font-medium lg:text-[0.9375rem]">
-            {heading}
-          </h1>
+          <div className="flex min-w-0 flex-1 items-end gap-2">
+            <h1 className="min-w-0 truncate text-sm font-medium lg:text-[0.9375rem]">{heading}</h1>
+            {/* 見出しの右下の状態表示の置き場（チャットの接続表示。#1307）。中身はポータルで入る */}
+            <div id={HEADER_STATUS_ID} className="flex shrink-0 empty:hidden" />
+          </div>
 
           {/* 画面ごとの操作アイコンの置き場（メール本文の既読/アーカイブなど。#883）。中身はポータルで入る */}
           <div id={HEADER_ACTIONS_ID} className="flex shrink-0 items-center gap-1.5 empty:hidden" />

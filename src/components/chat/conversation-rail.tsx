@@ -7,6 +7,7 @@ import { AppLogo } from "@/components/brand/app-icon";
 import { SessionList } from "@/components/hermes/session-list";
 import { cn } from "@/lib/utils";
 
+import { AccountMenu } from "./account-menu";
 import { MemoryPendingBadge } from "./memory-pending-badge";
 import { MenuBadge } from "./menu-badge";
 
@@ -27,7 +28,6 @@ type Props = {
   /** 溜まっているニュースの件数（#144）。0のときは数字を出さない。 */
   topicCount: number;
   userLabel: string;
-  userEmail: string | null;
   showHermesProfile?: boolean;
   appVersion: string;
   /** メールの未読件数バッジ（#877）。AIDE待ちなので `Suspense` で後から流れてくる。 */
@@ -40,7 +40,8 @@ type Props = {
 /**
  * 左のメニュー。PCでは常に見えている左の帯、スマホではドロワーの中身として同じものを使う。
  *
- * 上部はHermesのチャットの会話の履歴（#1228。profileの持ち主だけ）、下は各画面へのリンク。
+ * 上から各画面へのリンク、Hermesのチャットの会話の履歴（#1228。profileの持ち主だけ）、利用者名と設定の1行。
+ * 指が届きやすい下側に履歴を置く（#1301）。
  */
 export function ConversationRail({
   isDashboardActive,
@@ -52,7 +53,6 @@ export function ConversationRail({
   pendingProposalCount,
   topicCount,
   userLabel,
-  userEmail,
   showHermesProfile = false,
   appVersion,
   historyActive,
@@ -66,27 +66,14 @@ export function ConversationRail({
         <AppLogo className="px-4 text-xl" />
       </div>
 
-      {showHermesProfile ? (
-        <section aria-label="会話の履歴" className="flex min-h-[7.5rem] flex-1 flex-col">
-          <h2 aria-hidden="true" className="px-5 pb-1 text-[0.6875rem] text-muted">
-            会話の履歴
-          </h2>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
-            <SessionList active={historyActive} onNavigate={onNavigate} />
-          </div>
-        </section>
-      ) : (
-        <div className="min-h-0 flex-1" />
-      )}
-
-      <div className="shrink-0 border-t border-border">
-        {/* ホーム（旧・今日。#719）。指の届く下のリンク列の先頭に置く。 */}
+      <nav aria-label="画面" className="shrink-0 border-b border-border pb-2">
+        {/* ホーム（旧・今日。#719）。画面へのリンク列の先頭に置く。 */}
         <Link
           href="/"
           onClick={onNavigate}
           aria-current={isDashboardActive ? "page" : undefined}
           className={cn(
-            "mx-2.5 mt-2 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "mx-2.5 mt-1 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
             isDashboardActive && "bg-rail-active",
           )}
         >
@@ -100,7 +87,7 @@ export function ConversationRail({
           onClick={onNavigate}
           aria-current={isChatActive ? "page" : undefined}
           className={cn(
-            "mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
             isChatActive && "bg-rail-active",
           )}
         >
@@ -117,7 +104,7 @@ export function ConversationRail({
           onClick={onNavigate}
           aria-current={isWeatherActive ? "page" : undefined}
           className={cn(
-            "mx-2.5 mt-2 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "mx-2.5 mt-1 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
             isWeatherActive && "bg-rail-active",
           )}
         >
@@ -131,7 +118,7 @@ export function ConversationRail({
           onClick={onNavigate}
           aria-current={isMailActive ? "page" : undefined}
           className={cn(
-            "mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
             isMailActive && "bg-rail-active",
           )}
         >
@@ -149,7 +136,7 @@ export function ConversationRail({
           onClick={onNavigate}
           aria-current={isTopicsActive ? "page" : undefined}
           className={cn(
-            "mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
             isTopicsActive && "bg-rail-active",
           )}
         >
@@ -159,44 +146,44 @@ export function ConversationRail({
           </span>
           <MenuBadge count={topicCount} label={`未読のニュース${topicCount}件`} />
         </Link>
+      </nav>
+
+      {showHermesProfile ? (
+        <section aria-label="会話の履歴" className="flex min-h-[7.5rem] flex-1 flex-col">
+          <h2 aria-hidden="true" className="px-5 pb-1 pt-2.5 text-[0.6875rem] text-muted">
+            会話の履歴
+          </h2>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
+            <SessionList active={historyActive} onNavigate={onNavigate} />
+          </div>
+        </section>
+      ) : (
+        <div className="min-h-0 flex-1" />
+      )}
+
+      {/* 下端の1行（#1301）。左は利用者名（押すとログアウト）、右は設定のアイコン。 */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-2.5 pb-[calc(var(--app-bottom-inset)+0.5rem)] pt-2">
+        <AccountMenu userLabel={userLabel} appVersion={appVersion} />
 
         {/* 設定（#46）。モデル・スキル・記憶も中のタブにまとめる（#1244）。記憶の確認待ちの件数はクライアントで取り直す（#1155）。 */}
         <Link
           href="/settings"
           onClick={onNavigate}
           aria-current={isSettingsActive ? "page" : undefined}
+          title="設定"
           className={cn(
-            "mx-2.5 mt-2 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "relative grid size-11 shrink-0 place-items-center rounded-[10px] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
             isSettingsActive && "bg-rail-active",
           )}
         >
-          <Settings className="size-3.5 text-muted" aria-hidden="true" />
-          設定
+          <Settings className="size-5 text-muted" aria-hidden="true" />
+          <span className="sr-only">設定</span>
           {showHermesProfile && (
-            <span className="ml-auto">
+            <span className="absolute -top-0.5 right-0">
               <MemoryPendingBadge />
             </span>
           )}
         </Link>
-
-        <div className="flex items-center justify-between gap-2.5 px-4 pb-2 pt-3">
-          <div className="min-w-0">
-            <b className="block text-[0.8125rem] font-medium">{userLabel}</b>
-            {userEmail && <span className="block truncate text-[0.6875rem] text-muted">{userEmail}</span>}
-          </div>
-
-          <form action="/auth/signout" method="post">
-            <button
-              type="submit"
-              className="whitespace-nowrap rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-muted transition-colors hover:bg-rail-active"
-            >
-              ログアウト
-            </button>
-          </form>
-        </div>
-
-        {/* どの版を見ているかが画面だけで分かるようにする。値は package.json の version。 */}
-        <p className="px-4 pb-3 text-[0.6875rem] text-muted">v{appVersion}</p>
       </div>
     </div>
   );

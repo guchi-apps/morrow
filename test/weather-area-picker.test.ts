@@ -4,7 +4,6 @@ import { test } from "node:test";
 import {
   AREAS,
   areaById,
-  areaHref,
   isRegisteredMunicipality,
   municipalitiesOf,
   parseMuniEntries,
@@ -38,11 +37,6 @@ test("エリアの都道府県は一覧にあるものだけをコード順で�
     { code: 27, name: "大阪府" },
   ]);
   assert.equal(areaById("x"), null);
-});
-
-test("areaHref は picker を付けて値を載せる", () => {
-  assert.equal(areaHref({}), "/weather?picker=1");
-  assert.equal(areaHref({ area: "kinki", pref: 27, city: "堺市" }), "/weather?picker=1&area=kinki&pref=27&city=%E5%A0%BA%E5%B8%82");
 });
 
 test("登録済み件数は都道府県別・エリア別に数え、同名の市は県で区別する（#1096）", () => {

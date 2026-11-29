@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { RepoSelect } from "@/components/hermes/repo-select";
 import { ISSUE_OWNER, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
 
 /**
@@ -77,15 +78,9 @@ export function ProposalCard({ proposal, onChange }: Props) {
   const live = view.status === "pending";
   const issue = view.tool === "create_issue";
   const status = issue && busy && live ? "executing" : view.status;
-  const border =
-    (view.danger && live) || view.status === "failed" || view.status === "unknown"
-      ? "border-l-red-600"
-      : issue && view.status === "done"
-        ? "border-l-green-600"
-        : "border-l-amber-500";
 
   return (
-    <section className={`max-w-[560px] rounded-xl border border-border border-l-4 ${border} bg-surface p-3.5 text-sm`}>
+    <section className="max-w-[560px] rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
         <span>{view.label}</span>
         <span className={`rounded-full px-2 py-px text-xs font-normal ${TAG[status]}`}>{STATUS_LABEL[status]}</span>
@@ -116,9 +111,17 @@ export function ProposalCard({ proposal, onChange }: Props) {
                 <dd>
                   {f.editable ? (
                     <>
-                      <div className="flex items-center gap-1">
-                        {f.kind === "repo" ? <span className="shrink-0 text-xs text-muted">{ISSUE_OWNER}/</span> : null}
-                        {f.kind === "multiline" ? (
+                      <div className={f.kind === "repo" ? "flex flex-col gap-1 sm:flex-row sm:items-start" : "flex items-center gap-1"}>
+                        {f.kind === "repo" ? <span className="shrink-0 text-xs text-muted sm:py-2">{ISSUE_OWNER}/</span> : null}
+                        {f.kind === "repo" ? (
+                          <RepoSelect
+                            label={f.label}
+                            value={String(edits[f.key] ?? show(f))}
+                            disabled={busy}
+                            warn={f.needsCheck && !edits[f.key]}
+                            onChange={(next) => setEdits((prev) => ({ ...prev, [f.key]: next }))}
+                          />
+                        ) : f.kind === "multiline" ? (
                           <textarea
                             aria-label={f.label}
                             rows={7}
@@ -136,7 +139,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
                           />
                         )}
                       </div>
-                      {f.needsCheck ? <div className="text-xs text-amber-700">読み取れませんでした。入力してください</div> : null}
+                      {f.needsCheck ? <div className="text-xs text-amber-700">{f.kind === "repo" ? "読み取れませんでした。選んでください" : "読み取れませんでした。入力してください"}</div> : null}
                     </>
                   ) : (
                     <span className="break-all">{ENUM_LABEL[show(f)] ?? show(f)}</span>

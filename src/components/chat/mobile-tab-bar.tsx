@@ -78,7 +78,7 @@ export function MobileTabBar({
   return (
     <nav
       aria-label="メインメニュー"
-      className="mobile-tab-bar fixed inset-x-[1.875rem] bottom-[calc(0.625rem+var(--app-bottom-inset))] z-30 flex h-[54px] items-center rounded-full p-1 lg:hidden"
+      className="mobile-tab-bar fixed inset-x-[1.875rem] bottom-[var(--tab-bar-gap)] z-30 flex h-[54px] items-center rounded-full p-1 lg:hidden"
     >
       {tabs.map(({ href, label, Icon, active, badge }) => (
         <Link

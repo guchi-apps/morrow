@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { checkImageBase64, IMAGE_JPEG_QUALITY, IMAGE_MAX_EDGE, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
@@ -142,21 +142,21 @@ export function useImageAttachments() {
   return { items, error, busy, toIssue, setToIssue, add, remove, take, restore, release };
 }
 
-type Attachments = ReturnType<typeof useImageAttachments>;
+export type ImageAttachments = ReturnType<typeof useImageAttachments>;
 
-/** サムネイル・取り消し・個人情報の注意・エラー。入力欄の上に置く。 */
-export function ImageAttachThumbs({ attachments, disabled }: { attachments: Attachments; disabled: boolean }) {
+/** サムネイル・取り消し・「Issueに貼る」・エラー。入力欄の枠の中の上部に置く（#1308）。 */
+export function ImageAttachThumbs({ attachments, disabled }: { attachments: ImageAttachments; disabled: boolean }) {
   const { items, error, remove, toIssue, setToIssue } = attachments;
   if (items.length === 0 && !error) return null;
   return (
-    <div className="mx-auto mb-2 max-w-[760px]">
+    <div className="px-1.5 pb-1">
       {items.length > 0 && (
         <>
-          <ul className="flex gap-2 overflow-x-auto pb-1">
+          <ul className="flex gap-2 overflow-x-auto pr-1.5 pt-1.5 pb-1">
             {items.map((item, index) => (
               <li key={item.id} className="relative shrink-0">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={item.preview} alt={`添付する画像 ${index + 1}`} className="size-16 rounded-lg border border-border object-cover" />
+                <img src={item.preview} alt={`添付する画像 ${index + 1}`} className="size-16 rounded-xl border border-border object-cover" />
                 <button
                   type="button"
                   onClick={() => remove(item.id)}
@@ -169,7 +169,6 @@ export function ImageAttachThumbs({ attachments, disabled }: { attachments: Atta
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-muted">この画像はHermesへ渡されます。口座番号・住所などが写っていないか確かめてから送ってください。</p>
           <label className="mt-1 flex min-h-8 items-center gap-2 text-xs">
             <input type="checkbox" className="size-4 accent-accent" checked={toIssue} disabled={disabled} onChange={(event) => setToIssue(event.target.checked)} />
             Issueに貼る（IssueDeckへ保存）
@@ -187,7 +186,7 @@ export function ImageAttachThumbs({ attachments, disabled }: { attachments: Atta
 }
 
 /** 添付ボタン。`<input type="file" accept="image/*">` はiOSでは写真ライブラリ・撮影・ファイルの選択になる。 */
-export function ImageAttachButton({ attachments, disabled }: { attachments: Attachments; disabled: boolean }) {
+export function ImageAttachButton({ attachments, disabled }: { attachments: ImageAttachments; disabled: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const { items, busy, add } = attachments;
   return (
@@ -210,9 +209,9 @@ export function ImageAttachButton({ attachments, disabled }: { attachments: Atta
         disabled={disabled || busy || items.length >= TURN_IMAGE_MAX_COUNT}
         aria-label="画像を添付する"
         title={`画像を添付する（${TURN_IMAGE_MAX_COUNT}枚まで）`}
-        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-foreground disabled:opacity-45"
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-rail-active disabled:opacity-45"
       >
-        <ImagePlus className="size-4" aria-hidden="true" />
+        <Plus className="size-5" aria-hidden="true" />
       </button>
     </>
   );

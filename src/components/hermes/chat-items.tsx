@@ -5,8 +5,10 @@ import { useState } from "react";
 
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
 import { ProposalCard } from "@/components/hermes/proposal-card";
+import { RepoSelect } from "@/components/hermes/repo-select";
 import { SentImages } from "@/components/hermes/sent-image-viewer";
 import type { ClarifyAnswer, ClarifyQuestion } from "@/lib/hermes/contract";
+import { isRepoQuestion } from "@/lib/hermes/issue-repos-core";
 import { splitLinks } from "@/lib/hermes/linkify";
 import type { ProposalView } from "@/lib/hermes/proposal-core";
 import type { ChatItem } from "@/lib/hermes/stream-view";
@@ -52,9 +54,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
       if (item.auto && item.status !== "running") {
         // 取り消せる書き込み（自動実行済み）の結果カード。値はこの画面にだけ出し、Morrowには残さない
         return (
-          <section
-            className={`max-w-[560px] self-start rounded-xl border border-border border-l-4 bg-surface p-3 text-sm ${item.status === "failed" ? "border-l-red-600" : item.status === "unknown" ? "border-l-amber-500" : "border-l-accent"}`}
-          >
+          <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
             <div className="flex flex-wrap items-center gap-2 font-semibold">
               <span>{item.label}</span>
               <span
@@ -225,7 +225,7 @@ function ApprovalCard({
   }
 
   return (
-    <section className="max-w-[560px] self-start rounded-xl border border-border border-l-4 border-l-amber-500 bg-surface p-3.5 text-sm">
+    <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
         <span>Hermesが許可を求めています</span>
         {item.status !== "waiting" && (
@@ -280,6 +280,8 @@ function ClarifyCard({
   const requestId = item.requestId ?? "";
   const single = item.questions.length === 1 && item.questions[0].choices !== null && !item.questions[0].multiSelect;
   const waiting = item.status === "waiting";
+  // 起票先を聞く質問は、選ぶまで「答える」を押せない（#1311。答えたくないときは「スキップ」）
+  const unpicked = item.questions.some((q) => isRepoQuestion(q) && !String(draft[q.qid] ?? "").trim());
 
   async function send(answers: Record<string, ClarifyAnswer>) {
     if (!turnId || !requestId) return;
@@ -324,7 +326,7 @@ function ClarifyCard({
   const disabled = busy || !turnId || !waiting;
 
   return (
-    <section className="max-w-[560px] self-start rounded-xl border border-border border-l-4 border-l-accent bg-surface p-3.5 text-sm">
+    <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
         <span>Hermesが確認しています</span>
         {item.status !== "waiting" && (
@@ -362,6 +364,13 @@ function ClarifyCard({
                   );
                 })}
               </div>
+            ) : isRepoQuestion(question) ? (
+              <RepoSelect
+                label="リポジトリ"
+                disabled={disabled}
+                value={typeof draft[question.qid] === "string" ? (draft[question.qid] as string) : ""}
+                onChange={(next) => setDraft((current) => ({ ...current, [question.qid]: next }))}
+              />
             ) : (
               <textarea
                 rows={2}
@@ -384,7 +393,7 @@ function ClarifyCard({
       {waiting && (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {!single && (
-            <button type="button" disabled={disabled} onClick={() => void send(collected())} className="rounded-lg bg-accent px-4 py-2 text-white disabled:opacity-45">
+            <button type="button" disabled={disabled || unpicked} onClick={() => void send(collected())} className="rounded-lg bg-accent px-4 py-2 text-white disabled:opacity-45">
               答える
             </button>
           )}
