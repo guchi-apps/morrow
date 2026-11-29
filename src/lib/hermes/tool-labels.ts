@@ -35,6 +35,8 @@ const READ_LABELS: Record<string, string> = {
   // 受信メールの読み取り（#1151・aide#905）。送信・下書き・整理の道具は持たせない
   search_mail: "メールの検索",
   get_mail: "メールの読み取り",
+  // 買い物リスト（#1258・aide#926）。AIDEが対象のデータベースを固定する
+  list_shopping_items: "買い物リストの確認",
   // Hermes組み込みの道具（#809）。AIDEの道具が読み込めていない回は、これらだけが並ぶ
   tool_search: "使える道具の検索",
   web_search: "ウェブ検索",
@@ -54,6 +56,8 @@ const AUTO_WRITE_LABELS: Record<string, string> = {
   update_event: "予定を更新",
   create_issue: "Issueを作成",
   control_aircon: "エアコンを操作",
+  add_shopping_item: "買い物リストに追加",
+  mark_shopping_item_purchased: "買い物リストを更新",
 };
 
 const KNOWN: Record<string, string> = { ...READ_LABELS, ...AUTO_WRITE_LABELS };
@@ -221,6 +225,9 @@ const ARG_LABELS: Record<string, string> = {
   mode: "モード",
   temperature: "設定温度",
   tentative: "仮の予定",
+  category: "カテゴリ",
+  priority: "優先度",
+  purchased: "購入済み",
   labels: "ラベル",
 };
 
@@ -330,16 +337,41 @@ export type ResultSummary = {
   url: string | null;
   /** 作成物の番号（Issue番号など）。 */
   number: number | null;
+  /** 成功でも結果を読まないと分からないこと（買い物リストの対象と、変えなかった理由）。 */
+  note: string | null;
 };
 
 const GITHUB_ISSUE_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/(\d+)(?:[#?].*)?$/;
 const REASON_LIMIT = 80;
 
-/** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由）。何も取れなければ null。 */
+/**
+ * 買い物リストの道具（#1258・aide#926）の応答。追加は `created`、購入済みは `changed` と、どちらも `item.name` を返す。
+ * 同名があって追加しなかった回も成功で返るので、ここで出し分ける。形が違えば null。
+ */
+function shoppingNote(r: Record<string, unknown>): string | null {
+  const item = r.item;
+  if (r.ok !== true || typeof item !== "object" || item === null) return null;
+  const { name, id, purchased } = item as Record<string, unknown>;
+  const shown = typeof name === "string" ? clip(name) : null;
+  if (shown === null) return null;
+  const target = `「${shown}」`;
+  if (typeof r.created === "boolean") {
+    if (r.created) return null;
+    if (typeof id === "string") return `同じ名前の未購入があるため、追加していません: ${target}`;
+    return `下見だけで、追加していません: ${target}`;
+  }
+  if (typeof r.changed !== "boolean" || typeof purchased !== "boolean") return null;
+  if (r.dryRun === true) return `下見だけで、変更していません: ${target}`;
+  const state = purchased ? "購入済み" : "未購入";
+  return r.changed ? `${target}を${state}にしました` : `${target}はすでに${state}です`;
+}
+
+/** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由・買い物リストの対象）。何も取れなければ null。 */
 export function resultSummary(result: unknown): ResultSummary | null {
   let failure: string | null = null;
   let url: string | null = null;
   let number: number | null = null;
+  let note: string | null = null;
   const failed = resultFailed(result);
   for (const node of nodesOf(result)) {
     if (typeof node === "string") {
@@ -350,6 +382,7 @@ export function resultSummary(result: unknown): ResultSummary | null {
       continue;
     }
     const r = node as Record<string, unknown>;
+    if (!failed && note === null) note = shoppingNote(r);
     if (failed && failure === null) {
       const text = [r.error, r.message, r.reason].find((x): x is string => typeof x === "string" && x.trim() !== "");
       if (text) failure = clipReason(text);
@@ -362,8 +395,8 @@ export function resultSummary(result: unknown): ResultSummary | null {
   }
   if (url !== null && number === null) number = Number(GITHUB_ISSUE_URL.exec(url)?.[1] ?? "") || null;
   if (failure === null && failed) failure = "理由は分かりません";
-  if (failure === null && url === null && number === null) return null;
-  return { failure: failed ? failure : null, url: failed ? null : url, number: failed ? null : number };
+  if (failure === null && url === null && number === null && note === null) return null;
+  return { failure: failed ? failure : null, url: failed ? null : url, number: failed ? null : number, note };
 }
 
 function clipReason(text: string): string {

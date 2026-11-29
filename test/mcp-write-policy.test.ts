@@ -33,6 +33,14 @@ test("カード引き落とし見込み（#910）は読み取りと書き込み�
   assert.equal((aide.readTools ?? []).includes("confirm_card_withdrawal"), false);
 });
 
+test("買い物リスト（#1258）は読み取りと書き込みに分かれて入っている", () => {
+  assert.ok((aide.readTools ?? []).includes("list_shopping_items"));
+  for (const tool of ["add_shopping_item", "mark_shopping_item_purchased"]) {
+    assert.ok(aide.writeTools.includes(tool), tool);
+    assert.equal((aide.readTools ?? []).includes(tool), false, tool);
+  }
+});
+
 test("未分類の新しい道具は許可リストに入らない", () => {
   assert.equal((aide.readTools ?? []).includes("aide_new_mutating_tool"), false);
 });

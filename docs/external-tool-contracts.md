@@ -51,6 +51,18 @@ Hermes（morrow profile）が許可リストで呼ぶ。Morrowの評価のスタ
 | `search_mail` | `query`（必須・1〜200字。Gmailの検索式可、追加アカウント〔IMAP〕は語の全文検索だけ）・`view`（`inbox`/`all`。既定 `all`）・`limit`（1〜20。既定10） | `{partial, failedAccounts[], messages[].{id, from, subject, receivedAt, snippet(200字), unread, inInbox}}`。`receivedAt` はISO8601（UTC）か `null`。ゴミ箱・迷惑メールは対象外。0件は `messages: []` | `mail:read`（無ければ道具の一覧に出ない）。本人記録の無い古いトークン・持ち主でない・取得できないは `isError`（どれも「メールが0件という意味ではありません」を含む文） |
 | `get_mail` | `ids`（必須・1〜5件の文字列。重複は1つにまとめる） | `{notice, messages[].{id, from, to, subject, receivedAt, body(1通3,000字), truncated}, missing[]}`。HTMLだけの本文はタグを除いたテキスト。全体12,000字を超えた分は後ろの通から削って `truncated: true`。見つからないidは `missing`（全体は失敗にしない）。添付は返さない | 同上 |
 
+### Hermesが呼ぶ買い物リスト（#1258・aide#926。Morrowのサーバーは呼ばない）
+
+Hermes（morrow profile）が許可リストで呼ぶ。**2026-11-29に `guchi-apps/aide` のdevelop（`src/mcp/tools/shopping.ts`・`src/core/connectors/notion/shopping.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。`test/external-tool-contracts.test.ts` が入力と一覧のスタブの形を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。
+
+| 道具 | 入力 | 応答 | scope・失敗 |
+|---|---|---|---|
+| `list_shopping_items` | なし | `{ok:true, items[].{id, name, category, priority, memo, purchased}, hasMore, categories[]}`。未購入だけ | `shopping:read` |
+| `add_shopping_item` | `name`（必須・200字まで）・`category`（100字まで。カンマ不可）・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo`（2000字まで）・`dryRun` | `{ok:true, created, item}`。同名の未購入があれば作らず `created:false`・`reason`。`dryRun` は `wouldCreate` を足し、作らない（`item` に `id` が無い） | `shopping:write` |
+| `mark_shopping_item_purchased` | `itemId`（必須）・`purchased`（省略時 `true`）・`dryRun` | `{ok:true, changed, item}`。`dryRun` は `wouldChange` | `shopping:write`。固定のリストの行でなければ `not_found` |
+
+失敗は `isError` ではなく `{ok:false, kind, reason}`（`kind`: `unauthorized`・`invalid`・`not_found`・`unavailable`・`unknown`。トークン未設定も `unavailable`）。削除の道具は無い。
+
 ### AIDEのメールAPI（REST。MCPではない）の添付（#1101・aide#867）
 
 `/api/mail/*` の契約の正はAIDEのREADME「Morrow向けのメールAPI（#795）」。#1101でMorrowが読み始めた項目と口は次のとおりで、`test/mail-body-images.test.ts`「添付の契約（aide#867）」が形を固定する。**2026-11-19時点でaide#867は未実装**（Morrowが先に契約を決めて起票した）。AIDEが出るまでは `attachmentId` が無いので、画面はファイル名だけを出す（壊れない）。

@@ -71,6 +71,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
             {item.status === "failed" && item.result?.failure && (
               <p className="mt-1.5 text-xs text-red-700 dark:text-red-300">理由: {item.result.failure}。実行されていない可能性が高いです。</p>
             )}
+            {item.status === "done" && item.result?.note && <p className="mt-1.5 break-all text-xs">{item.result.note}</p>}
             {item.status === "done" && item.result?.url && (
               <p className="mt-1.5 text-xs">
                 <a href={item.result.url} target="_blank" rel="noopener noreferrer" className="text-accent underline">

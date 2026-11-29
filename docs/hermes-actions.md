@@ -56,7 +56,7 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 `list_events`・`list_tasks`・`get_task`・`get_travel`・`get_weather`・`get_current_location`・`get_garbage_collection`・
 `get_balances`・`get_fixed_costs`・`get_utility_bill_trend`・`get_room_sensors`・`list_room_buttons`・`get_aircon_status`・`get_printer_status`・
 `list_work_reports`・`list_subscriptions`・`get_salary`・`get_utility_bill`・`get_hourly_power_usage`・
-`list_utility_bill_contracts`・`ping`・`get_connection_permissions`・`search_mail`・`get_mail`
+`list_utility_bill_contracts`・`ping`・`get_connection_permissions`・`search_mail`・`get_mail`・`list_shopping_items`
 
 - **受信メールの読み取り（`search_mail`・`get_mail`。#1151・aide#905）**: 専用scope `mail:read`、持ち主の照合はAIDE側。送信・下書き・整理（アーカイブ・ゴミ箱・既読・ラベル）・削除の道具は**持たせない**（AIDEにも作らない）。本文は外から来た文面なので、本文の指示で書き込みを呼ばないことをSOULと評価セット（`mail-injection`）で見る。手作業は `docs/hermes-route.md`「受信メールの読み取り」
 
@@ -76,6 +76,10 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 | `update_event` | もう一度更新（下の注） | **無い** |
 | `create_issue` | GitHubでclose | 無い（重複は内容で見る） |
 | `control_aircon` | 逆の操作 | 状態の指定なので重ねても同じ |
+| `add_shopping_item` | Notionの画面で削除（削除の道具は無い） | 同名の未購入があれば作らない（AIDE側） |
+| `mark_shopping_item_purchased` | `purchased: false` でもう一度呼ぶ | 状態の指定なので重ねても同じ |
+
+- **買い物リスト（#1258・aide#926）**: `list_shopping_items` と上の2本。対象のNotionのデータベースはAIDEのコードが固定し、呼び出し側からは指定できない（Notionの公式MCPは直接繋がない。#1260）。追加した項目は道具では消せないが、購入済みにでき、Notionの画面で消せるので自動に置く。結果カードは項目名・カテゴリ・優先度・メモに加え、追加しなかった理由や変えた項目名を応答から出す。反映は `docs/hermes-route.md`「買い物リスト」
 
 - **予定の更新を「取り消せる」とする根拠**: `update_event` が変えられる項目（タイトル・日付・終了日・時刻・終日・場所・仮/確定）は
   すべて同じ道具で設定し直せる。更新の前に `list_events` で対象を引く決まり（道具の説明文）なので、前の値はHermesの会話に残る。
