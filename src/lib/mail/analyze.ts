@@ -5,8 +5,9 @@ import { jstDayKey } from "@/lib/day-key";
 import { getMail, type MailUser } from "@/lib/mail/aide-client";
 import { getStoredAnalysis, saveAnalysis, storedAnalysisIds } from "@/lib/mail/analysis-store";
 import { acquireMailCodex, currentMailCodex, someoneWaitsForMailCodex } from "@/lib/mail/codex-lock";
-import { analysisCacheKey, buildAnalyzePrompt, freshValue, parseAnalyzeReply, putCache, sanitizeLinkSuggestions, type CacheEntry, type MailAnalysis } from "@/lib/mail/analyze-core";
-import type { MailFailureKind } from "@/lib/mail/contract";
+import { analysisCacheKey, buildAnalyzePrompt, freshValue, parseAnalyzeReply, putCache, sanitizeImportantLinks, sanitizeLinkSuggestions, type AnalyzedMail, type CacheEntry, type MailAnalysis } from "@/lib/mail/analyze-core";
+import { mailLinkCandidates, resolveLinkPicks } from "@/lib/mail/body-links";
+import type { MailDetail, MailFailureKind } from "@/lib/mail/contract";
 import { eventCandidates, linksForMessage, taskCandidates } from "@/lib/mail/link";
 import { linkKey, type LinkCandidate } from "@/lib/mail/link-core";
 import { plainBody, withReceivedDate } from "@/lib/mail/suggest-core";
@@ -31,7 +32,7 @@ const cache = new Map<string, CacheEntry<MailAnalysis>>();
 const running = new Map<string, { key: string; promise: Promise<AnalyzeOutcome> }>();
 
 export type AnalyzeOutcome =
-  | { ok: true; result: MailAnalysis; cached: boolean }
+  | { ok: true; result: AnalyzedMail; cached: boolean }
   | { ok: false; kind: MailFailureKind | "busy" | "failed"; message: string | null };
 
 export async function analyzeMail(user: MailUser, messageId: string, options: { refresh?: boolean } = {}): Promise<AnalyzeOutcome> {
@@ -64,9 +65,16 @@ export async function analyzeMail(user: MailUser, messageId: string, options: { 
   }
 }
 
-/** 購入日が無い家計簿の提案を受信日で補う（#903）。記憶・保存には補う前の値を持つ。 */
-function withReceived(analysis: MailAnalysis, receivedAt: number | null): MailAnalysis {
-  return { ...analysis, suggest: withReceivedDate(analysis.suggest, receivedAt) };
+/**
+ * 画面へ返す形にする。記憶・保存・新規作成のどの経路もここを通る。記憶・保存には補う前の値を持つ。
+ * 購入日が無い家計簿の提案は受信日で補い（#903）、重要なリンクの番号はいまの本文のURLへ引き直す（#1276）。
+ */
+function present(analysis: MailAnalysis, message: MailDetail): AnalyzedMail {
+  return {
+    ...analysis,
+    suggest: withReceivedDate(analysis.suggest, message.receivedAt),
+    links: resolveLinkPicks(analysis.links, mailLinkCandidates(message.html, message.text)),
+  };
 }
 
 /**
@@ -113,17 +121,18 @@ async function run(user: MailUser, messageId: string, key: string, refresh: bool
     }
     if (!refresh) {
       const hit = freshValue(cache.get(key), Date.now());
-      if (hit) return { ok: true, result: withReceived(hit, mail.value.message.receivedAt), cached: true };
+      if (hit) return { ok: true, result: present(hit, mail.value.message), cached: true };
       const stored = await getStoredAnalysis(user.id, messageId).catch(() => null);
       if (stored) {
         putCache(cache, key, stored, Date.now());
-        return { ok: true, result: withReceived(stored, mail.value.message.receivedAt), cached: true };
+        return { ok: true, result: present(stored, mail.value.message), cached: true };
       }
     }
     const { message } = mail.value;
     const now = new Date();
     const startedAt = now.getTime();
     const candidates = await linkCandidatesFor(user.id, messageId);
+    const links = mailLinkCandidates(message.html, message.text);
     const result = await runCodexRecorded({
       userId: user.id,
       feature: "mail_suggest",
@@ -136,11 +145,12 @@ async function run(user: MailUser, messageId: string, key: string, refresh: bool
         receivedDate: message.receivedAt ? jstDayKey(new Date(message.receivedAt)) : null,
         today: jstDayKey(now),
         candidates,
+        links,
       }),
       timeoutMs: ANALYZE_TIMEOUT_MS,
     });
     // 紐づけの提案は渡した候補で検証し、題名などを候補の値へ置き換えたものを保存する（読み直すときは候補が無い。#1029）
-    const reply = sanitizeLinkSuggestions(result.messages.at(-1) ?? result.text, candidates);
+    const reply = sanitizeImportantLinks(sanitizeLinkSuggestions(result.messages.at(-1) ?? result.text, candidates), links);
     const parsed = parseAnalyzeReply(reply);
     if (!parsed) {
       console.error("[aide-bot] メールの分析の返答を読めなかった");
@@ -157,7 +167,7 @@ async function run(user: MailUser, messageId: string, key: string, refresh: bool
         console.warn("[aide-bot] クラシオへの反映に失敗した", error instanceof Error ? error.message : error),
       );
     }
-    return { ok: true, result: withReceived(parsed, message.receivedAt), cached: false };
+    return { ok: true, result: present(parsed, message), cached: false };
   } catch (error) {
     console.error("[aide-bot] メールの分析に失敗した", error instanceof Error ? error.message : error);
     return { ok: false, kind: "failed", message: "分析できませんでした。もう一度試してください。" };

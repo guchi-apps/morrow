@@ -1007,6 +1007,14 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 - `mailbox` はAIDE応答の `owner`（追加アカウントはメッセージIDの `<鍵>~` で区別される）。冪等の鍵なので変えない
 - 書き込みの道具は `SALARY_WRITE_TOOLS`（preview・commit）だけの入口から呼ぶ。AIDE接続のscopeに `salary-agent:read`・`salary-agent:write` を足したので、**利用者のAIDEの繋ぎ直しが要る**
 
+### 本文のURLのリンク化と「重要なリンク」（#1276）
+
+文字のまま書かれたURLは表示のときにリンクにする（テキスト本文は `splitLinks()`、HTML本文は `linkifyHtml()`。http(s)だけ）。AI分析は本文から抜き出した番号つきの候補（`mailLinkCandidates()`）をモデルに渡し、**番号と説明だけを返させる**（最大3件。`src/lib/mail/body-links.ts`・`test/mail-body-links.test.ts`）。
+
+- **モデルにURLを書かせない・保存しない。** `MailAnalysisResult` に入るのは番号・ホスト・説明だけで、画面へ返すたびに今の本文から引き直す（`present()`。`analyze.ts`。新規・メモリ・DBの3経路が通る）。認証用の使い切りURLをDBに残さないため。候補の手掛かりにもクエリは載せない
+- 番号の指す先のホストが保存時と違えば出さない。画面はドメインを必ず併記し、押したときだけ新しいタブで開く
+- この機能より前に保存した分析にはリンクが無い（「分析し直す」で出る）
+
 ### メール詳細の操作と要約（#717）
 
 - **本文を開いた時点で未読なら自動で既読にする**（#835。`MailDetailActions` のeffect。開いたメールごとに1回だけで、成功の表示は出さず失敗だけ赤字。「未読に戻す」を押しても再度は既読にしない）
