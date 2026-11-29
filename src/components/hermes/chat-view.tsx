@@ -4,7 +4,9 @@ import { Loader2, Mail, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 
+import { HEADER_ICON_BUTTON, useHeaderSlot, useHeaderStatusSlot } from "@/components/chat/header-actions";
 import { ChatComposer } from "@/components/hermes/chat-composer";
 import { ChatItemView, elapsedText } from "@/components/hermes/chat-items";
 import { useImageAttachments } from "@/components/hermes/image-attach";
@@ -100,9 +102,8 @@ async function fetchSessionMail(sessionId: string, signal: AbortSignal): Promise
   }
 }
 
-const STATUS_TEXT: Record<ChatConnection, string> = {
-  unknown: "接続を確認しています…",
-  ok: "接続中（Hermes）",
+/** 接続できないときの帯の文。確認中・接続中は見出しの右下に短く出すだけ（#1307）。 */
+const FAILURE_TEXT: Record<Exclude<ChatConnection, "unknown" | "ok">, string> = {
   unreachable: "Hermesに届きません（DeskMiniが止まっている可能性があります）",
   hermes_down: "Hermesが応答しません",
   misconfigured: "接続の設定に問題があります",
@@ -237,6 +238,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
 
   const attachments = useImageAttachments();
   const router = useRouter();
+  const headerSlot = useHeaderSlot();
+  const statusSlot = useHeaderStatusSlot();
   // リンクから開いた本文でアーカイブすると、完了を待たずにここへ戻る。失敗はここでも知らせる（#1218）
   const { notice: mailNotice } = useMailAction();
 
@@ -726,7 +729,6 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const onApproval = useCallback((requestId: string, choice: "once" | "deny") => setChat((s) => answerApproval(s, requestId, choice)), []);
   const onClarify = useCallback((requestId: string, answers: Record<string, ClarifyAnswer>) => setChat((s) => answerClarify(s, requestId, answers)), []);
 
-  const unreachable = connection === "unreachable" || connection === "hermes_down";
   // 失敗の通知の「もう一度」は、最後の項目で実行中でないときだけ出す（古い失敗から再送させない）
   const lastItem = chat.items.at(-1);
   const retryItemId = !busy && lastItem?.kind === "notice" && lastItem.retry ? lastItem.id : null;
@@ -737,34 +739,41 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div
-        className={`flex items-center justify-between gap-2 border-b border-border px-4 py-1.5 text-xs lg:px-7 ${
-          connection === "ok"
-            ? "bg-green-50 text-green-900 dark:bg-green-950 dark:text-green-200"
-            : connection === "misconfigured"
-              ? "bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300"
-              : unreachable
-                ? "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                : "text-muted"
-        }`}
-      >
-        <span role={connection === "ok" || connection === "unknown" ? undefined : "status"}>● {STATUS_TEXT[connection]}</span>
-        <span className="flex items-center gap-2">
-          {unreachable || connection === "misconfigured" ? (
-            <button type="button" onClick={retryStatus} className="rounded-md border border-current px-2 py-0.5">
-              再試行
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={newConversation}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-foreground hover:bg-rail-active"
+      {statusSlot &&
+        (connection === "ok" || connection === "unknown") &&
+        createPortal(
+          <span
+            role="status"
+            className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-4 ${connection === "ok" ? "text-green-700 dark:text-green-300" : "text-muted"}`}
           >
-            <Plus className="size-3" aria-hidden="true" />
-            新しい会話
+            <span className={`size-[7px] rounded-full ${connection === "ok" ? "bg-green-500" : "bg-current"}`} aria-hidden="true" />
+            {connection === "ok" ? "接続中" : "確認中"}
+          </span>,
+          statusSlot,
+        )}
+
+      {headerSlot &&
+        createPortal(
+          <button type="button" onClick={newConversation} className={HEADER_ICON_BUTTON} aria-label="新しい会話" title="新しい会話">
+            <Plus className="size-4" aria-hidden="true" />
+          </button>,
+          headerSlot,
+        )}
+
+      {connection !== "ok" && connection !== "unknown" && (
+        <div
+          className={`flex items-center justify-between gap-2 border-b border-border px-4 py-1.5 text-xs lg:px-7 ${
+            connection === "misconfigured"
+              ? "bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-300"
+              : "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+          }`}
+        >
+          <span role="status">● {FAILURE_TEXT[connection]}</span>
+          <button type="button" onClick={retryStatus} className="shrink-0 rounded-md border border-current px-2 py-0.5">
+            再試行
           </button>
-        </span>
-      </div>
+        </div>
+      )}
 
       {aideDown && aide && <AideAlert health={aide} onHealth={setAide} />}
 
