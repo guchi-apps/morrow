@@ -1150,7 +1150,7 @@ AI分析（#766）が、未完了のタスクと前後の予定（`list_tasks`�
 
 ## 外部サービスとの接続（MCP）
 
-**AIDEの道具名は接頭辞の無い「動作_対象」（`list_events`・`import_payment`など。aide#927・#1263）。** Morrowのサーバーの呼び出しは新しい名前で行い、改名前のAIDEが「未知のツール」と実行前に断った回だけ旧名で呼び直す（#1270。`src/lib/mcp/old-aide-fallback.ts`。本番のAIDEの改名後に消す）。そのほか残りうる入力（承認待ちの提案・古い `SOUL.md` からの提案・過去の会話）だけを `src/lib/hermes/legacy-tool-names.ts` で読み替える。移行の順番（許可リスト→AIDEの本番→`SOUL.md`。Morrowの本番はAIDEと前後してよい）は `docs/hermes-route.md`「AIDEの道具名の改名」。
+**AIDEの道具名は接頭辞の無い「動作_対象」（`list_events`・`import_payment`など。aide#927・#1263）。** 改名前の名前は呼び出しに使わず（本番のAIDEの改名後、公開時の呼び直し〔#1270〕は#1271で消した）、残りうる入力（承認待ちの提案・古い `SOUL.md` からの提案・過去の会話）だけを `src/lib/hermes/legacy-tool-names.ts` で読み替える。移行の順番（許可リスト→AIDEの本番→`SOUL.md`）は `docs/hermes-route.md`「AIDEの道具名の改名」。
 
 **#675で朝の見通し・先回りの提案を廃止したので、いまMCPを使うのはダッシュボードの天気・予定（`src/lib/mcp/direct-call.ts` の直接呼び出し）だけ。** Codexへ接続を渡す口（`toCodexMcpServers()`・`briefingTools`）は消した（`runCodexExec()` 側の `mcpServers` 対応は残る）。以下のCodex向けの記述は、戻すときの参考として残してある。
 

@@ -396,8 +396,8 @@ AIDEの道具名を接頭辞の無い「動作_対象」へ改名した（例: `
 `tools/list` には新しい名前しか出ない。`tools.include` は `tools/list` の名前で照合するので、新しい名前が無いと道具が見えなくなる。
 
 **順番: ①許可リストへ新しい名前を併記 → ②AIDEの改名がmainへ出る → ③subpcの反映。**
-Morrowのサーバーが直接呼ぶ分は、AIDEとどちらが先にmainへ出てもよい（#1270）。改名前のAIDEが「未知のツール」と実行前に断った回だけ、
-旧名で1回呼び直す（`src/lib/mcp/old-aide-fallback.ts`。**本番のAIDEの改名を確かめたら消す**）。`SOUL.md` はHermesがAIDEを直接呼ぶので、②より先に反映しない。
+②は2026-11-29に完了した（本番のAIDE v9.1.0）。Morrowのサーバーが直接呼ぶ分は新しい名前だけを使う（公開の前後をまたぐための旧名の呼び直し〔#1270〕は#1271で消した）。
+`SOUL.md` はHermesがAIDEを直接呼ぶので、②より先に反映しない。
 
 | # | 作業 | 状態・確かめ方 |
 |---|---|---|
@@ -407,7 +407,7 @@ Morrowのサーバーが直接呼ぶ分は、AIDEとどちらが先にmainへ出
 | 4 | 動作を確かめたら `tools.include` から旧名35件（`aide_`・`asset_manager_`・`kurashio_` で始まる行）を消す | `grep -cE -- '- (aide|asset_manager|kurashio)_' ~/.hermes/profiles/morrow/config.yaml` が0 |
 
 Morrowは改名前の名前が残りうる入力（承認待ちの提案の行・古い `SOUL.md` からの提案・過去の会話の道具名）だけを
-`src/lib/hermes/legacy-tool-names.ts` で読み替える。この表は呼び出しには使わない（呼び出しの互換は上の `old-aide-fallback.ts`）。
+`src/lib/hermes/legacy-tool-names.ts` で読み替える。呼び出しには使わない。
 
 ## 買い物リスト（#1258・aide#926）
 

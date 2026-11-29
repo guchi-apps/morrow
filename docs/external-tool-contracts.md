@@ -19,10 +19,6 @@ MorrowはAIDEのMCPの道具を呼ぶ。道具の実装は別リポジトリ（`
 道具名は2026-11-29にaide#927の改名後のものへ揃えた（#1263。`guchi-apps/aide` のdevelopの `src/mcp/tool-profiles.ts` と照合。
 入力・応答の定義は改名前に確かめた内容のまま）。
 
-改名前のAIDE（`4f29c18`）に対しては、`src/mcp/transport.ts` が道具の実行前に返すJSON-RPCエラー（`-32602`・`未知のツール: <名前>`。HTTP 200）のときだけ
-旧名で1回呼び直す（#1270。`src/lib/mcp/old-aide-fallback.ts`・`test/mcp-old-aide-fallback.test.ts`）。2026-11-29にコードで確認: 旧名24本は `4f29c18` にあり、
-それらの道具の定義は `4f29c18` と改名後（develop）で名前の置き換え以外に差が無い。本番のAIDEが改名後になったら互換は消す。
-
 入力定義は2026-11-09にAIDEの `tools/list`（Claude CodeのAIDEコネクタ）から写した。全道具 `additionalProperties: false`。
 
 | 道具 | 呼び出し元 | 引数 | 入力の制約 | 応答の例を置いているテスト（目安。足りない道具は追加する） |
