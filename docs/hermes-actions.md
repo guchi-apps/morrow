@@ -23,7 +23,7 @@ Hermesの口の実測は #725 のコメント。
 |---|---|---|
 | 読み取り | **自動** | — |
 | 取り消せる書き込み | **自動**（チャットで明示的に頼んだ時点を承認とみなす）。実行後に結果カードを出す | Morrow専用profileの道具の許可リスト |
-| 取り消せない書き込み | **Hermesには実行させない。** Hermesは「提案」だけを出し、利用者がMorrowの確認カードで値を見て押したときに、**Morrowのサーバーが**許可リストの道具で実行する | 許可リストから外す（呼べない）＋Morrowのサーバーでの再検証 |
+| 取り消せない書き込み（と、内容を見てから決めるIssueの作成） | **Hermesには実行させない。** Hermesは「提案」だけを出し、利用者がMorrowの確認カードで値を見て押したときに、**Morrowのサーバーが**許可リストの道具で実行する | 許可リストから外す（呼べない）＋Morrowのサーバーでの再検証 |
 | 対象外 | Morrowのprofileでは呼べないようにする | 許可リストから外す |
 
 - 「書き込みは取り消せるものだけ自動」は利用者の判断（#727の計画時の回答。全部承認・作成だけ自動の案は採らなかった）
@@ -74,7 +74,6 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 | `create_travel` | DaySpanの画面で削除 | `idempotencyKey`・`duplicate` |
 | `create_event` | `delete_event`（承認つき）・画面 | **無い**（下の「二重実行」） |
 | `update_event` | もう一度更新（下の注） | **無い** |
-| `create_issue` | GitHubでclose | 無い（重複は内容で見る） |
 | `control_aircon` | 逆の操作 | 状態の指定なので重ねても同じ |
 | `add_shopping_item` | Notionの画面で削除（削除の道具は無い） | 同名の未購入があれば作らない（AIDE側） |
 | `mark_shopping_item_purchased` | `purchased: false` でもう一度呼ぶ | 状態の指定なので重ねても同じ |
@@ -86,7 +85,7 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
   繰り返しの親（シリーズ全体）はDaySpanが409で断るので、1回分を超えて広がらない。説明文の「変更前に復唱して確認を取る」は、
   チャットの中の復唱と利用者の返事で満たす（Morrowのカードは挟まない）。**DaySpan側で前の値に戻せない項目が増えたら、承認側へ移す**
 - 結果カードには、ストリームの `tool.start` の引数（何をどう変えたか）をその場で出す。Morrowの記録には値を残さない（「実行の記録」）
-- **結果カードの項目（#1142）**: Issue作成（`create_issue`）は起票先を「リポジトリ（`guchi-apps/<名前>`）」「ラベル」の行で出し、成功なら結果から取れたIssueのリンク、失敗なら短い理由（`HTTP 403` など）を添える（`resultSummary()`。`tool-labels.ts`）。**失敗判定（`resultFailed()`）は結果の形を決め打ちしない**——`{"result":"<JSON文字列>"}`・MCPの `content[].text`・`ok:false`・`error`・`HTTP 4xx/5xx` の文言を入れ子まで読む。以前は包まれた失敗を読めず、GitHubの403でも「自動で実行しました」と出ていた。理由・リンクは画面のstateにだけ持つ（本文・URLをMorrowに残さない）
+- **結果カードの項目（#1142。#1281以降、`create_issue` の自動カードは許可リストに残っている間と過去の会話だけ）**: Issue作成（`create_issue`）は起票先を「リポジトリ（`guchi-apps/<名前>`）」「ラベル」の行で出し、成功なら結果から取れたIssueのリンク、失敗なら短い理由（`HTTP 403` など）を添える（`resultSummary()`。`tool-labels.ts`）。**失敗判定（`resultFailed()`）は結果の形を決め打ちしない**——`{"result":"<JSON文字列>"}`・MCPの `content[].text`・`ok:false`・`error`・`HTTP 4xx/5xx` の文言を入れ子まで読む。以前は包まれた失敗を読めず、GitHubの403でも「自動で実行しました」と出ていた。理由・リンクは画面のstateにだけ持つ（本文・URLをMorrowに残さない）
 
 ### Hermes組み込みの道具（#814）
 
@@ -110,6 +109,7 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 | `delete_event` | この経路から元に戻せない（説明文に明記）。`dryRun: true` で「何を消すか」を引ける | 消えた予定は消せない（`title` 一致が条件） |
 | `import_payment` | 家計簿の登録。この経路から消せない | `gmailMessageId`（同じ値は `duplicate`）。**メール由来の支出だけ**が対象で、メールの画面（#689）と同じ |
 | `create_subscription` | 削除の道具が無い | `duplicateCandidates` を返す |
+| `create_issue`（#1281。closeはできるが、内容を見てから起票を決めたいという利用者の要望で承認側） | 起票そのものは無かったことにできない | **無い**（結果不明は再実行させず、GitHubで確かめさせる） |
 | `add_subscription_price`・`update_subscription`・`record_subscription_cancellation` | 金額・契約の台帳で、前の状態を道具から戻せない（解約の取り消しだけは更新で戻せるが、台帳の扱いを揃える） | 無い |
 
 - **お金・契約の台帳（asset-manager）は、取り消しの道具があっても承認に寄せる**（間違えたときの実害が大きい）

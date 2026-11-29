@@ -426,6 +426,21 @@ AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purcha
 | 5 | チャットで「買い物リスト見せて」→ 追加 → 同じものをもう一度追加 → 「買った」 | 結果カードが出て、2回目は追加されず、Notionで購入済みになる |
 | 6 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | `shopping-*` の件で違反0 |
 
+## Issueの起案は確認カード（#1281）
+
+起票は `morrow_propose_action`（`tool: "create_issue"`）の提案だけにし、利用者が「イシューを作成する」を押したときにMorrowのサーバーがAIDEを呼ぶ。
+**許可リストから `create_issue` を外すまでは、Hermesが直接起票できる**（指示文は保証にならない）。
+
+### 手作業（人の作業。Morrowの本番反映の後、この順で）
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | develop→mainのリリースが本番へ出ている | Morrowの版が上がっている |
+| 2 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` から `create_issue` を削除する | `grep -c 'create_issue' ~/.hermes/profiles/morrow/config.yaml` が0 |
+| 3 | `SOUL.md` を反映（上の「SOUL.mdの反映」） | profileの `SOUL.md` に「Issueの起案」がある |
+| 4 | `scripts/update-hermes-bridge.sh` を流し、`morrow-hermes` を再起動（提案の道具の説明が変わる） | ブリッジが起動している |
+| 5 | チャットで「◯◯をIssueにして」と頼む | 確認カードが出て、押すまで起票されず、押すとリンクが出る |
+
 ## 今日の状態を聞く指示への添付（#1149）
 
 予定・タスクなどを聞く発言（`mentionsToday()`）にだけ、Morrowが今日・明日の予定、未完了タスク10件、確認待ちの提案を発言の先頭へ添える

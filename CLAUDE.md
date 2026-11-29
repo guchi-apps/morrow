@@ -362,6 +362,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 詳細・道具ごとの分類表は `docs/hermes-actions.md`。**AIDEが道具を増やしたら、その表とprofileの許可リストを揃える。**
 
+- **Issueの作成は取り消せる書き込みでも承認側**（#1281）
 - **読み取りと取り消せる書き込み（タスク・移動・予定の作成や更新など）は自動**（チャットで明示的に頼んだ時点を承認とみなし、実行後に結果カード）
 - **取り消せない書き込み（予定の削除・家計簿の登録・サブスクの台帳）はHermesに呼ばせない。** Hermesは提案（`morrow_propose_action`）だけを出し、
   利用者がMorrowの確認カードで値を見て押したら、**Morrowのサーバーが検証し直して**許可リストの道具で実行する（#689と同じ形）
@@ -372,11 +373,12 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 ### Hermesの提案の受け口と承認の実行（#748）
 
-取り消せない書き込み6本（予定削除・家計簿登録・サブスク4本）の提案を受けて、確認カードの承認後にMorrowのサーバーが実行する。詳細は `docs/hermes-actions.md`。
+取り消せない書き込み6本（予定削除・家計簿登録・サブスク4本）とIssueの作成（#1281）の提案を受けて、確認カードの承認後にMorrowのサーバーが実行する。詳細は `docs/hermes-actions.md`。
 
 - 実行できる道具の正は `HERMES_PROPOSAL_TOOLS`（`proposal-core.ts`）と `HERMES_WRITE_TOOLS`（`direct-call.ts`）。**この2つとdocsの表を揃える**（`test/hermes-proposal.test.ts` が2つの一致を見る）。メール用 `MAIL_FLOW_WRITE_TOOLS` とは別の入口
 - `pending → executing` を `updateMany` の件数で1回だけ進めた側が実行する。**引数は承認待ち・実行中・結果不明の間だけDBに持ち**、確定したら消す（金額・相手先をMorrowに残さない）
 - 重複防止は道具ごと。**冪等キー1本を前提にしない**。手段の無い道具は結果不明のとき自動再試行しない
+- **Issueの起案は確認カードの「イシューを作成する」を押したときだけ起票する**（#1281。`create_issue`）。件名・本文・リポジトリ・ラベルはカードで直せ、成功ならリンク（`targetId` にURL）を出す。冪等キーが無いので結果不明は再実行させない。AIDEは失敗も `isError` にせず `{ok:false, reason}` で返す。保証はmorrow profileの許可リストから `create_issue` を外すこと（`docs/hermes-route.md`「Issueの起案は確認カード」）
 - `dryRun` は確認用の `previewDeleteEvent()` だけが持つ。実行用は `dryRun` を断る
 - 通知の種類 `hermes-approval`・チャット画面への組み込みは #794 で実装済み
 

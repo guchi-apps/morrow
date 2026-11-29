@@ -210,6 +210,7 @@ export const HERMES_WRITE_TOOLS = [
   "add_subscription_price",
   "update_subscription",
   "record_subscription_cancellation",
+  "create_issue",
 ] as const;
 export type HermesWriteTool = (typeof HERMES_WRITE_TOOLS)[number];
 
