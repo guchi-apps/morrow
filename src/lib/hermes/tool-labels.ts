@@ -37,6 +37,9 @@ const READ_LABELS: Record<string, string> = {
   get_mail: "メールの読み取り",
   // 買い物リスト（#1258・aide#926）。AIDEが対象のデータベースを固定する
   list_shopping_items: "買い物リストの確認",
+  // 活動記録（#1287・aide#939。YoteiFlow）
+  get_activity_status: "活動記録の状態の確認",
+  list_activity_records: "活動記録の一覧の確認",
   // Hermes組み込みの道具（#809）。AIDEの道具が読み込めていない回は、これらだけが並ぶ
   tool_search: "使える道具の検索",
   web_search: "ウェブ検索",
@@ -59,6 +62,10 @@ const AUTO_WRITE_LABELS: Record<string, string> = {
   control_aircon: "エアコンを操作",
   add_shopping_item: "買い物リストに追加",
   mark_shopping_item_purchased: "買い物リストを更新",
+  start_activity: "活動の記録を開始",
+  stop_activity: "活動の記録を停止",
+  update_running_activity: "記録中の開始時刻を修正",
+  update_activity_record: "活動記録を修正",
 };
 
 const KNOWN: Record<string, string> = { ...READ_LABELS, ...AUTO_WRITE_LABELS };
@@ -205,6 +212,8 @@ export function toolHint(name: string | undefined | null, rawArgs: unknown): str
 /** 結果カードに出す引数の項目名。ここに無い項目（冪等キー・version・ID類）は出さない。 */
 const ARG_LABELS: Record<string, string> = {
   repo: "リポジトリ",
+  // 活動記録（#1287）の対象の現在の項目名。新しい項目名（`title`）より先に出す
+  expectedTitle: "対象",
   title: "件名",
   name: "名称",
   date: "日付",
@@ -213,6 +222,10 @@ const ARG_LABELS: Record<string, string> = {
   dueDate: "期限",
   startTime: "開始",
   endTime: "終了",
+  startedAt: "開始",
+  endedAt: "終了",
+  start: "開始",
+  end: "終了",
   time: "時刻",
   allDay: "終日",
   location: "場所",
@@ -338,7 +351,7 @@ export type ResultSummary = {
   url: string | null;
   /** 作成物の番号（Issue番号など）。 */
   number: number | null;
-  /** 成功でも結果を読まないと分からないこと（買い物リストの対象と、変えなかった理由）。 */
+  /** 成功でも結果を読まないと分からないこと（買い物リスト・活動記録の対象と、変えなかった理由）。 */
   note: string | null;
 };
 
@@ -367,7 +380,24 @@ function shoppingNote(r: Record<string, unknown>): string | null {
   return r.changed ? `${target}を${state}にしました` : `${target}はすでに${state}です`;
 }
 
-/** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由・買い物リストの対象）。何も取れなければ null。 */
+/**
+ * 活動記録の開始（#1287・aide#939）の応答 `{ok, status, running, saved}`。同じ項目を記録中の回は成功のまま何もせず、
+ * 別の項目の記録中は保存して切り替える。登録済みの項目（`presetId`）で始めた回は引数に項目名が無いので、ここで出す。
+ * 形が違えば null。
+ */
+function activityNote(r: Record<string, unknown>): string | null {
+  if (r.ok !== true || (r.status !== "started" && r.status !== "already_running")) return null;
+  const running = r.running;
+  if (typeof running !== "object" || running === null) return null;
+  const title = (running as Record<string, unknown>).title;
+  const shown = typeof title === "string" ? clip(title) : null;
+  if (shown === null) return null;
+  const target = `「${shown}」`;
+  if (r.status === "already_running") return `${target}はすでに記録中のため、何も変えていません`;
+  return r.saved ? `${target}の記録を始め、それまでの記録は保存しました` : `${target}の記録を始めました`;
+}
+
+/** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由・買い物リスト・活動記録の対象）。何も取れなければ null。 */
 export function resultSummary(result: unknown): ResultSummary | null {
   let failure: string | null = null;
   let url: string | null = null;
@@ -383,7 +413,9 @@ export function resultSummary(result: unknown): ResultSummary | null {
       continue;
     }
     const r = node as Record<string, unknown>;
-    if (!failed && note === null) note = shoppingNote(r);
+    if (!failed && note === null) note = shoppingNote(r) ?? activityNote(r);
+    // 活動記録の4本は `dryRun` を持ち、`{ok, dryRun, wouldSend}` を返す（#1287）
+    if (!failed && note === null && r.dryRun === true && "wouldSend" in r) note = "下見だけで、変更していません";
     if (failed && failure === null) {
       const text = [r.error, r.message, r.reason].find((x): x is string => typeof x === "string" && x.trim() !== "");
       if (text) failure = clipReason(text);

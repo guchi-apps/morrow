@@ -146,6 +146,12 @@ export const MCP_PRESETS: McpPreset[] = [
       // （そのためOAuthのscope `shopping:*` も求めない）。
       "add_shopping_item",
       "mark_shopping_item_purchased",
+      // #1287・aide#939。YoteiFlowの活動記録の開始・停止・修正。Hermesが呼ぶだけで、Morrowのサーバーは呼ばない
+      // （そのためOAuthのscope `activity:*` も求めない）。
+      "start_activity",
+      "stop_activity",
+      "update_running_activity",
+      "update_activity_record",
     ],
     // #366。読み取り・疎通確認だけの道具。AIDEが道具を足しても、ここへ足すまでは
     // 書き込みを渡さない回に見えない。足すときは道具の説明文が「読み取りだけ」と言えるか確かめる。
@@ -181,6 +187,9 @@ export const MCP_PRESETS: McpPreset[] = [
       "get_printer_status",
       // #1258。固定の買い物リストの未購入を読むだけ
       "list_shopping_items",
+      // #1287。活動記録の「いま」と過去の記録を読むだけ
+      "get_activity_status",
+      "list_activity_records",
     ],
   },
   {
