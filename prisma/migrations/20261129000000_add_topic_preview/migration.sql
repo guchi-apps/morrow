@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE `Topic` ADD COLUMN `excerpt` VARCHAR(400) NULL,
+    ADD COLUMN `imageUrl` VARCHAR(1000) NULL;

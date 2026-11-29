@@ -152,7 +152,7 @@ export function MailAnalysis({ id, registeredKinds, registeredKeys = [], receipt
   }, [start]);
 
   return (
-    <section aria-label="AIの分析" aria-busy={loading} className="flex flex-col gap-2 rounded-xl border border-border bg-surface px-3.5 py-3 text-xs leading-relaxed">
+    <section aria-label="AIの分析" aria-busy={loading} className="flat-sec flex flex-col gap-2 text-xs leading-relaxed">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[0.6875rem] text-muted">
           ✨ AIの分析

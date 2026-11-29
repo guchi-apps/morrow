@@ -85,6 +85,9 @@ const TOPIC_SEEDS = [
     lead: "青森の津軽で線状降水帯が出ているそうです。東北方面のご予定はありませんか",
     url: "https://example.com/news/dev-tsugaru-rain",
     sourceName: "テレビ朝日",
+    // 画像と紹介文（#1269）がある記事。画像の無い記事はリンクカードになる。
+    imageUrl: "https://aide-bot.gucchii.com/icon-512.png",
+    excerpt: "津軽では非常に激しい雨が同じ場所で降り続いている。自治体は早めの避難を呼びかけている。",
     fetchedMinutesAgo: 20,
   },
   {

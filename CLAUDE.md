@@ -238,6 +238,16 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 - 開始しない場所: 横にスクロールできる要素・入力欄・`<dialog>`・文字の選択中・画面の左右端24px（iOSの戻る・進む）・`data-swipe-drawer-ignore` を付けた要素（ニュースのカード・雨雲レーダーの地図）
 - **左右のスワイプやドラッグを持つ部品を足すときは `data-swipe-drawer-ignore` を付ける**（横スクロールだけなら自動で除かれる）。右→左だけの操作（メールの行のアーカイブ）は付けない
 
+## 読む画面はカードで囲まない（#1269）
+
+ホーム・天気・ニュース・メール（一覧・本文）は、角丸のカードで囲まず横幅いっぱいに使う。スクロール領域は `bg-surface`、まとまりは `globals.css` の `.flat-sec`（下線＋左右の余白。md以上は1.75rem）、大きな境目は `.flat-band`。読み込み中は `PageSkeleton`・`CardSkeleton` の `flat`。操作部品・エラー内の入力・下から出るシートの枠はそのまま。設定の画面（入力フォーム）とチャットは対象外。
+
+### ニュースの画像と詳細（#1269）
+
+- 一覧は「秘書の一言」の代わりに元記事の画像（`og:image`。`Topic.imageUrl`）、無い・読めなければリンクカード（`topic-visual.tsx`）。画像はMorrowに保存・中継せず、端末が `referrerPolicy="no-referrer"` で直接読む
+- 記事を押すと詳細（`topic-detail.tsx`）。**別ページにせず全面の `<dialog>` を重ねる**（戻るとタブ・スクロール・NEWの印が失われないように）。`?a=<id>` を `pushState` で積み、閉じるのは `popstate` の1か所
+- 画像と紹介文（`Topic.excerpt`）は仕入れのときに記事ページを読んで取る。**読むURLはモデルが書いた外の値**なので、`link-preview-core.ts` の判定（httpsのDNS名だけ・公開アドレスだけ。`link-preview.ts` は解決結果へそのまま接続し、転送先も同じ判定）を緩めない。取れなかった項目は上書きしない
+
 ## 下から出るシートとキーボード（#1020）
 
 `<dialog>` のシート（`flow-sheet`・`account-picker-sheet`・`mail-links`・`mail-criteria-dialog`・`header-dialog`）はfixedでレイアウトビューポートの下端に付くが、iOSはキーボードでそれを縮めないため下側が裏に入る。`useVisualViewportFit()` がキーボードが出ている間だけ `--keyboard-inset`（`keyboardInsetOf()`）を書き、シートは `bottom-[var(--keyboard-inset)]`・`max-h-[min(85dvh,calc(var(--app-height)-1rem))]` で乗る。**共通クラスにしない**（レイヤー外のCSSはmdの `md:inset-y-0` に勝って中央表示が壊れる）。**下シートを足すときは同じ2つを指定する**。シート内の入力欄は同フックが `scrollIntoView` で寄せる。

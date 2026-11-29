@@ -62,14 +62,18 @@ export function DashboardView({ userId, now, todayKey, topics }: Props) {
   );
 
   return (
-    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[980px] flex-col gap-3 px-3.5 py-4 md:gap-4 md:px-7 md:py-6">
+    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface">
+      <div className="mx-auto flex w-full max-w-[980px] flex-col">
         <DayNav todayKey={todayKey} now={now} />
 
         {/* スマホは1列（天気 → ニュース）、PC・iPad横向き（lg以上）は左右の2列 */}
-        <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-3.5">
-          <div className="min-w-0">{weather}</div>
-          <TopicCard topics={topics} />
+        <div className="grid grid-cols-1 items-start lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <div className="min-w-0 lg:self-stretch lg:border-r lg:border-border">{weather}</div>
+          {/* スマホは天気とニュースの境目に帯を挟む */}
+          <div className="min-w-0">
+            <div className="flat-band lg:hidden" />
+            <TopicCard topics={topics} />
+          </div>
         </div>
       </div>
     </div>
@@ -79,7 +83,7 @@ export function DashboardView({ userId, now, todayKey, topics }: Props) {
 /** 見出しの日付と取得時刻（#1088。前後への移動は廃止した）。 */
 function DayNav({ todayKey, now }: { todayKey: string; now: Date }) {
   return (
-    <div className="flex flex-col items-center gap-1.5">
+    <div className="flat-sec flex flex-col items-center gap-1.5">
       <h2 className="flex items-baseline gap-2 text-lg font-bold tracking-wide md:text-[1.375rem]">
         {dayLabel(todayKey)}
         <span className="rounded-full bg-accent-surface px-2 py-px text-xs font-bold tracking-normal text-accent">
@@ -104,7 +108,7 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-surface px-4 py-3.5 md:rounded-2xl md:px-[18px] md:py-4">
+    <section className="flat-sec flex min-w-0 flex-col gap-2.5">
       <h3 className="flex items-center justify-between gap-2 text-xs font-bold tracking-[0.1em] text-muted">
         {title}
         {aside}

@@ -36,10 +36,10 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
   const enabledCategories = categories.filter((category) => category.enabled);
 
   return (
-    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[900px] flex-col gap-4 px-3.5 py-4 md:gap-5 md:px-7 md:py-6">
+    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface">
+      <div className="mx-auto flex w-full max-w-[760px] flex-col">
         <TopicSeenMarker renderedAt={now.toISOString()} />
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex items-baseline justify-between gap-3 px-4 pt-4 md:px-7">
           <h2 className="text-base font-bold tracking-tight">いまのニュース</h2>
           <span className="text-[0.6875rem] text-muted">
             {lastFetchedAt
@@ -50,7 +50,9 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
           </span>
         </div>
 
-        <TopicRefreshButton />
+        <div className="px-4 pt-1 empty:hidden md:px-7">
+          <TopicRefreshButton />
+        </div>
 
         <HeaderDialog
           icon={<Clock className="size-4" aria-hidden="true" />}
@@ -68,7 +70,7 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
         </HeaderDialog>
 
         {topics.length === 0 ? (
-          <p className="rounded-xl border border-border bg-surface px-4 py-3 text-xs leading-relaxed text-muted">
+          <p className="flat-sec mt-2 text-xs leading-relaxed text-muted">
             {enabledCategories.length === 0
               ? "仕入れを止めています。ヘッダーの「取得する内容」で種類を1つ以上チェックしてから「最近の記事を取得する」を押してください。"
               : "まだニュースがありません。「最近の記事を取得する」を押すと仕入れが始まり、30秒ほどで並びます。"}
@@ -88,12 +90,12 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
           <TopicCategoryPicker initial={categories} />
         </HeaderDialog>
 
-        <p className="text-[0.6875rem] leading-relaxed text-muted">
+        <p className="px-4 py-4 text-[0.6875rem] leading-relaxed text-muted md:px-7">
           <b className="font-medium text-foreground">
             ニュースはお知らせとは別の場所に溜まります。ヘッダーの「取得する時間」に登録した曜日・時刻には、ニュースの取得と見出しの通知（Push）が行われます（24時間より古いものは送らず、届けるニュースが無い日は通知しません）。
           </b>
           ダッシュボードに出るのは新しい{bubbleLimit}件だけで、{lifetimeHours}時間経つと入れ替わります。要点と一言はモデルが
-          記事から書いたもので、細部は出典の記事で確かめてください。
+          記事から書いたもので、細部は出典の記事で確かめてください。画像は出典のサイトから直接読み込みます。
         </p>
       </div>
     </div>

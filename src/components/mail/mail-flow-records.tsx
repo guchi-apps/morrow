@@ -7,7 +7,7 @@ import { FLOW_KIND_META, flowStatusLabel } from "@/lib/mail/flow-record-core";
 export function MailFlowRecords({ records }: { records: { kind: string; summary: string; status: string; createdAt: string }[] }) {
   if (records.length === 0) return null;
   return (
-    <section aria-label="このメールから流した内容" className="rounded-[10px] bg-accent-surface px-3 py-2.5 text-xs leading-relaxed">
+    <section aria-label="このメールから流した内容" className="border-b border-border bg-accent-surface px-4 py-3 text-xs leading-relaxed md:px-7">
       <b className="text-accent">このメールから流した内容</b>
       <ul className="mt-1 flex flex-col">
         {records.map((record, index) => {
