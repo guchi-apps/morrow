@@ -12,6 +12,7 @@ import { MailLinks } from "@/components/mail/mail-links";
 import { MailDetailActions } from "@/components/mail/mail-detail-actions";
 import { mailFullTime } from "@/components/mail/mail-format";
 import { getCurrentUser } from "@/lib/auth-user";
+import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { jstTimeLabel } from "@/lib/day-key";
 import { getMailCached } from "@/lib/mail/aide-client";
 import { safeMailBack } from "@/lib/mail/back-path";
@@ -101,6 +102,8 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
                   receiptState={flowStates.receiptState}
                   // 紐づけ済みの対象（`kind:targetId`）。紐づけの提案の行を「紐づけ済み」にする（#1029）
                   linkedKeys={mailLinks.map((l) => `${l.kind}:${l.targetId}`)}
+                  // このメールについてHermesのチャットで頼む入口（#1284）。共有profileの持ち主だけ（#1181）
+                  chatEnabled={isHermesProfileOwner(user)}
                 />
 
                 {/* 紐づけた予定・タスク（#834）。メールから作った直後はrefreshで入れ替わるので、一覧の中身をkeyにする */}

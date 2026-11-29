@@ -529,7 +529,7 @@ model MailLink {
   title      String  @db.VarChar(200)
   /// 紐づけ時点の日付（YYYY-MM-DD。予定の日・タスクの期限。無ければnull）。
   dateText   String? @db.VarChar(10)
-  /// created（メールから作成した）/ manual（あとから紐づけた）。
+  /// created（メールから作成した）/ manual（あとから紐づけた）/ chat（メールについてのHermesのチャットで作成した。#1284）。
   source     String  @db.VarChar(10)
 
   createdAt DateTime @default(now())
@@ -551,8 +551,11 @@ model HermesSession {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+  /// メール本文の画面から始めた会話（#1284）のメッセージID（`/mail/<id>`）。それ以外の会話はnull。件名・本文は持たない。
+  mailMessageId String? @db.VarChar(320)
 
   @@index([userId])
+  @@index([userId, mailMessageId])
 }
 
 model HermesProposal {

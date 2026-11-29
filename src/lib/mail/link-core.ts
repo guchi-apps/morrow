@@ -9,7 +9,12 @@ import { flattenText } from "@/lib/mail/triage-core";
 
 export const LINK_KINDS = ["event", "task"] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
-export type LinkSource = "created" | "manual";
+export type LinkSource = "created" | "manual" | "chat";
+
+/** DBの値を由来へ読む。知らない値は「あとから紐づけ」（#1284で `chat` を足した）。 */
+export function parseLinkSource(value: string): LinkSource {
+  return value === "created" || value === "chat" ? value : "manual";
+}
 
 export const LINK_KIND_META: Record<LinkKind, { icon: string; label: string }> = {
   event: { icon: "📅", label: "予定" },
@@ -19,6 +24,7 @@ export const LINK_KIND_META: Record<LinkKind, { icon: string; label: string }> =
 export const LINK_SOURCE_LABELS: Record<LinkSource, string> = {
   created: "メールから作成",
   manual: "あとから紐づけ",
+  chat: "チャットで作成",
 };
 
 const TITLE_LIMIT = 200;
