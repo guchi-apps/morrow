@@ -2,7 +2,7 @@
 
 import { Menu, X } from "lucide-react";
 
-import { HEADER_ACTIONS_ID } from "@/components/chat/header-actions";
+import { HEADER_ACTIONS_ID, HEADER_STATUS_ID } from "@/components/chat/header-actions";
 import { isSettingsPath } from "@/components/settings/settings-sections";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { usePathname } from "next/navigation";
@@ -224,9 +224,11 @@ export function ChatShell({
             <span className="sr-only">メニューを開く</span>
           </button>
 
-          <h1 className="min-w-0 max-w-full flex-1 truncate text-sm font-medium lg:text-[0.9375rem]">
-            {heading}
-          </h1>
+          <div className="flex min-w-0 flex-1 items-end gap-2">
+            <h1 className="min-w-0 truncate text-sm font-medium lg:text-[0.9375rem]">{heading}</h1>
+            {/* 見出しの右下の状態表示の置き場（チャットの接続表示。#1307）。中身はポータルで入る */}
+            <div id={HEADER_STATUS_ID} className="flex shrink-0 empty:hidden" />
+          </div>
 
           {/* 画面ごとの操作アイコンの置き場（メール本文の既読/アーカイブなど。#883）。中身はポータルで入る */}
           <div id={HEADER_ACTIONS_ID} className="flex shrink-0 items-center gap-1.5 empty:hidden" />
