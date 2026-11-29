@@ -59,7 +59,6 @@ export function MailRowsSkeleton() {
     <ul className="border-b border-border" aria-hidden="true">
       {ROW_WIDTHS.map((width, index) => (
         <li key={index} className="flex items-center gap-2.5 border-t border-border px-4 py-3 first:border-t-0 md:px-7">
-          <Bar className="size-4 shrink-0 rounded" />
           <div className="grid min-w-0 flex-1 gap-1.5 md:grid-cols-[170px_1fr_auto] md:items-center md:gap-3">
             <Bar className="h-3.5 w-[60%] md:w-[120px]" />
             <Bar className={`h-3 ${width}`} />
