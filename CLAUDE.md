@@ -813,12 +813,12 @@ ops-dashboardの「アプリ別のAI利用」（ops-dashboard#325）が、`GET /
 - **押した先は `/topics`。**
 - **設定の置き場は話題の画面（`/topics`）のヘッダー右上のアイコン「取得する時間」**（#418。#1040で「通知する時間」から改名し、モーダル先頭の「定時のお知らせ」見出し・説明文を廃止。以前は設定画面。#956で折りたたみ行からヘッダーのアイコン＋モーダルへ。`HeaderDialog`〔`src/components/chat/header-dialog.tsx`。メールの #951 と同じ作り〕。「最近の記事を取得する」もヘッダーのアイコン。仕入れる種類は同じく「取得する内容」のモーダル）。**ボタンは件数バッジを出さず、アイコンの右に次に迎える定時の時刻（`nextScheduledLabel()`。24時間以内は `18:00`、先は `水 06:30`、無ければ「未登録」。#1037）を並べた横長**（`HeaderDialog` の `trailing`）。設定画面には案内リンクだけを残してある。
   カード本体は `ScheduledPushSettingsCard` のまま。通知の判定・送信は変えていない。**モーダルは開いている間だけ中身を描く**（開くたびに最新の値で初期化。ニュースを先に読めるように、本文には何も置かない）
-- **話題の画面は取り込み回ごとに区切り、未読の境目に線を引く**（#418。`src/lib/topic-timeline.ts`。純粋・`test/topic-timeline.test.ts`）。
+- **話題の画面は取り込み回ごとに区切り、回の見出し（「○時に取り込み・○件」）を一覧の上端に固定する**（#418・#1290。回ごとの `<section>` に `sticky` の見出し。次の回に押し出されて入れ替わる。未読は左のアイコンの下の「NEW」で、未読の境目の線は引かない。`src/lib/topic-timeline.ts`。純粋・`test/topic-timeline.test.ts`）。
   **並びも回の区切りも `Topic.createdAt`（初めて取り込んだ時刻）**で作る。`fetchedAt` は仕入れ直しで進むので、使うと既読の記事が
-  新しい回へ移って「ここまで未読」の線が1本で引けない。`createdAt` は行ごとのinsertでずれるので、隣り合う記事が2分以内なら同じ回。
+  新しい回へ移る。`createdAt` は行ごとのinsertでずれるので、隣り合う記事が2分以内なら同じ回。
   未読は `createdAt > User.topicsSeenAt`。**「通知で届けた」の印は出さない**（`spokenAt` は朝のニュース・定時のどちらでも付く）
 - **`topicsSeenAt` を書くのは画面が開いたときの `POST /api/topics/seen` の1回だけ**（`TopicSeenMarker`）。ページの描画（`after()`）で書くと、
-  同じ画面の `router.refresh()`（種類の追加など）で境目が消える。**送るのは描いた時刻**で、サーバーは現在時刻に丸め、古い値では巻き戻さない。
+  同じ画面の `router.refresh()`（種類の追加など）で「NEW」が消える。**送るのは描いた時刻**で、サーバーは現在時刻に丸め、古い値では巻き戻さない。
   画面側の基準（`seenAt`）は `TopicTabs` が初回のpropsを `useState` に固定する。初回（null）は全件を既読として出す。
   `recentTopics()`（ダッシュボードなどと共有）の並び・期間は変えていない（並べ替えは `buildTimeline()` の中だけ）
 - 1人8件まで（`SCHEDULED_PUSH_LIMIT`）。設定は `ScheduledPush` テーブル（cronが読むのでCookieにしない）。
