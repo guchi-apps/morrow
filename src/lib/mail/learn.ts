@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { modelFor } from "@/lib/chat-model-server";
-import { runCodexRecorded } from "@/lib/codex-run";
+import { runLlmRecorded } from "@/lib/llm/run";
 import { db } from "@/lib/db";
 import { jstDayKey } from "@/lib/day-key";
 
@@ -109,7 +109,7 @@ async function run(user: MailUser, messageId: string, notify: boolean, archive: 
     }),
   ]);
 
-  const result = await runCodexRecorded({
+  const result = await runLlmRecorded({
     userId: user.id,
     feature: "mail_learn",
     label: "メール通知の学習",

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { Topic } from "@prisma/client";
 
 import { modelFor } from "@/lib/chat-model-server";
-import { runCodexRecorded } from "@/lib/codex-run";
+import { runLlmRecorded } from "@/lib/llm/run";
 import { db } from "@/lib/db";
 import { fetchLinkPreview } from "@/lib/link-preview";
 import { safeImageUrl } from "@/lib/link-preview-core";
@@ -406,14 +406,14 @@ function parseTopics(answer: string, categories: TopicCategory[]): ParsedTopic[]
  * いないので、そこまでの消費量が分からない。
  */
 async function fetchTopics(userId: string, categories: TopicCategory[], now: Date): Promise<number> {
-  const result = await runCodexRecorded({
+  const result = await runLlmRecorded({
     userId,
     feature: "topic",
     label: "ニュースの仕入れ",
     model: await modelFor(userId, "topic"),
     prompt: buildTopicPrompt(categories, now),
     timeoutMs: CODEX_TIMEOUT_MS,
-    search: true,
+    webSearch: true,
   });
 
   // `--search` 付きでは「調べます」の一言が先に別の `agent_message` で届く。JSONは最後の1件にある。
@@ -556,7 +556,7 @@ export type TopicPreview =
 /**
  * 種類の説明文でどんな記事が集まるかを試す（#345）。**DBへは何も書かない**——記事も吹き出しへの
  * 反映もしない。仕入れと同じプロンプト・同じ読み取りを1種類だけで通す。使った量は `ApiUsage`
- * へ残る（`fetchTopics()` と同じ `runCodexRecorded()`）。
+ * へ残る（`fetchTopics()` と同じ `runLlmRecorded()`）。
  */
 export async function previewTopics(
   userId: string,
@@ -575,14 +575,14 @@ export async function previewTopics(
   // 未保存の種類には `key` が無いので仮のidで組む。プロンプトの形の指示と `parseTopics()` の両方へ同じ値を渡す。
   const category: TopicCategory = { id: "preview", label: draft.label, short: draft.label, scope: draft.scope, enabled: true };
   try {
-    const result = await runCodexRecorded({
+    const result = await runLlmRecorded({
       userId,
       feature: "topic",
       label: "ニュースの試し検索",
       model: await modelFor(userId, "topic"),
       prompt: buildTopicPrompt([category], now),
       timeoutMs: CODEX_TIMEOUT_MS,
-      search: true,
+      webSearch: true,
     });
     const answer = result.messages.filter((message) => message.trim() !== "").at(-1) ?? "";
     const articles = parseTopics(answer, [category]).map(({ title, summary, url, sourceName, publishedOn }) => ({

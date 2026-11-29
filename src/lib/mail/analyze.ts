@@ -1,5 +1,5 @@
 import { modelFor } from "@/lib/chat-model-server";
-import { runCodexRecorded } from "@/lib/codex-run";
+import { runLlmRecorded } from "@/lib/llm/run";
 import { jstDayKey } from "@/lib/day-key";
 
 import { getMail, type MailUser } from "@/lib/mail/aide-client";
@@ -133,7 +133,7 @@ async function run(user: MailUser, messageId: string, key: string, refresh: bool
     const startedAt = now.getTime();
     const candidates = await linkCandidatesFor(user.id, messageId);
     const links = mailLinkCandidates(message.html, message.text);
-    const result = await runCodexRecorded({
+    const result = await runLlmRecorded({
       userId: user.id,
       feature: "mail_suggest",
       label: "メールの分析",
