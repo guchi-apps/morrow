@@ -252,9 +252,13 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 
 `<dialog>` のシート（`flow-sheet`・`account-picker-sheet`・`mail-links`・`mail-criteria-dialog`・`header-dialog`）はfixedでレイアウトビューポートの下端に付くが、iOSはキーボードでそれを縮めないため下側が裏に入る。`useVisualViewportFit()` がキーボードが出ている間だけ `--keyboard-inset`（`keyboardInsetOf()`）を書き、シートは `bottom-[var(--keyboard-inset)]`・`max-h-[min(85dvh,calc(var(--app-height)-1rem))]` で乗る。**共通クラスにしない**（レイヤー外のCSSはmdの `md:inset-y-0` に勝って中央表示が壊れる）。**下シートを足すときは同じ2つを指定する**。シート内の入力欄は同フックが `scrollIntoView` で寄せる。
 
+## 左メニューの並び（#1301）
+
+上から画面へのリンク（ホーム〜ニュース）→会話の履歴（新しい順。#1228）→下端の1行（`ConversationRail`）。下端は左が利用者名（`account-menu.tsx`。押すとログアウトとバージョン。`<details>`＋フォームのPOSTでJSなしでも動く）、右が設定のアイコン（記憶の確認待ちの件数を重ねる）。指が届きやすい下側に履歴を置く。メールアドレスは出さない（名前が無い利用者だけ名前の代わりに出る）。
+
 ## 設定の入口（#1244）
 
-左メニューの入口は「設定」1つで、一般（`/settings`）・モデル（`/models`）・スキル（`/skills`）・記憶（`/memory`）は画面上部の共通タブ（`SettingsTabs`。`ChatShell` がこの4画面でだけ出す）で切り替える。**URLは分けたまま**（通知の遷移先を変えない）。項目の表は `src/components/settings/settings-sections.ts` に1つ——設定の画面を足すときはここへ。スキル・記憶はHermes profileの持ち主だけに出す。記憶の確認待ちの件数は「設定」と「記憶」タブに出し、承認・却下は `PENDING_REVIEWED_EVENT` で取り直す。
+左メニューの入口は下端の「設定」アイコン1つ（#1301）で、一般（`/settings`）・モデル（`/models`）・スキル（`/skills`）・記憶（`/memory`）は画面上部の共通タブ（`SettingsTabs`。`ChatShell` がこの4画面でだけ出す）で切り替える。**URLは分けたまま**（通知の遷移先を変えない）。項目の表は `src/components/settings/settings-sections.ts` に1つ——設定の画面を足すときはここへ。スキル・記憶はHermes profileの持ち主だけに出す。記憶の確認待ちの件数は「設定」と「記憶」タブに出し、承認・却下は `PENDING_REVIEWED_EVENT` で取り直す。
 
 ## スマホの下部固定ナビ（#916）
 
@@ -1292,8 +1296,7 @@ AIDEのREADME「認可の分離」）。#184で足したのは、その道具を
 
 ## バージョン表示
 
-- **画面に出るバージョンの正は `package.json` の `version`。** 左メニュー（`ConversationRail`）の
-  最下部に `v0.3.0` の形で出る。リリース時のbumpを忘れると、本番の画面に古い版が出続ける
+- **画面に出るバージョンの正は `package.json` の `version`。** 左メニューの利用者名を押したメニュー（`account-menu.tsx`。#1301）に `v0.3.0` の形で出る。リリース時のbumpを忘れると、本番の画面に古い版が出続ける
 - **`src/lib/app-version.ts` はサーバーコンポーネント専用。クライアントコンポーネントから
   importしないこと。** JSONのimportはプロパティ単位では削られず、`package.json` が丸ごと
   クライアントバンドルへ入る（実際に依存パッケージ名と `packageManager` のハッシュが
