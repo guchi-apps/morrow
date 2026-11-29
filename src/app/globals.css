@@ -111,6 +111,8 @@
 :root {
   --app-height: 100dvh;
   --app-bottom-inset: env(safe-area-inset-bottom);
+  /* 下部ナビの下の隙間（#1303）。安全域を丸ごと足すと空きすぎるため、12pxぶん食い込ませる（最低10px） */
+  --tab-bar-gap: max(10px, calc(var(--app-bottom-inset) - 12px));
   /* キーボードが覆う高さ（#1020）。下から出るシートの `bottom` に使う。キーボードが出ている間だけ `useVisualViewportFit()` が書く */
   --keyboard-inset: 0px;
 }
@@ -165,10 +167,10 @@
   display: none;
 }
 
-/* 下部ナビのぶん、各スクロール領域の内側の下端を空ける（#928。高さ54px＋下の隙間10px。
+/* 下部ナビのぶん、各スクロール領域の内側の下端を空ける（#928。下の隙間`--tab-bar-gap`＋高さ54px＋上の余裕8px。
    本文の外側で空けるとバーの下が単色の地になり透けないため、スクロール領域の中で取る）。 */
 .mobile-tab-pad {
-  padding-bottom: calc(4.5rem + var(--app-bottom-inset));
+  padding-bottom: calc(3.875rem + var(--tab-bar-gap));
 }
 
 @media (min-width: 1024px) {
@@ -183,7 +185,7 @@
 
 /* チャットの入力欄（#928）。バーの上に収める。入力欄の地は不透明のまま、下の余白もその中に含める。 */
 .mobile-tab-pad-form {
-  padding-bottom: calc(4.5rem + 0.625rem + var(--app-bottom-inset));
+  padding-bottom: calc(3.875rem + 0.625rem + var(--tab-bar-gap));
 }
 
 @media (min-width: 1024px) {
