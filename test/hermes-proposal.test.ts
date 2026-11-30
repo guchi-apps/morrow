@@ -13,6 +13,7 @@ import {
   parseDeletePreview,
   parseProposalEvent,
   proposalView,
+  issueLinkOf,
   readHermesOutcome,
   RETRY_SAFE,
 } from "@/lib/hermes/proposal-core";
@@ -272,10 +273,28 @@ describe("Issueの作成（#1281）", () => {
   it("成功した行はリンクを出し、結果不明は再実行を出さない", () => {
     const base = { id: "p2", tool: "create_issue", expiresAt: new Date(), outcome: "issueCreated", args: null };
     const done = proposalView({ ...base, status: "done", targetId: "https://github.com/guchi-apps/morrow/issues/1290" })!;
-    assert.equal(done.link?.label, "guchi-apps/morrow #1290 を開く");
+    assert.equal(done.link?.url, "https://issuedeck.gucchii.com/issues/guchi-apps/morrow/1290");
+    assert.equal(done.link?.label, "IssueDeckで guchi-apps/morrow #1290 を開く");
     assert.equal(done.message, "Issueを作成しました。");
     const unknown = proposalView({ ...base, status: "unknown", outcome: "unknown", args: { values: issue, summary: "" } })!;
     assert.equal(unknown.canRetry, false);
     assert.ok(unknown.message?.includes("GitHub"));
+  });
+
+  it("IssueDeckのリンクはguchi-appsのIssueのURLからだけ作る（#1312）", () => {
+    assert.equal(issueLinkOf("https://github.com/guchi-apps/aide/issues/7")?.url, "https://issuedeck.gucchii.com/issues/guchi-apps/aide/7");
+    for (const bad of [
+      null,
+      "",
+      "https://github.com/other/aide/issues/7",
+      "https://github.com/guchi-apps/aide/pull/7",
+      "https://github.com/guchi-apps/aide/issues/0",
+      "https://github.com/guchi-apps/aide/issues/7#x",
+      "https://github.com/guchi-apps/../issues/7",
+      "http://github.com/guchi-apps/aide/issues/7",
+      "https://issuedeck.gucchii.com/issues/guchi-apps/aide/7",
+    ]) {
+      assert.equal(issueLinkOf(bad), null, String(bad));
+    }
   });
 });
