@@ -102,6 +102,9 @@ async function fetchSessionMail(sessionId: string, signal: AbortSignal): Promise
   }
 }
 
+/** 会話の末尾と入力欄の間に空ける隙間（#1334）。 */
+const LATEST_GAP = 24;
+
 /** 接続できないときの帯の文。確認中・接続中は見出しの右下に短く出すだけ（#1307）。 */
 const FAILURE_TEXT: Record<Exclude<ChatConnection, "unknown" | "ok">, string> = {
   unreachable: "Hermesに届きません（DeskMiniが止まっている可能性があります）",
@@ -229,7 +232,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const scrollRef = useRef<HTMLDivElement>(null);
   // 会話に重ねた入力欄の高さ（#1308）。末尾が隠れないように同じだけ下を空ける
   const [composerHeight, setComposerHeight] = useState(0);
-  const composerHeightRef = useRef(0);
+  // 末尾を見ているか。入力欄・会話欄の高さが変わった後も末尾を保つために、スクロールのたびに覚える（#1334）
+  const atBottomRef = useRef(true);
   // メールについての会話（#1284）。帯の中身と、それがどの会話のものか（"start" はメールから始めてまだidが無い会話）
   const [mailBand, setMailBand] = useState<MailBand | null>(startMail ?? null);
   const mailBandSessionRef = useRef<string | null>(startMail ? "start" : null);
@@ -438,18 +442,26 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
 
   useEffect(() => {
     const element = scrollRef.current;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (!element) return;
+    element.scrollTop = element.scrollHeight;
+    atBottomRef.current = true;
   }, [chat.items, chat.running]);
 
-  // 入力欄が伸び縮みしても、末尾を見ていたなら末尾のまま保つ（読み返している位置は動かさない）
+  // 入力欄の伸び縮み・会話欄の高さの変化（キーボードの開閉）の後も、末尾を見ていたなら末尾のまま保つ（読み返している位置は動かさない）
+  const keepLatestVisible = useCallback(() => {
+    const element = scrollRef.current;
+    if (element && atBottomRef.current) element.scrollTop = element.scrollHeight;
+  }, []);
+
+  useEffect(keepLatestVisible, [composerHeight, keepLatestVisible]);
+
   useEffect(() => {
     const element = scrollRef.current;
-    const grown = composerHeight - composerHeightRef.current;
-    composerHeightRef.current = composerHeight;
-    if (element && element.scrollHeight - element.scrollTop - element.clientHeight - Math.max(0, grown) < 40) {
-      element.scrollTop = element.scrollHeight;
-    }
-  }, [composerHeight]);
+    if (!element) return;
+    const observer = new ResizeObserver(keepLatestVisible);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [keepLatestVisible]);
 
   // ターンのイベントを画面へ畳み込む。受けた数を数え、終わりのイベントを見たら印を立てる（#1000）
   const consume = useCallback(async (body: ReadableStream<Uint8Array>) => {
@@ -799,8 +811,12 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
         <div
           ref={scrollRef}
           onClick={openMailLink}
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            atBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+          }}
           className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 lg:px-7"
-          style={{ paddingBottom: composerHeight + 12, scrollPaddingBottom: composerHeight + 12 }}
+          style={{ paddingBottom: composerHeight + LATEST_GAP, scrollPaddingBottom: composerHeight + LATEST_GAP }}
         >
           <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
             {pending.length > 0 && (

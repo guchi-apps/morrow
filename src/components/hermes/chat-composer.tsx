@@ -60,7 +60,8 @@ export function ChatComposer({ value, onChange, attachments, busy, restoring, on
       onHeightChange(form.offsetHeight);
       setWidth(text.clientWidth);
     });
-    observer.observe(form);
+    // 既定（content-box）だと下の余白だけの変化（キーボードの開閉）を拾えず、古い高さが残る（#1334）
+    observer.observe(form, { box: "border-box" });
     return () => observer.disconnect();
   }, [onHeightChange]);
 
