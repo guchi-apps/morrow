@@ -19,6 +19,16 @@ describe("hermes-bridge/profile/SOUL.md", () => {
     }
   });
 
+  it("メールのアーカイブも提案で出すと書いている（#1320）", () => {
+    assert.ok(soul.includes("archive_mail"));
+  });
+
+  it("家計簿の提案の引数名を書いている（#1326。Hermesは道具の定義を見られない）", () => {
+    for (const key of ["gmailMessageId", "place", "name", "amount", "date"]) {
+      assert.ok(soul.includes(`\`${key}\``), `${key} がSOULに無い`);
+    }
+  });
+
   it("実行済みと言わないことと、できないこと（シェル・ファイル・メール送信）を書いている", () => {
     assert.ok(soul.includes("実行済み"));
     for (const word of ["シェル", "ファイル", "メール"]) {

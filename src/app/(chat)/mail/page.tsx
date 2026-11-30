@@ -163,11 +163,8 @@ export default async function MailPage({ searchParams }: Props) {
           initialQuery={q}
           view={view}
           account={account}
-          labels={result.ok ? result.value.labels : []}
-          supportsLabels={result.ok ? result.value.supportsLabels : false}
           inTrash={view === "trash"}
           searchable={!archivedView}
-          showAccount={showAccounts && selected.length > 1}
           nowMs={now.getTime()}
           stickyClassName="sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-surface px-4 pb-2.5 pt-3 md:px-7 md:pt-5"
           tabs={MAIL_PAGE_VIEWS.map((item) => ({ key: item.key, label: item.label, href: viewHref(item.key) }))}
@@ -216,10 +213,7 @@ export default async function MailPage({ searchParams }: Props) {
                 messages={rows}
                 initialNextToken={result.value.nextPageToken}
                 listQuery={{ view, acct: account, q: "" }}
-                labels={result.value.labels}
-                supportsLabels={result.value.supportsLabels}
                 inTrash={view === "trash"}
-                showAccount={showAccounts && selected.length > 1}
                 nowMs={now.getTime()}
                 back={back}
                 inboxView={inboxView}

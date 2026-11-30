@@ -17,7 +17,8 @@ export const PROPOSE_RESULT_TEXT = "提案を出しました。利用者の確�
 const PROPOSE_TOOL = {
   name: PROPOSE_TOOL_NAME,
   description:
-    "取り消せない操作（予定の削除・家計簿の登録・サブスクの登録や更新など）とGitHubのIssueの作成（create_issue）を、" +
+    "取り消せない操作（予定の削除・家計簿の登録・サブスクの登録や更新など）、GitHubのIssueの作成（create_issue）、" +
+    "受信メールのアーカイブ（archive_mail。args は {messageIds: [メールのid]}、20通まで）を、" +
     "実行せずに利用者へ提案する。" +
     "この道具は何も実行しない。利用者がMorrowの画面で値を確認して承認したときに、Morrowが実行する。",
   inputSchema: {

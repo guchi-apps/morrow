@@ -14,6 +14,8 @@ final class WebViewModel: NSObject, ObservableObject {
     let webView: WKWebView
 
     private let auth = NativeAuth()
+    /// チャットの音声入力の口（#1313。`SpeechProvider.swift`）
+    private let speech = SpeechBridge()
     private let pathMonitor = NWPathMonitor()
     private var isNetworkAvailable = true
     private var hasStarted = false
@@ -51,9 +53,15 @@ final class WebViewModel: NSObject, ObservableObject {
             BadgeBridge(), contentWorld: .page, name: BadgeBridge.handlerName
         )
 
+        // チャットの音声入力（#1313。`SpeechProvider.swift`）。途中経過は `speech.webView` へイベントで返す
+        configuration.userContentController.addScriptMessageHandler(
+            speech, contentWorld: .page, name: SpeechBridge.handlerName
+        )
+
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
 
+        speech.webView = webView
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -90,6 +98,11 @@ final class WebViewModel: NSObject, ObservableObject {
     func openUniversalLink(_ url: URL) {
         guard AppConfig.isAppURL(url), AppConfig.notificationTarget(url.absoluteString) != nil else { return }
         if hasStarted { load(url) } else { pendingLink = url }
+    }
+
+    /// 聞き取り中ならすぐやめる（画面が裏へ回ったとき。iOSは裏でマイクを使い続けさせない）
+    func stopSpeech() {
+        speech.cancel()
     }
 
     func retry() {

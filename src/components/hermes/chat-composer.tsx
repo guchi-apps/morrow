@@ -1,0 +1,237 @@
+"use client";
+
+import { ArrowUp, Mic, Square } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { ImageAttachButton, ImageAttachThumbs, type ImageAttachments } from "@/components/hermes/image-attach";
+import { joinTranscript, speechErrorMessage } from "@/lib/speech-input-core";
+import { isNativeSpeech, speechInputAvailable, startSpeechInput, type SpeechSession } from "@/lib/speech-input";
+
+/**
+ * チャットの入力欄（#1308）。会話の上に浮かせた半透明の丸い枠で、左が写真の添付（＋）、右が送信（実行中は停止）。
+ * 入力欄は文字の量に合わせて伸び、3行を超えたら中でスクロールする。
+ * 送信の左のマイク（#1313）は、押すと聞き取り、聞き取った文字を入力欄の末尾へ足す（自動では送らない）。
+ * 音声入力を使えない環境ではマイクを出さない。
+ */
+
+/** エラーの一言を出しておく時間。 */
+const SPEECH_MESSAGE_MS = 5000;
+
+type SpeechState = "idle" | "starting" | "listening";
+
+/** 3行ぶん（行の高さ24px）。 */
+const MAX_TEXT_HEIGHT = 72;
+
+type Props = {
+  value: string;
+  onChange: (value: string) => void;
+  attachments: ImageAttachments;
+  /** 実行中（右のボタンは「止める」になる）。 */
+  busy: boolean;
+  /** 前の会話の読み込み中。送れない。 */
+  restoring: boolean;
+  onSend: () => void;
+  onStop: () => void;
+  /** 下の余白を含めた高さ。会話の末尾が隠れないように、呼び出し側が同じだけ空ける。 */
+  onHeightChange: (height: number) => void;
+};
+
+export function ChatComposer({ value, onChange, attachments, busy, restoring, onSend, onStop, onHeightChange }: Props) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  // 幅が変わると折り返しの行数が変わる（端末の回転・サイドバー）
+  const [width, setWidth] = useState(0);
+  const sendBlocked = busy || restoring;
+  const empty = value.trim() === "" && attachments.items.length === 0;
+  const speech = useSpeechInput(value, onChange);
+
+  useLayoutEffect(() => {
+    const element = textRef.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight, MAX_TEXT_HEIGHT)}px`;
+  }, [value, width]);
+
+  useEffect(() => {
+    const form = formRef.current;
+    const text = textRef.current;
+    if (!form || !text) return;
+    const observer = new ResizeObserver(() => {
+      onHeightChange(form.offsetHeight);
+      setWidth(text.clientWidth);
+    });
+    observer.observe(form);
+    return () => observer.disconnect();
+  }, [onHeightChange]);
+
+  return (
+    <form
+      ref={formRef}
+      // 枠の外（下部ナビの周り）は後ろの会話を触れるようにする
+      className="mobile-tab-pad-form pointer-events-none absolute inset-x-0 bottom-0 z-10 px-3 lg:px-7"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy) onStop();
+        else {
+          // 聞き取り中に送ったら、そこまでの文字で送る（後から届く文字は捨てる）
+          speech.cancel();
+          onSend();
+        }
+      }}
+    >
+      {speech.state !== "idle" || speech.message ? (
+        <p
+          role="status"
+          className={`pointer-events-none mx-auto mb-1.5 flex max-w-[760px] items-center gap-1.5 px-3.5 text-xs ${speech.message ? "text-red-600 dark:text-red-400" : "text-muted"}`}
+        >
+          {speech.message ? (
+            speech.message
+          ) : (
+            <>
+              <span className="chat-mic-dot size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+              {speech.state === "starting" ? "音声入力を準備中…" : "聞き取り中… もう一度押すと止まります"}
+            </>
+          )}
+        </p>
+      ) : null}
+      <div className="chat-composer pointer-events-auto mx-auto max-w-[760px] rounded-[26px] p-1.5">
+        <ImageAttachThumbs attachments={attachments} disabled={busy} />
+        <div className="flex items-end gap-1">
+          <ImageAttachButton attachments={attachments} disabled={sendBlocked} />
+          <div className="min-w-0 flex-1 py-2">
+            <textarea
+              ref={textRef}
+              aria-label="Hermesへの指示"
+              value={value}
+              // 聞き取り中は差し込む位置がずれないよう、手での編集を止める
+              readOnly={speech.state === "listening"}
+              rows={1}
+              maxLength={4000}
+              placeholder="指示を入力…"
+              onChange={(event) => onChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  if (!sendBlocked) onSend();
+                }
+              }}
+              // 16px未満にするとiOSがフォーカス時に拡大する（#166）
+              className="block w-full resize-none overflow-y-auto [scrollbar-width:none] bg-transparent px-1 text-base leading-6 outline-none"
+            />
+          </div>
+          {speech.available ? (
+            <button
+              type="button"
+              onClick={speech.toggle}
+              disabled={restoring}
+              aria-pressed={speech.state !== "idle"}
+              aria-label={speech.state === "idle" ? "音声で入力" : "聞き取りを止める"}
+              title={speech.state === "idle" ? "音声で入力" : "聞き取りを止める"}
+              className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40 ${speech.state === "idle" ? "text-muted hover:bg-foreground/5" : "chat-mic-on bg-accent text-white"}`}
+            >
+              <Mic className="size-5" aria-hidden="true" />
+            </button>
+          ) : null}
+          <button
+            type="submit"
+            disabled={!busy && (restoring || attachments.busy || empty)}
+            aria-label={busy ? "止める" : "送信"}
+            title={busy ? "止める" : "送信"}
+            className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white disabled:bg-foreground/10 disabled:text-muted ${busy ? "bg-red-600" : "bg-accent"}`}
+          >
+            {busy ? <Square className="size-3.5 fill-current" aria-hidden="true" /> : <ArrowUp className="size-5" aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/** マイクの状態と、入力欄への差し込み。 */
+function useSpeechInput(value: string, onChange: (value: string) => void) {
+  const [available, setAvailable] = useState(false);
+  const [state, setState] = useState<SpeechState>("idle");
+  const [message, setMessage] = useState<string | null>(null);
+  const sessionRef = useRef<SpeechSession | null>(null);
+  // 押した回の番号。開始を待つ間に止めた・次を押した回を見分ける
+  const runRef = useRef(0);
+  const valueRef = useRef(value);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    valueRef.current = value;
+    onChangeRef.current = onChange;
+  });
+
+  useEffect(() => {
+    let alive = true;
+    void speechInputAvailable().then((ok) => {
+      if (alive) setAvailable(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(null), SPEECH_MESSAGE_MS);
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  const cancel = useCallback(() => {
+    runRef.current += 1;
+    sessionRef.current?.cancel();
+    sessionRef.current = null;
+    setState("idle");
+  }, []);
+
+  // 画面を離れた・裏へ回ったらやめる（マイクを開いたままにしない）
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") cancel();
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      cancel();
+    };
+  }, [cancel]);
+
+  const start = useCallback(async () => {
+    const run = ++runRef.current;
+    const base = valueRef.current;
+    setMessage(null);
+    setState("starting");
+    const result = await startSpeechInput((event) => {
+      if (run !== runRef.current) return;
+      if (event.type === "text") {
+        onChangeRef.current(joinTranscript(base, event.text));
+        return;
+      }
+      sessionRef.current = null;
+      setState("idle");
+      if (event.error) setMessage(speechErrorMessage(event.error, isNativeSpeech()));
+    });
+    if ("error" in result) {
+      if (run === runRef.current) {
+        setState("idle");
+        setMessage(speechErrorMessage(result.error, isNativeSpeech()));
+      }
+      return;
+    }
+    if (run !== runRef.current) {
+      result.session.cancel();
+      return;
+    }
+    sessionRef.current = result.session;
+    setState("listening");
+  }, []);
+
+  const toggle = useCallback(() => {
+    if (state === "idle") void start();
+    else if (state === "starting") cancel();
+    else sessionRef.current?.stop();
+  }, [state, start, cancel]);
+
+  return { available, state, message, toggle, cancel };
+}

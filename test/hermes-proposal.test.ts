@@ -7,6 +7,7 @@ import {
   buildToolArgs,
   hermesNote,
   HERMES_PROPOSAL_TOOLS,
+  mailIdsOf,
   idempotencyKeyFor,
   normalizeProposal,
   parseDeletePreview,
@@ -177,6 +178,48 @@ describe("カードと伝言", () => {
     ]);
     assert.equal(note, "（Morrow: 提案「家計簿への登録」を実行しました）\n（Morrow: 提案「予定の削除」を取り下げました）");
   });
+});
+
+describe("メールのアーカイブ（#1320）", () => {
+  const event = (messageIds: unknown) =>
+    parseProposalEvent("mcp_morrow_morrow_propose_action", { tool: "archive_mail", args: { messageIds }, summary: "片付けます" });
+
+  it("AIDEの道具の表には入れない（MCPへは呼ばない）", () => {
+    assert.ok(!(HERMES_PROPOSAL_TOOLS as readonly string[]).includes("archive_mail"));
+  });
+
+  it("メールIDを重複なしで読み、配列にもカンマ区切りにも同じ結果を返す", () => {
+    assert.deepEqual(mailIdsOf(event(["a1", "sub~b2", "a1"])!.args.values), ["a1", "sub~b2"]);
+    assert.deepEqual(mailIdsOf(buildArchive("a1,sub~b2")), ["a1", "sub~b2"]);
+  });
+
+  it("読めないidが1件でもあれば、一部だけを片付けず要確認にする", () => {
+    for (const bad of [["a1", "../x"], ["a1", ".."], ["a1", 2], [], Array.from({ length: 21 }, (_, i) => `m${i}`)]) {
+      const parsed = event(bad)!;
+      assert.deepEqual(parsed.missing, ["messageIds"], JSON.stringify(bad));
+    }
+  });
+
+  it("カードは対象を持ち、件名は保存せず、結果不明は再実行できる", () => {
+    const args = { values: event(["a1"])!.args.values, summary: "" };
+    const base = { id: "p3", tool: "archive_mail", expiresAt: new Date(Date.now() + 1000), outcome: null, args };
+    const pending = proposalView({ ...base, status: "pending" })!;
+    assert.deepEqual(pending.mails, [{ id: "a1", subject: null, from: null }]);
+    assert.equal(pending.fields.length, 0);
+    assert.equal(pending.danger, false);
+    const unknown = proposalView({ ...base, status: "unknown", outcome: "unknown" })!;
+    assert.equal(unknown.canRetry, true);
+    assert.ok(unknown.message?.includes("メール画面"));
+    const done = proposalView({ ...base, status: "done", outcome: "mailArchived", args: null })!;
+    assert.equal(done.mails, null);
+    assert.ok(done.message?.includes("最近のアーカイブ"));
+  });
+
+  function buildArchive(messageIds: string) {
+    const built = buildToolArgs("archive_mail", { messageIds });
+    assert.ok(built.ok);
+    return built.args as Record<string, string>;
+  }
 });
 
 describe("dryRunの固定（direct-call.ts）", () => {

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { hideArchived, readArchived, subscribeArchived, type ArchivedMap } from "@/lib/mail/archived-memory";
-import { mailAccountKeyOf, mailAccountTone, senderName, type MailAction, type MailLabel, type MailSummary } from "@/lib/mail/contract";
+import { mailAccountKeyOf, mailAccountTone, senderName, type MailSummary } from "@/lib/mail/contract";
 import { dimArchivedRows, isInboxRow, showInboxMark } from "@/lib/mail/inbox-mark";
 import { cn } from "@/lib/utils";
 
@@ -27,11 +27,7 @@ const SUMMARY_POLL_MAX = 6;
 
 type Props = {
   messages: Row[];
-  labels: MailLabel[];
-  supportsLabels: boolean;
   inTrash: boolean;
-  /** 複数アカウントを混ぜて見せているとき、行にアカウントのチップを出し、別アカウントとの同時選択を止める。 */
-  showAccount: boolean;
   /** 「◯分前」などの基準（サーバーで決めて渡す）。 */
   nowMs: number;
   /** 本文から一覧へ戻るときのURL。 */
@@ -49,15 +45,8 @@ type Props = {
 export type MailRowAnnotation = { badge?: { label: string; strong: boolean }; note?: string };
 
 
-const BULK: { action: MailAction; label: string }[] = [
-  { action: "read", label: "既読にする" },
-  { action: "unread", label: "未読にする" },
-  { action: "archive", label: "アーカイブ" },
-  { action: "star", label: "スター" },
-];
-
-/** 一覧の行とまとめての操作（#683）。選んだメールに既読・アーカイブ・ラベル・ゴミ箱をまとめて当てる。 */
-export function MailRows({ messages: listed, labels, supportsLabels, inTrash, showAccount, nowMs, back, inboxView, initialNextToken, listQuery, annotations }: Props) {
+/** 一覧の行（#683）。整理の操作は右→左スワイプのアーカイブだけ（複数選択とまとめての操作は#1319で廃止）。 */
+export function MailRows({ messages: listed, inTrash, nowMs, back, inboxView, initialNextToken, listQuery, annotations }: Props) {
   // アーカイブに成功したメールは、取り直した一覧が古くても受信トレイへ戻さない（#795）。保存はブラウザなので描画後に読む
   const [archived, setArchived] = useState<ArchivedMap>({});
   useEffect(() => {
@@ -84,78 +73,13 @@ export function MailRows({ messages: listed, labels, supportsLabels, inTrash, sh
     }, SUMMARY_POLL_MS);
     return () => window.clearTimeout(timer);
   }, [waiting, polls, router, refreshPages]);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   // 押した行（#699）。本文の画面へ移るまでの一瞬、押したことが分かるよう色を付ける
   const [opening, setOpening] = useState<string | null>(null);
-  const { apply, archiveRow, pending, notice, queued } = useMailAction({ after: () => setSelected(new Set()) });
+  const { archiveRow, notice, queued } = useMailAction();
   const now = new Date(nowMs);
-  const ids = [...selected];
-  // 選択中のアカウント。AIDEは複数アカウントにまたがる操作を1件も変更せず断るので、同じアカウントの行だけ選べるようにする
-  const selectedKey = showAccount && ids.length > 0 ? mailAccountKeyOf(ids[0]!) : null;
-  const lockedOut = (id: string) => selectedKey !== null && mailAccountKeyOf(id) !== selectedKey;
-  const selectedName = selectedKey ? (messages.find((m) => mailAccountKeyOf(m.id) === selectedKey)?.account ?? selectedKey) : null;
-  // ラベルも `<鍵>~` 付き。選んだ行のアカウントのものだけ付けられる
-  const userLabels = labels.filter(
-    (label) => label.type === "user" && (selectedKey === null || mailAccountKeyOf(label.id) === selectedKey),
-  );
-
-  function toggle(id: string) {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
 
   return (
     <div className="flex flex-col">
-      {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-topic-surface px-4 py-2 text-xs md:px-7">
-          <b className="mr-1 text-topic">
-            {selectedName ? `${selectedName}・` : ""}
-            {selected.size}通を選択中
-          </b>
-          {BULK.map(({ action, label }) => (
-            <button key={action} type="button" disabled={pending} onClick={() => apply(action, ids)} className={bulkButton}>
-              {label}
-            </button>
-          ))}
-          {supportsLabels && userLabels.length > 0 && (
-            <select
-              aria-label="ラベルを付ける"
-              disabled={pending}
-              value=""
-              onChange={(event) => event.target.value && apply("label-add", ids, event.target.value)}
-              className={bulkButton}
-            >
-              <option value="">ラベルを付ける…</option>
-              {userLabels.map((label) => (
-                <option key={label.id} value={label.id}>
-                  {label.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {inTrash ? (
-            <button type="button" disabled={pending} onClick={() => apply("untrash", ids)} className={bulkButton}>
-              ゴミ箱から戻す
-            </button>
-          ) : (
-            <button type="button" disabled={pending} onClick={() => apply("trash", ids)} className={bulkButton}>
-              ゴミ箱へ
-            </button>
-          )}
-          <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-[0.6875rem] text-muted underline">
-            選択を外す
-          </button>
-          {selectedKey && (
-            <span className="basis-full text-[0.6875rem] text-muted">
-              別のアカウントのメールは同時に選べません（薄く表示）。アカウントごとに選び直してください。
-            </span>
-          )}
-        </div>
-      )}
       {queued > 0 && (
         <p role="status" className="flex items-center gap-2 border-b border-border px-4 py-2.5 text-xs text-muted md:px-7">
           <span aria-hidden className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-border border-t-emerald-500" />
@@ -168,7 +92,6 @@ export function MailRows({ messages: listed, labels, supportsLabels, inTrash, sh
       {messages.length > 0 && (
       <ul className="border-b border-border">
         {messages.map((message) => {
-          const locked = lockedOut(message.id);
           const rowAccountKey = mailAccountKeyOf(message.id);
           const tone = ACCOUNT_TONE_CLASS[rowAccountKey ? mailAccountTone(rowAccountKey) : "coral"];
           const href = `/mail/${encodeURIComponent(message.id)}?back=${encodeURIComponent(back)}`;
@@ -186,18 +109,9 @@ export function MailRows({ messages: listed, labels, supportsLabels, inTrash, sh
               className={cn(
                 "flex items-start gap-2.5 px-4 py-3 transition-colors md:items-center md:px-7",
                 opening === message.id ? "bg-accent-surface" : "bg-surface hover:bg-rail",
-                locked && "opacity-45",
                 dimmed && "text-muted",
               )}
             >
-              <input
-                type="checkbox"
-                checked={selected.has(message.id)}
-                disabled={locked}
-                onChange={() => toggle(message.id)}
-                aria-label={`${senderName(message.from)}「${message.subject}」を選ぶ`}
-                className="mt-1 size-4 shrink-0 accent-[var(--topic)] md:mt-0"
-              />
               <Star
                 className={cn("hidden size-3.5 shrink-0 md:block", message.starred ? "fill-yellow-400 text-yellow-500" : "text-border")}
                 aria-label={message.starred ? "スター付き" : undefined}
@@ -285,11 +199,11 @@ export function MailRows({ messages: listed, labels, supportsLabels, inTrash, sh
       {hasMore && (
         <div ref={sentinelRef} className="flex min-h-10 items-center justify-center text-xs text-muted">
           {status === "error" ? (
-            <button type="button" onClick={retry} className={bulkButton}>
+            <button type="button" onClick={retry} className={moreButton}>
               読み込めませんでした。もう一度試す
             </button>
           ) : status === "stalled" ? (
-            <button type="button" onClick={retry} className={bulkButton}>
+            <button type="button" onClick={retry} className={moreButton}>
               続きを読み込む
             </button>
           ) : (
@@ -304,7 +218,7 @@ export function MailRows({ messages: listed, labels, supportsLabels, inTrash, sh
   );
 }
 
-const bulkButton =
+const moreButton =
   "rounded-[9px] border border-border bg-surface px-2.5 py-1.5 text-xs transition-colors hover:bg-rail-active disabled:opacity-50";
 
 function Chip({ className, children }: { className: string; children: React.ReactNode }) {

@@ -55,15 +55,6 @@ export function municipalitiesOf(prefCode: number, entries: readonly MuniEntry[]
   return entries.filter((entry) => entry.prefCode === prefCode);
 }
 
-/** `?area=&pref=` のURL。値は検証してから使う。 */
-export function areaHref(params: { area?: string; pref?: number; city?: string }): string {
-  const query = new URLSearchParams({ picker: "1" });
-  if (params.area) query.set("area", params.area);
-  if (params.pref) query.set("pref", String(params.pref));
-  if (params.city) query.set("city", params.city);
-  return `/weather?${query.toString()}`;
-}
-
 /** 登録済みの地点を都道府県つきにしたもの（#1096）。`name` は逆ジオコーダの市町村名（政令市は区まで）。 */
 export type RegisteredSpot = { prefCode: number; name: string };
 

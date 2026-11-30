@@ -26,6 +26,10 @@ describe("buildMailContext（#1284）", () => {
     assert.doesNotMatch(text, /紐づけ済み/);
   });
 
+  it("アーカイブは提案で出すと、そのメールのidつきで添える（#1320）", () => {
+    assert.match(buildMailContext(mail, []), /tool: "archive_mail"、args: \{"messageIds": \["msg-1"\]\}/);
+  });
+
   it("紐づけ済みの予定・タスクをidつきで並べる", () => {
     const text = buildMailContext(mail, [{ kind: "task", title: "カードを受け取る", dateText: "2026-12-05", targetId: "t1" }]);
     assert.match(text, /- タスク「カードを受け取る」（2026-12-05） id: t1/);

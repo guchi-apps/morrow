@@ -28,7 +28,7 @@ const refreshGate = createRefreshGate();
  * 拒否（複数アカウントにまたがる・持ち主でない等）はサーバーが返した理由をそのまま赤で出す。
  * アーカイブは画面を閉じても進むようサーバーの列で実行する（#1192。`archive-sender.ts`）。
  */
-export function useMailAction(options: { after?: (action: MailAction) => void } = {}) {
+export function useMailAction() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<MailActionNotice | null>(null);
@@ -62,7 +62,6 @@ export function useMailAction(options: { after?: (action: MailAction) => void } 
       if (action === "archive") rememberArchived(ids);
       else if (action === "inbox") forgetArchived(ids);
       if (!quiet) setNotice({ text: result.done, error: false });
-      options.after?.(action);
       router.refresh();
       return true;
     } finally {
