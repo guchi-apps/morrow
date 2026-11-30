@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 
+import { boxClass, ChoiceSelect, DateInput, NumberInput, RemoteSelect } from "@/components/hermes/field-inputs";
 import { RepoSelect } from "@/components/hermes/repo-select";
+import { controlFor, isFoldedField, normalizeNumberInput, optionLabel } from "@/lib/hermes/field-input-core";
 import { ISSUE_OWNER, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
 
 /**
@@ -30,8 +32,6 @@ const TAG: Record<ProposalView["status"], string> = {
   unknown: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
 };
 
-const ENUM_LABEL: Record<string, string> = { MONTHLY: "毎月", YEARLY: "毎年", JPY: "円", USD: "ドル" };
-
 function remaining(expiresAt: string): string {
   const minutes = Math.max(0, Math.round((new Date(expiresAt).getTime() - Date.now()) / 60_000));
   return `あと${minutes}分`;
@@ -43,6 +43,88 @@ function show(field: FieldView): string {
   return String(field.value);
 }
 
+/** 入力欄に入れる値（`show()` と違い、はい／いいえも元の値のまま持つ）。 */
+function raw(field: FieldView): string {
+  return field.value === null ? "" : String(field.value);
+}
+
+/** 読み取れなかった欄の案内。部品に合わせて言い方を変える。 */
+function needsCheckText(field: FieldView, tool: string): string {
+  if (field.kind === "date") return "カレンダーから選んでください";
+  const type = controlFor(field, tool).type;
+  return field.kind === "repo" || type === "select" || type === "paymentMethod" ? "読み取れませんでした。選んでください" : "読み取れませんでした。入力してください";
+}
+
+type ControlProps = {
+  field: FieldView;
+  tool: string;
+  edit: FieldValue | undefined;
+  disabled: boolean;
+  onChange: (next: FieldValue) => void;
+};
+
+/** 項目に合わせた入力部品（#1326）。 */
+function FieldControlView({ field, tool, edit, disabled, onChange }: ControlProps) {
+  const value = edit === undefined ? raw(field) : edit === null ? "" : String(edit);
+  const warn = field.needsCheck && value === "";
+  const common = { label: field.label, value, disabled, warn };
+
+  if (field.kind === "repo") {
+    return (
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-start">
+        <span className="shrink-0 text-xs text-muted sm:py-2">{ISSUE_OWNER}/</span>
+        <RepoSelect {...common} onChange={onChange} />
+      </div>
+    );
+  }
+  if (field.kind === "multiline") {
+    return <textarea aria-label={field.label} rows={7} disabled={disabled} className={`resize-y ${boxClass(warn)}`} value={value} onChange={(e) => onChange(e.target.value)} />;
+  }
+
+  const control = controlFor(field, tool);
+  switch (control.type) {
+    case "date":
+      return <DateInput {...common} onChange={onChange} />;
+    case "number":
+      return <NumberInput {...common} decimal={control.decimal} yen={control.yen} onChange={onChange} />;
+    case "select":
+      return (
+        <ChoiceSelect
+          {...common}
+          options={control.options}
+          emptyLabel={control.emptyLabel}
+          allowOther={control.allowOther}
+          otherPlaceholder="3文字の通貨コード"
+          // はい／いいえは真偽値で送る（文字列だとサーバーが読めない）
+          onChange={(next) => onChange(control.boolean && next !== "" ? next === "true" : next)}
+        />
+      );
+    case "paymentMethod":
+      return <RemoteSelect {...common} url="/api/hermes/payment-methods" field="methods" placeholder="支払い方法を選ぶ" inputPlaceholder="支払い方法を入力" onChange={onChange} />;
+    default:
+      return (
+        <input
+          aria-label={field.label}
+          className={boxClass(warn)}
+          value={value}
+          disabled={disabled}
+          placeholder={warn ? "要確認" : field.kind === "labels" ? "空欄なら 70.needs-decision" : ""}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      );
+  }
+}
+
+/** 元メールは直せない識別子なので、idの代わりにメールへのリンクを出す。 */
+function MailSource({ id }: { id: string }) {
+  if (!id) return <span className="text-xs text-amber-700">特定できません</span>;
+  return (
+    <a href={`/mail/${encodeURIComponent(id)}?back=/chat`} className="text-accent underline">
+      メールを開く
+    </a>
+  );
+}
+
 type Props = { proposal: ProposalView; onChange?: (next: ProposalView) => void };
 
 export function ProposalCard({ proposal, onChange }: Props) {
@@ -50,6 +132,13 @@ export function ProposalCard({ proposal, onChange }: Props) {
   const [edits, setEdits] = useState<Record<string, FieldValue>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showMore, setShowMore] = useState(false);
+
+  /** 数値の欄は全角・桁区切りを整えてから送る（欄を離れずに「実行」を押しても同じ値になるように）。 */
+  function cleanedEdits(): Record<string, FieldValue> {
+    const numeric = new Set(view.fields.filter((f) => f.kind === "number" || f.kind === "int").map((f) => f.key));
+    return Object.fromEntries(Object.entries(edits).map(([key, value]) => [key, numeric.has(key) && typeof value === "string" ? normalizeNumberInput(value) : value]));
+  }
 
   async function send(action: "execute" | "cancel") {
     setBusy(true);
@@ -58,7 +147,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
       const response = await fetch(`/api/hermes/proposals/${encodeURIComponent(view.id)}/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(action === "execute" ? { fields: edits } : {}),
+        body: JSON.stringify(action === "execute" ? { fields: cleanedEdits() } : {}),
       });
       const data = (await response.json().catch(() => null)) as { proposal?: ProposalView | null; error?: string } | null;
       if (data?.proposal) {
@@ -80,6 +169,40 @@ export function ProposalCard({ proposal, onChange }: Props) {
   const unseenMail = view.mails !== null && (view.mails.length === 0 || view.mails.some((mail) => mail.subject === null));
   const issue = view.tool === "create_issue";
   const status = issue && busy && live ? "executing" : view.status;
+
+  const listed = view.fields.filter((f) => !(view.preview && !f.editable));
+  // 畳むかは提案の値で決める（入力し始めた欄が移動しないように）
+  const shown = listed.filter((f) => !isFoldedField(f, view.tool));
+  const folded = listed.filter((f) => isFoldedField(f, view.tool));
+  const noSourceMail = view.fields.some((f) => f.key === "gmailMessageId" && f.value === null);
+
+  function fieldList(fields: FieldView[]) {
+    return (
+      <dl className="mt-2 grid grid-cols-[7em_minmax(0,1fr)] gap-x-2.5 gap-y-1.5">
+        {fields.map((f) => (
+          <div key={f.key} className="contents">
+            <dt className={`text-xs text-muted ${f.editable ? "pt-2.5" : ""}`}>{f.key === "gmailMessageId" ? "元メール" : f.label}</dt>
+            <dd className="min-w-0">
+              {f.editable ? (
+                <>
+                  <FieldControlView field={f} tool={view.tool} edit={edits[f.key]} disabled={busy} onChange={(next) => setEdits((prev) => ({ ...prev, [f.key]: next }))} />
+                  {f.needsCheck ? (
+                    <div className="text-xs text-amber-700">
+                      {needsCheckText(f, view.tool)}
+                    </div>
+                  ) : null}
+                </>
+              ) : f.key === "gmailMessageId" ? (
+                <MailSource id={show(f)} />
+              ) : (
+                <span className="break-all">{optionLabel(show(f))}</span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
 
   return (
     <section className="max-w-[560px] rounded-2xl border border-border bg-surface p-3.5 text-sm">
@@ -120,53 +243,17 @@ export function ProposalCard({ proposal, onChange }: Props) {
       ) : null}
       {live && view.mails?.length === 0 ? <p className="mt-2 text-xs text-amber-700">対象のメールを読み取れませんでした。頼み直してください。</p> : null}
 
-      {live && view.fields.length > 0 ? (
-        <dl className="mt-2 grid grid-cols-[7em_minmax(0,1fr)] gap-x-2.5 gap-y-1">
-          {view.fields
-            .filter((f) => !(view.preview && !f.editable))
-            .map((f) => (
-              <div key={f.key} className="contents">
-                <dt className="text-xs text-muted">{f.label}</dt>
-                <dd>
-                  {f.editable ? (
-                    <>
-                      <div className={f.kind === "repo" ? "flex flex-col gap-1 sm:flex-row sm:items-start" : "flex items-center gap-1"}>
-                        {f.kind === "repo" ? <span className="shrink-0 text-xs text-muted sm:py-2">{ISSUE_OWNER}/</span> : null}
-                        {f.kind === "repo" ? (
-                          <RepoSelect
-                            label={f.label}
-                            value={String(edits[f.key] ?? show(f))}
-                            disabled={busy}
-                            warn={f.needsCheck && !edits[f.key]}
-                            onChange={(next) => setEdits((prev) => ({ ...prev, [f.key]: next }))}
-                          />
-                        ) : f.kind === "multiline" ? (
-                          <textarea
-                            aria-label={f.label}
-                            rows={7}
-                            className="w-full resize-y rounded-md border border-border bg-background px-2 py-1"
-                            defaultValue={show(f)}
-                            onChange={(e) => setEdits((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                          />
-                        ) : (
-                          <input
-                            aria-label={f.label}
-                            className={`w-full min-w-0 rounded-md border px-2 py-1 ${f.needsCheck ? "border-amber-500 bg-amber-50 dark:bg-amber-950" : "border-border bg-background"}`}
-                            defaultValue={show(f)}
-                            placeholder={f.needsCheck ? "要確認" : f.kind === "labels" ? "空欄なら 70.needs-decision" : ""}
-                            onChange={(e) => setEdits((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                          />
-                        )}
-                      </div>
-                      {f.needsCheck ? <div className="text-xs text-amber-700">{f.kind === "repo" ? "読み取れませんでした。選んでください" : "読み取れませんでした。入力してください"}</div> : null}
-                    </>
-                  ) : (
-                    <span className="break-all">{ENUM_LABEL[show(f)] ?? show(f)}</span>
-                  )}
-                </dd>
-              </div>
-            ))}
-        </dl>
+      {live && shown.length > 0 ? fieldList(shown) : null}
+      {live && folded.length > 0 ? (
+        <>
+          <button type="button" aria-expanded={showMore} onClick={() => setShowMore((open) => !open)} className="mt-2 text-left text-xs text-muted">
+            {showMore ? "▾" : "▸"} そのほかの項目（{folded.map((f) => f.label).join("・")}）
+          </button>
+          {showMore ? fieldList(folded) : null}
+        </>
+      ) : null}
+      {live && noSourceMail ? (
+        <p className="mt-2 text-xs text-amber-700">元になるメールが特定できないため実行できません。メール本文の画面からチャットを始めて頼み直してください。</p>
       ) : null}
 
       {view.message ? <p className="mt-2">{view.message}</p> : null}

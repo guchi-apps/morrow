@@ -5,6 +5,8 @@ import { useState } from "react";
 
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
 import { ProposalCard } from "@/components/hermes/proposal-card";
+import { DateInput, NumberInput } from "@/components/hermes/field-inputs";
+import { clarifyInputKind, normalizeNumberInput } from "@/lib/hermes/field-input-core";
 import { RepoSelect } from "@/components/hermes/repo-select";
 import { SentImages } from "@/components/hermes/sent-image-viewer";
 import type { ClarifyAnswer, ClarifyQuestion } from "@/lib/hermes/contract";
@@ -282,6 +284,8 @@ function ClarifyCard({
   const waiting = item.status === "waiting";
   // 起票先を聞く質問は、選ぶまで「答える」を押せない（#1311。答えたくないときは「スキップ」）
   const unpicked = item.questions.some((q) => isRepoQuestion(q) && !String(draft[q.qid] ?? "").trim());
+  // 日付・金額の質問で「文章で答える」へ切り替えたもの（#1326）
+  const [asText, setAsText] = useState<Record<string, boolean>>({});
 
   async function send(answers: Record<string, ClarifyAnswer>) {
     if (!turnId || !requestId) return;
@@ -316,7 +320,10 @@ function ClarifyCard({
     const out: Record<string, ClarifyAnswer> = {};
     for (const q of item.questions) {
       const value = draft[q.qid];
-      if (typeof value === "string" && q.choices === null) out[q.qid] = value.trim() === "" ? null : value.trim();
+      if (typeof value === "string" && q.choices === null) {
+        const text = !asText[q.qid] && clarifyInputKind(q) === "amount" ? normalizeNumberInput(value) : value.trim();
+        out[q.qid] = text === "" ? null : text;
+      }
       else if (Array.isArray(value)) out[q.qid] = value.length > 0 ? value : null;
       else out[q.qid] = value ?? null;
     }
@@ -371,6 +378,40 @@ function ClarifyCard({
                 value={typeof draft[question.qid] === "string" ? (draft[question.qid] as string) : ""}
                 onChange={(next) => setDraft((current) => ({ ...current, [question.qid]: next }))}
               />
+            ) : clarifyInputKind(question) && !asText[question.qid] ? (
+              <>
+                {clarifyInputKind(question) === "date" ? (
+                  <DateInput
+                    label={question.question}
+                    disabled={disabled}
+                    value={typeof draft[question.qid] === "string" ? (draft[question.qid] as string) : ""}
+                    onChange={(next) => setDraft((current) => ({ ...current, [question.qid]: next }))}
+                  />
+                ) : (
+                  <NumberInput
+                    label={question.question}
+                    disabled={disabled}
+                    decimal
+                    yen={false}
+                    placeholder="金額を入力"
+                    value={typeof draft[question.qid] === "string" ? (draft[question.qid] as string) : ""}
+                    onChange={(next) => setDraft((current) => ({ ...current, [question.qid]: next }))}
+                  />
+                )}
+                {waiting && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    className="self-start text-xs text-accent underline"
+                    onClick={() => {
+                      setDraft((current) => ({ ...current, [question.qid]: "" }));
+                      setAsText((current) => ({ ...current, [question.qid]: true }));
+                    }}
+                  >
+                    文章で答える
+                  </button>
+                )}
+              </>
             ) : (
               <textarea
                 rows={2}

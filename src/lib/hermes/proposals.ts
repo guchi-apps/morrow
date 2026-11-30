@@ -19,6 +19,7 @@ import {
   RETRY_SAFE,
   STALE_EXECUTING_MS,
   UNKNOWN_KEEP_MS,
+  withSessionMail,
   type ProposalArgs,
   type ProposalView,
   type ToolOutcome,
@@ -54,10 +55,13 @@ export async function ingestStreamToolStart(input: {
   callId: string;
   name: unknown;
   args: unknown;
+  /** 会話が結ばれたメール（#1284）。家計簿の元メールに使う（#1326）。 */
+  mailId?: string | null;
   now?: Date;
 }): Promise<ProposalView | null> {
-  const parsed = parseProposalEvent(input.name, input.args);
-  if (!parsed) return null;
+  const event = parseProposalEvent(input.name, input.args);
+  if (!event) return null;
+  const parsed = withSessionMail(event, input.mailId ?? null);
   const now = input.now ?? new Date();
   const args = parsed.args;
 
