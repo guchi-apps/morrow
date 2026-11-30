@@ -429,7 +429,7 @@ describe("書き込みの呼び出し（toolCallFor が作る引数は入力の�
     assert.equal(call.args.planned, "2026-11-14T09:30:00+09:00");
     assert.match(String(call.args.memo), /^要点/);
   });
-  // 2026-11-29に aide#944（develop）の src/mcp/tools/tasks.ts・src/api/mail.ts と、YoteiFlow（develop）の docs/internal-api.md で確認（実物は未呼び出し）
+  // 2026-11-30に本番反映済みの main（AIDEの src/mcp/tools/tasks.ts、YoteiFlowの src/lib/mail-link.ts・docs/internal-api.md）で確認（実物は未呼び出し）
   it("タスクの元メール（messageId必須・未知の項目なし。#1298）", () => {
     const call = build("task", { title: "支払う" });
     const sourceMail = call.args.sourceMail as Record<string, unknown>;
