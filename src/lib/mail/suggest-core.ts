@@ -463,6 +463,21 @@ export type MailRef = { messageId: string; subject: string; from: string; receiv
 
 const MEMO_JOIN = "\n";
 
+/**
+ * タスクに添える元メール（#1298・aide#942）。YoteiFlowが完了時に元メールのアーカイブを確かめるのに使う。
+ * 値が無い項目は送らない。冪等キーには含めない（同じメール・内容なら同じキーのまま）。
+ */
+function sourceMailOf(mail: MailRef): Record<string, string> {
+  const subject = flattenText(mail.subject, SUBJECT_LIMIT);
+  const from = flattenText(mail.from, FROM_LIMIT);
+  return {
+    messageId: mail.messageId,
+    ...(subject ? { subject } : {}),
+    ...(from ? { from } : {}),
+    ...(mail.receivedAt !== null && Number.isFinite(mail.receivedAt) ? { receivedAt: new Date(mail.receivedAt).toISOString() } : {}),
+  };
+}
+
 /** AIDEの道具へ渡す引数（検証済みの値だけから作る）。 */
 export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: string):
   | { ok: true; tool: "create_task" | "create_event" | "import_payment"; args: Record<string, unknown> }
@@ -484,7 +499,7 @@ export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: strin
       .join(MEMO_JOIN);
     // 同じメールから同じ内容を二度作らない（再送でも同じキー）
     const key = createHash("sha256").update(`${userId}\n${mail.messageId}\ntask\n${title}\n${due ?? ""}\n${dueTime ?? ""}\n${planned ?? ""}\n${plannedTime ?? ""}${tracking ? `\n${tracking.number}` : ""}`).digest("hex").slice(0, 40);
-    return { ok: true, tool: "create_task", args: { title, ...(dueValue ? { due: dueValue } : {}), ...(plannedValue ? { planned: plannedValue } : {}), memo: note, idempotencyKey: `morrow-mail-${key}` } };
+    return { ok: true, tool: "create_task", args: { title, ...(dueValue ? { due: dueValue } : {}), ...(plannedValue ? { planned: plannedValue } : {}), memo: note, idempotencyKey: `morrow-mail-${key}`, sourceMail: sourceMailOf(mail) } };
   }
   if (suggestion.kind === "event") {
     const { title, date, startTime, endTime, location, endDate, calendarId } = suggestion.fields;
