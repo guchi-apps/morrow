@@ -431,7 +431,7 @@ export type IssueLink = { url: string; label: string };
 /** IssueDeckの本番のオリジン。作成したIssueのリンクはここの詳細へ向ける（#1312）。 */
 export const ISSUE_DECK_ORIGIN = "https://issuedeck.gucchii.com";
 
-const GITHUB_ISSUE_URL = /^https:\/\/github\.com\/guchi-apps\/([A-Za-z0-9._-]+)\/issues\/([1-9]\d{0,9})$/;
+const GITHUB_ISSUE_URL = /^https:\/\/github\.com\/guchi-apps\/([A-Za-z0-9._-]+)\/issues\/([1-9]\d{0,8})$/;
 
 /** AIDEの `create_issue` が返したURLのうち、guchi-appsのIssueのURLだけを通す（控えに残す値）。 */
 export function githubIssueUrlOf(url: string | null | undefined): string | null {
