@@ -198,6 +198,13 @@
   padding-bottom: 0.625rem;
 }
 
+/* メール本文の下に入力欄がある間は、その高さ（実測。下部ナビのぶんを含む）だけ本文の下を空ける（#1341）。
+   `.mobile-tab-pad` を置き換えるので、詳細度が同じ上の指定より後ろに置く。 */
+.mail-detail[data-composer] > .mobile-tab-pad {
+  padding-bottom: calc(var(--mail-composer-height) + 0.5rem);
+  scroll-padding-bottom: calc(var(--mail-composer-height) + 0.5rem);
+}
+
 /* チャットの入力欄の枠（#1308）。半透明で後ろの会話が透ける。ぼかせないブラウザは不透明。 */
 .chat-composer {
   background: var(--surface);

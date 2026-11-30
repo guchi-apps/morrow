@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, Mic, Square } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { ImageAttachButton, ImageAttachThumbs, type ImageAttachments } from "@/components/hermes/image-attach";
 import { joinTranscript, speechErrorMessage } from "@/lib/speech-input-core";
@@ -12,6 +12,7 @@ import { isNativeSpeech, speechInputAvailable, startSpeechInput, type SpeechSess
  * 入力欄は文字の量に合わせて伸び、3行を超えたら中でスクロールする。
  * 送信の左のマイク（#1313）は、押すと聞き取り、聞き取った文字を入力欄の末尾へ足す（自動では送らない）。
  * 音声入力を使えない環境ではマイクを出さない。
+ * メール本文の画面（#1341。`mail-chat.tsx`）も同じ枠を使う（添付なし・枠の上に頼み方の候補）。
  */
 
 /** エラーの一言を出しておく時間。 */
@@ -25,24 +26,44 @@ const MAX_TEXT_HEIGHT = 72;
 type Props = {
   value: string;
   onChange: (value: string) => void;
-  attachments: ImageAttachments;
+  /** 渡さなければ添付の「＋」を出さない。 */
+  attachments?: ImageAttachments;
   /** 実行中（右のボタンは「止める」になる）。 */
-  busy: boolean;
+  busy?: boolean;
   /** 前の会話の読み込み中。送れない。 */
   restoring: boolean;
   onSend: () => void;
-  onStop: () => void;
+  onStop?: () => void;
+  label?: string;
+  placeholder?: string;
+  /** 枠のすぐ上に出すもの。 */
+  above?: ReactNode;
+  /** 入力欄・ボタンのどれかにフォーカスがあるか。 */
+  onFocusChange?: (focused: boolean) => void;
   /** 下の余白を含めた高さ。会話の末尾が隠れないように、呼び出し側が同じだけ空ける。 */
   onHeightChange: (height: number) => void;
 };
 
-export function ChatComposer({ value, onChange, attachments, busy, restoring, onSend, onStop, onHeightChange }: Props) {
+export function ChatComposer({
+  value,
+  onChange,
+  attachments,
+  busy = false,
+  restoring,
+  onSend,
+  onStop,
+  label = "Hermesへの指示",
+  placeholder = "指示を入力…",
+  above,
+  onFocusChange,
+  onHeightChange,
+}: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   // 幅が変わると折り返しの行数が変わる（端末の回転・サイドバー）
   const [width, setWidth] = useState(0);
   const sendBlocked = busy || restoring;
-  const empty = value.trim() === "" && attachments.items.length === 0;
+  const empty = value.trim() === "" && (attachments?.items.length ?? 0) === 0;
   const speech = useSpeechInput(value, onChange);
 
   useLayoutEffect(() => {
@@ -72,12 +93,16 @@ export function ChatComposer({ value, onChange, attachments, busy, restoring, on
       className="mobile-tab-pad-form pointer-events-none absolute inset-x-0 bottom-0 z-10 px-3 lg:px-7"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy) onStop();
+        if (busy) onStop?.();
         else {
           // 聞き取り中に送ったら、そこまでの文字で送る（後から届く文字は捨てる）
           speech.cancel();
           onSend();
         }
+      }}
+      onFocus={() => onFocusChange?.(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onFocusChange?.(false);
       }}
     >
       {speech.state !== "idle" || speech.message ? (
@@ -95,20 +120,21 @@ export function ChatComposer({ value, onChange, attachments, busy, restoring, on
           )}
         </p>
       ) : null}
+      {above}
       <div className="chat-composer pointer-events-auto mx-auto max-w-[760px] rounded-[26px] p-1.5">
-        <ImageAttachThumbs attachments={attachments} disabled={busy} />
+        {attachments ? <ImageAttachThumbs attachments={attachments} disabled={busy} /> : null}
         <div className="flex items-end gap-1">
-          <ImageAttachButton attachments={attachments} disabled={sendBlocked} />
-          <div className="min-w-0 flex-1 py-2">
+          {attachments ? <ImageAttachButton attachments={attachments} disabled={sendBlocked} /> : null}
+          <div className={`min-w-0 flex-1 py-2 ${attachments ? "" : "pl-2.5"}`}>
             <textarea
               ref={textRef}
-              aria-label="Hermesへの指示"
+              aria-label={label}
               value={value}
               // 聞き取り中は差し込む位置がずれないよう、手での編集を止める
               readOnly={speech.state === "listening"}
               rows={1}
               maxLength={4000}
-              placeholder="指示を入力…"
+              placeholder={placeholder}
               onChange={(event) => onChange(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -135,7 +161,7 @@ export function ChatComposer({ value, onChange, attachments, busy, restoring, on
           ) : null}
           <button
             type="submit"
-            disabled={!busy && (restoring || attachments.busy || empty)}
+            disabled={!busy && (restoring || attachments?.busy || empty)}
             aria-label={busy ? "止める" : "送信"}
             title={busy ? "止める" : "送信"}
             className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white disabled:bg-foreground/10 disabled:text-muted ${busy ? "bg-red-600" : "bg-accent"}`}
