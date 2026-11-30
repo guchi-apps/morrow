@@ -386,6 +386,19 @@ export function parseProposalEvent(name: unknown, rawArgs: unknown): IngestedPro
   return { tool: toolName, args: { values: normalized.values, summary, preview: null, previewFailed: false }, missing: normalized.missing };
 }
 
+/**
+ * メールの会話で出た家計簿の提案に元メールのidが無ければ、その会話のメールを入れる（#1326）。
+ * 無いと直せない必須欄が空のまま残り、「実行」を押せない。Hermesが書いた値があればそのまま使う。
+ */
+export function withSessionMail(proposal: IngestedProposal, mailId: string | null): IngestedProposal {
+  if (proposal.tool !== "import_payment" || !mailId || proposal.args.values.gmailMessageId !== null) return proposal;
+  return {
+    ...proposal,
+    args: { ...proposal.args, values: { ...proposal.args.values, gmailMessageId: mailId } },
+    missing: proposal.missing.filter((key) => key !== "gmailMessageId"),
+  };
+}
+
 // ---- 予定の削除前の確認（dryRun） ----
 
 export type DeletePreview = { title: string; when: string | null; calendar: string | null };

@@ -264,6 +264,7 @@ async function pumpTurn(options: {
                 callId: `${turnId ?? "turn"}:${toolCount}`,
                 name: event.data.name,
                 args: event.data.args,
+                mailId: options.mailId,
               });
               if (proposal) {
                 proposalsCreated += 1;
