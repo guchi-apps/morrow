@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth-user";
 import { SESSION_ID_PATTERN } from "@/lib/hermes/contract";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { mailHeaderFor } from "@/lib/hermes/mail-context";
-import { listProposals } from "@/lib/hermes/proposals";
+import { listProposals, withMails } from "@/lib/hermes/proposals";
 import { isMailMessageId } from "@/lib/mail/contract";
 import { ownsHermesSession } from "@/lib/hermes/session-owner";
 
@@ -35,7 +35,9 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const startMail = mailParam ? await mailHeaderFor(user, mailParam) : null;
 
   const proposals = await listProposals(user.id);
-  const pending = proposals.filter((p) => p.status === "pending" || p.status === "executing" || p.status === "unknown");
+  const pending = await Promise.all(
+    proposals.filter((p) => p.status === "pending" || p.status === "executing" || p.status === "unknown").map((p) => withMails(user, p)),
+  );
 
   return (
     <ChatView

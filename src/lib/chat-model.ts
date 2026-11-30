@@ -1,8 +1,11 @@
+import { LLM_PROVIDERS, MODEL_CATALOG, MODEL_IDS, isModelId, modelDefinition, type SelectableModelId } from "@/lib/llm/catalog";
+
 /**
- * Codex CLIに渡すモデル（#128。相談は#574で廃止し、いまは通知・お知らせ・ニュースの生成が使う）。
+ * 用途ごとに使うモデル（#128。相談は#574で廃止し、いまは通知・お知らせ・ニュースの生成が使う）。
+ * 選べるモデルそのものの正は `src/lib/llm/catalog.ts`（#1302）。
  *
  * **このモジュールはクライアントコンポーネントからもimportする。** 設定の画面がモデルを
- * 選ぶため、PrismaやCodex CLIの起動処理に触れるものをここへ持ち込まないこと
+ * 選ぶため、PrismaやLLMの呼び出しに触れるものをここへ持ち込まないこと
  * （`src/lib/usage.ts` や `src/lib/app-version.ts` をサーバー専用に保っているのと同じ理由で、
  * 引き込んだものがそのままクライアントバンドルへ入る）。
  *
@@ -10,15 +13,7 @@
  * クライアント側のビルドが落ちる（読み出しは `src/lib/chat-model-server.ts`）。
  */
 
-/**
- * 選べるモデル（Codex CLIが提供するGPT-6系。#349）。賢い順に並べる（画面の並びもこの順）。
- *
- * Astra＝最高性能、Sol＝バランス、Luna＝いちばん速く安い（`~/.codex/models_cache.json` の
- * `slug` から拾った。利用可能な名前を確かめるCLIコマンドは無い）。サブスクの利用枠
- * （5時間ローリング＋週次）はモデルが重いほど早く減る。GPT-5.6系は選択肢から外した——
- * 過去の使用量の記録には残るが、新しく積まれることは無い。
- */
-export type ChatModelId = "gpt-6-astra" | "gpt-6-sol" | "gpt-6-luna";
+export type ChatModelId = SelectableModelId;
 
 export type ChatModelOption = {
   id: ChatModelId;
@@ -28,27 +23,25 @@ export type ChatModelOption = {
   hint: string;
 };
 
-export const CHAT_MODELS: ChatModelOption[] = [
-  { id: "gpt-6-astra", label: "Astra", hint: "最高性能" },
-  { id: "gpt-6-sol", label: "Sol", hint: "バランス" },
-  { id: "gpt-6-luna", label: "Luna", hint: "高速" },
-];
-
-const MODEL_ID_PATTERN = /^gpt-(\d+(?:\.\d+)*)-([a-z0-9-]+)$/;
+export const CHAT_MODELS: ChatModelOption[] = MODEL_IDS.flatMap((id) => {
+  const { label, choice } = MODEL_CATALOG[id];
+  return choice ? [{ id: id as ChatModelId, label, hint: choice.hint }] : [];
+});
 
 /**
  * モデルIDから画面に出す版を作る（`gpt-6-astra` → `GPT-6`）。表示用の版を別に持たず、実際に保存・
- * `codex exec -m` へ渡すIDから導くので、IDを変えれば表示も同時に変わる（#633）。形が合わなければ空。
+ * 提供元へ渡すIDから導くので、IDを変えれば表示も同時に変わる（#633）。形が合わなければ空。
  */
 export function modelVersionOf(id: string): string {
-  const match = MODEL_ID_PATTERN.exec(id);
-  return match ? `GPT-${match[1]}` : "";
+  return Object.values(LLM_PROVIDERS)
+    .map((provider) => provider.versionOf(id))
+    .find((version) => version !== "") ?? "";
 }
 
-/** 版と愛称を合わせた名前（`GPT-6 Astra`）。版が読めないIDは愛称（無ければID）だけ。 */
+/** 版と愛称を合わせた名前（`GPT-6 Astra`）。版が読めないIDは愛称（一覧に無ければID）だけ。 */
 export function modelDisplayName(id: string): string {
   const version = modelVersionOf(id);
-  const label = CHAT_MODELS.find((model) => model.id === id)?.label ?? id;
+  const label = isModelId(id) ? modelDefinition(id).label : id;
   return version ? `${version} ${label}` : label;
 }
 
@@ -95,7 +88,7 @@ export function isChatModelId(value: unknown): value is ChatModelId {
  * 保存してある値（`User.modelSettings`）を、全用途ぶんのモデルへ均す。
  *
  * 知らない用途・知らないモデル名（GPT-5.6系や書き換えられた値）は既定へ落とす。存在しない名前を
- * `codex exec -m` へ渡すと、相談を含むすべての生成が失敗するため。
+ * 提供元へ渡すと、相談を含むすべての生成が失敗するため。
  */
 export function resolveModelSettings(stored: unknown): Record<ModelUse, ChatModelId> {
   const record =

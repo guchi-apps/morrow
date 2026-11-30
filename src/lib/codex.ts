@@ -1,11 +1,15 @@
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 
+import { isModelId, modelDefinition } from "@/lib/llm/catalog";
+import type { LlmMcpServer, LlmRequest, LlmResult, LlmUsage } from "@/lib/llm/types";
+
 /**
- * 相談（チャット）の返答生成（#128）。
+ * 提供元「Codex CLI」のアダプター（#128・#1302）。
  *
- * Anthropic Messages APIの代わりに、ローカルにインストール・ログイン済みの`codex` CLI
- * （ChatGPTのサブスク枠で動く）を `codex exec --json` でサブプロセス起動して使う。
+ * ローカルにインストール・ログイン済みの`codex` CLI（ChatGPTのサブスク枠で動く）を
+ * `codex exec --json` でサブプロセス起動し、結果を `LlmResult`（`@/lib/llm/types`）へ均す。
+ * **呼び出し側はこのモジュールを直接importしない**（`@/lib/llm/runners` を通す）。
  *
  * **このモジュールはサーバー専用。** `node:child_process` を引き込むため、
  * クライアントコンポーネントからimportしないこと。
@@ -57,38 +61,6 @@ const MCP_TOOL_TIMEOUT_SEC = 30;
 
 /** 打ち切り（SIGTERM）から強制終了（SIGKILL）までの猶予。#462 */
 const KILL_GRACE_MS = 5000;
-
-/**
- * Codexへ渡すリモートMCPサーバー1つぶん（#131）。
- *
- * `name` は `-c mcp_servers.<name>` のキーになるので、英小文字・数字・ハイフンだけ
- * （`McpConnection.slug` がその形で作られている）。
- */
-export type CodexMcpServer = {
-  name: string;
-  url: string;
-  accessToken: string;
-  /** モデルに見せない道具の名前（#78の書き込みの道具）。 */
-  disabledTools: string[];
-  /** 設定すると、ここに挙げた道具だけをモデルに見せる許可リスト（#366）。 */
-  enabledTools?: string[];
-};
-
-/** 道具の呼び出し1回ぶんの出来事（#131）。`onToolCall` で呼び出し側へ渡す。 */
-export type CodexToolCallEvent = {
-  /** JSONLの `item.id`。始まりと終わりを突き合わせる鍵。 */
-  id: string;
-  /** `CodexMcpServer.name`。 */
-  server: string;
-  tool: string;
-  /** モデルが渡した引数。 */
-  arguments: unknown;
-  status: "started" | "completed" | "failed";
-  /** 接続先が返した内容（`content` のテキストを連結）。始まりの時点・失敗の回は`null`。 */
-  resultText: string | null;
-  /** 失敗の理由。成功の回は`null`。 */
-  errorMessage: string | null;
-};
 
 /**
  * Codexの子プロセスへ渡してよい環境変数の名前（#258）。**許可リストで拾う。**
@@ -194,7 +166,7 @@ function tokenEnvVar(name: string): string {
  * 値はTOMLとして読まれる。文字列はJSONの文字列リテラルと同じ書き方で通る（URLと英数字しか
  * 入れない前提）。
  */
-function mcpOverrides(servers: CodexMcpServer[]): { args: string[]; env: Record<string, string> } {
+function mcpOverrides(servers: LlmMcpServer[]): { args: string[]; env: Record<string, string> } {
   const args: string[] = [];
   const env: Record<string, string> = {};
 
@@ -225,76 +197,8 @@ function mcpOverrides(servers: CodexMcpServer[]): { args: string[]; env: Record<
   return { args, env };
 }
 
-/**
- * 1回の`codex exec`で使ったトークン数（#133）。
- *
- * **`ApiUsage` の列と同じ意味に均してある。** Codexが返す `input_tokens` は
- * キャッシュ読み・キャッシュ書きを**含んだ総量**で、Anthropicの `input_tokens`
- * （キャッシュに載らなかった残りだけ）とは意味が逆。ここで引き算しておかないと、
- * 画面が `inputTokens + cacheReadTokens + cacheWriteTokens` で合計を作る（`promptTokens()`）
- * ときに入力ぶんを二重に数える。
- */
-export type CodexUsage = {
-  /** キャッシュに載らなかった入力ぶんだけ。 */
-  inputTokens: number;
-  outputTokens: number;
-  cacheWriteTokens: number;
-  cacheReadTokens: number;
-};
-
-export type CodexResult = {
-  /** 受け取れた返答の全文（`agent_message` を届いた順に連結したもの）。中断・失敗のときは空文字。 */
-  text: string;
-  /**
-   * 利用者へ返す本文（#131）。**道具を呼んだ回は、最後の道具より後ろに届いた `agent_message` だけ。**
-   *
-   * 道具を呼ぶ前に「確認します」のような前置きが別の `agent_message` として先に届く（`--search` と
-   * 同じ形）。`text` はそれも連結するので、相談の返答に混ぜると道具の名前が本文に出たり、
-   * 読み上げが前置きから始まったりする。道具を呼ばなかった回は `text` と同じ。
-   */
-  reply: string;
-  /**
-   * 届いた `agent_message` を1件ずつ持ったもの（#144）。
-   *
-   * **`--search` を付けると、検索の前に「調べます」の一言が別の `agent_message` として先に
-   * 届く**（実測。サブPC・`codex-cli 0.152.1`・2026-09-02）。`text` はそれも連結してしまうので、
-   * 返答の形を決めて読み取る経路（話題の仕入れ）は最後の1件だけを読む。
-   */
-  messages: string[];
-  /** 呼び出し側が渡した`signal`が中断されて終わった。 */
-  interrupted: boolean;
-  /** 利用者へ出す文言。中断のときは`null`。 */
-  errorMessage: string | null;
-  /**
-   * 使ったトークン数。**`turn.completed` が届かなかった回（中断・起動失敗）は`null`。**
-   *
-   * 中断しても本文が取れないのと同じ理由で、途中までの消費量も分からない。推定で埋めず、
-   * 記録しないでおく（#51「埋め合わせの推定はしない」と同じ扱い）。
-   */
-  usage: CodexUsage | null;
-};
-
-/**
- * 上限時間の打ち切りと失敗を例外にする（#229）。
- *
- * **利用者からの割り込みが無い経路**（要約・朝の見通し・お知らせの選定・話題の仕入れ・自宅の
- * 取り込み）向け。そこでは `interrupted` が立つのは `AbortSignal.timeout()` に掛かった回だけなので、
- * 「上限に掛かった」として扱う。**相談（`/api/chat`）は使わない**——あちらは `interrupted` を
- * 「遮られた返答」として保存に使い、失敗も例外ではなく画面へ返す。
- *
- * `label` は文言の主語（「朝の見通しの生成」など）。ログにはこの文字列がそのまま出る。
- */
-export function throwIfCodexFailed(result: CodexResult, label: string, timeoutMs: number): void {
-  if (result.interrupted) {
-    throw new Error(`${label}が${timeoutMs / 1000}秒で返らなかった`);
-  }
-  if (result.errorMessage) {
-    throw new Error(result.errorMessage);
-  }
-}
-
 /** 中断で終わった回の結果。起動前に中断されていた回（#259）と、実行中に打ち切った回で同じ形を返す。 */
-function interruptedResult(): CodexResult {
+function interruptedResult(): LlmResult {
   return { text: "", reply: "", messages: [], interrupted: true, errorMessage: null, usage: null };
 }
 
@@ -340,7 +244,7 @@ type CodexEvent = {
  *   `ps` に見えてしまうのも避けられる。**引数に本文を残したまま標準入力もパイプすると
  *   「Reading additional input from stdin...」の案内とともに標準入力が `<stdin>` ブロックとして
  *   追記される**ので、引数は必ず `-` にする
- * - `search` を立てると `--search`（ウェブ検索）を付ける（#144）。**このフラグは `exec` の
+ * - `webSearch` を立てると `--search`（ウェブ検索）を付ける（#144）。**このフラグは `exec` の
  *   サブコマンドではなく `codex` 本体の引数**なので、`exec` より前に置く（`codex exec --help`
  *   には出ず、`codex --help` にだけ出る）。読み取り専用のサンドボックスと両立する（実測）
  * - `mcpServers` を渡すと、その接続を `-c mcp_servers.…` で付ける（#131。上のモジュールコメント）。
@@ -348,15 +252,6 @@ type CodexEvent = {
  *   「いま調べています」を画面に出せるのはこの経路だけ
  * - `features.apps=false` は接続の有無によらず常に付ける（上のモジュールコメント）
  */
-type CodexExecParams = {
-  model: string;
-  prompt: string;
-  signal: AbortSignal;
-  search?: boolean;
-  mcpServers?: CodexMcpServer[];
-  onToolCall?: (event: CodexToolCallEvent) => void;
-};
-
 /**
  * ChatGPTアカウントが対応していないモデルを指定したときのエラーか（#358）。
  * 例: `The 'gpt-6-luna' model is not supported when using Codex with a ChatGPT account.`
@@ -366,20 +261,12 @@ export function isUnsupportedModelError(message: string | null): boolean {
 }
 
 /**
- * 対応していないときに代わりに試すモデル（#358）。GPT-6系がまだ使えないアカウントでも
- * 生成が止まらないよう、役割の近い GPT-5.6系へ1度だけ落とす。`codex exec` のモデル名は
- * 利用者のアカウントの契約で使える範囲が変わり、`~/.codex/models_cache.json` に載っていても
- * 実行してみるまで分からない。
+ * 対応していないと起動の時点で断られた回は、一覧（`MODEL_CATALOG`）の `fallback` で1度だけやり直す（#358）。
+ * `codex exec` のモデル名は利用者のアカウントの契約で使える範囲が変わり、実行してみるまで分からない。
  */
-const UNSUPPORTED_MODEL_FALLBACKS: Record<string, string> = {
-  "gpt-6-astra": "gpt-5.6-sol",
-  "gpt-6-sol": "gpt-5.6-terra",
-  "gpt-6-luna": "gpt-5.6-luna",
-};
-
-export async function runCodexExec(params: CodexExecParams): Promise<CodexResult> {
+export async function runCodexExec(params: LlmRequest): Promise<LlmResult> {
   const result = await runCodexExecOnce(params);
-  const fallback = UNSUPPORTED_MODEL_FALLBACKS[params.model];
+  const fallback = isModelId(params.model) ? modelDefinition(params.model).fallback : undefined;
 
   // 起動の時点で断られた回だけやり直す（本文も道具の呼び出しも始まっていない）。
   if (!fallback || !isUnsupportedModelError(result.errorMessage) || result.messages.length > 0) {
@@ -390,8 +277,8 @@ export async function runCodexExec(params: CodexExecParams): Promise<CodexResult
   return runCodexExecOnce({ ...params, model: fallback });
 }
 
-async function runCodexExecOnce(params: CodexExecParams): Promise<CodexResult> {
-  const { model, prompt, signal, search = false, mcpServers = [], onToolCall } = params;
+async function runCodexExecOnce(params: LlmRequest): Promise<LlmResult> {
+  const { model, prompt, signal, webSearch = false, mcpServers = [], onToolCall } = params;
 
   // 呼ばれる前にすでに中断されていたら、起動しない（#259）。`abort` イベントは中断の瞬間に
   // 一度だけ発火し、後から付けたリスナーには届かない。`/api/chat` はここへ来るまでに
@@ -409,7 +296,7 @@ async function runCodexExecOnce(params: CodexExecParams): Promise<CodexResult> {
     const child = spawn(
       /* turbopackIgnore: true */ CODEX_BIN,
       [
-        ...(search ? ["--search"] : []),
+        ...(webSearch ? ["--search"] : []),
         "exec",
         "--json",
         "-m",
@@ -451,7 +338,7 @@ async function runCodexExecOnce(params: CodexExecParams): Promise<CodexResult> {
     let settled = false;
     let stdoutBuffer = "";
     let stderrLog = "";
-    let usage: CodexUsage | null = null;
+    let usage: LlmUsage | null = null;
 
     // SIGTERMを無視して居座る子は、猶予の後にSIGKILLで落とす（#462）。落とさないと `close` が
     // 来ず、promiseが解決しないまま compact・朝の見通し・話題の二重起動止めの錠が再起動まで残る。
@@ -463,7 +350,7 @@ async function runCodexExecOnce(params: CodexExecParams): Promise<CodexResult> {
     };
     signal.addEventListener("abort", onAbort);
 
-    const finish = (result: CodexResult) => {
+    const finish = (result: LlmResult) => {
       if (settled) return;
       settled = true;
       if (killTimer) clearTimeout(killTimer);
@@ -585,7 +472,7 @@ function toolResultText(result: NonNullable<CodexEvent["item"]>["result"]): stri
  *
  * 1回の`codex exec`で `turn.completed` は1つだが、複数届いても足せるようにしてある。
  */
-function addUsage(current: CodexUsage | null, raw: NonNullable<CodexEvent["usage"]>): CodexUsage {
+function addUsage(current: LlmUsage | null, raw: NonNullable<CodexEvent["usage"]>): LlmUsage {
   const base = current ?? { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0 };
 
   const cacheRead = raw.cached_input_tokens ?? 0;

@@ -18,7 +18,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { id } = await context.params;
   const body = await readJsonObject(request);
-  const result = await executeProposal(user.id, id, body?.fields);
+  const result = await executeProposal(user, id, body?.fields);
   if (!result.ok) return NextResponse.json({ error: result.message, proposal: result.view ?? null }, { status: result.status });
   return NextResponse.json({ proposal: result.view });
 }

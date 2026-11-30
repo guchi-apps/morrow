@@ -1,5 +1,5 @@
 import { modelFor } from "@/lib/chat-model-server";
-import { runCodexRecorded } from "@/lib/codex-run";
+import { runLlmRecorded } from "@/lib/llm/run";
 import { jstDayKey } from "@/lib/day-key";
 
 import type { AccountFilter } from "@/lib/mail/account-filter";
@@ -164,7 +164,7 @@ async function withAi(
   let queries: string[] | null = null;
   let droppedOperators = 0;
   try {
-    const result = await runCodexRecorded({
+    const result = await runLlmRecorded({
       userId: user.id,
       feature: "mail_search_query",
       label: "メール検索の条件づくり",
@@ -206,7 +206,7 @@ async function withAi(
   if (candidates.length === 0) return;
   emit({ type: "ranking", count: candidates.length });
   try {
-    const result = await runCodexRecorded({
+    const result = await runLlmRecorded({
       userId: user.id,
       feature: "mail_search_rank",
       label: "メール検索の並べ替え",

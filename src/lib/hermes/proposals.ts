@@ -8,6 +8,7 @@ import {
   buildToolArgs,
   hermesNote,
   idempotencyKeyFor,
+  mailIdsOf,
   parseDeletePreview,
   parseProposalEvent,
   PROPOSAL_TTL_MS,
@@ -18,10 +19,14 @@ import {
   RETRY_SAFE,
   STALE_EXECUTING_MS,
   UNKNOWN_KEEP_MS,
+  withSessionMail,
   type ProposalArgs,
   type ProposalView,
   type ToolOutcome,
 } from "@/lib/hermes/proposal-core";
+import { runMailAction } from "@/lib/mail/action-run";
+import { getMailCached, type MailUser } from "@/lib/mail/aide-client";
+import { MAIL_FAILURE_MESSAGES, mailAccountKeyOf } from "@/lib/mail/contract";
 
 /**
  * Hermesの提案の保存と実行（#748）。**サーバー専用。** 純粋な部分は `proposal-core.ts`。
@@ -29,6 +34,8 @@ import {
  * - `ingestStreamToolStart()`: ストリームの `tool.start` から提案を読み、承認待ちの行を作る（#737のブリッジ・#728のチャットが呼ぶ）
  * - `executeProposal()`: 承認時にもう一度検証し、`pending → executing` を `updateMany` の件数で1回だけ進めた側が実行する
  * - 引数（値）は承認待ち・実行中・結果不明の間だけ持つ。成功・取り下げ・期限切れ・確定した失敗で消す
+ * - メールのアーカイブ（#1320）だけはAIDEの道具ではなく、メール画面と同じ `runMailAction()` で実行する。
+ *   件名・差出人は保存せず、`withMails()` が表示のたびに持ち主を照合して引く
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -48,10 +55,13 @@ export async function ingestStreamToolStart(input: {
   callId: string;
   name: unknown;
   args: unknown;
+  /** 会話が結ばれたメール（#1284）。家計簿の元メールに使う（#1326）。 */
+  mailId?: string | null;
   now?: Date;
 }): Promise<ProposalView | null> {
-  const parsed = parseProposalEvent(input.name, input.args);
-  if (!parsed) return null;
+  const event = parseProposalEvent(input.name, input.args);
+  if (!event) return null;
+  const parsed = withSessionMail(event, input.mailId ?? null);
   const now = input.now ?? new Date();
   const args = parsed.args;
 
@@ -94,6 +104,54 @@ export async function ingestStreamToolStart(input: {
   }
 }
 
+// ---- アーカイブの対象の件名 ----
+
+const MAIL_LOOKUP_BATCH = 5;
+
+/** アーカイブの提案へ件名・差出人を足す。1通でも引けないあいだは実行させない（何を片付けるか見えないため）。 */
+export async function withMails(user: MailUser, view: ProposalView): Promise<ProposalView> {
+  if (!view.mails) return view;
+  const mails: NonNullable<ProposalView["mails"]> = [];
+  for (let start = 0; start < view.mails.length; start += MAIL_LOOKUP_BATCH) {
+    const batch = view.mails.slice(start, start + MAIL_LOOKUP_BATCH).map(async (mail) => {
+      try {
+        const result = await getMailCached(user, mail.id);
+        if (result.ok) return { id: mail.id, subject: result.value.message.subject || "（件名なし）", from: result.value.message.from };
+      } catch (error) {
+        console.error("[aide-bot] アーカイブの対象を読めなかった", error instanceof Error ? error.message : error);
+      }
+      return mail;
+    });
+    mails.push(...(await Promise.all(batch)));
+  }
+  return { ...view, mails, canExecute: view.canExecute && mails.every((mail) => mail.subject !== null) };
+}
+
+/** アーカイブを実行する。AIDEは複数アカウントにまたがる操作を断るので、アカウントごとに分ける。結果が分からなければnull。 */
+async function archiveMails(user: MailUser, ids: string[]): Promise<ToolOutcome | null> {
+  const groups = new Map<string, string[]>();
+  for (const mailId of ids) {
+    const key = mailAccountKeyOf(mailId) ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), mailId]);
+  }
+  let done = 0;
+  let unclear = false;
+  let reason: string | null = null;
+  for (const group of groups.values()) {
+    // 画面の操作と同じ列・同じ後始末（要約・分析の削除、最近のアーカイブの控え）
+    const { result } = await runMailAction(user, { action: "archive", ids: group, labelId: null, markRead: true });
+    if (result.ok) done += 1;
+    else {
+      reason = result.message ?? MAIL_FAILURE_MESSAGES[result.kind];
+      if (result.kind === "failed" || result.kind === "unreachable") unclear = true;
+    }
+  }
+  if (done === groups.size) return { kind: "done", code: "mailArchived", targetId: null, reason: null };
+  // 何度行っても同じ結果なので、分からない回は引数を残して「もう一度実行」を出す
+  if (unclear) return null;
+  return { kind: "failed", code: done > 0 ? "mailArchivePartial" : "mailArchiveFailed", targetId: null, reason };
+}
+
 // ---- 一覧 ----
 
 export async function listProposals(userId: string, now = new Date()): Promise<ProposalView[]> {
@@ -122,7 +180,8 @@ export type ExecuteResult =
   | { ok: true; view: ProposalView }
   | { ok: false; status: number; message: string; view?: ProposalView };
 
-export async function executeProposal(userId: string, id: string, edits: unknown, now = new Date()): Promise<ExecuteResult> {
+export async function executeProposal(user: MailUser, id: string, edits: unknown, now = new Date()): Promise<ExecuteResult> {
+  const userId = user.id;
   let row = await db.hermesProposal.findFirst({ where: { id, userId } });
   if (!row) return { ok: false, status: 404, message: "提案が見つかりません。" };
 
@@ -147,8 +206,9 @@ export async function executeProposal(userId: string, id: string, edits: unknown
     return { ok: false, status: 409, message: "消える予定を確認できていないため実行できません。頼み直してください。" };
   }
 
-  const server = await connectedServerFor(userId, "aide");
-  if (!server) return { ok: false, status: 503, message: "AIDEが接続されていません。設定の接続から繋いでください。" };
+  // アーカイブはAIDEのMCPではなくメールAPIで実行するので、接続は要らない
+  const server = tool === "archive_mail" ? null : await connectedServerFor(userId, "aide");
+  if (tool !== "archive_mail" && !server) return { ok: false, status: 503, message: "AIDEが接続されていません。設定の接続から繋いでください。" };
 
   // pending → executing（unknown → executing）を1回だけ進めた側が実行する
   const claimed = await db.hermesProposal.updateMany({
@@ -164,8 +224,11 @@ export async function executeProposal(userId: string, id: string, edits: unknown
 
   let outcome: ToolOutcome | null = null;
   let reason: string | null = null;
+  if (tool === "archive_mail") outcome = await archiveMails(user, mailIdsOf(built.args as ProposalArgs["values"]));
   const attempts = RETRY_SAFE[tool] ? 2 : 1;
   for (let attempt = 0; attempt < attempts && outcome === null; attempt += 1) {
+    // アーカイブは上で1回だけ実行した（結果が分からなければ利用者の「もう一度実行」に任せる）
+    if (tool === "archive_mail" || !server) break;
     try {
       outcome = readHermesOutcome(tool, await callHermesWriteToolJson(server, tool, built.args));
     } catch (error) {
@@ -197,7 +260,7 @@ export async function executeProposal(userId: string, id: string, edits: unknown
   row = await db.hermesProposal.findFirst({ where: { id, userId } });
   const view = row ? proposalView(row) : null;
   if (!view) return { ok: false, status: 500, message: "結果を読めませんでした。" };
-  return { ok: true, view: { ...view, reason } };
+  return { ok: true, view: { ...(await withMails(user, view)), reason } };
 }
 
 // ---- 取り下げ ----

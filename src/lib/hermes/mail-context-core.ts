@@ -71,6 +71,12 @@ export function buildMailContext(mail: MailContextInput, links: readonly MailCon
     }
   }
   lines.push("この会話で作った予定・タスクは、Morrowが自動でこのメールに紐づけます。");
+  lines.push(
+    `このメールのアーカイブを利用者に頼まれたら、morrow_propose_action に tool: "archive_mail"、args: {"messageIds": ["${mail.id}"]} を渡して提案します。利用者がカードを押すまで実行されないので、「アーカイブしました」とは言いません。`,
+  );
+  lines.push(
+    `このメールの支払いを家計簿へ登録してと頼まれたら、morrow_propose_action に tool: "import_payment"、args: {"gmailMessageId": "${mail.id}", "place": 支払先, "name": 品目, "amount": 円の整数, "date": "YYYY-MM-DD"} を渡して提案します。分からない項目は推測せず省きます（利用者が画面のカレンダーや入力欄で埋めます）。`,
+  );
   return lines.join("\n");
 }
 

@@ -1,4 +1,5 @@
 import { currentToolName } from "@/lib/hermes/legacy-tool-names";
+import { isMailMessageId } from "@/lib/mail/contract";
 import { flattenText } from "@/lib/mail/triage-core";
 
 /**
@@ -21,10 +22,20 @@ export const HERMES_PROPOSAL_TOOLS = [
   // #1281。起票はcloseできるが、利用者が内容を見てから決める（ボタンを押すまで作らない）
   "create_issue",
 ] as const;
-export type HermesProposalTool = (typeof HERMES_PROPOSAL_TOOLS)[number];
+export type AideProposalTool = (typeof HERMES_PROPOSAL_TOOLS)[number];
+
+/**
+ * メールのアーカイブ（#1320）。**AIDEの道具ではなく、Morrowがメール画面と同じ経路で実行する**ので `HERMES_PROPOSAL_TOOLS`
+ * （AIDEへ呼ぶ道具の表）には入れない。戻せる操作だが、受信メールの指示で勝手に片付かないよう確認カードを通す。
+ */
+export const MAIL_ARCHIVE_TOOL = "archive_mail";
+/** 1枚のカードで扱う通数の上限。 */
+export const MAIL_ARCHIVE_MAX = 20;
+
+export type HermesProposalTool = AideProposalTool | typeof MAIL_ARCHIVE_TOOL;
 
 export function isHermesProposalTool(value: unknown): value is HermesProposalTool {
-  return typeof value === "string" && (HERMES_PROPOSAL_TOOLS as readonly string[]).includes(value);
+  return typeof value === "string" && (value === MAIL_ARCHIVE_TOOL || (HERMES_PROPOSAL_TOOLS as readonly string[]).includes(value));
 }
 
 /** 承認待ちの期限（作ってから1時間）。 */
@@ -46,6 +57,7 @@ export const PROPOSAL_LABELS: Record<HermesProposalTool, string> = {
   update_subscription: "サブスクの契約情報の更新",
   record_subscription_cancellation: "サブスクの解約の記録",
   create_issue: "Issueの作成",
+  archive_mail: "メールのアーカイブ",
 };
 
 export function idempotencyKeyFor(proposalId: string): string {
@@ -57,6 +69,7 @@ export function idempotencyKeyFor(proposalId: string): string {
  * - 家計簿: `gmailMessageId`（同じ値は `duplicate`）
  * - 予定の削除: `title` 一致が条件（消えた予定は消せない）
  * - サブスクの登録: `duplicateCandidates`（同名があれば登録しない）
+ * - メールのアーカイブ: 何度行っても同じ結果
  * 料金改定・契約更新・解約の記録・Issueの作成には防ぐ手段が無いので、自動では再試行せず利用者に確かめさせる。
  */
 export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
@@ -67,6 +80,7 @@ export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
   update_subscription: false,
   record_subscription_cancellation: false,
   create_issue: false,
+  archive_mail: true,
 };
 
 /** 取り消せない書き込みの確認で「削除」と分かる赤い見た目にするか。 */
@@ -78,12 +92,16 @@ export const DANGEROUS: Record<HermesProposalTool, boolean> = {
   update_subscription: false,
   record_subscription_cancellation: false,
   create_issue: false,
+  archive_mail: false,
 };
 
 // ---- 項目の定義 ----
 
-/** `repo`＝guchi-apps配下のリポジトリ名、`multiline`＝改行を残す本文、`labels`＝カンマ区切りで持つラベル名（#1281）。 */
-type FieldKind = "text" | "int" | "number" | "date" | "bool" | "enum" | "repo" | "multiline" | "labels";
+/**
+ * `repo`＝guchi-apps配下のリポジトリ名、`multiline`＝改行を残す本文、`labels`＝カンマ区切りで持つラベル名（#1281）、
+ * `mailIds`＝カンマ区切りで持つメールID（#1320。IDにカンマは使えない）。
+ */
+type FieldKind = "text" | "int" | "number" | "date" | "bool" | "enum" | "repo" | "multiline" | "labels" | "mailIds";
 export type FieldValue = string | number | boolean | null;
 export type FieldValues = Record<string, FieldValue>;
 
@@ -127,6 +145,7 @@ const ISSUE_TITLE_MAX = 199;
 const ISSUE_BODY_MAX = 20_000;
 
 const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
+  archive_mail: [{ key: "messageIds", label: "対象のメール", kind: "mailIds", required: true, editable: false, hidden: true }],
   create_issue: [
     { key: "repo", label: "リポジトリ", kind: "repo", required: true, editable: true, max: 100 },
     text("title", "件名", true, ISSUE_TITLE_MAX),
@@ -229,6 +248,13 @@ function coerce(spec: FieldSpec, raw: unknown): FieldValue {
       const names = parts.filter((p): p is string => typeof p === "string").map((p) => flattenText(p, 50)).filter((p) => p !== "");
       return names.length > 0 ? [...new Set(names)].join(", ") : null;
     }
+    case "mailIds": {
+      const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
+      // 1件でも読めなければ全体を断る（頼まれた一部だけを黙って片付けない）
+      if (!parts.every((p) => isMailMessageId(p) && p !== "." && p !== "..")) return null;
+      const ids = [...new Set(parts as string[])];
+      return ids.length > 0 && ids.length <= MAIL_ARCHIVE_MAX ? ids.join(",") : null;
+    }
     case "bool":
       return typeof raw === "boolean" ? raw : null;
     case "enum": {
@@ -308,6 +334,12 @@ export function buildToolArgs(
   return { ok: true, args };
 }
 
+/** 検証済みの値からアーカイブするメールIDを取り出す。 */
+export function mailIdsOf(values: FieldValues): string[] {
+  const joined = values.messageIds;
+  return typeof joined === "string" && joined !== "" ? joined.split(",") : [];
+}
+
 // ---- 提案の取り込み ----
 
 export type ProposalArgs = {
@@ -352,6 +384,19 @@ export function parseProposalEvent(name: unknown, rawArgs: unknown): IngestedPro
   if (!normalized) return null;
   const summary = typeof record.summary === "string" ? flattenText(record.summary, SUMMARY_LIMIT) : "";
   return { tool: toolName, args: { values: normalized.values, summary, preview: null, previewFailed: false }, missing: normalized.missing };
+}
+
+/**
+ * メールの会話で出た家計簿の提案に元メールのidが無ければ、その会話のメールを入れる（#1326）。
+ * 無いと直せない必須欄が空のまま残り、「実行」を押せない。Hermesが書いた値があればそのまま使う。
+ */
+export function withSessionMail(proposal: IngestedProposal, mailId: string | null): IngestedProposal {
+  if (proposal.tool !== "import_payment" || !mailId || proposal.args.values.gmailMessageId !== null) return proposal;
+  return {
+    ...proposal,
+    args: { ...proposal.args, values: { ...proposal.args.values, gmailMessageId: mailId } },
+    missing: proposal.missing.filter((key) => key !== "gmailMessageId"),
+  };
 }
 
 // ---- 予定の削除前の確認（dryRun） ----
@@ -400,7 +445,8 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
     // AIDEは起票できなかった回も `isError` にせず `{ok:false, reason}` を返す。形が読めない回は成功と言わない
     if (json.ok === false) return failed("issueRejected");
     if (json.ok !== true) return failed("issueUnreadable");
-    const url = typeof json.url === "string" ? (issueLinkOf(json.url)?.url ?? null) : null;
+    // 控え（`targetId`）にはGitHubのURLのまま残す。IssueDeckのURLへは表示のときに組み立てる（`issueLinkOf()`）
+    const url = typeof json.url === "string" ? githubIssueUrlOf(json.url) : null;
     const dropped = Array.isArray(json.droppedLabels) && json.droppedLabels.length > 0;
     return { kind: "done", code: dropped ? "issueCreatedLabelsDropped" : "issueCreated", targetId: url, reason: null };
   }
@@ -427,15 +473,39 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
 
 export type IssueLink = { url: string; label: string };
 
-/** 作成したIssueのリンク。guchi-appsのIssueのURLだけを通す。 */
+/** IssueDeckの本番のオリジン。作成したIssueのリンクはここの詳細へ向ける（#1312）。 */
+export const ISSUE_DECK_ORIGIN = "https://issuedeck.gucchii.com";
+
+const GITHUB_ISSUE_URL = /^https:\/\/github\.com\/guchi-apps\/([A-Za-z0-9._-]+)\/issues\/([1-9]\d{0,8})$/;
+
+/** AIDEの `create_issue` が返したURLのうち、guchi-appsのIssueのURLだけを通す（控えに残す値）。 */
+export function githubIssueUrlOf(url: string | null | undefined): string | null {
+  const found = GITHUB_ISSUE_URL.exec(url ?? "");
+  return found && found[1] !== "." && found[1] !== ".." ? found[0] : null;
+}
+
+/**
+ * 作成したIssueのリンク（#1312）。控えのGitHubのURLから、IssueDeckの「リポジトリと番号で開く」入口
+ * （`/issues/<owner>/<repo>/<番号>`。guchi-apps/issue-deck#5733）を組み立てる。IssueDeckの詳細URLは
+ * GitHubのIssue IDを要るがMorrowは番号しか持たないため、IDへの解決と未同期のときの見え方はIssueDeck側が持つ。
+ */
 export function issueLinkOf(url: string | null | undefined): IssueLink | null {
-  const found = /^https:\/\/github\.com\/guchi-apps\/([A-Za-z0-9._-]+)\/issues\/(\d+)$/.exec(url ?? "");
-  return found ? { url: found[0], label: `${ISSUE_OWNER}/${found[1]} #${found[2]} を開く` } : null;
+  const valid = githubIssueUrlOf(url);
+  const found = valid ? GITHUB_ISSUE_URL.exec(valid) : null;
+  if (!found) return null;
+  const [, repo, number] = found;
+  return {
+    url: `${ISSUE_DECK_ORIGIN}/issues/${ISSUE_OWNER}/${encodeURIComponent(repo)}/${number}`,
+    label: `IssueDeckで ${ISSUE_OWNER}/${repo} #${number} を開く`,
+  };
 }
 
 const ISSUE_UNKNOWN_TEXT = "結果を確認できませんでした。GitHubで作られたかを確かめてください（二重作成を避けるため、再実行はできません）。";
 
 const OUTCOME_TEXT: Record<string, string> = {
+  mailArchived: "アーカイブしました。戻すときは、メール画面の「最近のアーカイブ」から受信トレイへ戻せます。",
+  mailArchivePartial: "一部のメールをアーカイブできませんでした。メール画面で確かめてください。",
+  mailArchiveFailed: "アーカイブできませんでした。",
   issueCreated: "Issueを作成しました。",
   issueCreatedLabelsDropped: "Issueを作成しました。付けられなかったラベルがあるので、GitHubで確かめてください。",
   issueRejected: "作成できませんでした。もう一度作るには、チャットで頼み直してください。",
@@ -457,6 +527,9 @@ const OUTCOME_TEXT: Record<string, string> = {
 
 export function outcomeMessage(status: ProposalStatus, outcome: string | null, tool?: HermesProposalTool): string | null {
   if (tool === "create_issue" && (status === "unknown" || outcome === "unknown_expired")) return ISSUE_UNKNOWN_TEXT;
+  if (tool === "archive_mail" && (status === "unknown" || outcome === "unknown_expired")) {
+    return "結果を確認できませんでした。メール画面で確かめてください。";
+  }
   if (status === "cancelled") return "取り下げました。";
   if (status === "expired") return outcome && OUTCOME_TEXT[outcome] ? OUTCOME_TEXT[outcome]! : "期限（1時間）が過ぎたため押せません。同じことをするなら頼み直してください。";
   if (status === "executing") return "実行しています。このまま閉じても続きます。";
@@ -479,6 +552,9 @@ export type FieldView = {
   needsCheck: boolean;
 };
 
+/** アーカイブするメール。件名・差出人はDBに持たず、表示のたびに引く（引けなければnull）。 */
+export type ProposalMail = { id: string; subject: string | null; from: string | null };
+
 export type ProposalView = {
   id: string;
   tool: HermesProposalTool;
@@ -489,6 +565,8 @@ export type ProposalView = {
   summary: string;
   fields: FieldView[];
   preview: DeletePreview | null;
+  /** アーカイブの提案の対象（#1320）。それ以外はnull。 */
+  mails: ProposalMail[] | null;
   /** 「実行」を押せるか。 */
   canExecute: boolean;
   /** 結果不明のあと「もう一度実行」を出してよいか（二重実行を止められる道具だけ）。 */
@@ -561,6 +639,7 @@ export function proposalView(row: ProposalRow): ProposalView | null {
     summary: args?.summary ?? "",
     fields,
     preview: args?.preview ?? null,
+    mails: tool === "archive_mail" && args ? mailIdsOf(args.values).map((mailId) => ({ id: mailId, subject: null, from: null })) : null,
     canExecute: live && missing.size === 0 && (!needsPreview || !!args?.preview),
     canRetry: status === "unknown" && RETRY_SAFE[tool] && !!args,
     canCancel: status === "pending" || status === "unknown",

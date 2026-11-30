@@ -7,11 +7,13 @@ import {
   buildToolArgs,
   hermesNote,
   HERMES_PROPOSAL_TOOLS,
+  mailIdsOf,
   idempotencyKeyFor,
   normalizeProposal,
   parseDeletePreview,
   parseProposalEvent,
   proposalView,
+  issueLinkOf,
   readHermesOutcome,
   RETRY_SAFE,
 } from "@/lib/hermes/proposal-core";
@@ -178,6 +180,48 @@ describe("カードと伝言", () => {
   });
 });
 
+describe("メールのアーカイブ（#1320）", () => {
+  const event = (messageIds: unknown) =>
+    parseProposalEvent("mcp_morrow_morrow_propose_action", { tool: "archive_mail", args: { messageIds }, summary: "片付けます" });
+
+  it("AIDEの道具の表には入れない（MCPへは呼ばない）", () => {
+    assert.ok(!(HERMES_PROPOSAL_TOOLS as readonly string[]).includes("archive_mail"));
+  });
+
+  it("メールIDを重複なしで読み、配列にもカンマ区切りにも同じ結果を返す", () => {
+    assert.deepEqual(mailIdsOf(event(["a1", "sub~b2", "a1"])!.args.values), ["a1", "sub~b2"]);
+    assert.deepEqual(mailIdsOf(buildArchive("a1,sub~b2")), ["a1", "sub~b2"]);
+  });
+
+  it("読めないidが1件でもあれば、一部だけを片付けず要確認にする", () => {
+    for (const bad of [["a1", "../x"], ["a1", ".."], ["a1", 2], [], Array.from({ length: 21 }, (_, i) => `m${i}`)]) {
+      const parsed = event(bad)!;
+      assert.deepEqual(parsed.missing, ["messageIds"], JSON.stringify(bad));
+    }
+  });
+
+  it("カードは対象を持ち、件名は保存せず、結果不明は再実行できる", () => {
+    const args = { values: event(["a1"])!.args.values, summary: "" };
+    const base = { id: "p3", tool: "archive_mail", expiresAt: new Date(Date.now() + 1000), outcome: null, args };
+    const pending = proposalView({ ...base, status: "pending" })!;
+    assert.deepEqual(pending.mails, [{ id: "a1", subject: null, from: null }]);
+    assert.equal(pending.fields.length, 0);
+    assert.equal(pending.danger, false);
+    const unknown = proposalView({ ...base, status: "unknown", outcome: "unknown" })!;
+    assert.equal(unknown.canRetry, true);
+    assert.ok(unknown.message?.includes("メール画面"));
+    const done = proposalView({ ...base, status: "done", outcome: "mailArchived", args: null })!;
+    assert.equal(done.mails, null);
+    assert.ok(done.message?.includes("最近のアーカイブ"));
+  });
+
+  function buildArchive(messageIds: string) {
+    const built = buildToolArgs("archive_mail", { messageIds });
+    assert.ok(built.ok);
+    return built.args as Record<string, string>;
+  }
+});
+
 describe("dryRunの固定（direct-call.ts）", () => {
   const source = readFileSync(new URL("../src/lib/mcp/direct-call.ts", import.meta.url), "utf8");
 
@@ -229,10 +273,28 @@ describe("Issueの作成（#1281）", () => {
   it("成功した行はリンクを出し、結果不明は再実行を出さない", () => {
     const base = { id: "p2", tool: "create_issue", expiresAt: new Date(), outcome: "issueCreated", args: null };
     const done = proposalView({ ...base, status: "done", targetId: "https://github.com/guchi-apps/morrow/issues/1290" })!;
-    assert.equal(done.link?.label, "guchi-apps/morrow #1290 を開く");
+    assert.equal(done.link?.url, "https://issuedeck.gucchii.com/issues/guchi-apps/morrow/1290");
+    assert.equal(done.link?.label, "IssueDeckで guchi-apps/morrow #1290 を開く");
     assert.equal(done.message, "Issueを作成しました。");
     const unknown = proposalView({ ...base, status: "unknown", outcome: "unknown", args: { values: issue, summary: "" } })!;
     assert.equal(unknown.canRetry, false);
     assert.ok(unknown.message?.includes("GitHub"));
+  });
+
+  it("IssueDeckのリンクはguchi-appsのIssueのURLからだけ作る（#1312）", () => {
+    assert.equal(issueLinkOf("https://github.com/guchi-apps/aide/issues/7")?.url, "https://issuedeck.gucchii.com/issues/guchi-apps/aide/7");
+    for (const bad of [
+      null,
+      "",
+      "https://github.com/other/aide/issues/7",
+      "https://github.com/guchi-apps/aide/pull/7",
+      "https://github.com/guchi-apps/aide/issues/0",
+      "https://github.com/guchi-apps/aide/issues/7#x",
+      "https://github.com/guchi-apps/../issues/7",
+      "http://github.com/guchi-apps/aide/issues/7",
+      "https://issuedeck.gucchii.com/issues/guchi-apps/aide/7",
+    ]) {
+      assert.equal(issueLinkOf(bad), null, String(bad));
+    }
   });
 });

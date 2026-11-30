@@ -165,6 +165,17 @@ Morrowのprofileでは**持たせない**（`platform_toolsets` から外す）�
   （記憶は共有しない。`docs/hermes-discord.md`）。口調を揃えるための `SOUL.md` は残してよい
 - 提案用の道具（次の節）を受け持つMCPサーバーをもう1つ足す
 
+## メールのアーカイブ（#1320。AIDEの道具ではない）
+
+AIDEのメールの道具（`search_mail`・`get_mail`）は読み取り専用なので、アーカイブは**提案の道具だけで出し、利用者がカードを押したらMorrowがメール画面と同じ経路（`runMailAction()`）で実行する**。
+
+- 提案は `{ tool: "archive_mail", args: { messageIds: [...] }, summary }`。1枚20通まで。読めないidが1件でもあれば全体を要確認にする（一部だけを片付けない）
+- 戻せる操作だが自動にしない。受信メールの本文の指示でHermesが乗せられても勝手に片付かないようにし、Hermesが結果を知らずに「しました」と言わないため
+- カードの件名・差出人はDBに持たず、表示のたびに `getMailCached()`（持ち主の照合込み）で引く。1通でも引けないあいだは押せない
+- 実行はアカウントごと・未読なら既読にしてから。後始末（要約・分析の削除、「最近のアーカイブ」の控え）はメール画面と同じ。戻すのは「最近のアーカイブ」から
+- `HERMES_PROPOSAL_TOOLS`・`HERMES_WRITE_TOOLS`（AIDEへ呼ぶ道具の表）には入れない。ゴミ箱・削除・送信は対象外
+- 反映（人の作業）: `SOUL.md` の反映と `scripts/update-hermes-bridge.sh`（提案の道具の説明文）。`docs/hermes-route.md`「SOUL.mdの反映」
+
 ## 取り消せない書き込みの提案と確認
 
 ### 流れ
@@ -198,6 +209,14 @@ Morrowのprofileでは**持たせない**（`platform_toolsets` から外す）�
   **`session`・`always` は出さず、ブリッジでも `once`・`deny` 以外の回答を受け付けない**（`always` はprofileの `command_allowlist` に書き込まれ、
   以後の確認が消える。#725）。`clarify`（選択肢つきの質問）は承認ではないので、選択肢カードで答えを返す（#1150。`docs/hermes-route.md`「選択肢つきの質問」）。
   答えは書き込みの承認にはならない（取り消せない操作は、答えた後も提案と確認カードを通る）
+
+#### 入力部品（#1326）
+
+- 部品は項目の種類で選ぶ（`src/lib/hermes/field-input-core.ts` の `controlFor()`）。日付は端末標準のカレンダー、金額・数値は数字キーボード（全角・桁区切りは送る前に整える。小数点は消さない）、通貨・周期・支払日・支払い月・はい／いいえは `<select>`、支払い方法は登録済み（`GET /api/hermes/payment-methods`。`list_subscriptions` の読み取り）から選ぶか手入力。**値の検証の正はサーバーのまま**
+- 空の任意項目は「そのほかの項目」に畳む。条件で必須になる `billingMonth`・`usableUntil`・`paymentMethodEffectiveFrom` とIssueの起案は畳まない
+- 家計簿の `gmailMessageId` は、会話がメールに結ばれていてHermesが渡さなかった回だけ、そのメールのidを入れる（`withSessionMail()`）。カードにはidではなくメールへのリンクを出し、無ければ実行できない理由を出す
+- **Hermesは許可リストに無い道具の定義を見られない**ので、提案の引数名は `SOUL.md`（と `buildMailContext()`）に書く。項目を足すときはそこも直す
+- `clarify` の選択肢の無い質問は、文面が日付・金額を聞いていれば日付欄・数値欄を出す（`clarifyInputKind()`。推定なので「文章で答える」を残す）
 
 ### 画面を閉じたまま続くターン（#1150）
 

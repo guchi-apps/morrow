@@ -3,7 +3,6 @@
 import { Search, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
-import type { MailLabel } from "@/lib/mail/contract";
 import type { MailListRow } from "@/lib/mail/list-rows";
 import type { SearchEvent } from "@/lib/mail/search-core";
 import { SEARCH_LEVEL_LABELS, SEARCH_LEVEL_SHOWN, orderByRank, type SearchLevel, type SearchRank } from "@/lib/mail/search-order";
@@ -22,12 +21,9 @@ type Props = {
   initialQuery: string;
   view: string;
   account: string | null;
-  labels: MailLabel[];
-  supportsLabels: boolean;
   inTrash: boolean;
   /** 検索欄を出すか。「最近のアーカイブ」（#1122）では出さない。 */
   searchable?: boolean;
-  showAccount: boolean;
   nowMs: number;
   /** 上に固定する帯（#997）のクラス。検索欄はこの帯の末尾に入る。 */
   stickyClassName: string;
@@ -45,7 +41,7 @@ type Props = {
  * メールの検索欄と、検索結果への一覧の差し替え（#998）。Enterで画面全体を読み込み直さず、この下の一覧だけを結果に変える。
  * URLの `?q=` は書き換えるだけ（遷移しない）。×・空で送ると、サーバーで描いた元の一覧へすぐ戻る。
  */
-export function MailSearch({ initialQuery, view, account, labels, supportsLabels, inTrash, searchable = true, showAccount, nowMs, stickyClassName, tabs, top, below, children }: Props) {
+export function MailSearch({ initialQuery, view, account, inTrash, searchable = true, nowMs, stickyClassName, tabs, top, below, children }: Props) {
   const [text, setText] = useState(initialQuery);
   const [active, setActive] = useState(initialQuery);
   // 同じ語で送り直したときも結果を取り直す（覚えた結果があればすぐ返る）
@@ -184,10 +180,7 @@ export function MailSearch({ initialQuery, view, account, labels, supportsLabels
           view={view}
           account={account}
           back={back}
-          labels={labels}
-          supportsLabels={supportsLabels}
           inTrash={inTrash}
-          showAccount={showAccount}
           nowMs={nowMs}
         />
       ) : (
@@ -279,20 +272,14 @@ function MailSearchResults({
   view,
   account,
   back,
-  labels,
-  supportsLabels,
   inTrash,
-  showAccount,
   nowMs,
 }: {
   q: string;
   view: string;
   account: string | null;
   back: string;
-  labels: MailLabel[];
-  supportsLabels: boolean;
   inTrash: boolean;
-  showAccount: boolean;
   nowMs: number;
 }) {
   const [state, dispatch] = useReducer(reduce, initialState);
@@ -362,10 +349,7 @@ function MailSearchResults({
   }, [state.rows, state.ranks, state.foundBy]);
 
   const rowsProps = {
-    labels,
-    supportsLabels,
     inTrash,
-    showAccount,
     nowMs,
     back,
     inboxView: false,
