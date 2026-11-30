@@ -405,7 +405,7 @@ Hermes自身が、AIDEのMCPの読み取り道具 `search_mail`（検索。件�
 
 ## メールから始める会話（#1284）
 
-メール本文の画面の「このメールについてチャットで頼む」から送ると、`/chat?mail=<id>` で新しい会話が始まる。
+メール本文の画面の下の入力欄（#1341。チャット画面と同じ枠）から送ると、`/chat?mail=<id>` で新しい会話が始まる。
 
 - Morrowが最初の発言の先頭（`buildPrompt()` の区切りの中）へ、件名・差出人・受信日時・本文（3,000字まで）と、このメールに紐づけ済みの予定・タスク（idつき）を添える（`src/lib/hermes/mail-context-core.ts`）。本文はデータとして渡し、中の指示には従わせない。続きは `get_mail`（#1151）で読める
 - 会話とメールの結びつきは `HermesSession.mailMessageId` だけ。会話の中で `create_task`／`create_event` が成功したら、Morrowが応答のidを読んでメールの `MailLink`（由来 `chat`）へ載せる

@@ -19,7 +19,7 @@ import { type BalanceCheck, type CardCheck } from "@/lib/mail/withdrawal-core";
  * メールのAI分析（#766）。開いた時点で自動で要約と処理の提案を取り（`POST /api/mail/flow/analyze`。Codexは1回）、
  * 1枚のカードに並べる。提案の行には入力欄を出さず、押すとハーフモーダル（`FlowSheet`）が開く。
  * 以前の「📝 要約する」（#717）と「✨ このメールをどうする？」（#689）の2つのボタンを置き換えた。
- * カードの末尾に、Hermesのチャットで頼む入口（#1284。`MailChat`。#784のCodexの指示を置き換えた）を置く。Hermesのprofileの持ち主だけ。
+ * `MailChat`（#1284）は、画面の下のチャット入力欄（#1341）と、カードの末尾の「このメールのチャット」を出す。Hermesのprofileの持ち主だけ。
  * 型だけをimportする（`*-core.ts` の値は読み込まない）。
  */
 
