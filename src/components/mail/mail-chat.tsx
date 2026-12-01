@@ -1,33 +1,31 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 
+import { ChatComposer } from "@/components/hermes/chat-composer";
 import type { SessionSummary } from "@/lib/hermes/contract";
 import { saveMailChatDraft } from "@/lib/hermes/mail-chat-draft";
 import { lastActiveLabel, sessionLabel } from "@/lib/hermes/session-list-view";
 import { orderChatExamples } from "@/lib/mail/chat-examples";
+import { MAIL_COMPOSER_SLOT_ID } from "@/lib/mail/composer-slot";
 
 /**
- * メールについてHermesのチャットで頼む（#1284。#784のCodexのその場の指示を置き換えた）。「AIの分析」カードの末尾に置く。
+ * メールについてHermesのチャットで頼む（#1284。#784のCodexのその場の指示を置き換えた）。
  *
+ * - 入力欄はチャット画面と同じ枠（`ChatComposer`）を、本文の画面の下の置き場へ浮かせて出す（#1341）。
+ *   頼み方の候補は、入力欄を使っている間だけその上に出す
  * - 送ると頼みごとを端末に控え（`mail-chat-draft.ts`。URLに本文を載せない）、`/chat?mail=<id>` へ移る。チャット画面が
  *   新しい会話として自動で送り、サーバーがメールの件名・本文・紐づけ済みの予定・タスクを添えてメールへ結ぶ
- * - 下に「このメールのチャット」（`GET /api/hermes/sessions?mail=<id>`）を並べ、押すとその会話を続きから開く
+ * - 「AIの分析」カードの末尾には「このメールのチャット」（`GET /api/hermes/sessions?mail=<id>`）を並べ、押すとその会話を続きから開く
  * - Hermesのprofileの持ち主だけに出す（呼び出し側が決める）
  */
-
-/** 入力の上限（チャット画面の入力欄と同じ）。 */
-const INPUT_MAX = 4000;
 
 type SessionsState = { status: "loading" } | { status: "ok"; sessions: SessionSummary[]; loadedAt: number } | { status: "error"; message: string };
 
 export function MailChat({ id, kinds }: { id: string; kinds: readonly string[] }) {
-  const router = useRouter();
-  const [input, setInput] = useState("");
-  const [moving, setMoving] = useState(false);
   const [sessions, setSessions] = useState<SessionsState>({ status: "loading" });
 
   useEffect(() => {
@@ -46,82 +44,14 @@ export function MailChat({ id, kinds }: { id: string; kinds: readonly string[] }
     return () => controller.abort();
   }, [id]);
 
-  function start(text: string) {
-    const message = text.trim();
-    if (message === "" || moving) return;
-    setMoving(true);
-    saveMailChatDraft(id, message);
-    router.push(`/chat?mail=${encodeURIComponent(id)}`);
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    start(input);
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // Ctrl/⌘+Enterで送る（Enterだけは改行。変換中は何もしない）
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      start(input);
-    }
-  }
-
-  const examples = orderChatExamples(kinds);
   const past = sessions.status === "ok" ? sessions.sessions : [];
 
   return (
-    <div className="border-t border-border pt-2">
-      <p className="mb-1.5 text-[0.6875rem] text-muted">💬 このメールについてチャットで頼む</p>
-
-      {/* 折り返さず1行の横スクロール。右端をフェードさせて続きがあることを示す（#1138） */}
-      <div
-        aria-label="頼み方の候補"
-        className="mb-2 flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1 [-webkit-mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] [mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {examples.map((example) => (
-          <button
-            key={example}
-            type="button"
-            disabled={moving}
-            onClick={() => start(example)}
-            className="shrink-0 whitespace-nowrap rounded-full border border-border bg-background px-2.5 py-1 text-[0.6875rem] transition-colors hover:bg-rail-active disabled:opacity-50"
-          >
-            {example}
-          </button>
-        ))}
-      </div>
-
-      <form onSubmit={submit} className="flex items-end gap-1.5">
-        <label className="sr-only" htmlFor={`mail-chat-${id}`}>
-          このメールについて頼みたいこと
-        </label>
-        <textarea
-          id={`mail-chat-${id}`}
-          rows={1}
-          maxLength={INPUT_MAX}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="頼みたいことを書く…"
-          // 入力文字は16px（iOSの自動拡大を避ける下限。globals.css）のまま、プレースホルダーだけ小さくする（#1138）
-          className="field-sizing-content max-h-40 min-h-9 flex-1 resize-none rounded-[10px] border border-border bg-background px-2.5 py-2 text-sm placeholder:text-xs"
-        />
-        <button
-          type="submit"
-          disabled={moving || input.trim() === ""}
-          className="inline-flex shrink-0 items-center gap-1 rounded-[10px] bg-accent px-3.5 py-2 text-xs font-bold text-accent-foreground disabled:opacity-50"
-        >
-          {moving && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}
-          チャットで送る →
-        </button>
-      </form>
-      <p className="mt-1.5 text-[0.6875rem] text-muted">
-        送るとチャット画面へ移り、このメールについての会話として続きます。会話で作ったタスク・予定はこのメールに紐づきます。
-      </p>
+    <>
+      <MailChatComposer id={id} kinds={kinds} />
 
       {(sessions.status === "error" || past.length > 0) && (
-        <div className="mt-3">
+        <div className="border-t border-border pt-2">
           <p className="mb-1.5 text-[0.6875rem] text-muted">🗂 このメールのチャット</p>
           {sessions.status === "error" ? (
             <p className="text-[0.6875rem] text-muted">{sessions.message}</p>
@@ -147,6 +77,82 @@ export function MailChat({ id, kinds }: { id: string; kinds: readonly string[] }
           )}
         </div>
       )}
+    </>
+  );
+}
+
+const subscribeNothing = () => () => {};
+const findSlot = () => document.getElementById(MAIL_COMPOSER_SLOT_ID);
+
+/** 置き場の親に入力欄の高さを伝え、本文の末尾が隠れないだけ下を空けさせる（`globals.css` の `.mail-detail`）。 */
+function reserveComposerSpace(height: number) {
+  const screen = findSlot()?.parentElement;
+  if (!screen) return;
+  screen.style.setProperty("--mail-composer-height", `${height}px`);
+  screen.dataset.composer = "";
+}
+
+function clearComposerSpace() {
+  const screen = findSlot()?.parentElement;
+  if (!screen) return;
+  screen.style.removeProperty("--mail-composer-height");
+  delete screen.dataset.composer;
+}
+
+/** 画面の下の入力欄。 */
+function MailChatComposer({ id, kinds }: { id: string; kinds: readonly string[] }) {
+  const router = useRouter();
+  const slot = useSyncExternalStore(subscribeNothing, findSlot, () => null);
+  const [input, setInput] = useState("");
+  const [moving, setMoving] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => clearComposerSpace, []);
+
+  function start(text: string) {
+    const message = text.trim();
+    if (message === "" || moving) return;
+    setMoving(true);
+    saveMailChatDraft(id, message);
+    router.push(`/chat?mail=${encodeURIComponent(id)}`);
+  }
+
+  if (!slot) return null;
+
+  const examples = focused ? (
+    // 折り返さず1行の横スクロール。右端をフェードさせて続きがあることを示す（#1138）
+    <div
+      aria-label="頼み方の候補"
+      className="pointer-events-auto mx-auto mb-2 flex max-w-[760px] gap-1.5 overflow-x-auto overscroll-x-contain pb-1 [-webkit-mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] [mask-image:linear-gradient(90deg,#000_calc(100%-1.75rem),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {orderChatExamples(kinds).map((example) => (
+        <button
+          key={example}
+          type="button"
+          disabled={moving}
+          // 押した時点で入力欄のフォーカスが外れると、click の前に候補が消える
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => start(example)}
+          className="shrink-0 whitespace-nowrap rounded-full border border-border bg-surface px-3 py-1.5 text-xs shadow-sm transition-colors hover:bg-rail-active disabled:opacity-50"
+        >
+          {example}
+        </button>
+      ))}
     </div>
+  ) : null;
+
+  return createPortal(
+    <ChatComposer
+      value={input}
+      onChange={setInput}
+      restoring={moving}
+      onSend={() => start(input)}
+      label="このメールについて頼みたいこと"
+      placeholder="このメールについて頼む…"
+      above={examples}
+      onFocusChange={setFocused}
+      onHeightChange={reserveComposerSpace}
+    />,
+    slot,
   );
 }
