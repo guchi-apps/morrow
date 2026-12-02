@@ -16,6 +16,7 @@ import { recordHermesTurnUsage } from "@/lib/hermes/record-usage";
 import type { RelayEvent } from "@/lib/hermes/stream-view";
 import { isAutoWriteTool, isProposeTool, knownToolKey, resultFailed } from "@/lib/hermes/tool-labels";
 import { sessionTitleFrom } from "@/lib/hermes/session-title";
+import { summarizeSessionTitleSoon } from "@/lib/hermes/session-summary";
 import { claimHermesSession, ownsHermesSession } from "@/lib/hermes/session-owner";
 import { registerTurn, releaseTurn } from "@/lib/hermes/turn-owners";
 import { expireTurnLog, registerTurnLog, TurnLog } from "@/lib/hermes/turn-pump";
@@ -326,6 +327,8 @@ async function pumpTurn(options: {
       expireTurnLog(turnId);
     }
     log.finish();
+    // 会話の題名を会話全体の要約へ付け直す（#1347）。待たない。中断・失敗の回は対象外
+    if (ending === "complete" && currentSessionId) summarizeSessionTitleSoon(user.id, currentSessionId);
     if (proposalsCreated > 0) await notifyPending(user.id, proposalsCreated);
     if (profileOwner && skillsStaged > 0) await notifySkillPending(user.id, skillsStaged);
     if (profileOwner && memoriesStaged > 0) await notifyMemoryPending(user.id, memoriesStaged);
