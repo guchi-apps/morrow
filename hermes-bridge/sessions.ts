@@ -60,3 +60,64 @@ export function createSessionLister(options: { url: string; token: string; timeo
     return { sessions };
   };
 }
+
+/**
+ * 会話の題名の書き換え（#1347）。Morrowが会話全体の要約を作ったあとに呼ぶ。
+ *
+ * Hermesの REST `PATCH /api/sessions/{id}`（`title`＋`request_id`＋`expected_revision` が必須）で書く。`session.resume`
+ * は次のターンの `openSession()` と重なりうるので使わない。PATCHはHermes側で実行中のセッションの `mutation_lock`
+ * を取るので、ターンとの競合は版の照合に落ちる。版は直前の `GET /api/sessions/{id}`（`runtime_revision`）で読み、
+ * 競合（409）は1回だけ読み直して再試行する。**`source` が `morrow` のセッションだけ**書く。
+ */
+export type SessionTitler = (id: string, title: string) => Promise<"ok" | "not_found">;
+
+export const SESSION_TITLE_BRIDGE_MAX = 200;
+
+/** 題名として受け付ける文字列か（空・長すぎ・制御文字を含むものは断る）。 */
+export function isValidSessionTitle(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "" && value.length <= SESSION_TITLE_BRIDGE_MAX && !/[\u0000-\u001f\u007f]/.test(value);
+}
+
+export function createSessionTitler(options: { url: string; token: string; timeoutMs: number; fetchImpl?: typeof fetch; newRequestId?: () => string }): SessionTitler {
+  const doFetch = options.fetchImpl ?? fetch;
+  const newRequestId = options.newRequestId ?? (() => crypto.randomUUID());
+  const headers = { "x-hermes-session-token": options.token, accept: "application/json" };
+
+  async function readRevision(id: string): Promise<number | null> {
+    const response = await doFetch(new URL(`/api/sessions/${encodeURIComponent(id)}`, options.url), {
+      headers,
+      signal: AbortSignal.timeout(options.timeoutMs),
+    });
+    if (response.status === 404) return null;
+    const body: unknown = await response.json().catch(() => null);
+    if (response.status !== 200 || !isRecord(body)) throw new Error(`会話の取得に失敗した（HTTP ${response.status}）`);
+    if (body.source !== SESSION_SOURCE) return null;
+    const revision = body.runtime_revision;
+    if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 0) throw new Error("会話の版を読めない");
+    return revision;
+  }
+
+  async function patch(id: string, title: string, revision: number): Promise<number> {
+    const response = await doFetch(new URL(`/api/sessions/${encodeURIComponent(id)}`, options.url), {
+      method: "PATCH",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ title, request_id: newRequestId(), expected_revision: revision }),
+      signal: AbortSignal.timeout(options.timeoutMs),
+    });
+    await response.arrayBuffer().catch(() => undefined);
+    return response.status;
+  }
+
+  return async (id, title) => {
+    if (!isPathSafeSessionId(id) || !isValidSessionTitle(title)) throw new Error("題名の指定が不正");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const revision = await readRevision(id);
+      if (revision === null) return "not_found";
+      const status = await patch(id, title.trim(), revision);
+      if (status === 200) return "ok";
+      if (status === 404) return "not_found";
+      if (status !== 409) throw new Error(`題名の書き換えに失敗した（HTTP ${status}）`);
+    }
+    throw new Error("題名の書き換えが競合し続けた");
+  };
+}
