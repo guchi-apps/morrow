@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, CircleAlert, Loader2 } from "lucide-react";
+import { Check, CircleAlert, Loader2, Mail } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
@@ -29,13 +30,27 @@ type Props = {
   onRetry?: (retry: { text: string; risky: boolean }) => void;
   /** 道具の経過秒の基準になる現在時刻（1秒ごとに更新される。#1158）。 */
   now: number;
+  /** この会話が結ばれたメール（#1346）。最初の自分の発言にだけ渡し、添付風のカードを上に載せる。件名が取れなければ `subject` はnull。 */
+  mail?: { id: string; subject: string | null; from: string | null } | null;
 };
 
-export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now }: Props) {
+export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, mail }: Props) {
   switch (item.kind) {
     case "user":
       return (
         <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
+          {mail && (
+            <Link
+              href={`/mail/${encodeURIComponent(mail.id)}?back=/chat`}
+              className="flex max-w-full items-center gap-2.5 rounded-2xl rounded-br-sm border border-accent bg-accent-surface px-3 py-2 text-sm hover:opacity-80"
+            >
+              <Mail className="size-[18px] shrink-0 text-accent" aria-hidden="true" />
+              <span className="min-w-0">
+                <b className="block truncate">{mail.subject === null ? "メール" : mail.subject || "（件名なし）"}</b>
+                {mail.from && <small className="block truncate text-[11px] text-muted">{mail.from}</small>}
+              </span>
+            </Link>
+          )}
           {/* 送った画像（#1219）。再読み込み・履歴の復元では枚数だけの注記になる */}
           <SentImages srcs={item.imageSrcs} count={item.images} />
           {item.text && (
