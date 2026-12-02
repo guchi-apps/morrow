@@ -146,6 +146,15 @@ Hermesが作る「再利用できる手順（スキル）」は、**Morrowの画
 - **`skills.guard_agent_created` は有効にしていない**（既定の無効のまま）。有効にするかは、subpcで実Hermesを使った実測の後に決める
 - **保留はprofile単位で、利用者ごとに分けない**。そのため記憶・スキルの画面とAPI（一覧・承認・却下・削除・件数）は、環境変数 `HERMES_PROFILE_OWNER_EMAIL` のメールの利用者だけに開く（`src/lib/hermes/profile-owner.ts`。未設定は全員403。メニューにも出さない。#1181）。記憶・スキルの確認待ち通知（`hermes-memory`・`hermes-skill`）も持ち主のターンだけ送る。**チャット（`POST /api/hermes/turns`・実行中のターンの回答・承認・中断・受け直し〔`/api/hermes/turns/<id>/*`。#1188〕・会話一覧・履歴・`/chat` 画面）も同じ持ち主だけに開く**（会話の開始時に記憶が注入されるため。非所有者は403、画面は案内文のみ。左メニュー・下部タブの「チャット」の項目は隠していない。確認待ちの件数バッジは持ち主以外には出さない〔#1189〕）。手元で開くときは `.env.local` の `HERMES_PROFILE_OWNER_EMAIL` をログインする利用者のメールにする（`.env.local.example` の既定は開発用ダミーユーザー）。**GitHub変数 `HERMES_PROFILE_OWNER_EMAIL` の登録と、VPSのgateがこの変数名を受け付けるかの確認は人の作業**
 
+### チャット画面の確認カード（#1354）
+
+記憶・スキルの確認待ちは、`/chat` の会話の末尾にも出る。カードの中身は `/memory`・`/skills` と同じ `PendingCard`（確認チェックは毎回必須。同梱スキルの警告・差分もそのまま）で、承認・却下も同じ口。
+
+- 一覧は `GET /api/hermes/reviews`（持ち主のみ。片方が取れなければ `null`＋理由で、「無い」と混ぜない）。開いたとき・返答が終わったとき・アプリへ戻ったとき・回線が戻ったときに取り直す
+- 確認待ちは会話ごとではなくprofile全体なので、別の会話や自動の見直しで作られた案も出る。見直しが返答の後に作った案は、次の取り直しまで出ない
+- 押した結果は `router.refresh()` を使わずカードに出し、次の指示を送るまで残す（並びの計算は `src/lib/hermes/review-list.ts`）
+- ブリッジの変更は無い
+
 ### 手作業（人の作業。マージ後）
 
 1. subpcでブリッジを更新する（`scripts/update-hermes-bridge.sh`）。ブリッジの環境に `MORROW_HERMES_HOME=<morrow profileのパス>` を足して再起動（systemdのunitのEnvironment）
