@@ -8,6 +8,7 @@ import { createPortal } from "react-dom";
 import { HEADER_ICON_BUTTON, useHeaderSlot, useHeaderStatusSlot } from "@/components/chat/header-actions";
 import { ChatComposer } from "@/components/hermes/chat-composer";
 import { ChatItemView, elapsedText } from "@/components/hermes/chat-items";
+import { ChatReviews } from "@/components/hermes/chat-reviews";
 import { useImageAttachments } from "@/components/hermes/image-attach";
 import { ProposalCard } from "@/components/hermes/proposal-card";
 import { MailNotice } from "@/components/mail/mail-notice";
@@ -855,6 +856,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 {progress}
               </p>
             )}
+            {/* 記憶・スキルの確認待ち（#1354） */}
+            <ChatReviews running={busy} onLayout={keepLatestVisible} />
             <MailNotice notice={mailNotice} />
           </div>
         </div>
