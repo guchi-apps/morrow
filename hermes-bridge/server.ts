@@ -22,7 +22,7 @@ import { AideActionError, createAideControl, probeAideHealth, readRegisteredRedi
 import { authorize, parseAllowedIps } from "./auth.ts";
 import { connectHermes, type HermesLink } from "./hermes-link.ts";
 import { createHistoryReader, HistoryNotFoundError, type HistoryReader } from "./history.ts";
-import { createSessionLister, type SessionLister } from "./sessions.ts";
+import { createSessionLister, createSessionTitler, isValidSessionTitle, type SessionLister, type SessionTitler } from "./sessions.ts";
 import { createMemoryStore, MemoryConflictError, MemoryNotFoundError, MemoryRejectedError, type MemoryStore } from "./memory.ts";
 import { createSkillStore, SkillNotFoundError, SkillRejectedError, type SkillStore } from "./skills.ts";
 import { TurnLimiter } from "./limits.ts";
@@ -47,6 +47,8 @@ export interface BridgeOptions {
   history?: HistoryReader;
   /** 会話の一覧を読む関数（#1156。テストでは差し替える）。未指定なら一覧は503。 */
   sessions?: SessionLister;
+  /** 会話の題名を書き換える関数（#1347。テストでは差し替える）。未指定なら題名変更は503。 */
+  titler?: SessionTitler;
   /** Hermesが作るスキルの確認・承認（#1154。テストでは差し替える）。未指定ならスキルの口は503。 */
   skills?: SkillStore;
   /** 記憶の確認・承認（#1155）。 */
@@ -337,6 +339,22 @@ export function createBridgeServer(options: BridgeOptions): Server {
     }
   }
 
+  /** `PUT /sessions/<id>/title`（#1347）。Morrowが作った会話全体の要約を題名にする。 */
+  async function handleSessionTitle(req: IncomingMessage, res: ServerResponse, sessionId: string): Promise<void> {
+    if (!isPathSafeSessionId(sessionId)) return sendError(res, 400, "bad_request");
+    const body = await readJson(req);
+    if (!body || !isValidSessionTitle(body.title)) return sendError(res, 400, "bad_request");
+    if (!options.titler) return sendError(res, 503, "hermes_down");
+    try {
+      const outcome = await options.titler(sessionId, body.title);
+      if (outcome === "not_found") return sendError(res, 404, "no_session");
+      sendJson(res, 200, { ok: true });
+    } catch (error) {
+      console.error("[morrow-hermes-bridge] 題名の書き換えに失敗した", error instanceof Error ? error.message : error);
+      sendError(res, 503, "hermes_down");
+    }
+  }
+
   /** スキルの口（#1154）。保留の一覧・承認・却下、登録済みの一覧・削除。 */
   async function handleSkills(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> {
     const pendingAction = /^\/skills\/pending\/([0-9a-f]{8})\/(approve|discard)$/.exec(pathname);
@@ -446,6 +464,16 @@ export function createBridgeServer(options: BridgeOptions): Server {
         }
         return handleHistory(res, sessionId, url.searchParams.get("limit"));
       }
+      const titleMatch = /^\/sessions\/([^/]+)\/title$/.exec(url.pathname);
+      if (req.method === "PUT" && titleMatch) {
+        let sessionId: string;
+        try {
+          sessionId = decodeURIComponent(titleMatch[1]);
+        } catch {
+          return sendError(res, 400, "bad_request");
+        }
+        return handleSessionTitle(req, res, sessionId);
+      }
       const match = /^\/turns\/([\w-]{1,64})\/(approval|interrupt|clarify)$/.exec(url.pathname);
       if (req.method === "POST" && match) return handleTurnAction(req, res, match[1], match[2] as "approval" | "interrupt" | "clarify");
       sendJson(res, 404, { error: "not_found" });
@@ -484,6 +512,7 @@ function main(): void {
     }),
     history: createHistoryReader({ url: hermesUrl, token: hermesToken, timeoutMs: 5_000 }),
     sessions: createSessionLister({ url: hermesUrl, token: hermesToken, timeoutMs: 5_000 }),
+    titler: createSessionTitler({ url: hermesUrl, token: hermesToken, timeoutMs: 5_000 }),
     // スキルの確認・承認（#1154）。profileのディレクトリが分からなければ立てない（口は503）
     skills: process.env.MORROW_HERMES_HOME
       ? createSkillStore({ hermesHome: process.env.MORROW_HERMES_HOME, connect: () => connectHermes({ url: hermesUrl, token: hermesToken, timeoutMs: 3_000 }) })

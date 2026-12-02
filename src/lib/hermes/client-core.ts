@@ -200,7 +200,7 @@ export function createHermesClient(config: HermesClientConfig) {
    */
   async function request(
     path: string,
-    init: { method: "GET" | "POST" | "DELETE"; body?: unknown; signal?: AbortSignal; timeoutMs?: number },
+    init: { method: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; signal?: AbortSignal; timeoutMs?: number },
   ): Promise<Response> {
     if (!config.baseUrl || !config.token) {
       throw new HermesError("not_configured", "HERMES_BRIDGE_URL または MORROW_HERMES_BRIDGE_TOKEN が未設定");
@@ -325,6 +325,16 @@ export function createHermesClient(config: HermesClientConfig) {
       const parsed = parseSessionList(await response.json().catch(() => null));
       if (!parsed) throw new HermesError("bad_response", "ブリッジの会話一覧の形が不正");
       return parsed.sessions;
+    },
+
+    /**
+     * 会話の題名を書き換える（#1347。会話全体の要約）。Morrowのセッションでないid・消えたidは `no_session`。
+     * 古いブリッジ（この口が無い）は `bridge_outdated`。
+     */
+    async setSessionTitle(sessionId: string, title: string, options: { signal?: AbortSignal } = {}): Promise<void> {
+      if (!isPathSafeSessionId(sessionId)) throw new HermesError("bad_request", "セッションidの形が正しくない");
+      const response = await request(`/sessions/${encodeURIComponent(sessionId)}/title`, { method: "PUT", body: { title }, signal: options.signal });
+      if (!response.ok) throw await failureOf(response);
     },
 
     /** 承認待ちのスキル（#1154）。古い順。ブリッジが期限切れ（7日）を消してから返す。 */

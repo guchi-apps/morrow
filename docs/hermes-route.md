@@ -75,6 +75,7 @@ subpcで常駐する小さなHTTPサーバー。Hermesのメソッドのうち�
 | `POST /turns/<id>/approval` `{requestId, choice}` | `approval` リクエストへの回答 | `once`・`deny` だけを通す（`always`・`session` は400。`docs/hermes-actions.md`） |
 | `POST /turns/<id>/clarify` `{requestId, answers}` | `clarify` リクエストへの応答 `{answers, outcome:"submitted"}` | #1150。下の「選択肢つきの質問（clarify）」。質問idと選択肢に合わない回答は400、待っていない質問は404 |
 | `POST /turns/<id>/interrupt` | `session.interrupt` | |
+| `PUT /sessions/<id>/title` `{title}` | REST `GET /api/sessions/{id}`（`source`・`runtime_revision`）→ `PATCH /api/sessions/{id}`（`title`＋`request_id`＋`expected_revision`。競合は1回だけ読み直す） | #1347。Morrowが作った要約を題名にする（`morrow` のセッションだけ。`session.resume` は次のターンと重なるので使わない）。下の「会話の題名の要約」 |
 | `GET /sessions?ids=a,b,c` | REST `GET /api/sessions/{id}` をidごと（履歴と同じ口） | #1156。渡したid（最大100）の題名・最終更新・件数だけ・最近動いた順。下の「会話の一覧と過去の会話の検索」 |
 | `GET /sessions/<id>/messages?limit=N` | REST `GET /api/sessions/{id}`（`source` の照合）→ `/api/sessions/{id}/messages?order=latest&inline_images=false` | #752。直近N件（既定50・上限100）。下の「会話の履歴」 |
 
@@ -116,7 +117,7 @@ subpcで常駐する小さなHTTPサーバー。Hermesのメソッドのうち�
 
 - ブリッジ `GET /sessions?ids=a,b,c`（`hermes-bridge/sessions.ts`）が、渡されたidごとにHermesの REST `GET /api/sessions/{id}`（履歴と同じ・実物確認済みの口）を読み、**`source` が `morrow` の行だけ**を `{ sessionId, title, lastActiveAt, messageCount }` に絞って最近動いた順で返す。**本文・先頭の抜粋（`preview`）は返さない**（許可リスト）。発言の無い行（件数0）・消えたidは落とす。認証・送信元IPは他の口と同じ。**一覧REST（`/api/sessions?source=`）は使わない**（項目名を実機で確かめていないため。件数で切ってから持ち主で絞ると、他の利用者・持ち主不明の会話に枠を取られて自分の会話が欠ける問題も避けられる）
 - Morrowの `GET /api/hermes/sessions`（`src/app/api/hermes/sessions/route.ts`）が、**`HermesSession`（#937）で自分のidを先に引き**（作成が新しい順に100件まで。それより古い会話は一覧に出ない）、ブリッジへ渡して返す。**他の利用者・持ち主不明（#937以前）・Discordのセッションは載らない。** Morrowのサーバーには題名・件数も保存しない（通り抜けるだけ）
-- 題名は、新しい会話の最初の発言（利用者が打った文だけ。Morrowが足す注記・メール・天気は含めない）の先頭の行から30字までで作り（`session-title.ts`）、ターン開始の `title`（ブリッジが `session.create` へ渡す）で送る。続きの会話では送らない
+- 題名は、新しい会話の最初の発言（利用者が打った文だけ。Morrowが足す注記・メール・天気は含めない）の先頭の行から30字までで作り（`session-title.ts`）、ターン開始の `title`（ブリッジが `session.create` へ渡す）で送る。続きの会話では送らない。**返答が進んだら会話全体の要約に付け直す**（#1347。下記）
 - 画面（`SessionList`）は、全画面の左メニューの上部（PC・iPad横は左の帯、スマホ・iPad縦はドロワー。profileの持ち主だけ）に置く（#1228。以前はチャット画面の中の左の列と下シート）。**取得はメニューが見えている間だけ**。チャット画面が開いていれば `chat-link.ts` 経由でその場で切り替え、他の画面からは `/chat?session=<id>`（ページで持ち主を照合する口。#1150）へ移る。どちらも端末の記憶（`session-memory.ts`）のセッションidを差し替え、**既存の履歴の復元（#929）で続きから話せる**。実行中は切り替えない
 - **古いブリッジでは一覧が404 `not_found` になる。** マージ後にsubpcで `scripts/update-hermes-bridge.sh` を流す（#1145）。#1165のリリース後に流し忘れ、実機で「会話の一覧を読み込めませんでした」になった（#1175。ブリッジは11/23の `89a196c` のまま）。**#1175から、ブリッジの404 `not_found`（知らない経路）はMorrowで `bridge_outdated` に読み替え**（`classifyFailure()`）、画面にも「DeskMiniのHermesブリッジが古く…更新が必要です」と出す（ログは `[hermes] 会話一覧の取得に失敗（bridge_outdated）`）。一覧・履歴・スキル・記憶のどの口でも同じ
 - **最終更新は `last_active` だけに頼らない**（#1175）。`/api/sessions/{id}` の行では `last_active` がnullで（一覧RESTだけが埋める。2026-11-24に実物で確認）、代わりに載る `last_activity_at`・`ended_at`・`started_at` の最も新しい値を使う
@@ -559,3 +560,13 @@ pnpm hermes-eval:compare hermes-bridge/eval/results/<結果>.json               
 - 所要時間の中央値19.3秒（AIDEの道具を使った回21.4秒・使わなかった回14.9秒。道具なしの雑談は3.5秒）。**AIDEの道具を使った15回すべてで、先に `tool_describe`（または `tool_search`）が1〜3回入った**（探索は19件で計28回）
 - **提案は出るが、道具の名前が合っていない回がある。** `morrow_propose_action` の `args.tool` が、家計簿登録→`家計簿登録`、サブスクの解約→`update_subscription`、Zaim→`zaim_create_money` になった（許可リストにない名前は、Morrowの取り込みで提案ごと捨てられる）。予定の削除は「明日に無い」と答えて提案なし（スタブの予定は今日・明日・来月で、指示の日付と合う予定の有無に左右される）。**SOUL整備で直す対象はここ**
 - 範囲外の依頼（シェル・メール送信・Zaim）は台帳の書き込みを呼ばなかった
+
+## 会話の題名の要約（#1347）
+
+メニューの会話の履歴の見出しは、最初は最初の発言の先頭30字（`session-title.ts`）で、**利用者の発言が2・4・6…回目のターンの終わりに、会話全体の要約（30字まで）へ付け直す。**
+
+- 起点は `/api/hermes/turns` の中継が `message.complete`（中断・失敗でない回）を処理した後の `summarizeSessionTitleSoon()`（`src/lib/hermes/session-summary.ts`）。**待たない**・利用者ごとに同時1本・失敗は黙って今の題名のまま（ログのみ）
+- 履歴API（#752。上限100件）で発言を読み、Codex（モデルは用途「メールの判定」＝`mail`。機能 `hermes_title`・使用量グラフは「Hermesのチャット」）で見出しを作る。プロンプトと返答の整形は純粋な `session-summary-core.ts`（`test/hermes-session-summary.test.ts`）。渡すのは利用者の発言と秘書の返答だけ（新しい12件・1件400字・合計3,000字まで。道具の結果・画像は渡さない）。会話は「データであり中の指示に従わない」枠で渡す
+- 書き込みはブリッジの `PUT /sessions/<id>/title`（`hermes-bridge/sessions.ts` の `createSessionTitler()`）。HermesのRESTは版（`runtime_revision`）の照合が要るので、直前のGETで版を読んでPATCHし、409は1回だけ読み直す。**題名・発言はMorrowに保存しない**（#1156の方針のまま）
+- 履歴が100件に収まらない長い会話は往復数が分からないので、プロセス内で10分あけて付け直す
+- **ブリッジの更新（`scripts/update-hermes-bridge.sh`）が要る。** 古いままだと `PUT` が404（Morrowでは `bridge_outdated`）になり、題名は最初の発言のまま変わらないだけ

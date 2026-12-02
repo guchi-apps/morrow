@@ -1,7 +1,6 @@
 "use client";
 
-import { Loader2, Mail, Plus } from "lucide-react";
-import Link from "next/link";
+import { Loader2, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
@@ -255,6 +254,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     event.preventDefault();
     router.push(href);
   }
+  // メールに結ばれた会話では、最初の自分の発言にメールの添付カードを載せる（#1346）
+  const firstUserId = chat.items.find((item) => item.kind === "user")?.id;
   const busy = sending || chat.running;
   const sendBlocked = busy || restoring;
 
@@ -789,24 +790,6 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
 
       {aideDown && aide && <AideAlert health={aide} onHealth={setAide} />}
 
-      {mailBand && (
-        <div className="flex items-center gap-2 border-b border-border bg-accent-surface px-4 py-2 text-xs lg:px-7">
-          <Mail className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
-          <p className="min-w-0 flex-1 truncate">
-            <b>このメールについての会話</b>
-            {mailBand.subject !== null && (
-              <span className="text-muted">
-                　{mailBand.subject || "（件名なし）"}
-                {mailBand.from ? ` · ${mailBand.from}` : ""}
-              </span>
-            )}
-          </p>
-          <Link href={`/mail/${encodeURIComponent(mailBand.id)}?back=/chat`} className="shrink-0 text-accent hover:underline">
-            メールを開く ›
-          </Link>
-        </div>
-      )}
-
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
@@ -863,6 +846,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 onProposalChange={onProposalChange}
                 onRetry={item.id === retryItemId ? onRetry : undefined}
                 now={now}
+                mail={item.id === firstUserId ? mailBand : null}
               />
             ))}
             {progress && (
