@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 
 import { ChatComposer } from "@/components/hermes/chat-composer";
 import type { SessionSummary } from "@/lib/hermes/contract";
-import { saveMailChatDraft } from "@/lib/hermes/mail-chat-draft";
+import { saveMailChatDraft, type MailDraftHeader } from "@/lib/hermes/mail-chat-draft";
 import { lastActiveLabel, sessionLabel } from "@/lib/hermes/session-list-view";
 import { orderChatExamples } from "@/lib/mail/chat-examples";
 import { MAIL_COMPOSER_SLOT_ID } from "@/lib/mail/composer-slot";
@@ -25,7 +25,7 @@ import { MAIL_COMPOSER_SLOT_ID } from "@/lib/mail/composer-slot";
 
 type SessionsState = { status: "loading" } | { status: "ok"; sessions: SessionSummary[]; loadedAt: number } | { status: "error"; message: string };
 
-export function MailChat({ id, kinds }: { id: string; kinds: readonly string[] }) {
+export function MailChat({ id, header, kinds }: { id: string; header: MailDraftHeader; kinds: readonly string[] }) {
   const [sessions, setSessions] = useState<SessionsState>({ status: "loading" });
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export function MailChat({ id, kinds }: { id: string; kinds: readonly string[] }
 
   return (
     <>
-      <MailChatComposer id={id} kinds={kinds} />
+      <MailChatComposer id={id} header={header} kinds={kinds} />
 
       {(sessions.status === "error" || past.length > 0) && (
         <div className="border-t border-border pt-2">
@@ -100,7 +100,7 @@ function clearComposerSpace() {
 }
 
 /** 画面の下の入力欄。 */
-function MailChatComposer({ id, kinds }: { id: string; kinds: readonly string[] }) {
+function MailChatComposer({ id, header, kinds }: { id: string; header: MailDraftHeader; kinds: readonly string[] }) {
   const router = useRouter();
   const slot = useSyncExternalStore(subscribeNothing, findSlot, () => null);
   const [input, setInput] = useState("");
@@ -113,7 +113,7 @@ function MailChatComposer({ id, kinds }: { id: string; kinds: readonly string[] 
     const message = text.trim();
     if (message === "" || moving) return;
     setMoving(true);
-    saveMailChatDraft(id, message);
+    saveMailChatDraft(id, message, header);
     router.push(`/chat?mail=${encodeURIComponent(id)}`);
   }
 

@@ -7,6 +7,7 @@ import { parseSseBlockOf } from "@/lib/hermes/sse";
 import {
   addNotice,
   addNoticeOnce,
+  removeNotice,
   answerApproval,
   applyEvent,
   applyEventAt,
@@ -433,6 +434,27 @@ describe("進捗・使用量・再送（#1158）", () => {
     const state = addNotice(startTurn(initialChatState, "x"), "error", "切れた");
     const notice = state.items.at(-1);
     assert.ok(notice?.kind === "notice" && notice.retry === undefined);
+  });
+});
+
+describe("お知らせの重複（#1357）", () => {
+  it("同じ文面のお知らせは1つにし、末尾へ出し直す", () => {
+    let state = addNoticeOnce(initialChatState, "error", "届いていません");
+    state = addNotice(state, "info", "別");
+    state = addNoticeOnce(state, "error", "届いていません");
+    assert.deepEqual(
+      state.items.map((item) => (item.kind === "notice" ? item.text : item.kind)),
+      ["別", "届いていません"],
+    );
+  });
+
+  it("removeNotice は同じ文面だけを外し、無ければ状態をそのまま返す", () => {
+    const state = addNotice(addNotice(initialChatState, "error", "a"), "info", "b");
+    assert.equal(removeNotice(state, "x"), state);
+    assert.deepEqual(
+      removeNotice(state, "a").items.map((item) => (item.kind === "notice" ? item.text : item.kind)),
+      ["b"],
+    );
   });
 });
 

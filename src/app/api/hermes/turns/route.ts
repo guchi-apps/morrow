@@ -118,26 +118,28 @@ export async function POST(request: Request) {
     issueUrls = uploaded.urls;
   }
 
-  // メール本文の画面から始めた会話（#1284）。新しい会話の最初の発言だけに添える。読めなければ始めない（メールの無い会話にしない）
+  // メール本文の画面から始めた会話（#1284）。新しい会話の最初の発言だけに添える
   const startMail = !continuing && typeof mailId === "string" ? mailId : null;
-  let mailContext: { prompt: string; label: string } | null = null;
-  if (startMail) {
-    const context = await mailContextFor(user, startMail);
-    if (!context.ok) {
-      lastStarts.delete(user.id);
-      return NextResponse.json({ error: context.message, kind: "invalid" }, { status: 502 });
-    }
-    mailContext = context;
+  // 前準備は互いに依存しないので並行して進める（#1356）。
+  // - 前の発言以降に実行・取り下げされた提案は、先頭に付けてHermesへ伝える（送れたら伝達済みにする）
+  // - 天気について聞く指示なら、現在地（無ければ自宅）の予報を添える（#930。失敗してもターンは止めない）
+  // - 予定・タスクなど今日の状態を聞く指示なら、取得済みの値を添える（#1149。同じ会話・同じ日は一度だけ。失敗してもターンは止めない）
+  const [mail, continuingMail, notes, weatherContext, todayContext] = await Promise.all([
+    startMail ? mailContextFor(user, startMail) : null,
+    continuing ? mailOfSession(user.id, continuing) : null,
+    continuing ? pendingHermesNotes(user.id, continuing) : { text: "", ids: [] as string[] },
+    weatherContextFor(user.id, text, parseChatLocation(body?.location)),
+    todayContextFor(user.id, continuing, text),
+  ]);
+  // メールが読めなければ会話を始めない（メールの無い会話にしない）
+  if (mail && !mail.ok) {
+    lastStarts.delete(user.id);
+    return NextResponse.json({ error: mail.message, kind: "invalid" }, { status: 502 });
   }
+  const mailContext = mail?.ok ? mail : null;
   // 予定・タスクを作ったときに紐づけるメール（続きの会話は、結ばれていれば）
-  const linkedMail = startMail ?? (continuing ? await mailOfSession(user.id, continuing) : null);
+  const linkedMail = startMail ?? continuingMail;
 
-  // 前の発言以降に実行・取り下げされた提案を、先頭に付けてHermesへ伝える（送れたら伝達済みにする）
-  const notes = continuing ? await pendingHermesNotes(user.id, continuing) : { text: "", ids: [] };
-  // 天気について聞く指示なら、現在地（無ければ自宅）の予報を添える（#930。失敗してもターンは止めない）
-  const weatherContext = await weatherContextFor(user.id, text, parseChatLocation(body?.location));
-  // 予定・タスクなど今日の状態を聞く指示なら、取得済みの値を添える（#1149。同じ会話・同じ日は一度だけ。失敗してもターンは止めない）
-  const todayContext = await todayContextFor(user.id, continuing, text);
   const prompt = buildPrompt(
     [mailContext?.prompt, notes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
     text,
@@ -145,7 +147,14 @@ export async function POST(request: Request) {
 
   let events: AsyncGenerator<BridgeEvent>;
   try {
-    events = await (await hermesClient()).startTurn({
+    const client = await hermesClient();
+    // 準備の間に画面が中断した（止める・新しい会話・画面離脱）。指示をHermesへ送らずに終える（#1356）。
+    // 画面は文を入力欄へ戻すので、ここで送ると同じ指示が2回会話に載る
+    if (request.signal.aborted) {
+      lastStarts.delete(user.id);
+      return new Response(null, { status: 499 });
+    }
+    events = await client.startTurn({
       ...(continuing ? { sessionId: continuing } : { ...(sessionTitleFrom(text) ? { title: sessionTitleFrom(text) } : {}) }),
       text: prompt,
       ...(images.length > 0 ? { images } : {}),
