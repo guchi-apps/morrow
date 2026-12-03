@@ -176,6 +176,11 @@ AIDEのメールの道具（`search_mail`・`get_mail`）は読み取り専用�
 - `HERMES_PROPOSAL_TOOLS`・`HERMES_WRITE_TOOLS`（AIDEへ呼ぶ道具の表）には入れない。ゴミ箱・削除・送信は対象外
 - 反映（人の作業）: `SOUL.md` の反映と `scripts/update-hermes-bridge.sh`（提案の道具の説明文）。`docs/hermes-route.md`「SOUL.mdの反映」
 
+## 定期実行の登録（#1363。AIDEの道具ではない）
+
+提案 `{ tool: "create_schedule", args: { title, prompt, days, time } }` を確認カードで承認すると、MorrowのDB（`HermesSchedule`）へ登録する。
+`HERMES_PROPOSAL_TOOLS`・`HERMES_WRITE_TOOLS` には入れない。**無人の実行では読み取りだけを通し**、提案は保存しない（`docs/hermes-route.md`「定期実行」）。
+
 ## 取り消せない書き込みの提案と確認
 
 ### 流れ

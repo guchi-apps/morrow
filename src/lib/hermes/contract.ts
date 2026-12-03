@@ -198,6 +198,8 @@ export interface SessionSummary {
   messageCount: number;
   /** メール本文の画面から始めた会話（#1284）のメールID。Morrowの `/api/hermes/sessions` が添える（ブリッジは返さない）。 */
   mailId?: string;
+  /** 定期実行（#1363）が始めた会話。Morrowの `/api/hermes/sessions` が添える。 */
+  scheduled?: boolean;
 }
 
 export interface SessionListBody {

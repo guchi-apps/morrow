@@ -75,6 +75,11 @@ const KNOWN_ALIASES: readonly (readonly [string, string])[] = [
   ...LEGACY_TOOL_NAME_ENTRIES.filter(([, current]) => current in KNOWN),
 ].sort((a, b) => b[0].length - a[0].length);
 
+/** 読み取りと分かっている道具の名前。無人の定期実行（#1363）が通してよい一覧。 */
+export function readToolKeys(): readonly string[] {
+  return Object.keys(READ_LABELS);
+}
+
 export const PROPOSE_TOOL_SUFFIX = /(^|_)morrow_propose_action$/;
 
 /** Hermesは名前に `mcp_<サーバー>_` を付けることがあるので、既知の名前を末尾で照合する。知らなければ null。 */

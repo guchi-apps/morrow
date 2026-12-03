@@ -8,6 +8,7 @@ import { HermesError } from "@/lib/hermes/client-core";
 import { SESSION_LIST_MAX_LIMIT } from "@/lib/hermes/contract";
 import { describeHermesError } from "@/lib/hermes/errors";
 import { mailIdsOfSessions, sessionsOfMail } from "@/lib/hermes/mail-context";
+import { scheduledSessionIds } from "@/lib/hermes/schedule-store";
 import { isMailMessageId } from "@/lib/mail/contract";
 
 /**
@@ -43,8 +44,18 @@ export async function GET(request: Request) {
       select: { sessionId: true },
     });
     const ids = owned.map((row) => row.sessionId);
-    const [sessions, mailIds] = await Promise.all([(await hermesClient()).listSessions(ids), mailIdsOfSessions(user.id, ids).catch(() => new Map<string, string>())]);
-    return NextResponse.json({ sessions: sessions.map((session) => (mailIds.has(session.sessionId) ? { ...session, mailId: mailIds.get(session.sessionId) } : session)) });
+    const [sessions, mailIds, scheduled] = await Promise.all([
+      (await hermesClient()).listSessions(ids),
+      mailIdsOfSessions(user.id, ids).catch(() => new Map<string, string>()),
+      scheduledSessionIds(user.id, ids).catch(() => new Set<string>()),
+    ]);
+    return NextResponse.json({
+      sessions: sessions.map((session) => ({
+        ...session,
+        ...(mailIds.has(session.sessionId) ? { mailId: mailIds.get(session.sessionId) } : {}),
+        ...(scheduled.has(session.sessionId) ? { scheduled: true } : {}),
+      })),
+    });
   } catch (error) {
     const kind = error instanceof HermesError ? error.kind : "unreachable";
     console.warn(`[hermes] 会話一覧の取得に失敗（${kind}）`, error instanceof Error ? error.message : String(error));

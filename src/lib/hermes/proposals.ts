@@ -1,6 +1,8 @@
 import { Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
+import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
+import { createScheduleFromProposal } from "@/lib/hermes/schedule-store";
 import { callHermesWriteToolJson, connectedServerFor, McpCallError, previewDeleteEvent } from "@/lib/mcp/direct-call";
 
 import {
@@ -36,6 +38,7 @@ import { MAIL_FAILURE_MESSAGES, mailAccountKeyOf } from "@/lib/mail/contract";
  * - 引数（値）は承認待ち・実行中・結果不明の間だけ持つ。成功・取り下げ・期限切れ・確定した失敗で消す
  * - メールのアーカイブ（#1320）だけはAIDEの道具ではなく、メール画面と同じ `runMailAction()` で実行する。
  *   件名・差出人は保存せず、`withMails()` が表示のたびに持ち主を照合して引く
+ * - 定期実行の登録（#1363）もAIDEを呼ばず、Morrow自身のDBへ書く（`schedule-store.ts`）
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -206,9 +209,11 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
     return { ok: false, status: 409, message: "消える予定を確認できていないため実行できません。頼み直してください。" };
   }
 
-  // アーカイブはAIDEのMCPではなくメールAPIで実行するので、接続は要らない
-  const server = tool === "archive_mail" ? null : await connectedServerFor(userId, "aide");
-  if (tool !== "archive_mail" && !server) return { ok: false, status: 503, message: "AIDEが接続されていません。設定の接続から繋いでください。" };
+  // アーカイブ（メールAPI）と定期実行（MorrowのDB）はAIDEのMCPを呼ばないので、接続は要らない
+  const local = tool === "archive_mail" || tool === "create_schedule";
+  if (tool === "create_schedule" && !isHermesProfileOwner(user)) return { ok: false, status: 403, message: "定期実行はHermesのprofileの持ち主だけが登録できます。" };
+  const server = local ? null : await connectedServerFor(userId, "aide");
+  if (!local && !server) return { ok: false, status: 503, message: "AIDEが接続されていません。設定の接続から繋いでください。" };
 
   // pending → executing（unknown → executing）を1回だけ進めた側が実行する
   const claimed = await db.hermesProposal.updateMany({
@@ -225,10 +230,17 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
   let outcome: ToolOutcome | null = null;
   let reason: string | null = null;
   if (tool === "archive_mail") outcome = await archiveMails(user, mailIdsOf(built.args as ProposalArgs["values"]));
+  if (tool === "create_schedule") {
+    try {
+      outcome = await createScheduleFromProposal(userId, id, built.args as ProposalArgs["values"], now);
+    } catch (error) {
+      console.error("[aide-bot] 定期実行を登録できなかった", error instanceof Error ? error.message : error);
+    }
+  }
   const attempts = RETRY_SAFE[tool] ? 2 : 1;
   for (let attempt = 0; attempt < attempts && outcome === null; attempt += 1) {
-    // アーカイブは上で1回だけ実行した（結果が分からなければ利用者の「もう一度実行」に任せる）
-    if (tool === "archive_mail" || !server) break;
+    // アーカイブ・定期実行は上で1回だけ実行した（結果が分からなければ利用者の「もう一度実行」に任せる）
+    if (tool === "archive_mail" || tool === "create_schedule" || !server) break;
     try {
       outcome = readHermesOutcome(tool, await callHermesWriteToolJson(server, tool, built.args));
     } catch (error) {

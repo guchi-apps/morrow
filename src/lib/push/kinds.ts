@@ -14,6 +14,7 @@ export const PUSH_KINDS = [
   "hermes-skill",
   "hermes-memory",
   "hermes-reply",
+  "hermes-schedule",
 ] as const;
 
 export type PushKind = (typeof PUSH_KINDS)[number];
@@ -92,6 +93,17 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
       title: "Hermesの返答が届きました",
       body: "（見本）チャットを開いて、結果を確かめてください。",
       url: "/chat",
+    },
+  },
+  // 定期実行（#1363）の結果。オフでも実行はされ、結果は会話に残る（止めるのは「定期実行」の画面）。
+  "hermes-schedule": {
+    label: "定期実行の結果",
+    hint: "チャットから登録した定期実行が終わった・失敗したときに知らせます。押すとその会話が開きます。オフでも実行はされます（止めるのは設定の「定期実行」）。",
+    when: "定期実行が終わったとき",
+    sample: {
+      title: "定期実行の結果が届きました",
+      body: "（見本）「週末のお出かけ提案」の結果を確かめてください。",
+      url: "/schedules",
     },
   },
 };

@@ -1,3 +1,5 @@
+import { TIME_OPTIONS } from "./schedule-core.ts";
+
 /**
  * 確認カード・質問カードで、項目に合わせた入力部品を選ぶための部分（#1326）。DB・ネットワークに触れない。
  * クライアントからもimportする。`test/hermes-field-input.test.ts` が固定する。
@@ -16,6 +18,7 @@ export type FieldControl =
   | { type: "number"; decimal: boolean; yen: boolean }
   | { type: "select"; options: SelectOption[]; emptyLabel: string | null; allowOther: boolean; boolean: boolean }
   | { type: "paymentMethod" }
+  | { type: "weekdays" }
   | { type: "text" };
 
 export type SelectOption = { value: string; label: string };
@@ -70,6 +73,8 @@ export function controlFor(field: ControlField, tool: string): FieldControl {
   });
 
   if (field.kind === "date") return { type: "date" };
+  if (field.kind === "weekdays") return { type: "weekdays" };
+  if (field.kind === "time") return select(TIME_OPTIONS.map((value) => ({ value, label: value })));
   if (field.kind === "bool") return select([{ value: "true", label: "はい" }, { value: "false", label: "いいえ" }], { boolean: true });
   if (field.kind === "enum") return select((field.options ?? []).map((value) => ({ value, label: optionLabel(value) })));
   if (field.key === "originalCurrency") return select(CURRENCY_OPTIONS, { allowOther: true, emptyLabel: "なし（円払い）" });

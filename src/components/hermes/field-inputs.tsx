@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { normalizeNumberInput, type SelectOption } from "@/lib/hermes/field-input-core";
+import { WEEKDAYS } from "@/lib/scheduled-push-rule";
 
 /**
  * 確認カード・質問カードの入力部品（#1326）。日付は端末標準のカレンダー、数値は数字キーボード、
@@ -58,6 +59,29 @@ export function NumberInput({ label, value, onChange, disabled, warn, decimal, y
         // 変換の途中で書き換えると文字が重なるので、整えるのは欄を離れたとき
         onBlur={() => onChange(normalizeNumberInput(value))}
       />
+    </div>
+  );
+}
+
+/** 曜日の切り替え（#1363）。値は日→土の順の文字列（「月金」）。 */
+export function WeekdayInput({ label, value, onChange, disabled, warn }: Common) {
+  return (
+    <div role="group" aria-label={label} className={`grid grid-cols-[repeat(7,minmax(0,2.5rem))] gap-1 rounded-md ${warn ? "bg-amber-50 p-1 dark:bg-amber-950" : ""}`}>
+      {WEEKDAYS.map((day) => {
+        const on = value.includes(day);
+        return (
+          <button
+            key={day}
+            type="button"
+            aria-pressed={on}
+            disabled={disabled}
+            onClick={() => onChange(WEEKDAYS.filter((d) => (d === day ? !on : value.includes(d))).join(""))}
+            className={`min-h-10 rounded-md border text-sm disabled:opacity-45 ${on ? "border-accent bg-accent text-accent-foreground" : "border-border bg-background"}`}
+          >
+            {day}
+          </button>
+        );
+      })}
     </div>
   );
 }
