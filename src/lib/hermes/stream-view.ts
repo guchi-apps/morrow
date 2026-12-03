@@ -186,6 +186,17 @@ export function addNotice(state: ChatState, tone: "info" | "error", text: string
   return push(state, (id) => ({ kind: "notice", id, tone, text }));
 }
 
+/** 同じ文面のお知らせを外す（届いた後に「届いていません」を残さない。#1357）。 */
+export function removeNotice(state: ChatState, text: string): ChatState {
+  const items = state.items.filter((item) => !(item.kind === "notice" && item.text === text));
+  return items.length === state.items.length ? state : { ...state, items };
+}
+
+/** 同じ文面のお知らせを1つにする（押し直すたびに同じ行を積まない。#1357）。末尾へ出し直す。 */
+export function addNoticeOnce(state: ChatState, tone: "info" | "error", text: string): ChatState {
+  return addNotice(removeNotice(state, text), tone, text);
+}
+
 export function answerApproval(state: ChatState, requestId: string, choice: "once" | "deny"): ChatState {
   const index = state.items.findIndex((item) => item.kind === "approval" && item.requestId === requestId);
   const item = state.items[index];
