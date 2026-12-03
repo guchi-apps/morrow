@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { describeHermesError } from "@/lib/hermes/errors";
+import { describeHermesError, SESSION_BUSY_RUNNING, SESSION_BUSY_UNKNOWN } from "@/lib/hermes/errors";
 import type { ProposalView } from "@/lib/hermes/proposal-core";
 import { parseSseBlockOf } from "@/lib/hermes/sse";
 import {
   addNotice,
+  addNoticeOnce,
   answerApproval,
   applyEvent,
   applyEventAt,
+  attachTurn,
+  correctTurnTimes,
+  currentActivity,
+  refreshProposals,
   clarifyText,
   endTurn,
   initialChatState,
@@ -428,5 +433,102 @@ describe("進捗・使用量・再送（#1158）", () => {
     const state = addNotice(startTurn(initialChatState, "x"), "error", "切れた");
     const notice = state.items.at(-1);
     assert.ok(notice?.kind === "notice" && notice.retry === undefined);
+  });
+});
+
+describe("実行中ターンへのつなぎ直しと状況の表示（#1358）", () => {
+  const turnEvent: RelayEvent = { type: "turn", data: { turnId: "t1", sessionId: "s1" } };
+
+  it("最初から受け直しても、答え済みの承認・質問は確認待ちに戻らない", () => {
+    const attached = attachTurn(initialChatState, "t1", 1000, 2000);
+    const events: RelayEvent[] = [
+      turnEvent,
+      { type: "approval", data: { requestId: "a1", choices: ["once", "deny"] } },
+      { type: "answered", data: { requestId: "a1", choice: "once" } },
+      { type: "clarify", data: { requestId: "c1", questions: [{ qid: "q0", question: "どちら？", choices: ["A", "B"], multiSelect: false }] } },
+      { type: "answered", data: { requestId: "c1", answers: { q0: "A" } } },
+    ];
+    const state = events.reduce(applyEvent, attached);
+    const approval = state.items.find((item) => item.kind === "approval");
+    const clarify = state.items.find((item) => item.kind === "clarify");
+    assert.equal(approval?.kind === "approval" && approval.status, "once");
+    assert.equal(clarify?.kind === "clarify" && clarify.status, "answered");
+    assert.equal(state.running, true);
+    assert.equal(state.attached, true);
+  });
+
+  it("画面に出さない動きは「最後の動き」だけを進め、「考え中」の起点は変えない", () => {
+    const base = applyEventAt(attachTurn(initialChatState, "t1", 0, 0), turnEvent, 1000);
+    const next = applyEventAt(base, { type: "activity", data: {} }, 5000);
+    assert.equal(next.activityAt, 1000);
+    assert.equal(next.signalAt, 5000);
+    assert.equal(next.items.length, base.items.length);
+  });
+
+  it("受け直した後、時刻をサーバー基準へ直す（実行中の道具の開始・最後の動き・開始）", () => {
+    let state = attachTurn(initialChatState, "t1", 99_000, 100_000);
+    state = applyEventAt(state, { type: "tool.start", data: { name: "list_tasks", args: {} } }, 100_000);
+    const fixed = correctTurnTimes(state, { startedAgoMs: 200_000, lastActivityAgoMs: 12_000, tool: { agoMs: 30_000 } }, 100_000);
+    const tool = fixed.items.find((item) => item.kind === "tool");
+    assert.equal(tool?.kind === "tool" && tool.startedAt, 70_000);
+    assert.equal(fixed.turnStartedAt, -100_000);
+    assert.equal(fixed.signalAt, 88_000);
+    assert.equal(fixed.activityAt, 88_000);
+  });
+
+  it("終わっていたら直さない", () => {
+    const ended = endTurn(attachTurn(initialChatState, "t1", 0, 0));
+    assert.equal(correctTurnTimes(ended, { startedAgoMs: 1, lastActivityAgoMs: 1, tool: null }, 10), ended);
+    assert.equal(ended.attached, false);
+    assert.equal(ended.turnStartedAt, null);
+  });
+
+  it("いま何をしているか: 道具・確認待ち・返答中・考え中", () => {
+    const base = attachTurn(initialChatState, "t1", 0, 0);
+    assert.equal(currentActivity(endTurn(base)), null);
+    assert.deepEqual(currentActivity(applyEventAt(base, { type: "message.delta", data: { text: "は" } }, 5)), { label: "返答を書いています", since: null });
+    const tool = applyEventAt(base, { type: "tool.start", data: { name: "list_tasks", args: {} } }, 7);
+    assert.equal(currentActivity(tool)?.since, 7);
+    assert.match(currentActivity(tool)?.label ?? "", /中$/);
+    const approval = applyEventAt(base, { type: "approval", data: { requestId: "a", choices: ["deny"] } }, 9);
+    assert.equal(currentActivity(approval)?.label, "実行の確認を待っています");
+    assert.deepEqual(currentActivity({ ...base, activityAt: 3 }), { label: "考え中", since: 3 });
+  });
+
+  it("同じ文の通知は積み重ねない", () => {
+    let state = startTurn(initialChatState, "a");
+    state = addNoticeOnce(state, "error", "送れませんでした");
+    state = addNoticeOnce(state, "error", "送れませんでした");
+    assert.equal(state.items.filter((item) => item.kind === "notice").length, 1);
+    assert.equal(state.items.at(-1)?.kind, "notice");
+  });
+
+  it("新しいイベント型を中継の受け口が通す", () => {
+    assert.ok(RELAY_EVENT_TYPES.has("answered"));
+    assert.ok(RELAY_EVENT_TYPES.has("activity"));
+  });
+
+  it("実行中で断られたときの文言: 把握している回と、分からない回を分ける", () => {
+    assert.equal(describeHermesError("session_busy").message, SESSION_BUSY_UNKNOWN);
+    assert.notEqual(SESSION_BUSY_RUNNING, SESSION_BUSY_UNKNOWN);
+    assert.match(SESSION_BUSY_RUNNING, /入力欄に残した文/);
+  });
+});
+
+describe("確認カードをいまの状態へ揃える（#1358）", () => {
+  it("状態が変わったカードだけ新しいidにして差し替える", () => {
+    const pending = { id: "p1", status: "pending" } as unknown as ProposalView;
+    const other = { id: "p2", status: "pending" } as unknown as ProposalView;
+    let state = startTurn(initialChatState, "x");
+    state = applyEvent(state, { type: "proposal", data: { proposal: pending } });
+    state = applyEvent(state, { type: "proposal", data: { proposal: other } });
+    const before = state.items.filter((item) => item.kind === "proposal").map((item) => item.id);
+    const done = { id: "p1", status: "done" } as unknown as ProposalView;
+    const next = refreshProposals(state, [done, other]);
+    const after = next.items.filter((item) => item.kind === "proposal");
+    assert.notEqual(after[0].id, before[0]);
+    assert.equal(after[0].kind === "proposal" && after[0].proposal.status, "done");
+    assert.equal(after[1].id, before[1]);
+    assert.equal(refreshProposals(state, [other]), state);
   });
 });

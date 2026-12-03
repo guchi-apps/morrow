@@ -6,12 +6,14 @@ import { HermesError } from "@/lib/hermes/client-core";
 import { isApprovalChoice } from "@/lib/hermes/contract";
 import { describeHermesError } from "@/lib/hermes/errors";
 import { isHermesProfileOwner, PROFILE_OWNER_ONLY_MESSAGE } from "@/lib/hermes/profile-owner";
+import type { RelayEvent } from "@/lib/hermes/stream-view";
 import { ownsTurn } from "@/lib/hermes/turn-owners";
+import { turnLogOf } from "@/lib/hermes/turn-pump";
 import { readJsonObject } from "@/lib/json-body";
 
 /**
  * Hermesの `approval` への回答（#794）。**`once`・`deny` だけ**（`always`・`session` は出さず、ブリッジでも受け付けない。`docs/hermes-actions.md`）。
- * 実行中のターンの持ち主だけが答えられる。
+ * 実行中のターンの持ち主だけが答えられる。答えたら溜めへ「回答済み」を積む（#1358。開き直した画面が答え済みのカードを確認待ちに戻さない）。
  */
 
 export const dynamic = "force-dynamic";
@@ -31,6 +33,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     await (await hermesClient()).answerApproval(id, body.requestId, body.choice);
+    turnLogOf<RelayEvent>(id, user.id)?.push({ type: "answered", data: { requestId: body.requestId, choice: body.choice } });
     return NextResponse.json({ ok: true });
   } catch (error) {
     const failure = describeHermesError(error instanceof HermesError ? error.kind : "unreachable");

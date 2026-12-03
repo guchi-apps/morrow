@@ -77,3 +77,37 @@ describe("実行中のまま離れた会話の控え（#1000）", () => {
     assert.equal(peekActiveTurn("u1", state), null);
   });
 });
+
+describe("会話ごとの実行中ターン（#1358）", () => {
+  it("同じ利用者・会話の終わっていないターンだけを、何ミリ秒前かで返す", async () => {
+    const { activeTurnOfSession, TurnActivity } = await import("@/lib/hermes/turn-pump");
+    const log = new TurnLog<number>();
+    log.push(1);
+    const activity = new TurnActivity(1_000);
+    activity.toolStarted("list_tasks", 4_000);
+    activity.touch(6_000);
+    registerTurnLog("t-1358", "u1", log as TurnLog<unknown>, { sessionId: "s-1358", activity });
+
+    assert.deepEqual(activeTurnOfSession("u1", "s-1358", 10_000), {
+      turnId: "t-1358",
+      startedAgoMs: 9_000,
+      lastActivityAgoMs: 4_000,
+      tool: { name: "list_tasks", agoMs: 6_000 },
+      events: 1,
+    });
+    assert.equal(activeTurnOfSession("u2", "s-1358", 10_000), null);
+    assert.equal(activeTurnOfSession("u1", "other", 10_000), null);
+
+    activity.toolCompleted(7_000);
+    assert.equal(activeTurnOfSession("u1", "s-1358", 10_000)?.tool, null);
+
+    log.finish();
+    assert.equal(activeTurnOfSession("u1", "s-1358", 10_000), null);
+  });
+
+  it("会話や時刻の分からない登録（旧来の形）は返さない", async () => {
+    const { activeTurnOfSession } = await import("@/lib/hermes/turn-pump");
+    registerTurnLog("t-old", "u1", new TurnLog<unknown>());
+    assert.equal(activeTurnOfSession("u1", "", 0), null);
+  });
+});

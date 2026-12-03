@@ -5,7 +5,7 @@ import { isHermesProfileOwner, PROFILE_OWNER_ONLY_MESSAGE } from "@/lib/hermes/p
 import { hermesClient } from "@/lib/hermes/client";
 import { HermesError } from "@/lib/hermes/client-core";
 import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
-import { describeHermesError, RATE_LIMITED } from "@/lib/hermes/errors";
+import { describeHermesError, RATE_LIMITED, SESSION_BUSY_RUNNING } from "@/lib/hermes/errors";
 import { markNotesReported, pendingHermesNotes, recordAutoAction, ingestStreamToolStart, withMails } from "@/lib/hermes/proposals";
 import { checkImageBase64, IMAGE_ONLY_TEXT, imageNotice, parseTurnImages, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
 import { uploadIssueImages } from "@/lib/hermes/issue-image";
@@ -19,7 +19,7 @@ import { sessionTitleFrom } from "@/lib/hermes/session-title";
 import { summarizeSessionTitleSoon } from "@/lib/hermes/session-summary";
 import { claimHermesSession, ownsHermesSession } from "@/lib/hermes/session-owner";
 import { registerTurn, releaseTurn } from "@/lib/hermes/turn-owners";
-import { expireTurnLog, registerTurnLog, TurnLog } from "@/lib/hermes/turn-pump";
+import { activeTurnOfSession, expireTurnLog, registerTurnLog, TurnActivity, TurnLog, type ActiveTurnInfo } from "@/lib/hermes/turn-pump";
 import { TURN_ID_HEADER } from "@/lib/hermes/turn-header";
 import { streamOf } from "@/lib/hermes/turn-stream";
 import { readJsonObject } from "@/lib/json-body";
@@ -43,6 +43,8 @@ import { isMailMessageId } from "@/lib/mail/contract";
  * - 最初のイベントは `turn`（ブリッジの契約）。レスポンス前に受けてidを `x-hermes-turn-id` で渡す（#1005）
  * - `issueImages: true` の回は、添付画像をIssueDeckへ保存してURLを発言へ添える（#1282）。保存できなければターンを始めない
  * - 使用量はターンの終わりに1行（`recordHermesTurnUsage()`。#737）
+ * - 同じ会話でターンが実行中なら409（`session_busy`）に `activeTurn` を添える。画面はそのターンへつなぎ直して進み具合を出す（#1358）。
+ *   Morrowが把握している回は、画像の保存（#1282）やブリッジへの問い合わせより前に断る
  * - `mailId` 付きで始めた新しい会話は、そのメールの件名・本文・紐づけ済みの予定・タスクを添えてメールへ結ぶ（#1284）。
  *   メールに結ばれた会話で予定・タスクが作られたら、メールの「紐づけた予定・タスク」へ載せる（由来 `chat`）
  */
@@ -92,6 +94,10 @@ export async function POST(request: Request) {
   // 継続は、その利用者のセッションだけ（#937）。他人のもの・持ち主不明のidは新規会話として始める
   const requested = typeof sessionId === "string" ? sessionId : undefined;
   const continuing = requested && (await ownsHermesSession(user.id, requested).catch(() => false)) ? requested : undefined;
+
+  // 同じ会話で実行中のターンがある（#1358）。消せない画像の保存（#1282）より前に断り、つなぎ直す先を渡す
+  const running = continuing ? activeTurnOfSession(user.id, continuing) : null;
+  if (running) return sessionBusy(running);
 
   // ターンの開始は利用者ごとに3秒に1回（#726）
   const now = Date.now();
@@ -150,6 +156,9 @@ export async function POST(request: Request) {
     const kind = error instanceof HermesError ? error.kind : "unreachable";
     if (kind === "rejected" || kind === "not_configured") console.error(`[aide-bot] Hermesブリッジの設定に問題がある（${kind}）`);
     else if (!(error instanceof HermesError)) console.error("[aide-bot] Hermesのターンを始められなかった", error instanceof Error ? error.message : error);
+    // ブリッジが実行中と答えた。Morrowが把握していれば、つなぎ直す先を渡す（#1358）
+    const active = kind === "session_busy" && continuing ? activeTurnOfSession(user.id, continuing) : null;
+    if (active) return sessionBusy(active);
     const failure = describeHermesError(kind);
     return NextResponse.json({ error: failure.message, kind: failure.kind }, { status: failure.status });
   }
@@ -158,6 +167,8 @@ export async function POST(request: Request) {
   // ブリッジのストリームはブラウザの接続と無関係に読み切る（#1000）。画面が離れても（iOSで別アプリへ移るなど）ターンは続き、
   // 戻った画面は `turns/<id>/events` で続きを受ける。止めるのは「止める」と1ターンの上限だけ
   const log = new TurnLog<RelayEvent>();
+  // 実行中の表示（#1358）の時刻はサーバー基準で持つ
+  const activity = new TurnActivity();
   if (mailContext) log.push({ type: "notice", data: { text: mailContext.label } });
   if (issueUrls.length > 0) log.push({ type: "notice", data: { text: issueImageNotice(issueUrls.length) } });
   if (weatherContext) log.push({ type: "notice", data: { text: weatherContext.label } });
@@ -190,7 +201,7 @@ export async function POST(request: Request) {
       if (startMail) await linkSessionToMail(user.id, sessionIdOfTurn, startMail);
       if (todayContext) markTodayInjected(user.id, sessionIdOfTurn, todayContext.day);
       registerTurn(turnId, user.id);
-      registerTurnLog(turnId, user.id, log as TurnLog<unknown>);
+      registerTurnLog(turnId, user.id, log as TurnLog<unknown>, { sessionId: sessionIdOfTurn, activity });
       log.push(turn);
       // 本文が届く前に画面が離れていた（止める・新しい会話・画面離脱）。ターンの存在を知らせる先が無いので、ここで止める
       if (request.signal.aborted) {
@@ -211,7 +222,7 @@ export async function POST(request: Request) {
     lastStarts.delete(user.id);
     return NextResponse.json({ error: "Hermesとの接続が途中で切れました。", kind: "hermes_down" }, { status: 502 });
   }
-  void pumpTurn({ events: rest, log, userId: user.id, userEmail: user.email, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn, mailId: linkedMail });
+  void pumpTurn({ events: rest, log, userId: user.id, userEmail: user.email, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn, mailId: linkedMail, activity });
 
   return new Response(streamOf(log, 0), {
     headers: {
@@ -222,6 +233,14 @@ export async function POST(request: Request) {
     },
   });
 }
+
+/** 実行中で送れなかった（#1358）。画面はこのターンへつなぎ直す。 */
+function sessionBusy(activeTurn: ActiveTurnInfo): NextResponse {
+  return NextResponse.json({ error: SESSION_BUSY_RUNNING, kind: "session_busy", activeTurn }, { status: 409 });
+}
+
+/** 画面に出さない動きを溜めへ知らせる間隔（#1358。30分でも180件程度に収める）。 */
+const ACTIVITY_EVENT_INTERVAL_MS = 10_000;
 
 /** ブリッジのイベントを読み、提案の保存・使用量・通知を済ませて、ブラウザ向けのイベントを溜めへ積む。 */
 async function pumpTurn(options: {
@@ -237,8 +256,11 @@ async function pumpTurn(options: {
   sessionId: string;
   /** 会話が結ばれたメール（#1284）。作った予定・タスクをここへ紐づける。無ければnull。 */
   mailId: string | null;
+  /** 実行中の表示の時刻（#1358）。 */
+  activity: TurnActivity;
 }): Promise<void> {
-  const { events, log, userId, turnId, profileOwner } = options;
+  const { events, log, userId, turnId, profileOwner, activity } = options;
+  let lastActivityEvent = 0;
   const user = { id: userId };
   const currentSessionId = options.sessionId;
   let toolCount = 0;
@@ -252,6 +274,11 @@ async function pumpTurn(options: {
 
   try {
     for await (const event of events) {
+      const now = Date.now();
+      // 提案の道具は画面でチップにしない（確認カードになる）ので、実行中の道具として数えない
+      if (event.type === "tool.start" && !isProposeTool(event.data.name)) activity.toolStarted(event.data.name, now);
+      else if (event.type === "tool.complete" && !isProposeTool(event.data.name)) activity.toolCompleted(now);
+      else activity.touch(now);
       if (event.type === "tool.start") {
         toolCount += 1;
         if (options.mailId && isCreateTool(event.data.name)) createArgs.push(event.data.args);
@@ -308,7 +335,14 @@ async function pumpTurn(options: {
         ending = event.data.status === "interrupted" ? "interrupted" : "complete";
       }
       if (event.type === "error") ending = "error";
-      if (event.type === "reasoning.delta" || event.type === "tool.progress") continue; // 画面には出さない
+      if (event.type === "reasoning.delta" || event.type === "tool.progress") {
+        // 中身は画面に出さない。動いていることだけを間引いて知らせる（#1358。「最後の動き」）
+        if (now - lastActivityEvent >= ACTIVITY_EVENT_INTERVAL_MS) {
+          lastActivityEvent = now;
+          log.push({ type: "activity", data: {} });
+        }
+        continue;
+      }
 
       log.push(event);
       // 見ていない間に質問が来た。答える時間（既定300秒）のうちに開いてもらう

@@ -7,10 +7,12 @@ import { HermesError } from "@/lib/hermes/client-core";
 import { SESSION_ID_PATTERN } from "@/lib/hermes/contract";
 import { describeHermesError } from "@/lib/hermes/errors";
 import { ownsHermesSession } from "@/lib/hermes/session-owner";
+import { activeTurnOfSession } from "@/lib/hermes/turn-pump";
 
 /**
  * 会話の履歴（#929）。チャット画面が開いたとき、端末に覚えたセッションidの前回の会話を取り直す。
  * ブリッジの `GET /sessions/<id>/messages`（#752）を中継するだけで、Morrowは保存しない。
+ * この会話で実行中のターンがあれば `activeTurn` を添え、画面はそこへつなぎ直して進み具合を出す（#1358）。
  */
 
 export const dynamic = "force-dynamic";
@@ -33,7 +35,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
   try {
     const history = await (await hermesClient()).history(id);
-    return NextResponse.json({ messages: history.messages, hasMore: history.hasMore });
+    return NextResponse.json({ messages: history.messages, hasMore: history.hasMore, activeTurn: activeTurnOfSession(user.id, id) });
   } catch (error) {
     // 画面は「読み込めませんでした」としか出さないので、原因の切り分け用にログへ残す（#1145。古いブリッジが履歴APIを持たず
     // 404 `not_found`→`bad_response` になっていたのが、画面からもログからも見えなかった）。会話の本文・トークンは含まない
