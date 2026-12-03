@@ -4,6 +4,7 @@ import { AlertTriangle, BookOpen, Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AutoRegisterSwitch } from "@/components/hermes/auto-register-switch";
 import { ChatReviewHeading, ReviewScreenLink, type ChatReviewProps } from "@/components/hermes/review-card-frame";
 import { Highlighted, IssueList, ReviewActions, SensitiveWarning } from "@/components/hermes/review-parts";
 import { reviewWording } from "@/lib/hermes/review-list";
@@ -152,7 +153,17 @@ function InstalledRow({ skill }: { skill: InstalledSkill }) {
 }
 
 /** スキルの画面（#1154）。承認待ちのカードと、登録済みの一覧（Hermesが作ったものだけ削除できる）。 */
-export function SkillsView({ pending, installed, error }: { pending: PendingSkill[]; installed: InstalledSkill[]; error: string | null }) {
+export function SkillsView({
+  pending,
+  installed,
+  error,
+  autoRegister,
+}: {
+  pending: PendingSkill[];
+  installed: InstalledSkill[];
+  error: string | null;
+  autoRegister: boolean;
+}) {
   const mine = installed.filter((skill) => !skill.bundled);
   const bundledCount = installed.length - mine.length;
   return (
@@ -160,9 +171,11 @@ export function SkillsView({ pending, installed, error }: { pending: PendingSkil
       <div>
         <h2 className="text-lg font-medium">スキル</h2>
         <p className="mt-1 text-xs text-muted">
-          Hermesが「次からも使える手順」として作ったスキルを、内容を確かめてから登録します。承認するまで、スキルは1つも登録されません。
+          Hermesが「次からも使える手順」として作ったスキルです。自動で登録する設定なら確認に通る案はそのまま登録し、それ以外は確認待ちに残ります。不要なものは下の一覧から消せます。
         </p>
       </div>
+
+      <AutoRegisterSwitch initialEnabled={autoRegister} />
 
       {error && (
         <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-500">

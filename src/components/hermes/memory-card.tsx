@@ -4,6 +4,7 @@ import { Bookmark, Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AutoRegisterSwitch } from "@/components/hermes/auto-register-switch";
 import { ChatReviewHeading, ReviewScreenLink, type ChatReviewProps } from "@/components/hermes/review-card-frame";
 import { Highlighted, IssueList, ReviewActions, SensitiveWarning } from "@/components/hermes/review-parts";
 import {
@@ -139,17 +140,29 @@ function EntryRow({ entry }: { entry: MemoryEntry }) {
 }
 
 /** 記憶の画面（#1155）。承認待ちのカードと、保存済みの記憶の一覧（1項目ずつ削除できる）。 */
-export function MemoryView({ pending, entries, error }: { pending: PendingMemory[]; entries: MemoryEntry[]; error: string | null }) {
+export function MemoryView({
+  pending,
+  entries,
+  error,
+  autoRegister,
+}: {
+  pending: PendingMemory[];
+  entries: MemoryEntry[];
+  error: string | null;
+  autoRegister: boolean;
+}) {
   const groups = (["user", "memory"] as const).map((target) => ({ target, items: entries.filter((entry) => entry.target === target) }));
   return (
     <>
       <div>
         <h2 className="text-lg font-medium">記憶</h2>
         <p className="mt-1 text-xs text-muted">
-          Hermesが「次からも覚えておく」案を、内容を確かめてから保存します。承認するまで、記憶は1つも保存されません。
-          承認・削除は<strong>新しい会話から</strong>効きます（会話の途中では反映されません）。
+          Hermesが「次からも覚えておく」と判断した内容です。自動で登録する設定なら確認に通る案はそのまま保存し、それ以外は確認待ちに残ります。
+          保存・削除は<strong>新しい会話から</strong>効きます（会話の途中では反映されません）。違う内容は下の一覧から消せます。
         </p>
       </div>
+
+      <AutoRegisterSwitch initialEnabled={autoRegister} />
 
       {error && (
         <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-500">

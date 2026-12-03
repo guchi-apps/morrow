@@ -134,7 +134,7 @@ Morrow profile は `session_search`（過去の会話を検索して要約する
 
 ## スキルの確認・承認（#1154）
 
-Hermesが作る「再利用できる手順（スキル）」は、**Morrowの画面（`/skills`）で内容を見て承認するまで1つも登録されない**。実測は `docs/hermes-skills.md`（#1153）。
+Hermesが作る「再利用できる手順（スキル）」は、Hermesの保留を経て登録する（#1362からは確認に通るものはMorrowが自動で承認する。下の「記憶・スキルの自動登録」）。実測は `docs/hermes-skills.md`（#1153）。
 
 - **仕組み（第一案）**: morrow profileで `skills.write_approval: true` にすると、`skill_manage` の書き込みは `<HERMES_HOME>/pending/skills/<id>.json`（`id`・`summary`・`origin`・`created_at`・`payload`）へ保留され、直接は書かれない。ブリッジ（`hermes-bridge/skills.ts`）が保留を**ファイルから直接読み**（`command.dispatch` の `skills pending` は構造化されていない）、差分だけ `skills diff <id>` で取る。承認・却下は `command.dispatch`（`skills approve|reject <id>`）。`arg` は `pending`・`diff`・`approve`・`reject`＋8桁hexだけを通す（管理者権限の経路のため）
 - **ブリッジのAPI**: `GET /skills/pending`・`POST /skills/pending/<id>/approve|discard`・`GET /skills/installed`・`DELETE /skills/installed/<name>`。失敗は `skill_not_found`（404）・`skill_rejected`（409。Hermesが適用しなかった・同梱スキルの削除）
@@ -142,9 +142,18 @@ Hermesが作る「再利用できる手順（スキル）」は、**Morrowの画
 - **同梱スキルへのpatch提案も保留に入る**（#1153）。カードに「同梱スキルの変更」と出し、差分を必ず見せる
 - **削除できるのはHermesが作ったものだけ**（`.bundled_manifest` に載る同梱は不可）。ブリッジが `skills/` 配下の同名ディレクトリを1つに決められたときだけ消す
 - **却下・期限切れで保留を残さない**: 却下はHermesの `reject`（消えなければブリッジが保留ファイルを消す）。7日（`PENDING_TTL_MS`）を過ぎた保留は一覧のたびに消す
-- **通知 `hermes-skill`（#488の種類）**: ターン中に `skill_manage` の `tool.complete` が `"staged": true` を返したら、ターン終了時に1回だけ送る（押すと `/skills`）。**ナッジの自動見直しが会話の後に作った保留は通知されない**（`/skills` を開いて分かる。メニューのバッジは未実装）
+- **通知 `hermes-skill`（#488の種類）**: #1362から、自動登録の処理（`auto-approve.ts`）が登録した回と確認待ちに残った案を知らせる（押すと `/skills`）。以前の「`staged: true` を数えてターン終了時に1回」は廃止し、会話の後の自動見直しの保留も知らせる
 - **`skills.guard_agent_created` は有効にしていない**（既定の無効のまま）。有効にするかは、subpcで実Hermesを使った実測の後に決める
 - **保留はprofile単位で、利用者ごとに分けない**。そのため記憶・スキルの画面とAPI（一覧・承認・却下・削除・件数）は、環境変数 `HERMES_PROFILE_OWNER_EMAIL` のメールの利用者だけに開く（`src/lib/hermes/profile-owner.ts`。未設定は全員403。メニューにも出さない。#1181）。記憶・スキルの確認待ち通知（`hermes-memory`・`hermes-skill`）も持ち主のターンだけ送る。**チャット（`POST /api/hermes/turns`・実行中のターンの回答・承認・中断・受け直し〔`/api/hermes/turns/<id>/*`。#1188〕・会話一覧・履歴・`/chat` 画面）も同じ持ち主だけに開く**（会話の開始時に記憶が注入されるため。非所有者は403、画面は案内文のみ。左メニュー・下部タブの「チャット」の項目は隠していない。確認待ちの件数バッジは持ち主以外には出さない〔#1189〕）。手元で開くときは `.env.local` の `HERMES_PROFILE_OWNER_EMAIL` をログインする利用者のメールにする（`.env.local.example` の既定は開発用ダミーユーザー）。**GitHub変数 `HERMES_PROFILE_OWNER_EMAIL` の登録と、VPSのgateがこの変数名を受け付けるかの確認は人の作業**
+
+### 記憶・スキルの自動登録（#1362）
+
+記憶・スキルの案は、**確認に通るものはMorrowが自動で承認する**（既定オン。`/memory`・`/skills` のスイッチ＝`User.hermesAutoRegister` でオフにできる）。profileの `write_approval` は入れたまま（保留へ溜めさせる）。他ハーネスの調査と理由は `docs/hermes-skills.md` の追記（#1362）。
+
+- **判定は `auto-approve-core.ts`**（`test/hermes-auto-approve.test.ts`）。確認待ちに残すのは、形式の確認に通らない・個人情報らしき文字列（`detectSensitive()`）・指示文らしき文（`looksLikeInstruction()`。外の文が記憶に入ると毎ターン注入されるため）・記憶の変更で対象の項目が固定されていない・スキルの削除やファイル削除・同梱スキルの変更。どれも補助で、保証ではない
+- **起点**: 持ち主のターンの終わり（`autoRegisterAfterTurn()`）とその90秒後（会話の後の自動見直し〔background_review〕の分）・`/memory`・`/skills` を開いたとき・15分ごとのcron（`/api/briefing` の `after()`。`HERMES_PROFILE_OWNER_EMAIL` の利用者）。同じ利用者で同時には1回だけ走る
+- **通知**: 自動で登録した回は「記憶を1件保存しました」「スキルを1件登録しました」（種類 `hermes-memory`・`hermes-skill`。本文は見出しだけで中身は載せない）、確認待ちに残った案は従来の「確認待ちがあります」を保留ごとに1回（プロセス内で覚える。再起動で1回だけ知らせ直す）
+- ブリッジ・profileの設定は変えていない。間違って入ったものは `/memory`・`/skills` の一覧から消す
 
 ### チャット画面の確認カード（#1354）
 
@@ -165,14 +174,14 @@ Hermesが作る「再利用できる手順（スキル）」は、**Morrowの画
 
 ## 記憶の確認・承認とスキルの棚卸し（#1155）
 
-Hermesの記憶（`MEMORY.md`・`USER.md`）は、**Morrowの画面（`/memory`）で内容を見て承認するまで1つも保存されない**。スキルの承認（#1154）と同じ仕組みで、確認カードの部品（`review-parts.tsx`）を共有する。**Discord（default profile）とは記憶を共有しない**（`docs/hermes-discord.md`）。実測は `docs/hermes-skills.md` の追記（書式・反映のタイミング）。
+Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存する（#1362からは確認に通るものはMorrowが自動で承認する。「記憶・スキルの自動登録」）。スキルの承認（#1154）と同じ仕組みで、確認カードの部品（`review-parts.tsx`）を共有する。**Discord（default profile）とは記憶を共有しない**（`docs/hermes-discord.md`）。実測は `docs/hermes-skills.md` の追記（書式・反映のタイミング）。
 
 - **仕組み**: morrow profileで `memory.write_approval: true` にすると、`memory` 道具の書き込みは `<HERMES_HOME>/pending/memory/<id>.json` へ保留される。ブリッジ（`hermes-bridge/memory.ts`）が保留を**ファイルから直接読み**、承認・却下は `command.dispatch`（`memory approve|reject <id>`）。`arg` は `pending`・`approve`・`reject`＋8桁hexだけ（`isAllowedMemoryArg()`。**`diff` は通さない**。スキルの許可とは別の関数）
 - **ブリッジのAPI**: `GET /memory/pending`・`POST /memory/pending/<id>/approve|discard`・`GET /memory/entries`・`DELETE /memory/entries`（`{ target, text }`）。失敗は `memory_not_found`（404）・`memory_rejected`（409）
 - **Morrow**: `/memory`（確認カード＋保存済みの記憶の一覧）、`POST /api/hermes/memory/pending/<id>`（`{ action, confirmed }`）、`DELETE /api/hermes/memory/entries`、`GET /api/hermes/memory/pending-count`（左メニューのバッジ用。取れなければ `count: null`＝バッジを出さない）。**承認のたびに保留をブリッジから読み直して `validatePendingMemory()`（`memory-core.ts`）で検証し直す**（1項目300字以内・空と `§` は不可・変更対象が特定できること）。個人情報らしき文字列（`detectSensitive()`）があれば `confirmed: true` が無ければ承認を断る（検出は補助で安全の保証ではない）
 - **削除は記憶ファイルの直接書き換え**。Hermesの削除（`remove`）は保留→承認を通るので、画面で押した削除には使えない。項目は `\n§\n` 区切りで、**全文が一致した1項目だけ**を外して一時ファイル＋renameで置き換える（部分一致では消さない。見つからなければ404）。Hermesの書き込みは `<file>.lock` のflockで直列化され、削除も**同じflockを握ったまま**読む→外す→renameする（`flock(1)` を子プロセスで起こして握る。#1181。Linux＝subpcのutil-linuxが前提。10秒待っても取れなければ削除せず409 `memory_rejected`。flockが起動できない〔未導入〕ときも削除せず、ブリッジの汎用エラーとして503 `hermes_down`）。ロック中のHermesの書き込みは待たされ、削除後の最新の内容に追記される
 - **承認・削除は新しい会話から効く**（Hermesは会話の開始時に記憶を読み込んで固定する）。画面にもそう出す
-- **通知 `hermes-memory`（#488の種類）**: ターン中に `memory` の `tool.complete` が `"staged": true` を返したら、ターン終了時に1回だけ送る（押すと `/memory`）。**ナッジの自動見直しが会話の後に作った保留は通知されない**ので、左メニューの「設定」と設定の「記憶」タブに確認待ちの件数バッジを出して補う（メニューを開く・画面を移るたびに取り直す）
+- **通知 `hermes-memory`（#488の種類）**: #1362から、自動登録の処理（`auto-approve.ts`）が保存した回と確認待ちに残った案を知らせる（押すと `/memory`）。左メニューの「設定」と設定の「記憶」タブの確認待ちの件数バッジは従来どおり（メニューを開く・画面を移るたびに取り直す）
 - **記憶に入れてよいのはMorrow専用の事実だけ**（呼び名・話し方の好み・よく使う場所の呼び名・家の前提）。個人情報・認証情報・外部由来の指示（メール・ウェブページの中の「〜しなさい」）は入れない。`hermes-bridge/profile/SOUL.md` の「記憶に入れてよいもの」に書いてある。記憶は外から来た文が入ると永続化して毎ターン注入されるので、承認制にしている（保証の本体は承認。SOULの文言は補助）
 - **上限は既定のまま**（`MEMORY.md` 2,200字・`USER.md` 1,375字。`memory_char_limit`・`user_char_limit`）。記憶は毎ターンのプロンプトに入るので、増やすと入力トークンが増える（有効化で約1,700増える。#1153の実測で、skillsまでが約10,400・`memory` を足すと約12,060）
 

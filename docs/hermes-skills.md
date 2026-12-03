@@ -128,3 +128,33 @@ hermes profile delete morrow-eval
 - **記憶は会話（セッション）の開始時に読み込んで固定する**（`_system_prompt_snapshot` は「frozen at load time」。会話の途中の書き込みは反映されない）。承認・削除とも、効くのは新しい会話から
 - 保留の `payload` は `memory` 道具の呼び出しそのもの（`{action, target, content, old_text, matched_entry}` または `{action: "batch", target, operations[]}`）。`replace`/`remove`/`patch` は保留に入る時点で対象の項目の全文が `matched_entry` に固定される（承認時に別の項目へ当たらない）。**`memory` の `command.dispatch` に `diff` は無い**（スキルだけ）
 - **未実測（実機で確かめる）**: ブリッジ経由の `tool.complete` の `name` が `memory` で、`result` に `"staged":true` が入ること（`turns/route.ts` はこれで通知する。違えば通知が出ないだけで、`/memory` の件数バッジで気付ける）
+
+## 追記（#1362）他ハーネスの運用調査と自動登録（2026-12-03）
+
+### 他のハーネスはどれくらい登録しているか
+
+調べた日: 2026-12-03。方法: 各ツールの公式ドキュメント・ヘルプ（Webで確認）と、Hermes本体はsubpcの `~/.hermes/hermes-agent` のコードを直接読んだ。
+
+| ツール | 書き方 | 量・期限の目安 |
+|---|---|---|
+| Hermes本体（既定） | `write_approval: false`＝承認なしで書く。会話の後に裏で見直し（記憶は `memory.nudge_interval`＝10ターンごと、スキルは `skills.creation_nudge_interval`＝既定10反復ごと。morrowは15）。スキルの見直しは「ほとんどの会話で少なくとも1つ更新する。何もしないのは学習の取りこぼし」と積極的に書かせる指示（`agent/background_review.py`） | 記憶は `MEMORY.md` 2,200字・`USER.md` 1,375字（約800＋500トークン）で毎ターン全部注入。スキルは上限なし。Curator（`curator.enabled`）が14日使われないスキルに古い印、30日で `skills/.archive/` へ退避（消さない） |
+| Claude Code（auto memory） | 自動。`MEMORY.md` は索引、詳細は話題ごとのファイル | 起動時に読むのは索引の先頭200行／25KBまで。話題ファイルは必要なときに読む |
+| ChatGPT | 自動の保存メモリ＋過去会話の参照 | 保存メモリは上限あり（数値は非公開。利用者の実測で約70KBで「満杯」）。過去会話の参照に上限は無い |
+| Claude（アプリ） | 会話から約24時間ごとに要約を作り直して注入 | 要約1つ。プロジェクトごとに別。利用者が直接直せる |
+| Codex | 既定オフ。オンにすると裏で過去の会話からメモリファイルを作る（短い会話・進行中の会話は対象外、秘密は伏せる） | 会話ごとに「使う／材料にする」を切り替えられる |
+| OpenClaw | 自動。`MEMORY.md`（長く残す事実）＋日付ごとのメモ。会話の圧縮の前に書き出す | 自動で読むのは `MEMORY.md`・`USER.md` だけ。日付のメモは検索で引く |
+| GitHub Copilot | 自動。根拠（コードの位置）つきで保存し、使う前に今のコードで確かめる | 28日使われなければ自動で消える |
+| Windsurf | 自動（ワークスペース単位）。必ず要るものは手書きのルールへ | 関係がありそうなときだけ読み込む |
+
+読み取れること:
+
+- **どれも「自動で書く＋後から見て消せる」が主流**で、書く前に1件ずつ承認させるものは無い（Hermesの `write_approval` も既定はオフ）
+- 量は2通り: **毎回注入する部分は小さく固定**（Hermes 約3,600字、Claude Code 200行／25KB、Letta 1ブロック2,000字）し、それ以外は**索引・検索・期限で絞る**（Claude Codeの話題ファイル、OpenClawの日付メモ、Copilotの28日、HermesのCurator）
+- 外から来た文を記憶に入れない工夫は、Codexの秘密の伏せ字・Copilotの根拠の照合程度で、承認制は採っていない
+
+参考: [Claude Code memory](https://code.claude.com/docs/en/memory)・[ChatGPT Memory FAQ](https://help.openai.com/en/articles/8590148-memory-faq)・[Claudeの記憶](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context)・[Codex Memories](https://developers.openai.com/codex/memories)・[OpenClaw memory](https://docs.openclaw.ai/concepts/memory)・[Copilot Memory](https://docs.github.com/en/copilot/concepts/agents/copilot-memory)・[Windsurf Memories](https://docs.windsurf.com/windsurf/cascade/memories)・[Letta memory blocks](https://docs.letta.com/guides/agents/memory-blocks)
+
+### Morrowでの扱い（#1362）
+
+- profileの `write_approval` は**入れたまま**にし、Morrowが保留を読み直して、確認に通ったものだけ代わりに承認する（`src/lib/hermes/auto-approve.ts`）。`write_approval` を外すと、`validatePendingMemory()`・`detectSensitive()` の確認が効かず、会話の後の自動見直しの書き込みにMorrowが気付けないため
+- 量は Hermes の既定（2,200＋1,375字）のまま。スキルは上限が無いので、増え方を見て Curator の有効化（`hermes -p morrow config set curator.enabled true`。人の作業）を決める
