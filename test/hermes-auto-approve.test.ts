@@ -1,23 +1,26 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { projectPendingMemory } from "../hermes-bridge/memory.ts";
+import { projectPending } from "../hermes-bridge/skills.ts";
+
 import {
   autoRegisteredNotice,
   looksLikeInstruction,
   memoryAutoDecision,
   skillAutoDecision,
 } from "../src/lib/hermes/auto-approve-core.ts";
-import type { MemoryOp } from "../src/lib/hermes/memory-core.ts";
-import type { SkillOp } from "../src/lib/hermes/skill-core.ts";
+import { memoryPayloadComplete, parsePendingMemoriesBody, type MemoryOp } from "../src/lib/hermes/memory-core.ts";
+import { skillPayloadComplete, type SkillOp } from "../src/lib/hermes/skill-core.ts";
 
 const SKILL_MD = "---\nname: weekly-review\ndescription: 週の振り返りの手順\n---\n\n1. 予定を見る\n2. タスクを見る\n";
 
 function memory(...ops: MemoryOp[]) {
-  return { ops };
+  return { ops, complete: true };
 }
 
 function skill(ops: SkillOp[], touchesBundled = false) {
-  return { ops, touchesBundled };
+  return { ops, touchesBundled, complete: true };
 }
 
 describe("記憶の自動登録の判定（#1362）", () => {
@@ -25,13 +28,24 @@ describe("記憶の自動登録の判定（#1362）", () => {
     assert.deepEqual(memoryAutoDecision(memory({ action: "add", target: "user", content: "呼び名は「かず」" })), { auto: true });
   });
 
-  it("対象が固定された書き換え・削除は自動", () => {
+  it("対象が固定された書き換えは自動", () => {
     assert.equal(memoryAutoDecision(memory({ action: "replace", target: "user", content: "朝は短く", oldText: "朝", matchedEntry: "朝は詳しく" })).auto, true);
-    assert.equal(memoryAutoDecision(memory({ action: "remove", target: "memory", oldText: "古い", matchedEntry: "古いメモ" })).auto, true);
   });
 
-  it("対象が固定されていない変更は確認待ち", () => {
-    assert.equal(memoryAutoDecision(memory({ action: "remove", target: "memory", oldText: "古い" })).auto, false);
+  it("削除は対象が固定されていても確認待ち（戻せないため）", () => {
+    assert.equal(memoryAutoDecision(memory({ action: "remove", target: "memory", oldText: "古い", matchedEntry: "古いメモ" })).auto, false);
+    assert.equal(
+      memoryAutoDecision(memory({ action: "add", target: "user", content: "新しい" }, { action: "remove", target: "user", oldText: "古", matchedEntry: "古い" })).auto,
+      false,
+    );
+  });
+
+  it("対象が固定されていない書き換えは確認待ち", () => {
+    assert.equal(memoryAutoDecision(memory({ action: "replace", target: "memory", content: "新", oldText: "古い" })).auto, false);
+  });
+
+  it("ブリッジが全部読めた印の無い保留は確認待ち", () => {
+    assert.equal(memoryAutoDecision({ ops: [{ action: "add", target: "user", content: "呼び名は「かず」" }], complete: false }).auto, false);
   });
 
   it("個人情報らしき文字列は確認待ち", () => {
@@ -60,6 +74,10 @@ describe("スキルの自動登録の判定（#1362）", () => {
       skillAutoDecision(skill([{ action: "write_file", name: "weekly-review", filePath: "references/tips.md", content: "# コツ\n短く書く" }])).auto,
       true,
     );
+  });
+
+  it("ブリッジが全部読めた印の無い保留は確認待ち", () => {
+    assert.equal(skillAutoDecision({ ops: [{ action: "create", name: "weekly-review", content: SKILL_MD }], touchesBundled: false, complete: false }).auto, false);
   });
 
   it("同梱スキルの変更・削除を含むものは確認待ち", () => {
@@ -93,5 +111,44 @@ describe("自動登録の通知の文面", () => {
     const skillNotice = autoRegisteredNotice("skill", ["a を作成", "b を作成", "c を作成", "d を作成"]);
     assert.equal(skillNotice.title, "スキルを4件登録しました");
     assert.equal(skillNotice.body, "a を作成・b を作成・c を作成。不要ならスキルの画面から消せます。");
+  });
+});
+
+describe("保留を全部読めるかの判定（#1362）", () => {
+  it("記憶: 11件以上・知らない操作・長すぎる文は読めていない扱い", () => {
+    const add = (content: string) => ({ action: "add", target: "user", content });
+    assert.equal(memoryPayloadComplete({ action: "batch", target: "user", operations: Array.from({ length: 10 }, (_, i) => add(`項目${i}`)) }), true);
+    assert.equal(memoryPayloadComplete({ action: "batch", target: "user", operations: Array.from({ length: 11 }, (_, i) => add(`項目${i}`)) }), false);
+    assert.equal(memoryPayloadComplete({ action: "batch", target: "user", operations: [add("a"), { action: "wipe", target: "user" }] }), false);
+    assert.equal(memoryPayloadComplete(add("あ".repeat(1201))), false);
+    assert.equal(memoryPayloadComplete(add("呼び名は「かず」")), true);
+    assert.equal(memoryPayloadComplete({ action: "batch", operations: [] }), false);
+  });
+
+  it("スキル: 名前の無い操作・長すぎるパス・知らない操作は読めていない扱い", () => {
+    assert.equal(skillPayloadComplete({ action: "create", name: "x", content: SKILL_MD }), true);
+    assert.equal(skillPayloadComplete({ action: "batch", operations: [{ action: "create", name: "x", content: SKILL_MD }, { action: "patch", old_string: "a" }] }), false);
+    assert.equal(skillPayloadComplete({ action: "write_file", name: "x", file_path: "a".repeat(301), file_content: "b" }), false);
+    assert.equal(skillPayloadComplete({ action: "rename", name: "x" }), false);
+  });
+
+  it("Morrow側でも、送られてきた操作を読み落とした保留は complete にしない", () => {
+    const body = parsePendingMemoriesBody({
+      pending: [{ id: "0123abcd", origin: "foreground", createdAt: null, summary: "", complete: true, ops: [{ action: "add", target: "user", content: "a" }, { action: "wipe", target: "user" }] }],
+    });
+    assert.equal(body?.pending[0]?.complete, false);
+    const old = parsePendingMemoriesBody({ pending: [{ id: "0123abcd", origin: "foreground", createdAt: null, summary: "", ops: [{ action: "add", target: "user", content: "a" }] }] });
+    assert.equal(old?.pending[0]?.complete, false);
+  });
+});
+
+describe("ブリッジが保留に付ける complete の印（#1362）", () => {
+  it("スキル・記憶の保留を全部読めたときだけ真", () => {
+    const skillRecord = (payload: unknown) => ({ id: "0123abcd", origin: "foreground", created_at: 1, summary: "", payload });
+    assert.equal(projectPending(skillRecord({ action: "create", name: "x", content: SKILL_MD }), new Set(), null)?.complete, true);
+    assert.equal(projectPending(skillRecord({ action: "rename", name: "x" }), new Set(), null)?.complete, false);
+    const memoryRecord = (payload: unknown) => ({ id: "0123abcd", origin: "background_review", created_at: 1, summary: "", payload });
+    assert.equal(projectPendingMemory(memoryRecord({ action: "add", target: "user", content: "a" }))?.complete, true);
+    assert.equal(projectPendingMemory(memoryRecord({ action: "batch", target: "user", operations: [{ action: "wipe" }] }))?.complete, false);
   });
 });

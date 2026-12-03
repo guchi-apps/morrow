@@ -9,6 +9,7 @@ import {
   SKILL_NAME_PATTERN,
   descriptionOf,
   opsFromPayload,
+  skillPayloadComplete,
   type InstalledSkill,
   type PendingSkill,
 } from "../src/lib/hermes/skill-core.ts";
@@ -29,7 +30,8 @@ export class SkillNotFoundError extends Error {}
 export class SkillRejectedError extends Error {}
 
 export interface SkillStore {
-  listPending(): Promise<PendingSkill[]>;
+  /** `withDiff: false` は差分を取らない（Hermesのセッションを保留ごとに作らない。Morrowの自動登録〔#1362〕が使う）。 */
+  listPending(options?: { withDiff?: boolean }): Promise<PendingSkill[]>;
   approve(id: string): Promise<void>;
   discard(id: string): Promise<void>;
   listInstalled(): Promise<InstalledSkill[]>;
@@ -65,6 +67,7 @@ export function projectPending(record: unknown, bundled: ReadonlySet<string>, di
     diff: diff === null ? null : diff.slice(0, SKILL_DIFF_MAX),
     // 新規作成でない操作が同梱スキルを指していれば、同梱スキルの変更
     touchesBundled: ops.some((op) => op.action !== "create" && bundled.has(op.name)),
+    complete: skillPayloadComplete(record.payload),
   };
 }
 
@@ -136,7 +139,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
     }
   }
 
-  async function listPending(): Promise<PendingSkill[]> {
+  async function listPending({ withDiff = true }: { withDiff?: boolean } = {}): Promise<PendingSkill[]> {
     const bundled = await readBundled(home);
     const out: PendingSkill[] = [];
     for (const file of await pendingFiles()) {
@@ -151,10 +154,12 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
       }
       const id = file.slice(0, 8);
       let diff: string | null = null;
-      try {
-        diff = await dispatchWriteApproval(options.connect, "skills", `diff ${id}`);
-      } catch {
-        // 差分が取れなくても、操作の中身は画面に出せる
+      if (withDiff) {
+        try {
+          diff = await dispatchWriteApproval(options.connect, "skills", `diff ${id}`);
+        } catch {
+          // 差分が取れなくても、操作の中身は画面に出せる
+        }
       }
       const projected = projectPending(record, bundled, diff);
       if (projected) out.push(projected);

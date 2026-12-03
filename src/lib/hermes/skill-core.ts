@@ -52,6 +52,8 @@ export interface PendingSkill {
   diff: string | null;
   /** 既存の同梱スキルに触れる操作があるか（ブリッジが判定。同梱スキルのpatchも提案されうる）。 */
   touchesBundled: boolean;
+  /** 保留の全部を落とさず読めたか（`skillPayloadComplete()`。ブリッジが付ける。古いブリッジでは false＝自動承認しない）。 */
+  complete: boolean;
 }
 
 export interface InstalledSkill {
@@ -103,6 +105,25 @@ export function opsFromPayload(payload: unknown): SkillOp[] {
     });
   }
   return ops;
+}
+
+/**
+ * 保留の `payload` を、`opsFromPayload()` が何も落とさず・切り詰めずに読めるか（#1362。記憶の `memoryPayloadComplete()` と同じ考え方）。
+ * 自動承認は、ブリッジがこの結果を `complete: true` で返した保留だけにする。
+ */
+export function skillPayloadComplete(payload: unknown): boolean {
+  if (!isRecord(payload)) return false;
+  const raw = payload.action === "batch" ? payload.operations : [payload];
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > SKILL_OPS_MAX) return false;
+  const fits = (value: unknown, max: number) => value === undefined || value === null || (typeof value === "string" && value.length <= max);
+  return raw.every((item) => {
+    if (!isRecord(item) || typeof item.action !== "string" || !ACTIONS.includes(item.action)) return false;
+    if (typeof item.name !== "string" || item.name === "" || item.name.length > 200) return false;
+    return (
+      fits(item.file_path, 300) &&
+      [item.content, item.file_content, item.old_string, item.new_string].every((value) => fits(value, SKILL_CONTENT_MAX))
+    );
+  });
 }
 
 /** SKILL.md の先頭の frontmatter から `description:` を取り出す（無ければ null）。 */
@@ -248,6 +269,8 @@ export function parsePendingSkillsBody(body: unknown): PendingSkillsBody | null 
       ops,
       diff: item.diff === null ? null : item.diff.slice(0, SKILL_DIFF_MAX),
       touchesBundled: item.touchesBundled,
+      // 送られてきた操作の数と読めた数が違えば、Morrow側でも落としている
+      complete: item.complete === true && ops.length === item.ops.length,
     });
   }
   return { pending };

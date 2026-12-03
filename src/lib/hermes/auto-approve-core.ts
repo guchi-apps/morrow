@@ -2,12 +2,16 @@
  * 記憶・スキルの案の自動登録（#1362）で、自動で承認してよいかを決める純粋な部分。**Prismaにも `@/` にも触れない。**
  *
  * Hermesの `write_approval` は入れたまま（保留へ溜めさせる）、Morrowが検証に通った保留だけを代わりに承認する。
+ * 自動にするのは追加と書き換え（記憶の add・replace・patch、スキルの create・edit・patch・write_file）。会話の中の案も、
+ * 会話の後の自動見直し（background_review）の案も同じに扱う（#1362で利用者が選んだ範囲）。
  * 自動にしないもの（確認カードに残すもの）:
+ * - ブリッジが保留を全部読めた印（`complete`）が無い（読めなかった操作も承認ではまるごと適用されるため。古いブリッジも含む）
  * - 形式の確認（`validatePendingMemory()`・`validatePendingSkill()`）に通らない
  * - 個人情報・認証情報らしき文字列がある（`detectSensitive()`。検出は補助で、安全の保証ではない）
  * - 指示文らしき文がある（外から来た文〔メール・ウェブ〕の「〜に従え」が記憶に入ると毎ターン注入されるため）
- * - 記憶: 変更・削除の対象の項目がHermesに固定されていない
- * - スキル: 同梱スキルへの変更・スキルやファイルの削除
+ * - 削除（記憶の remove・スキルの delete・remove_file）。消した内容は戻せないため
+ * - 記憶: 書き換えの対象の項目がHermesに固定されていない
+ * - スキル: 同梱スキルへの変更
  */
 
 import {
@@ -34,7 +38,9 @@ export function looksLikeInstruction(text: string): boolean {
   return INSTRUCTION_PATTERNS.some((re) => re.test(text));
 }
 
-export function memoryAutoDecision(memory: Pick<PendingMemory, "ops">): AutoDecision {
+export function memoryAutoDecision(memory: Pick<PendingMemory, "ops" | "complete">): AutoDecision {
+  if (!memory.complete) return { auto: false, reason: "保留の全部を読めていない" };
+  if (memory.ops.some((op) => op.action === "remove")) return { auto: false, reason: "削除を含む" };
   if (hasBlockingMemoryIssue(validatePendingMemory(memory))) return { auto: false, reason: "形式の確認に通らない" };
   if (memory.ops.some((op) => op.action !== "add" && op.matchedEntry === undefined)) {
     return { auto: false, reason: "変更する項目が固定されていない" };
@@ -45,7 +51,8 @@ export function memoryAutoDecision(memory: Pick<PendingMemory, "ops">): AutoDeci
   return { auto: true };
 }
 
-export function skillAutoDecision(skill: Pick<PendingSkill, "ops" | "touchesBundled">): AutoDecision {
+export function skillAutoDecision(skill: Pick<PendingSkill, "ops" | "touchesBundled" | "complete">): AutoDecision {
+  if (!skill.complete) return { auto: false, reason: "保留の全部を読めていない" };
   if (hasBlockingIssue(validatePendingSkill(skill))) return { auto: false, reason: "形式の確認に通らない" };
   if (skill.touchesBundled) return { auto: false, reason: "同梱スキルの変更" };
   if (skill.ops.some((op) => op.action === "delete" || op.action === "remove_file")) return { auto: false, reason: "削除を含む" };

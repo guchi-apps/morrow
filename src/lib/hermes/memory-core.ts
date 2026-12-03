@@ -67,6 +67,8 @@ export interface PendingMemory {
   /** Hermesが付けた1行の要約。 */
   summary: string;
   ops: MemoryOp[];
+  /** 保留の全部を落とさず読めたか（`memoryPayloadComplete()`。ブリッジが付ける。古いブリッジでは false＝自動承認しない）。 */
+  complete: boolean;
 }
 
 /** 保存済みの記憶の1項目（`memories/*.md` の1区切り）。 */
@@ -119,6 +121,24 @@ export function memoryOpsFromPayload(payload: unknown): MemoryOp[] {
     });
   }
   return ops;
+}
+
+/**
+ * 保留の `payload` を、`memoryOpsFromPayload()` が何も落とさず・切り詰めずに読めるか（#1362）。
+ * 読めない操作・上限を超えた操作・長すぎる文があると、画面と検証が見るのは残りだけになるのに、承認は保留をまるごと適用する。
+ * そのため自動承認は、ブリッジがこの結果を `complete: true` で返した保留だけにする（人の確認では差分も見せる）。
+ */
+export function memoryPayloadComplete(payload: unknown): boolean {
+  if (!isRecord(payload)) return false;
+  const raw = payload.action === "batch" ? payload.operations : [payload];
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MEMORY_OPS_MAX) return false;
+  const max = MEMORY_ENTRY_MAX * 4;
+  return raw.every((item) => {
+    if (!isRecord(item) || typeof item.action !== "string" || !ACTIONS.includes(item.action)) return false;
+    return [item.content ?? item.new_text, item.old_text, item.matched_entry].every(
+      (value) => value === undefined || value === null || (typeof value === "string" && value.length <= max),
+    );
+  });
 }
 
 export interface MemoryIssue {
@@ -227,7 +247,15 @@ export function parsePendingMemoriesBody(body: unknown): PendingMemoriesBody | n
     if (typeof item.summary !== "string") return null;
     if (!Array.isArray(item.ops)) return null;
     const ops = memoryOpsFromPayload({ action: "batch", operations: item.ops.map(snakeOp) });
-    pending.push({ id: item.id, origin: item.origin, createdAt: item.createdAt, summary: item.summary.slice(0, 500), ops });
+    pending.push({
+      id: item.id,
+      origin: item.origin,
+      createdAt: item.createdAt,
+      summary: item.summary.slice(0, 500),
+      ops,
+      // 送られてきた操作の数と読めた数が違えば、Morrow側でも落としている
+      complete: item.complete === true && ops.length === item.ops.length,
+    });
   }
   return { pending };
 }

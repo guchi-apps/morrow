@@ -33,12 +33,18 @@ type Store = {
   running: Map<string, Promise<AutoRegisterResult | null>>;
   /** 確認待ちを知らせ済みの保留id（同じ保留を何度も知らせない。プロセス内。再起動で1回だけ知らせ直す）。 */
   notified: Set<string>;
+  /**
+   * 判定で確認待ちに回した・承認に失敗した保留id。cronのたびに承認をやり直さない（Hermesが断った保留は消えずに残るため）。
+   * 「自動登録がオフ」で回したものは入れない（オンに戻したら判定し直す）。保留は7日で消えるので、プロセス内で持つだけ。
+   */
+  settled: Set<string>;
   followUps: Map<string, ReturnType<typeof setTimeout>>;
 };
 
 const store: Store = ((globalThis as { __hermesAutoRegister?: Store }).__hermesAutoRegister ??= {
   running: new Map(),
   notified: new Set(),
+  settled: new Set(),
   followUps: new Map(),
 });
 
@@ -91,15 +97,19 @@ async function run(userId: string): Promise<AutoRegisterResult | null> {
   try {
     const pending = await client.pendingMemories();
     for (const memory of pending) {
-      const decision = user.hermesAutoRegister ? memoryAutoDecision(memory) : { auto: false as const, reason: "自動登録がオフ" };
-      if (decision.auto) {
-        try {
-          await client.approveMemory(memory.id);
-          result.memories.push(memoryTitle(memory));
-          continue;
-        } catch (error) {
-          console.warn("[aide-bot] 記憶の自動承認に失敗した", error instanceof Error ? error.message : error);
+      const key = `memory:${memory.id}`;
+      if (user.hermesAutoRegister && !store.settled.has(key)) {
+        const decision = memoryAutoDecision(memory);
+        if (decision.auto) {
+          try {
+            await client.approveMemory(memory.id);
+            result.memories.push(memoryTitle(memory));
+            continue;
+          } catch (error) {
+            console.warn("[aide-bot] 記憶の自動承認に失敗した", error instanceof Error ? error.message : error);
+          }
         }
+        store.settled.add(key);
       }
       leftIds.memory.push(memory.id);
     }
@@ -109,17 +119,22 @@ async function run(userId: string): Promise<AutoRegisterResult | null> {
   }
 
   try {
-    const pending = await client.pendingSkills();
+    // 差分は要らない（判定は操作の中身で行う）。差分を頼むと保留ごとにHermesのセッションができる
+    const pending = await client.pendingSkills(undefined, { withDiff: false });
     for (const skill of pending) {
-      const decision = user.hermesAutoRegister ? skillAutoDecision(skill) : { auto: false as const, reason: "自動登録がオフ" };
-      if (decision.auto) {
-        try {
-          await client.approveSkill(skill.id);
-          result.skills.push(skillTitle(skill));
-          continue;
-        } catch (error) {
-          console.warn("[aide-bot] スキルの自動承認に失敗した", error instanceof Error ? error.message : error);
+      const key = `skill:${skill.id}`;
+      if (user.hermesAutoRegister && !store.settled.has(key)) {
+        const decision = skillAutoDecision(skill);
+        if (decision.auto) {
+          try {
+            await client.approveSkill(skill.id);
+            result.skills.push(skillTitle(skill));
+            continue;
+          } catch (error) {
+            console.warn("[aide-bot] スキルの自動承認に失敗した", error instanceof Error ? error.message : error);
+          }
         }
+        store.settled.add(key);
       }
       leftIds.skill.push(skill.id);
     }
