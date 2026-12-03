@@ -154,6 +154,7 @@ Hermesが作る「再利用できる手順（スキル）」は、Hermesの保�
 - **確認待ちに残すもの（判定は `auto-approve-core.ts`・`test/hermes-auto-approve.test.ts`）**: 削除（記憶の remove・スキルの delete・remove_file。戻せないため）・同梱スキルの変更・形式の確認に通らない・個人情報らしき文字列（`detectSensitive()`）・指示文らしき文（`looksLikeInstruction()`。外の文が記憶に入ると毎ターン注入されるため）・記憶の書き換えで対象の項目が固定されていない・**ブリッジが保留を全部読めた印（`complete`）が無い**。どれも補助で、保証ではない
 - **`complete` の印**: 解析（`memoryOpsFromPayload()`・`opsFromPayload()`）は11件目以降の操作・知らない操作・長すぎる文を落とすのに、承認は保留をまるごと適用する。そこでブリッジが `memoryPayloadComplete()`・`skillPayloadComplete()` の結果を `complete` で返し、Morrowは自分の解析でも落とさなかったときだけ真にする。**古いブリッジは印を返さないので、ブリッジを更新するまで自動登録は動かない**（全部が確認待ちに残る）
 - **起点**: 持ち主のターンの終わり（`autoRegisterAfterTurn()`）とその90秒後（会話の後の自動見直しの分）・`/memory`・`/skills` を開いたとき・チャットの確認カードの一覧（`GET /api/hermes/reviews`。返す前に済ませるので、承認済みの案がカードに残らない）・15分ごとのcron（`/api/briefing` の `after()`。`HERMES_PROFILE_OWNER_EMAIL` の利用者）。同じ利用者で同時には1回だけ走り、重なった呼び出しは走っている回の終わりを待つ
+- **利用の許可**: どの起点でも、処理の先頭で `isStoredUserAllowed()`（StatusHubの共通アクセス設定）を確かめる。許可が取り消されている・判定できないときは、保留を読まず、承認も通知もしない（#1375）。保留はそのまま残る
 - **やり直さない**: 確認待ちに回した・承認に失敗した保留idはプロセス内で覚え、cronのたびに承認し直さない（Hermesが断った保留は消えずに残るため）。スキルの一覧は差分なし（ブリッジ `GET /skills/pending?diff=0`。差分を頼むと保留ごとにHermesのセッションができる）
 - **通知**: 自動で登録した回は「記憶を1件保存しました」「スキルを1件登録しました」（種類 `hermes-memory`・`hermes-skill`。本文は見出しだけで中身は載せない）、確認待ちに残った案は「確認待ちがあります」を保留ごとに1回（プロセス内で覚える。再起動で1回だけ知らせ直す）。以前のターン内の `staged` を数える通知は置き換えた
 - 間違って入ったものは `/memory`・`/skills` の一覧から消す
