@@ -31,6 +31,7 @@ export function MailAnalysis({
   receiptState = null,
   linkedKeys = [],
   chatEnabled = false,
+  header,
 }: {
   id: string;
   registeredKinds: string[];
@@ -39,6 +40,8 @@ export function MailAnalysis({
   linkedKeys?: string[];
   /** Hermesのチャットで頼む入口を出すか（profileの持ち主だけ。#1284） */
   chatEnabled?: boolean;
+  /** チャットへ移る間に出す添付カードの中身（#1356） */
+  header: { subject: string; from: string };
 }) {
   const [loading, setLoading] = useState(true);
   const [waiting, setWaiting] = useState<"busy" | "network" | null>(null);
@@ -263,7 +266,7 @@ export function MailAnalysis({
         </>
       )}
 
-      {chatEnabled && <MailChat id={id} kinds={cards.map((card) => card.kind)} />}
+      {chatEnabled && <MailChat id={id} header={header} kinds={cards.map((card) => card.kind)} />}
 
       {flow.sheet}
     </section>
