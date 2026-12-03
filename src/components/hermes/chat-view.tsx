@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Loader2, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
@@ -19,6 +20,7 @@ import { locateOnce } from "@/lib/geolocation";
 import { publishChatLink, resetChatLink } from "@/lib/hermes/chat-link";
 import { isAideHealth, type AideHealth } from "@/lib/hermes/aide-health";
 import { peekMailChatDraft, takeMailChatDraft } from "@/lib/hermes/mail-chat-draft";
+import { dateTimeLabel } from "@/lib/hermes/schedule-core";
 import { AideAlert } from "./aide-alert";
 import { describeHermesError, type ChatConnection } from "@/lib/hermes/errors";
 import type { ActiveTurnInfo } from "@/lib/hermes/turn-pump";
@@ -101,13 +103,20 @@ type Props = {
 /** 「このメールについての会話」帯（#1284）。件名が取れなければnull（リンクだけ出す）。 */
 type MailBand = { id: string; subject: string | null; from: string | null };
 
-async function fetchSessionMail(sessionId: string, signal: AbortSignal): Promise<MailBand | null> {
+/** 定期実行（#1363）が始めた会話の帯。設定を消した後は名前がnull。 */
+type ScheduleBand = { title: string | null; startedAt: string };
+type SessionBands = { mail: MailBand | null; schedule: ScheduleBand | null };
+
+async function fetchSessionBands(sessionId: string, signal: AbortSignal): Promise<SessionBands> {
   try {
     const response = await fetch(`/api/hermes/sessions/${encodeURIComponent(sessionId)}/mail`, { cache: "no-store", signal });
-    const data = (await response.json().catch(() => null)) as { mail?: MailBand | null } | null;
-    return response.ok && data?.mail && typeof data.mail.id === "string" ? data.mail : null;
+    const data = (await response.json().catch(() => null)) as { mail?: MailBand | null; schedule?: ScheduleBand | null } | null;
+    return {
+      mail: response.ok && data?.mail && typeof data.mail.id === "string" ? data.mail : null,
+      schedule: response.ok && data?.schedule && typeof data.schedule.startedAt === "string" ? data.schedule : null,
+    };
   } catch {
-    return null;
+    return { mail: null, schedule: null };
   }
 }
 
@@ -275,6 +284,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   // メールについての会話（#1284）。帯の中身と、それがどの会話のものか（"start" はメールから始めてまだidが無い会話）
   const [mailBand, setMailBand] = useState<MailBand | null>(startMail ?? null);
   const mailBandSessionRef = useRef<string | null>(startMail ? "start" : null);
+  // 定期実行（#1363）が始めた会話の帯。取得はメールの帯と同じ口
+  const [scheduleBand, setScheduleBand] = useState<ScheduleBand | null>(null);
   // 最初の発言に付けるメールID（会話idが付く前だけ使う）
   const startMailIdRef = useRef<string | null>(startMail?.id ?? null);
 
@@ -809,6 +820,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     setChat(initialChatState);
     // メールの帯も外す（開き直した会話がメールのものなら、下の取得で出し直す）
     setMailBand(null);
+    setScheduleBand(null);
     mailBandSessionRef.current = null;
     startMailIdRef.current = null;
   }, []);
@@ -850,7 +862,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startMail]);
 
-  // 開いている会話がメールに結ばれていれば帯を出す（#1284）。メールから始めた会話は、idが付いたらその会話のものにする
+  // 開いている会話が定期実行（#1363）・メールに結ばれていれば帯を出す（#1284）。メールから始めた会話は、idが付いたらその会話のものにする
   useEffect(() => {
     const sessionId = chat.sessionId;
     if (!sessionId || mailBandSessionRef.current === sessionId) return;
@@ -860,8 +872,10 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     }
     mailBandSessionRef.current = sessionId;
     const controller = new AbortController();
-    void fetchSessionMail(sessionId, controller.signal).then((band) => {
-      if (!controller.signal.aborted && mailBandSessionRef.current === sessionId) setMailBand(band);
+    void fetchSessionBands(sessionId, controller.signal).then(({ mail, schedule }) => {
+      if (controller.signal.aborted || mailBandSessionRef.current !== sessionId) return;
+      setMailBand(mail);
+      setScheduleBand(schedule);
     });
     return () => controller.abort();
   }, [chat.sessionId]);
@@ -967,6 +981,17 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 {mailBand
                   ? "このメールについて頼みたいことを書いてください。内容の質問、タスク・予定の作成や完了などを頼めます。作ったタスク・予定はメールに紐づきます。"
                   : "Hermesに指示を書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。"}
+              </p>
+            )}
+
+            {scheduleBand && (
+              <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 self-center rounded-xl bg-rail-active px-3 py-1 text-[11px] text-muted">
+                <span>
+                  ⏰ 定期実行{scheduleBand.title ? `「${scheduleBand.title}」` : ""}・{dateTimeLabel(new Date(scheduleBand.startedAt))}
+                </span>
+                <Link href="/schedules" className="text-accent underline">
+                  設定を開く
+                </Link>
               </p>
             )}
 

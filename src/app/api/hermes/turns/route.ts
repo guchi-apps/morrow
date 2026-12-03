@@ -2,41 +2,35 @@ import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth-user";
 import { isHermesProfileOwner, PROFILE_OWNER_ONLY_MESSAGE } from "@/lib/hermes/profile-owner";
-import { autoRegisterAfterTurn } from "@/lib/hermes/auto-approve";
 import { hermesClient } from "@/lib/hermes/client";
 import { HermesError } from "@/lib/hermes/client-core";
 import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
 import { describeHermesError, RATE_LIMITED, SESSION_BUSY_RUNNING } from "@/lib/hermes/errors";
-import { markNotesReported, pendingHermesNotes, recordAutoAction, ingestStreamToolStart, withMails } from "@/lib/hermes/proposals";
+import { markNotesReported, pendingHermesNotes } from "@/lib/hermes/proposals";
 import { checkImageBase64, IMAGE_ONLY_TEXT, imageNotice, parseTurnImages, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
 import { uploadIssueImages } from "@/lib/hermes/issue-image";
 import { issueImageFailure, issueImageNotice, issueImagePrompt } from "@/lib/hermes/issue-image-core";
 import { buildPrompt } from "@/lib/hermes/prompt-attachment";
-import { parseProposalEvent } from "@/lib/hermes/proposal-core";
-import { recordHermesTurnUsage } from "@/lib/hermes/record-usage";
 import type { RelayEvent } from "@/lib/hermes/stream-view";
-import { isAutoWriteTool, isProposeTool, knownToolKey, resultFailed } from "@/lib/hermes/tool-labels";
 import { sessionTitleFrom } from "@/lib/hermes/session-title";
-import { summarizeSessionTitleSoon } from "@/lib/hermes/session-summary";
 import { claimHermesSession, ownsHermesSession } from "@/lib/hermes/session-owner";
-import { registerTurn, releaseTurn } from "@/lib/hermes/turn-owners";
-import { activeTurnOfSession, expireTurnLog, registerTurnLog, TurnActivity, TurnLog, type ActiveTurnInfo } from "@/lib/hermes/turn-pump";
+import { registerTurn } from "@/lib/hermes/turn-owners";
+import { activeTurnOfSession, registerTurnLog, TurnActivity, TurnLog, type ActiveTurnInfo } from "@/lib/hermes/turn-pump";
 import { TURN_ID_HEADER } from "@/lib/hermes/turn-header";
+import { pumpTurn } from "@/lib/hermes/turn-runner";
 import { streamOf } from "@/lib/hermes/turn-stream";
 import { readJsonObject } from "@/lib/json-body";
-import { isPushKindEnabled } from "@/lib/push/kinds-server";
-import { sendPushToUser } from "@/lib/push/subscriptions";
 import { parseChatLocation } from "@/lib/weather/chat-context-core";
 import { markTodayInjected, todayContextFor } from "@/lib/hermes/today-context";
 import { weatherContextFor } from "@/lib/weather/chat-context";
-import { createdLinkTarget } from "@/lib/hermes/mail-context-core";
-import { linkCreatedToMail, linkSessionToMail, mailContextFor, mailOfSession } from "@/lib/hermes/mail-context";
+import { linkSessionToMail, mailContextFor, mailOfSession } from "@/lib/hermes/mail-context";
 import { isMailMessageId } from "@/lib/mail/contract";
 
 /**
  * チャットの1ターン（#794）。ブラウザ → ここ → ブリッジ（`hermesClient().startTurn()`）のSSE中継。設計は `docs/hermes-route.md`・`docs/hermes-actions.md`。
  *
  * - ブラウザへトークンもsubpcの名前も渡さない。イベントはここで読み替えてから流す
+ * - ブリッジのストリームの読み替え・通知は `lib/hermes/turn-runner.ts`（定期実行〔#1363〕と共用）
  * - `morrow_propose_action` の呼び出しは、確認カード（`HermesProposal`）を保存して `proposal` イベントに置き換える
  * - 取り消せる書き込みの `tool.complete` は、道具名と成否だけを記録する（引数・結果の本文は残さない）
  * - **画面の接続が切れてもターンは続く**（#1000。溜め `turn-pump.ts` と `turns/<id>/events` で続きを受け直す）。「止める」・1ターンの上限で止まる
@@ -247,168 +241,4 @@ export async function POST(request: Request) {
 /** 実行中で送れなかった（#1358）。画面はこのターンへつなぎ直す。 */
 function sessionBusy(activeTurn: ActiveTurnInfo): NextResponse {
   return NextResponse.json({ error: SESSION_BUSY_RUNNING, kind: "session_busy", activeTurn }, { status: 409 });
-}
-
-/** 画面に出さない動きを溜めへ知らせる間隔（#1358。30分でも180件程度に収める）。 */
-const ACTIVITY_EVENT_INTERVAL_MS = 10_000;
-
-/** ブリッジのイベントを読み、提案の保存・使用量・通知を済ませて、ブラウザ向けのイベントを溜めへ積む。 */
-async function pumpTurn(options: {
-  events: AsyncGenerator<BridgeEvent>;
-  log: TurnLog<RelayEvent>;
-  userId: string;
-  /** アーカイブの提案（#1320）の件名を引くときの持ち主の照合に使う。 */
-  userEmail: string | null;
-  /** 共有profileの持ち主か（記憶・スキルの確認待ち通知は持ち主だけへ送る。#1181。ターンの開始は持ち主に限るが、通知側でも守る）。 */
-  profileOwner: boolean;
-  /** 最初の `turn` イベントは呼び出し側で処理済み（#1005）。無ければnull。 */
-  turnId: string | null;
-  sessionId: string;
-  /** 会話が結ばれたメール（#1284）。作った予定・タスクをここへ紐づける。無ければnull。 */
-  mailId: string | null;
-  /** 実行中の表示の時刻（#1358）。 */
-  activity: TurnActivity;
-}): Promise<void> {
-  const { events, log, userId, turnId, profileOwner, activity } = options;
-  let lastActivityEvent = 0;
-  const user = { id: userId };
-  const currentSessionId = options.sessionId;
-  let toolCount = 0;
-  let proposalsCreated = 0;
-  // 作成の道具の引数（`tool.complete` には載らないので、`tool.start` で控えて順に対応させる。#1284）
-  const createArgs: unknown[] = [];
-  /** ターンの終わり方（#1150の通知の文面）。 */
-  let ending: "complete" | "interrupted" | "error" | null = null;
-
-  try {
-    for await (const event of events) {
-      const now = Date.now();
-      // 提案の道具は画面でチップにしない（確認カードになる）ので、実行中の道具として数えない
-      if (event.type === "tool.start" && !isProposeTool(event.data.name)) activity.toolStarted(event.data.name, now);
-      else if (event.type === "tool.complete" && !isProposeTool(event.data.name)) activity.toolCompleted(now);
-      else activity.touch(now);
-      if (event.type === "tool.start") {
-        toolCount += 1;
-        if (options.mailId && isCreateTool(event.data.name)) createArgs.push(event.data.args);
-        if (isProposeTool(event.data.name)) {
-          // 提案は確認カードにして流す。生の呼び出し（引数）はブラウザへ渡さない
-          if (parseProposalEvent(event.data.name, event.data.args)) {
-            try {
-              const proposal = await ingestStreamToolStart({
-                userId: user.id,
-                sessionId: currentSessionId,
-                callId: `${turnId ?? "turn"}:${toolCount}`,
-                name: event.data.name,
-                args: event.data.args,
-                mailId: options.mailId,
-              });
-              if (proposal) {
-                proposalsCreated += 1;
-                log.push({ type: "proposal", data: { proposal: await withMails({ id: user.id, email: options.userEmail }, proposal) } });
-              }
-            } catch (error) {
-              console.error("[aide-bot] Hermesの提案を保存できなかった", error instanceof Error ? error.message : error);
-            }
-          }
-          continue;
-        }
-      }
-
-      if (event.type === "tool.complete") {
-        if (isProposeTool(event.data.name)) continue;
-        if (options.mailId && isCreateTool(event.data.name)) {
-          const target = createdLinkTarget(event.data.name, createArgs.shift(), event.data.result);
-          if (target) await linkCreatedToMail(user.id, options.mailId, target);
-        }
-        if (isAutoWriteTool(event.data.name) && event.data.name) {
-          await recordAutoAction({
-            userId: user.id,
-            sessionId: currentSessionId,
-            tool: knownToolKey(event.data.name) ?? event.data.name,
-            ok: !resultFailed(event.data.result),
-          });
-        }
-      }
-
-      if (event.type === "message.complete") {
-        await recordHermesTurnUsage(user.id, event.data.usage);
-        ending = event.data.status === "interrupted" ? "interrupted" : "complete";
-      }
-      if (event.type === "error") ending = "error";
-      if (event.type === "reasoning.delta" || event.type === "tool.progress") {
-        // 中身は画面に出さない。動いていることだけを間引いて知らせる（#1358。「最後の動き」）
-        if (now - lastActivityEvent >= ACTIVITY_EVENT_INTERVAL_MS) {
-          lastActivityEvent = now;
-          log.push({ type: "activity", data: {} });
-        }
-        continue;
-      }
-
-      log.push(event);
-      // 見ていない間に質問が来た。答える時間（既定300秒）のうちに開いてもらう
-      if (event.type === "clarify" && !log.watching) await notifyReply(user.id, currentSessionId, "question");
-    }
-  } catch (error) {
-    // ブリッジ側の失敗。画面が残っていれば（または戻れば）エラーとして届く
-    console.error("[aide-bot] Hermesのストリームが途中で切れた", error instanceof Error ? error.message : error);
-    log.push({ type: "error", data: { reason: "hermes_down", message: "Hermesとの接続が途中で切れました。" } });
-    ending = "error";
-  } finally {
-    // 画面が見ていない間に終わった（閉じた・別アプリへ移った）。「止める」で終えた回は知らせない
-    const unattended = !log.watching;
-    if (turnId) {
-      releaseTurn(turnId);
-      expireTurnLog(turnId);
-    }
-    log.finish();
-    // 会話の題名を会話全体の要約へ付け直す（#1347）。待たない。中断・失敗の回は対象外
-    if (ending === "complete" && currentSessionId) summarizeSessionTitleSoon(user.id, currentSessionId);
-    if (proposalsCreated > 0) await notifyPending(user.id, proposalsCreated);
-    if (unattended && (ending === "complete" || ending === "error")) await notifyReply(user.id, currentSessionId, ending);
-    // 記憶・スキルの案を、確認に通るものだけ自動で登録する（#1362）。会話の後の自動見直しの分のため、90秒後にもう1回見る。
-    // 確認待ちに残った案・自動で登録した案の通知もここから出る（保留の無い回は何も送らない）
-    if (profileOwner) await autoRegisterAfterTurn(user.id);
-  }
-}
-
-function isCreateTool(name: string | undefined): boolean {
-  const key = knownToolKey(name);
-  return key === "create_task" || key === "create_event";
-}
-
-/**
- * 画面を見ていない間の返答・質問を知らせる（#1150）。押すとその会話を開く。返答の中身は載せない（配信サービスを通るため）。
- * 種類 `hermes-reply` がオフなら送らない。
- */
-async function notifyReply(userId: string, sessionId: string, kind: "complete" | "error" | "question"): Promise<void> {
-  try {
-    if (!(await isPushKindEnabled(userId, "hermes-reply"))) return;
-    const text = {
-      complete: { title: "Hermesの返答が届きました", body: "チャットを開いて、結果を確かめてください。" },
-      error: { title: "Hermesの実行が途中で止まりました", body: "チャットを開いて、どこまで進んだか確かめてください。" },
-      question: { title: "Hermesが確認したいことがあります", body: "5分以内にチャットを開いて、選択肢から答えてください。" },
-    }[kind];
-    await sendPushToUser(userId, {
-      ...text,
-      url: sessionId && SESSION_ID_PATTERN.test(sessionId) ? `/chat?session=${encodeURIComponent(sessionId)}` : "/chat",
-      tag: kind === "question" ? "hermes-question" : "hermes-reply",
-    });
-  } catch (error) {
-    console.error("[aide-bot] Hermesの返答の通知を送れなかった", error instanceof Error ? error.message : error);
-  }
-}
-
-/** 確認待ちがあることを知らせる（1ターンにつき1回。押すとチャットを開くだけ。種類がオフなら送らない）。 */
-async function notifyPending(userId: string, count: number): Promise<void> {
-  try {
-    if (!(await isPushKindEnabled(userId, "hermes-approval"))) return;
-    await sendPushToUser(userId, {
-      title: "確認待ちがあります",
-      body: count === 1 ? "Hermesの提案が1件、確認を待っています。" : `Hermesの提案が${count}件、確認を待っています。`,
-      url: "/chat",
-      tag: "hermes-approval",
-    });
-  } catch (error) {
-    console.error("[aide-bot] 確認待ちの通知を送れなかった", error instanceof Error ? error.message : error);
-  }
 }
