@@ -1,3 +1,4 @@
+import { isStoredUserAllowed } from "@/lib/access/client";
 import { db } from "@/lib/db";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
 import { sendPushToUser } from "@/lib/push/subscriptions";
@@ -49,7 +50,7 @@ const store: Store = ((globalThis as { __hermesAutoRegister?: Store }).__hermesA
 });
 
 /**
- * profileの持ち主について、確認待ちを1回処理する。持ち主でなければ何もしない（null）。
+ * profileの持ち主について、確認待ちを1回処理する。持ち主でない・利用の許可が確認できないときは何もしない（null）。
  * 同じ利用者で走っている回があれば、その結果を共有する。失敗は投げない（ログだけ）。
  */
 export function autoRegisterPending(userId: string): Promise<AutoRegisterResult | null> {
@@ -87,8 +88,13 @@ export async function autoRegisterForProfileOwner(): Promise<AutoRegisterResult 
 }
 
 async function run(userId: string): Promise<AutoRegisterResult | null> {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, hermesAutoRegister: true } });
+  const user = await db.user.findUnique({
+    where: { id: userId },
+    select: { supabaseUserId: true, email: true, hermesAutoRegister: true },
+  });
   if (!user || !isProfileOwner(process.env.HERMES_PROFILE_OWNER_EMAIL, user.email)) return null;
+  // cron・90秒後の再実行はセッションを通らない。許可を取り消した利用者の保留は承認も通知もしない（#1375）
+  if (!(await isStoredUserAllowed(user))) return null;
 
   const client = await hermesClient();
   const result: AutoRegisterResult = { memories: [], skills: [], leftMemories: null, leftSkills: null };
