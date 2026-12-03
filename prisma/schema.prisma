@@ -61,6 +61,7 @@ model User {
   apnsDevices           ApnsDevice[]
   notificationLogs      NotificationLog[]
   scheduledPushes       ScheduledPush[]
+  hermesSchedules       HermesSchedule[]
   weatherPlaces         WeatherPlace[]
   topics                Topic[]
   mailTriages           MailTriage[]
@@ -359,6 +360,41 @@ model ScheduledPush {
   @@index([userId, createdAt])
 }
 
+/// チャットから登録した定期実行（#1363）。決めた曜日・時刻にMorrowがHermesの新しい会話を始める。
+/// 返答の本文は持たない（Hermesのセッションが持つ）。
+model HermesSchedule {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title    String @db.VarChar(60)
+  /// Hermesへ送る依頼の文。
+  prompt   String @db.Text
+  /// 曜日のビット列（日曜=bit0 … 土曜=bit6）。
+  daysMask Int
+  /// 日本時間。30分刻み。
+  hour     Int
+  minute   Int
+  enabled  Boolean @default(true)
+  /// 登録・時刻の変更・再開の時刻。これより前の予定の時刻には実行しない。
+  armedAt  DateTime @default(now())
+  /// 登録した提案のid（同じ提案から二重に作らない）。
+  proposalId String? @unique @db.VarChar(40)
+
+  /// 二重実行止め（`<日付> HH:MM`）。実行を始める前に書く。
+  lastRunKey    String?   @db.VarChar(24)
+  lastRunAt     DateTime?
+  /// running | done | failed
+  lastStatus    String?   @db.VarChar(16)
+  lastError     String?   @db.VarChar(160)
+  lastSessionId String?   @db.VarChar(128)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+}
+
 /// 天気ページ（#695）に登録した地点。名前と座標（小数2桁に丸めた値）だけを持つ。
 /// 自宅（AIDEの地点）は持たず、画面が常に先頭へ足す。
 model WeatherPlace {
@@ -553,6 +589,8 @@ model HermesSession {
   createdAt DateTime @default(now())
   /// メール本文の画面から始めた会話（#1284）のメッセージID（`/mail/<id>`）。それ以外の会話はnull。件名・本文は持たない。
   mailMessageId String? @db.VarChar(320)
+  /// 定期実行（#1363）が始めた会話の定期実行id。設定を消しても会話は残るので外部キーにしない。
+  scheduleId    String? @db.VarChar(40)
 
   @@index([userId])
   @@index([userId, mailMessageId])

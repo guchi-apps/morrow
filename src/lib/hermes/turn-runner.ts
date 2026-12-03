@@ -1,0 +1,275 @@
+import { hermesClient } from "@/lib/hermes/client";
+import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
+import { createdLinkTarget } from "@/lib/hermes/mail-context-core";
+import { linkCreatedToMail } from "@/lib/hermes/mail-context";
+import { parseProposalEvent } from "@/lib/hermes/proposal-core";
+import { ingestStreamToolStart, recordAutoAction, withMails } from "@/lib/hermes/proposals";
+import { recordHermesTurnUsage } from "@/lib/hermes/record-usage";
+import { blockedToolOf } from "@/lib/hermes/schedule-core";
+import { summarizeSessionTitleSoon } from "@/lib/hermes/session-summary";
+import type { RelayEvent } from "@/lib/hermes/stream-view";
+import { isAutoWriteTool, isProposeTool, knownToolKey, resultFailed } from "@/lib/hermes/tool-labels";
+import { releaseTurn } from "@/lib/hermes/turn-owners";
+import { expireTurnLog, TurnActivity, TurnLog } from "@/lib/hermes/turn-pump";
+import { isPushKindEnabled } from "@/lib/push/kinds-server";
+import { sendPushToUser } from "@/lib/push/subscriptions";
+
+/**
+ * Hermesのターンの中継（#794。#1363でチャットのRoute Handlerから切り出し、定期実行と共用する）。**サーバー専用。**
+ * ブリッジのイベントを読み、提案の保存・使用量・通知を済ませて、ブラウザ向けのイベントを溜めへ積む。
+ *
+ * **無人の回（`unattended`。定期実行）は扱いを変える**: 提案は保存しない・質問はスキップ・承認は拒否・
+ * 読み取り以外の道具が始まったら中断・返答と確認待ちの通知は出さない（呼び出し側が結果を知らせる）。
+ */
+
+/** 無人の回の終わり方。`blockedTool` は中断の原因になった道具。 */
+export type UnattendedResult = { ending: "complete" | "interrupted" | "error" | null; blockedTool: string | null };
+
+export type UnattendedHooks = { onEnd(result: UnattendedResult): Promise<void> };
+
+/** 画面に出さない動きを溜めへ知らせる間隔（#1358。30分でも180件程度に収める）。 */
+const ACTIVITY_EVENT_INTERVAL_MS = 10_000;
+
+/** ブリッジのストリームを最後まで読み切る。ブラウザの接続とは無関係に進む（#1000）。 */
+export async function pumpTurn(options: {
+  events: AsyncGenerator<BridgeEvent>;
+  log: TurnLog<RelayEvent>;
+  userId: string;
+  /** アーカイブの提案（#1320）の件名を引くときの持ち主の照合に使う。 */
+  userEmail: string | null;
+  /** 共有profileの持ち主か（記憶・スキルの確認待ち通知は持ち主だけへ送る。#1181。ターンの開始は持ち主に限るが、通知側でも守る）。 */
+  profileOwner: boolean;
+  /** 最初の `turn` イベントは呼び出し側で処理済み（#1005）。無ければnull。 */
+  turnId: string | null;
+  sessionId: string;
+  /** 会話が結ばれたメール（#1284）。作った予定・タスクをここへ紐づける。無ければnull。 */
+  mailId: string | null;
+  /** 実行中の表示の時刻（#1358）。 */
+  activity: TurnActivity;
+  /** 定期実行（#1363）。指定すると無人の回の制限が掛かる。 */
+  unattended?: UnattendedHooks;
+}): Promise<void> {
+  const { events, log, userId, turnId, profileOwner, activity } = options;
+  const unattendedRun = options.unattended;
+  let blockedTool: string | null = null;
+  let lastActivityEvent = 0;
+  const user = { id: userId };
+  const currentSessionId = options.sessionId;
+  let toolCount = 0;
+  let proposalsCreated = 0;
+  let skillsStaged = 0;
+  let memoriesStaged = 0;
+  // 作成の道具の引数（`tool.complete` には載らないので、`tool.start` で控えて順に対応させる。#1284）
+  const createArgs: unknown[] = [];
+  /** ターンの終わり方（#1150の通知の文面）。 */
+  let ending: "complete" | "interrupted" | "error" | null = null;
+
+  try {
+    for await (const event of events) {
+      const now = Date.now();
+      // 提案の道具は画面でチップにしない（確認カードになる）ので、実行中の道具として数えない
+      if (event.type === "tool.start" && !isProposeTool(event.data.name)) activity.toolStarted(event.data.name, now);
+      else if (event.type === "tool.complete" && !isProposeTool(event.data.name)) activity.toolCompleted(now);
+      else activity.touch(now);
+      if (event.type === "tool.start") {
+        toolCount += 1;
+        if (options.mailId && isCreateTool(event.data.name)) createArgs.push(event.data.args);
+        if (unattendedRun) {
+          const blocked = blockedToolOf(event.data.name, event.data.args);
+          if (blocked && !blockedTool && turnId) {
+            // 呼び出しは始まっているので取り消せるとは限らない。続きを止め、道具名を結果に残す
+            blockedTool = blocked;
+            await stopTurn(turnId);
+          }
+          if (isProposeTool(event.data.name)) continue;
+        }
+        if (isProposeTool(event.data.name)) {
+          // 提案は確認カードにして流す。生の呼び出し（引数）はブラウザへ渡さない
+          if (parseProposalEvent(event.data.name, event.data.args)) {
+            try {
+              const proposal = await ingestStreamToolStart({
+                userId: user.id,
+                sessionId: currentSessionId,
+                callId: `${turnId ?? "turn"}:${toolCount}`,
+                name: event.data.name,
+                args: event.data.args,
+                mailId: options.mailId,
+              });
+              if (proposal) {
+                proposalsCreated += 1;
+                log.push({ type: "proposal", data: { proposal: await withMails({ id: user.id, email: options.userEmail }, proposal) } });
+              }
+            } catch (error) {
+              console.error("[aide-bot] Hermesの提案を保存できなかった", error instanceof Error ? error.message : error);
+            }
+          }
+          continue;
+        }
+      }
+
+      if (event.type === "tool.complete") {
+        if (isProposeTool(event.data.name)) continue;
+        // スキルの作成・変更が保留に入った（#1154。`skills.write_approval` で `{"staged":true}` が返る）
+        if (event.data.name === "skill_manage" && /"staged"\s*:\s*true/.test(typeof event.data.result === "string" ? event.data.result : JSON.stringify(event.data.result ?? ""))) {
+          skillsStaged += 1;
+        }
+        // 記憶の追加・変更が保留に入った（#1155。`memory.write_approval` で `{"staged":true}` が返る）
+        if (event.data.name === "memory" && /"staged"\s*:\s*true/.test(typeof event.data.result === "string" ? event.data.result : JSON.stringify(event.data.result ?? ""))) {
+          memoriesStaged += 1;
+        }
+        if (options.mailId && isCreateTool(event.data.name)) {
+          const target = createdLinkTarget(event.data.name, createArgs.shift(), event.data.result);
+          if (target) await linkCreatedToMail(user.id, options.mailId, target);
+        }
+        if (isAutoWriteTool(event.data.name) && event.data.name) {
+          await recordAutoAction({
+            userId: user.id,
+            sessionId: currentSessionId,
+            tool: knownToolKey(event.data.name) ?? event.data.name,
+            ok: !resultFailed(event.data.result),
+          });
+        }
+      }
+
+      if (event.type === "message.complete") {
+        await recordHermesTurnUsage(user.id, event.data.usage);
+        ending = event.data.status === "interrupted" ? "interrupted" : "complete";
+      }
+      if (event.type === "error") ending = "error";
+      if (event.type === "reasoning.delta" || event.type === "tool.progress") {
+        // 中身は画面に出さない。動いていることだけを間引いて知らせる（#1358。「最後の動き」）
+        if (now - lastActivityEvent >= ACTIVITY_EVENT_INTERVAL_MS) {
+          lastActivityEvent = now;
+          log.push({ type: "activity", data: {} });
+        }
+        continue;
+      }
+
+      log.push(event);
+      if (unattendedRun) {
+        if (turnId && (event.type === "clarify" || event.type === "approval")) await declineUnattended(turnId, log, event);
+        continue;
+      }
+      // 見ていない間に質問が来た。答える時間（既定300秒）のうちに開いてもらう
+      if (event.type === "clarify" && !log.watching) await notifyReply(user.id, currentSessionId, "question");
+    }
+  } catch (error) {
+    // ブリッジ側の失敗。画面が残っていれば（または戻れば）エラーとして届く
+    console.error("[aide-bot] Hermesのストリームが途中で切れた", error instanceof Error ? error.message : error);
+    log.push({ type: "error", data: { reason: "hermes_down", message: "Hermesとの接続が途中で切れました。" } });
+    ending = "error";
+  } finally {
+    // 画面が見ていない間に終わった（閉じた・別アプリへ移った）。「止める」で終えた回は知らせない
+    const unattended = !log.watching;
+    if (turnId) {
+      releaseTurn(turnId);
+      expireTurnLog(turnId);
+    }
+    log.finish();
+    // 会話の題名を会話全体の要約へ付け直す（#1347）。待たない。中断・失敗の回は対象外
+    if (ending === "complete" && currentSessionId) summarizeSessionTitleSoon(user.id, currentSessionId);
+    if (proposalsCreated > 0) await notifyPending(user.id, proposalsCreated);
+    if (profileOwner && skillsStaged > 0) await notifySkillPending(user.id, skillsStaged);
+    if (profileOwner && memoriesStaged > 0) await notifyMemoryPending(user.id, memoriesStaged);
+    if (unattendedRun) await unattendedRun.onEnd({ ending, blockedTool }).catch((error) => console.error("[aide-bot] 定期実行の後始末に失敗した", error instanceof Error ? error.message : error));
+    else if (unattended && (ending === "complete" || ending === "error")) await notifyReply(user.id, currentSessionId, ending);
+  }
+}
+
+async function stopTurn(turnId: string): Promise<void> {
+  try {
+    await (await hermesClient()).interrupt(turnId);
+  } catch (error) {
+    console.error("[aide-bot] 定期実行を中断できなかった", error instanceof Error ? error.message : error);
+  }
+}
+
+/** 無人の回の質問はすべてスキップ、承認は拒否する（答える人がいないので、待たせない）。 */
+async function declineUnattended(turnId: string, log: TurnLog<RelayEvent>, event: Extract<BridgeEvent, { type: "clarify" | "approval" }>): Promise<void> {
+  try {
+    const client = await hermesClient();
+    const { requestId } = event.data;
+    if (event.type === "approval") {
+      await client.answerApproval(turnId, requestId, "deny");
+      log.push({ type: "answered", data: { requestId, choice: "deny" } });
+    } else {
+      const answers = Object.fromEntries(event.data.questions.map((question) => [question.qid, null]));
+      await client.answerClarify(turnId, requestId, answers);
+      log.push({ type: "answered", data: { requestId, answers } });
+    }
+  } catch (error) {
+    console.error("[aide-bot] 定期実行の確認に答えられなかった", error instanceof Error ? error.message : error);
+  }
+}
+
+function isCreateTool(name: string | undefined): boolean {
+  const key = knownToolKey(name);
+  return key === "create_task" || key === "create_event";
+}
+
+/**
+ * 画面を見ていない間の返答・質問を知らせる（#1150）。押すとその会話を開く。返答の中身は載せない（配信サービスを通るため）。
+ * 種類 `hermes-reply` がオフなら送らない。
+ */
+async function notifyReply(userId: string, sessionId: string, kind: "complete" | "error" | "question"): Promise<void> {
+  try {
+    if (!(await isPushKindEnabled(userId, "hermes-reply"))) return;
+    const text = {
+      complete: { title: "Hermesの返答が届きました", body: "チャットを開いて、結果を確かめてください。" },
+      error: { title: "Hermesの実行が途中で止まりました", body: "チャットを開いて、どこまで進んだか確かめてください。" },
+      question: { title: "Hermesが確認したいことがあります", body: "5分以内にチャットを開いて、選択肢から答えてください。" },
+    }[kind];
+    await sendPushToUser(userId, {
+      ...text,
+      url: sessionId && SESSION_ID_PATTERN.test(sessionId) ? `/chat?session=${encodeURIComponent(sessionId)}` : "/chat",
+      tag: kind === "question" ? "hermes-question" : "hermes-reply",
+    });
+  } catch (error) {
+    console.error("[aide-bot] Hermesの返答の通知を送れなかった", error instanceof Error ? error.message : error);
+  }
+}
+
+/** スキル案の確認待ちを知らせる（1ターンにつき1回。押すとスキルの画面を開くだけ。種類がオフなら送らない）。 */
+async function notifySkillPending(userId: string, count: number): Promise<void> {
+  try {
+    if (!(await isPushKindEnabled(userId, "hermes-skill"))) return;
+    await sendPushToUser(userId, {
+      title: "スキルの確認待ちがあります",
+      body: count === 1 ? "Hermesが作ったスキル案が1件、確認を待っています。" : `Hermesが作ったスキル案が${count}件、確認を待っています。`,
+      url: "/skills",
+      tag: "hermes-skill",
+    });
+  } catch (error) {
+    console.error("[aide-bot] スキルの確認待ちの通知を送れなかった", error instanceof Error ? error.message : error);
+  }
+}
+
+/** 記憶の案の確認待ちを知らせる（1ターンにつき1回。押すと記憶の画面を開くだけ。種類がオフなら送らない）。 */
+async function notifyMemoryPending(userId: string, count: number): Promise<void> {
+  try {
+    if (!(await isPushKindEnabled(userId, "hermes-memory"))) return;
+    await sendPushToUser(userId, {
+      title: "記憶の確認待ちがあります",
+      body: count === 1 ? "Hermesが覚えたい内容が1件、確認を待っています。" : `Hermesが覚えたい内容が${count}件、確認を待っています。`,
+      url: "/memory",
+      tag: "hermes-memory",
+    });
+  } catch (error) {
+    console.error("[aide-bot] 記憶の確認待ちの通知を送れなかった", error instanceof Error ? error.message : error);
+  }
+}
+
+/** 確認待ちがあることを知らせる（1ターンにつき1回。押すとチャットを開くだけ。種類がオフなら送らない）。 */
+async function notifyPending(userId: string, count: number): Promise<void> {
+  try {
+    if (!(await isPushKindEnabled(userId, "hermes-approval"))) return;
+    await sendPushToUser(userId, {
+      title: "確認待ちがあります",
+      body: count === 1 ? "Hermesの提案が1件、確認を待っています。" : `Hermesの提案が${count}件、確認を待っています。`,
+      url: "/chat",
+      tag: "hermes-approval",
+    });
+  } catch (error) {
+    console.error("[aide-bot] 確認待ちの通知を送れなかった", error instanceof Error ? error.message : error);
+  }
+}

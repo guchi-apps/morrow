@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 import { settingsTabsFor } from "./settings-sections";
 
 /**
- * 設定の4画面（一般・モデル・スキル・記憶）の共通タブ（#1244）。URLは画面ごとに分けたままなので、
- * 通知の遷移先は変わらない。`ChatShell` がこの4画面でだけ見出しの下に出す（読み込み中もタブは残る）。
+ * 設定の5画面（一般・モデル・スキル・記憶・定期実行）の共通タブ（#1244）。URLは画面ごとに分けたままなので、
+ * 通知の遷移先は変わらない。`ChatShell` がこの5画面でだけ見出しの下に出す（読み込み中もタブは残る）。
  */
 export function SettingsTabs({ pathname, showHermesProfile }: { pathname: string; showHermesProfile: boolean }) {
   return (
