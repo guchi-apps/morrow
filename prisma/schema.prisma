@@ -43,6 +43,10 @@ model User {
   /// アプリアイコンのバッジに未読メール件数を出すか（#1144）。既定はオン。読むのは画面（レイアウト）と件数の口だけ。
   appBadgeEnabled Boolean @default(true)
 
+  /// Hermesの記憶・スキルの案を、確認に通るものだけ自動で登録するか（#1362）。既定はオン。オフの間は全部が確認待ちに残る。
+  /// 意味を持つのはHermes profileの持ち主（`HERMES_PROFILE_OWNER_EMAIL`）だけ。
+  hermesAutoRegister Boolean @default(true)
+
   /// 「必要なメール」の基準（#683）。利用者が書く自由記述で、判定のプロンプトへそのまま入る。空文字なら既定の基準。
   mailCriteria     String    @default("") @db.VarChar(600)
   /// メールの新着確認の既読位置（#683）。これ以降に受信したものを新着として判定する。nullは一度も確認していない

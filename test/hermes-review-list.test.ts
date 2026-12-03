@@ -5,7 +5,7 @@ import type { PendingMemory } from "../src/lib/hermes/memory-core.ts";
 import { dropResolved, mergeReviews, resolveReview, reviewWording } from "../src/lib/hermes/review-list.ts";
 import type { PendingSkill } from "../src/lib/hermes/skill-core.ts";
 
-const memory = (id: string, createdAt: number): PendingMemory => ({ id, origin: "foreground", createdAt, summary: "", ops: [] });
+const memory = (id: string, createdAt: number): PendingMemory => ({ id, origin: "foreground", createdAt, summary: "", ops: [], complete: true });
 const skill = (id: string, createdAt: number): PendingSkill => ({
   id,
   origin: "foreground",
@@ -14,6 +14,7 @@ const skill = (id: string, createdAt: number): PendingSkill => ({
   ops: [],
   diff: null,
   touchesBundled: false,
+  complete: true,
 });
 const keys = (list: { key: string }[]) => list.map((item) => item.key);
 
