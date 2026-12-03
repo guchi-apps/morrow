@@ -10,13 +10,14 @@ import { ChatComposer } from "@/components/hermes/chat-composer";
 import { ChatItemView, elapsedText } from "@/components/hermes/chat-items";
 import { ChatReviews } from "@/components/hermes/chat-reviews";
 import { useImageAttachments } from "@/components/hermes/image-attach";
+import { MAIL_PREPARING_LABEL, PendingSend, SENDING_LABEL } from "@/components/hermes/pending-send";
 import { ProposalCard } from "@/components/hermes/proposal-card";
 import { MailNotice } from "@/components/mail/mail-notice";
 import { useMailAction } from "@/components/mail/use-mail-action";
 import { locateOnce } from "@/lib/geolocation";
 import { publishChatLink, resetChatLink } from "@/lib/hermes/chat-link";
 import { isAideHealth, type AideHealth } from "@/lib/hermes/aide-health";
-import { takeMailChatDraft } from "@/lib/hermes/mail-chat-draft";
+import { peekMailChatDraft, takeMailChatDraft } from "@/lib/hermes/mail-chat-draft";
 import { AideAlert } from "./aide-alert";
 import { describeHermesError, type ChatConnection } from "@/lib/hermes/errors";
 import {
@@ -101,6 +102,9 @@ async function fetchSessionMail(sessionId: string, signal: AbortSignal): Promise
     return null;
   }
 }
+
+/** 送ってから、ターンが始まるまでの自分の発言（#1356）。 */
+type Outgoing = { text: string; imageSrcs: string[]; label: string; since: number };
 
 /** 会話の末尾と入力欄の間に空ける隙間（#1334）。 */
 const LATEST_GAP = 24;
@@ -214,6 +218,13 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const chatRef = useRef(chat);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  // 送っている途中の発言（#1356）。メールから始める会話は、控えがあれば開いた最初の描画から出す
+  const [outgoing, setOutgoing] = useState<Outgoing | null>(() => {
+    const draft = startMail ? peekMailChatDraft(startMail.id) : null;
+    return draft ? { text: draft.text, imageSrcs: [], label: MAIL_PREPARING_LABEL, since: Date.now() } : null;
+  });
+  // 「止める」で打ち切った送信（新しい会話・画面離脱の中断と区別する）
+  const stoppedRef = useRef<AbortController | null>(null);
   const [connection, setConnection] = useState<ChatConnection>("unknown");
   const [aide, setAide] = useState<AideHealth | null>(null);
   // 道具・考え中の経過秒を動かす時計（実行中だけ1秒ごと。#1158）
@@ -447,7 +458,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     if (!element) return;
     element.scrollTop = element.scrollHeight;
     atBottomRef.current = true;
-  }, [chat.items, chat.running]);
+  }, [chat.items, chat.running, outgoing]);
 
   // 入力欄の伸び縮み・会話欄の高さの変化（キーボードの開閉）の後も、末尾を見ていたなら末尾のまま保つ（読み返している位置は動かさない）
   const keepLatestVisible = useCallback(() => {
@@ -546,6 +557,14 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     const controller = new AbortController();
     abortRef.current = controller;
     let started = false;
+    // 応答を待たずに自分の発言を出す（#1356）。送れなければ取り下げて入力欄へ戻す
+    const imageSrcs = sentImages.map((image) => sentImageSrc(image.data));
+    const label = !chat.sessionId && startMailIdRef.current ? MAIL_PREPARING_LABEL : SENDING_LABEL;
+    setOutgoing((current) => ({ text, imageSrcs, label, since: current?.since ?? Date.now() }));
+    const restoreInput = () => {
+      setInput(text === IMAGE_ONLY_TEXT ? "" : text);
+      if (sentImages.length > 0) attachments.restore(sentImages);
+    };
     // 天気について聞くときは現在地を添える（#930。取れなければ送らず、サーバーが自宅の天気で答える）
     const location = mentionsWeather(text) ? await currentLocation() : null;
     try {
@@ -558,8 +577,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       if (!response.ok || !response.body) {
         // 送れなかった指示は入力欄へ戻す（溜めて後で送ることはしない）
         const data = (await response.json().catch(() => null)) as { error?: string; kind?: string } | null;
-        setInput(text === IMAGE_ONLY_TEXT ? "" : text);
-        if (sentImages.length > 0) attachments.restore(sentImages);
+        setOutgoing(null);
+        restoreInput();
         const kind = data?.kind;
         const failure = kind && kind !== "invalid" && kind !== "rate_limited" ? describeHermesError(kind as HermesErrorKind) : null;
         if (failure?.connection) setConnection(failure.connection);
@@ -577,7 +596,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       endedRef.current = false;
       // ターンIDはヘッダーで本文より先に届く。最初のイベント前の「止める」でもinterruptを送れる（#1005）
       turnRef.current = readTurnIdHeader(response.headers);
-      setChat((s) => startTurn(s, text, Date.now(), sentImages.map((image) => sentImageSrc(image.data))));
+      setOutgoing(null);
+      setChat((s) => startTurn(s, text, Date.now(), imageSrcs));
       attachments.release(sentImages);
       try {
         await consume(response.body);
@@ -609,13 +629,17 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           );
           void fetchStatus().then(applyStatus);
         } else {
-          setInput(text === IMAGE_ONLY_TEXT ? "" : text);
-          if (sentImages.length > 0) attachments.restore(sentImages);
+          restoreInput();
           setConnection("unreachable");
           setChat((s) => addNotice(s, "error", "Morrowに接続できませんでした。もう一度試してください。"));
         }
+      } else if (!started && stoppedRef.current === controller) {
+        // 応答の前に「止める」を押した。サーバーはターンを始めずに終えるが、始める瞬間と重なると届くことがある
+        restoreInput();
+        setChat((s) => addNotice(s, "info", "止めました。指示が届いていた可能性があるので、会話の一覧を確かめてから送り直してください。"));
       }
     } finally {
+      setOutgoing(null);
       setChat((s) => (s.running ? endTurn(s) : s));
       setSending(false);
       if (abortRef.current === controller) abortRef.current = null;
@@ -626,7 +650,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     const controller = abortRef.current;
     const turnId = turnRef.current;
     if (!turnId) {
-      // ターンの開始前（レスポンス前）。接続を閉じる。サーバーは、ターンが始まった時点で切れていればそのターンを止める（#1005）
+      // ターンの開始前（レスポンス前）。接続を閉じる。サーバーは始める前ならターンを始めず（#1356）、始まっていれば止める（#1005）
+      stoppedRef.current = controller;
       controller?.abort();
       return;
     }
@@ -664,6 +689,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     setRestoreFailed(false);
     clearChatSnapshot();
     setResumed(false);
+    setOutgoing(null);
     setChat(initialChatState);
     // メールの帯も外す（開き直した会話がメールのものなら、下の取得で出し直す）
     setMailBand(null);
@@ -749,7 +775,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   // 実行中の道具があればその経過、無ければ最後のイベントからの待ち（本文を流している間は出さない）
   const progress = progressText(chat, now);
   const aideDown = connection === "ok" && (aide === "unavailable" || aide === "login_required");
-  const empty = chat.items.length === 0 && pending.length === 0 && !restoring;
+  const empty = chat.items.length === 0 && pending.length === 0 && !restoring && !outgoing;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -850,6 +876,15 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 mail={item.id === firstUserId ? mailBand : null}
               />
             ))}
+            {outgoing && (
+              <PendingSend
+                text={outgoing.text}
+                imageSrcs={outgoing.imageSrcs}
+                mail={firstUserId === undefined ? mailBand : null}
+                label={outgoing.label}
+                since={outgoing.since}
+              />
+            )}
             {progress && (
               <p role="status" className="flex items-center gap-1.5 self-start text-xs text-muted">
                 <Loader2 className="size-3 animate-spin" aria-hidden="true" />

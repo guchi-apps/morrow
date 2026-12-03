@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { buildMailContext, mailContextLabel } from "@/lib/hermes/mail-context-core";
-import { getMail, getMailCached, type MailUser } from "@/lib/mail/aide-client";
+import { getMailCached, type MailUser } from "@/lib/mail/aide-client";
 import { isMailMessageId, MAIL_FAILURE_MESSAGES } from "@/lib/mail/contract";
 import { addMailLink, linksForMessage } from "@/lib/mail/link";
 import type { LinkTarget } from "@/lib/mail/link-core";
@@ -10,7 +10,7 @@ import { plainBody } from "@/lib/mail/suggest-core";
  * メール本文の画面から始めたHermesの会話（#1284）。**サーバー専用**（Prisma・AIDEのメールAPIを引く）。
  *
  * - 会話とメールの結びつきは `HermesSession.mailMessageId` だけに持つ（件名・本文はMorrowのDBに残さない。#732）
- * - 添える本文は毎回 `getMail()` で持ち主を照合して取る。本文はHermesのセッションに道具の結果と同じく残る（#1151と同じ扱い）
+ * - 添える本文は `getMailCached()`（直前に画面で開いた10分以内の本文があれば使う。#1356。返すたびに持ち主を照合する）。本文はHermesのセッションに道具の結果と同じく残る（#1151と同じ扱い）
  */
 
 export type MailContextResult =
@@ -19,7 +19,7 @@ export type MailContextResult =
 
 /** 会話の最初の発言に添えるメールの文脈。持ち主でない・取れないときは理由（会話を始めない）。 */
 export async function mailContextFor(user: MailUser, mailId: string): Promise<MailContextResult> {
-  const result = await getMail(user, mailId);
+  const result = await getMailCached(user, mailId);
   if (!result.ok) {
     return { ok: false, message: `メールを読み込めなかったため、会話を始めませんでした。${result.message ?? MAIL_FAILURE_MESSAGES[result.kind]}` };
   }
