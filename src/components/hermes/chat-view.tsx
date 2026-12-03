@@ -22,7 +22,7 @@ import { AideAlert } from "./aide-alert";
 import { describeHermesError, type ChatConnection } from "@/lib/hermes/errors";
 import {
   addPendingInterrupt,
-  flushInterrupts,
+  deliverInterrupts,
   listPendingInterrupts,
   sendInterrupt,
   startInterruptFlush,
@@ -50,12 +50,14 @@ import { IMAGE_ONLY_TEXT } from "@/lib/hermes/image-core";
 import { mentionsWeather } from "@/lib/weather/chat-context-core";
 import {
   addNotice,
+  addNoticeOnce,
   answerApproval,
   answerClarify,
   applyEvent,
   endTurn,
   initialChatState,
   RELAY_EVENT_TYPES,
+  removeNotice,
   restoreFromHistory,
   sentImageSrc,
   startTurn,
@@ -181,6 +183,9 @@ function whenReady(signal: AbortSignal): Promise<void> {
 
 /** 続きの受け直しの間隔（ミリ秒）。尽きたら諦める。 */
 const RESUME_DELAYS = [500, 1500, 3000, 6000, 10_000];
+
+/** 「止める」が届かなかったときのお知らせ（届いたら消す。#1005・#1357）。 */
+const INTERRUPT_UNDELIVERED = "止める操作が届いていません。通信が戻りしだい自動で再送します。";
 
 /** 画面遷移で戻ったときの控え（#976）。端末に覚えたセッションと同じ会話のときだけ使う。 */
 function snapshotFor(userId: string): ChatState | null {
@@ -446,6 +451,9 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
         clearActiveTurn();
         saveChatSnapshot(userId, state);
       }
+      // 受信の接続も閉じる（ターンはサーバーが続け、戻った画面が続きから受け直す）。閉じないと離れた画面の受信が残り、
+      // 戻った画面の受け直しと合わせて同時接続の上限を埋め、「止める」などの送信が出ていかなくなる（#1357）
+      abortRef.current?.abort();
     };
   }, [userId]);
 
@@ -655,17 +663,28 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       controller?.abort();
       return;
     }
-    // interruptが届かなかった（回線の一時断など）ときは、接続も閉じずに控えて再送する。閉じるとサーバーのターンだけが続く（#1005）
+    // interruptは控えてから送り、届くまで再送する（#1005）。すぐに届かないときは、画面の受信の接続を閉じて
+    // 送り道を空ける（HTTP/1.1の同時接続の上限。#1357）。サーバーは受信と無関係にターンを続けるので、止めるのはinterruptだけ
     const storage = interruptStorage();
     addPendingInterrupt(storage, turnId);
-    const remaining = await flushInterrupts(storage, sendInterrupt);
-    if (remaining) {
-      setChat((s) => addNotice(s, "error", "止める操作が届いていません。通信が戻りしだい自動で再送します。"));
+    const { delivered, released } = await deliverInterrupts({
+      storage,
+      send: sendInterrupt,
+      releaseStream: () => {
+        if (abortRef.current === controller) controller?.abort();
+      },
+    });
+    if (!delivered) {
+      setChat((s) => addNoticeOnce(s, "error", INTERRUPT_UNDELIVERED));
       startInterruptFlush(storage);
       return;
     }
-    // 止まったあとは、応答が来なくても接続を閉じる（先の「届いていません」の通知は残さない）
-    setChat((s) => ({ ...s, items: s.items.filter((item) => !(item.kind === "notice" && item.text.startsWith("止める操作が届いていません"))) }));
+    // 届いた。先の「届いていません」は残さない。受信を閉じた回は終わりのイベントを受けないので、ここで知らせる
+    setChat((s) => {
+      const cleared = removeNotice(s, INTERRUPT_UNDELIVERED);
+      return released ? addNoticeOnce(cleared, "info", "止めました。") : cleared;
+    });
+    // 止まったあとは、応答が来なくても接続を閉じる
     window.setTimeout(() => {
       if (abortRef.current === controller) controller?.abort();
     }, 8000);
