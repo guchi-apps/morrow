@@ -138,10 +138,11 @@ export function runStateOf(
 // ---- 無人の回の制限 ----
 
 /**
- * 台帳を触らないHermes組み込みの道具。`memory`・`skill_manage` は承認するまで保存されない（`write_approval`。#1154・#1155）。
+ * 台帳を触らないHermes組み込みの道具。**`memory`・`skill_manage` は入れない**——保留はMorrowが自動で登録しうる（#1362）ので、
+ * 利用者の居ない回に外の文章（ウェブ検索など）から記憶・スキルが残らないようにする。
  * **ここと `tool-labels.ts` の読み取りに無い道具は、無人の回では中断する**（後からprofileへ足した道具を素通しにしない）。
  */
-const UNATTENDED_BUILTINS = ["tool_describe", "skill_view", "skills_list", "session_search", "desktop_project", "clarify", "memory", "skill_manage"];
+const UNATTENDED_BUILTINS = ["tool_describe", "skill_view", "skills_list", "session_search", "desktop_project", "clarify"];
 
 const matches = (name: string, key: string) => name === key || name.endsWith(`_${key}`);
 
@@ -182,7 +183,7 @@ export function blockedToolOf(name: string | undefined, rawArgs: unknown): strin
 export function unattendedNote(title: string, now: Date): string {
   return [
     `これは利用者がMorrowに登録した定期実行「${title}」の自動実行です（${dateTimeLabel(now)}）。利用者は画面を見ていません。`,
-    "調べて伝えるだけにしてください。予定・タスク・買い物リスト・家電などを変える道具は呼ばず、morrow_propose_action も clarify も使いません。",
+    "調べて伝えるだけにしてください。予定・タスク・買い物リスト・家電などを変える道具や memory・skill_manage は呼ばず、morrow_propose_action も clarify も使いません。",
     "分からないことは前提を一言添えて進め、最後の返答は、開いてすぐ分かるように結論と根拠を短くまとめてください。",
   ].join("\n");
 }

@@ -86,13 +86,13 @@ describe("実行の判定", () => {
 
 describe("無人の回で通す道具", () => {
   it("読み取りと組み込みの読み取りは通す", () => {
-    for (const name of ["mcp__aide__list_events", "mcp_aide_get_weather", "web_search", "tool_describe", "skill_view", "session_search", "mcp__morrow_propose__morrow_propose_action", "clarify", "memory"]) {
+    for (const name of ["mcp__aide__list_events", "mcp_aide_get_weather", "web_search", "tool_describe", "skill_view", "session_search", "mcp__morrow_propose__morrow_propose_action", "clarify"]) {
       assert.equal(blockedToolOf(name, {}), null, name);
     }
   });
 
   it("書き込み・知らない道具は中断の対象", () => {
-    for (const name of ["mcp__aide__create_task", "mcp__aide__control_aircon", "mcp__aide__start_activity", "mcp__aide__delete_event", "terminal", "write_file", "mcp__aide__some_new_tool"]) {
+    for (const name of ["mcp__aide__create_task", "mcp__aide__control_aircon", "mcp__aide__start_activity", "mcp__aide__delete_event", "terminal", "write_file", "memory", "skill_manage", "mcp__aide__some_new_tool"]) {
       assert.notEqual(blockedToolOf(name, {}), null, name);
     }
     assert.notEqual(blockedToolOf(undefined, {}), null);
