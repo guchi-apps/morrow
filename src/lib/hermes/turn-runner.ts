@@ -1,3 +1,4 @@
+import { autoRegisterAfterTurn } from "@/lib/hermes/auto-approve";
 import { hermesClient } from "@/lib/hermes/client";
 import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
 import { createdLinkTarget } from "@/lib/hermes/mail-context-core";
@@ -57,8 +58,6 @@ export async function pumpTurn(options: {
   const currentSessionId = options.sessionId;
   let toolCount = 0;
   let proposalsCreated = 0;
-  let skillsStaged = 0;
-  let memoriesStaged = 0;
   // 作成の道具の引数（`tool.complete` には載らないので、`tool.start` で控えて順に対応させる。#1284）
   const createArgs: unknown[] = [];
   /** ターンの終わり方（#1150の通知の文面）。 */
@@ -109,14 +108,6 @@ export async function pumpTurn(options: {
 
       if (event.type === "tool.complete") {
         if (isProposeTool(event.data.name)) continue;
-        // スキルの作成・変更が保留に入った（#1154。`skills.write_approval` で `{"staged":true}` が返る）
-        if (event.data.name === "skill_manage" && /"staged"\s*:\s*true/.test(typeof event.data.result === "string" ? event.data.result : JSON.stringify(event.data.result ?? ""))) {
-          skillsStaged += 1;
-        }
-        // 記憶の追加・変更が保留に入った（#1155。`memory.write_approval` で `{"staged":true}` が返る）
-        if (event.data.name === "memory" && /"staged"\s*:\s*true/.test(typeof event.data.result === "string" ? event.data.result : JSON.stringify(event.data.result ?? ""))) {
-          memoriesStaged += 1;
-        }
         if (options.mailId && isCreateTool(event.data.name)) {
           const target = createdLinkTarget(event.data.name, createArgs.shift(), event.data.result);
           if (target) await linkCreatedToMail(user.id, options.mailId, target);
@@ -169,10 +160,11 @@ export async function pumpTurn(options: {
     // 会話の題名を会話全体の要約へ付け直す（#1347）。待たない。中断・失敗の回は対象外
     if (ending === "complete" && currentSessionId) summarizeSessionTitleSoon(user.id, currentSessionId);
     if (proposalsCreated > 0) await notifyPending(user.id, proposalsCreated);
-    if (profileOwner && skillsStaged > 0) await notifySkillPending(user.id, skillsStaged);
-    if (profileOwner && memoriesStaged > 0) await notifyMemoryPending(user.id, memoriesStaged);
     if (unattendedRun) await unattendedRun.onEnd({ ending, blockedTool }).catch((error) => console.error("[aide-bot] 定期実行の後始末に失敗した", error instanceof Error ? error.message : error));
     else if (unattended && (ending === "complete" || ending === "error")) await notifyReply(user.id, currentSessionId, ending);
+    // 記憶・スキルの案を、確認に通るものだけ自動で登録する（#1362）。会話の後の自動見直しの分のため、90秒後にもう1回見る。
+    // 確認待ちに残った案・自動で登録した案の通知もここから出る（保留の無い回は何も送らない）
+    if (profileOwner) await autoRegisterAfterTurn(user.id);
   }
 }
 
@@ -226,36 +218,6 @@ async function notifyReply(userId: string, sessionId: string, kind: "complete" |
     });
   } catch (error) {
     console.error("[aide-bot] Hermesの返答の通知を送れなかった", error instanceof Error ? error.message : error);
-  }
-}
-
-/** スキル案の確認待ちを知らせる（1ターンにつき1回。押すとスキルの画面を開くだけ。種類がオフなら送らない）。 */
-async function notifySkillPending(userId: string, count: number): Promise<void> {
-  try {
-    if (!(await isPushKindEnabled(userId, "hermes-skill"))) return;
-    await sendPushToUser(userId, {
-      title: "スキルの確認待ちがあります",
-      body: count === 1 ? "Hermesが作ったスキル案が1件、確認を待っています。" : `Hermesが作ったスキル案が${count}件、確認を待っています。`,
-      url: "/skills",
-      tag: "hermes-skill",
-    });
-  } catch (error) {
-    console.error("[aide-bot] スキルの確認待ちの通知を送れなかった", error instanceof Error ? error.message : error);
-  }
-}
-
-/** 記憶の案の確認待ちを知らせる（1ターンにつき1回。押すと記憶の画面を開くだけ。種類がオフなら送らない）。 */
-async function notifyMemoryPending(userId: string, count: number): Promise<void> {
-  try {
-    if (!(await isPushKindEnabled(userId, "hermes-memory"))) return;
-    await sendPushToUser(userId, {
-      title: "記憶の確認待ちがあります",
-      body: count === 1 ? "Hermesが覚えたい内容が1件、確認を待っています。" : `Hermesが覚えたい内容が${count}件、確認を待っています。`,
-      url: "/memory",
-      tag: "hermes-memory",
-    });
-  } catch (error) {
-    console.error("[aide-bot] 記憶の確認待ちの通知を送れなかった", error instanceof Error ? error.message : error);
   }
 }
 

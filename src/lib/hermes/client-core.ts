@@ -337,9 +337,12 @@ export function createHermesClient(config: HermesClientConfig) {
       if (!response.ok) throw await failureOf(response);
     },
 
-    /** 承認待ちのスキル（#1154）。古い順。ブリッジが期限切れ（7日）を消してから返す。 */
-    async pendingSkills(signal?: AbortSignal): Promise<PendingSkill[]> {
-      const response = await request("/skills/pending", { method: "GET", signal });
+    /**
+     * 承認待ちのスキル（#1154）。古い順。ブリッジが期限切れ（7日）を消してから返す。
+     * `withDiff: false` は差分を取らせない（保留ごとにHermesのセッションを作らせない。自動登録〔#1362〕用。古いブリッジは無視して差分を付ける）。
+     */
+    async pendingSkills(signal?: AbortSignal, options: { withDiff?: boolean } = {}): Promise<PendingSkill[]> {
+      const response = await request(options.withDiff === false ? "/skills/pending?diff=0" : "/skills/pending", { method: "GET", signal });
       if (!response.ok) throw await failureOf(response);
       const parsed = parsePendingSkillsBody(await response.json().catch(() => null));
       if (!parsed) throw new HermesError("bad_response", "ブリッジのスキル一覧の形が不正");

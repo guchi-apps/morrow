@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { NextResponse, after } from "next/server";
 
+import { autoRegisterForProfileOwner } from "@/lib/hermes/auto-approve";
 import { sweepProposals } from "@/lib/hermes/proposals";
 import { runDueSchedules } from "@/lib/hermes/schedule";
 import { runMailChecks } from "@/lib/mail/triage";
@@ -112,6 +113,11 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error("[aide-bot] Hermesの提案の掃除に失敗した", error);
     }
+  });
+
+  // 記憶・スキルの案の自動登録（#1362）。会話の後の自動見直しが作った保留の取りこぼしを拾う。失敗はログだけ
+  after(async () => {
+    await autoRegisterForProfileOwner();
   });
 
   return NextResponse.json({ ran: true });

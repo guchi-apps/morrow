@@ -7,6 +7,7 @@ import {
   MEMORY_PENDING_TTL_MS,
   PENDING_ID_PATTERN,
   memoryOpsFromPayload,
+  memoryPayloadComplete,
   parseMemoryFile,
   removeEntryByText,
   serializeMemoryFile,
@@ -92,6 +93,7 @@ export function projectPendingMemory(record: unknown): PendingMemory | null {
     createdAt: created,
     summary: typeof record.summary === "string" ? record.summary.slice(0, 500) : "",
     ops: memoryOpsFromPayload(record.payload),
+    complete: memoryPayloadComplete(record.payload),
   };
 }
 

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { getCurrentUser } from "@/lib/auth-user";
+import { autoRegisterPending } from "@/lib/hermes/auto-approve";
 import { denyUnlessProfileOwner } from "@/lib/hermes/profile-owner";
 import { hermesClient } from "@/lib/hermes/client";
 import { HermesError } from "@/lib/hermes/client-core";
@@ -15,6 +17,11 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const denied = await denyUnlessProfileOwner();
   if (denied) return denied;
+
+  // 自動で登録できる案を先に済ませてから返す（#1362）。返答の直後の取り直しが自動承認より先に走ると、
+  // 承認済みの案がカードとして残り、押すと「すでに処理された」になるため。走っている回があればその終わりを待つ
+  const user = await getCurrentUser();
+  if (user) await autoRegisterPending(user.id);
 
   let error: string | null = null;
   const fail = (label: string) => (caught: unknown) => {
