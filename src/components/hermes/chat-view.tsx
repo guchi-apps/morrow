@@ -12,6 +12,7 @@ import { ChatReviews } from "@/components/hermes/chat-reviews";
 import { useImageAttachments } from "@/components/hermes/image-attach";
 import { MAIL_PREPARING_LABEL, PendingSend, SENDING_LABEL } from "@/components/hermes/pending-send";
 import { ProposalCard } from "@/components/hermes/proposal-card";
+import { RunStatus, shouldShowRunStatus } from "@/components/hermes/run-status";
 import { MailNotice } from "@/components/mail/mail-notice";
 import { useMailAction } from "@/components/mail/use-mail-action";
 import { locateOnce } from "@/lib/geolocation";
@@ -20,6 +21,7 @@ import { isAideHealth, type AideHealth } from "@/lib/hermes/aide-health";
 import { peekMailChatDraft, takeMailChatDraft } from "@/lib/hermes/mail-chat-draft";
 import { AideAlert } from "./aide-alert";
 import { describeHermesError, type ChatConnection } from "@/lib/hermes/errors";
+import type { ActiveTurnInfo } from "@/lib/hermes/turn-pump";
 import {
   addPendingInterrupt,
   deliverInterrupts,
@@ -52,6 +54,9 @@ import {
   addNotice,
   addNoticeOnce,
   answerApproval,
+  attachTurn,
+  correctTurnTimes,
+  refreshProposals,
   answerClarify,
   applyEvent,
   endTurn,
@@ -73,6 +78,7 @@ import {
  * Hermesの履歴（#752）から前回の発言を取り直す。「新しい会話」で記憶を消す。
  * 画面を閉じてもターンはMorrowのサーバーで続く（#1000）。見ていない間に終わったら「返答が届きました」を通知し、
  * 押すと `?session=` でその会話を開く（#1150）。確認待ちは保存されているので、開き直せば承認できる。
+ * 開き直した会話・送れなかった（実行中で断られた）会話に実行中のターンがあれば、そこへつなぎ直して状況を出す（#1358）。
  */
 
 type Props = {
@@ -103,6 +109,16 @@ async function fetchSessionMail(sessionId: string, signal: AbortSignal): Promise
   } catch {
     return null;
   }
+}
+
+/** サーバーが返した実行中ターンの情報（#1358）。形が違えば null。 */
+function activeTurnOf(value: unknown): ActiveTurnInfo | null {
+  if (!value || typeof value !== "object") return null;
+  const info = value as Partial<ActiveTurnInfo>;
+  const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  if (typeof info.turnId !== "string" || info.turnId === "" || !num(info.startedAgoMs) || !num(info.lastActivityAgoMs) || !num(info.events)) return null;
+  const tool = info.tool && typeof info.tool === "object" && num(info.tool.agoMs) ? info.tool : null;
+  return { ...(info as ActiveTurnInfo), tool };
 }
 
 /** 送ってから、ターンが始まるまでの自分の発言（#1356）。 */
@@ -230,6 +246,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   });
   // 「止める」で打ち切った送信（新しい会話・画面離脱の中断と区別する）
   const stoppedRef = useRef<AbortController | null>(null);
+  // 「止める」が受信の接続を閉じた（#1357）。受け直し（follow）は、これで閉じた回だけ実行中を終える（#1358）
+  const releasedRef = useRef<AbortController | null>(null);
   const [connection, setConnection] = useState<ChatConnection>("unknown");
   const [aide, setAide] = useState<AideHealth | null>(null);
   // 道具・考え中の経過秒を動かす時計（実行中だけ1秒ごと。#1158）
@@ -243,6 +261,10 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   // サーバーから受けたイベントの数と、ターンが終わったか（#1000。切れたあと続きから受け直す位置）
   const receivedRef = useRef(0);
   const endedRef = useRef(false);
+  // つなぎ直した（#1358）ターンの、時刻をサーバー基準へ直す位置（この数だけ受け直したら補正する）
+  const correctionRef = useRef<ActiveTurnInfo | null>(null);
+  // つなぎ直し（下で定義）を、先に定義する履歴の復元・送信から呼ぶための口
+  const attachRef = useRef<(info: ActiveTurnInfo) => void>(() => {});
   // 前回の会話の復元の中断口。復元中に「新しい会話」を選んだとき、遅れて届いた旧履歴で画面を上書きさせない（#936）
   const restoreAbortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -350,12 +372,16 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
             const data = (await response.json().catch(() => null)) as {
               messages?: { role: "user" | "assistant"; text: string }[];
               kind?: string;
+              activeTurn?: unknown;
             } | null;
             if (controller.signal.aborted) return;
             if (response.ok && Array.isArray(data?.messages)) {
               const messages = data.messages;
               setChat((s) => (s.items.length === 0 && s.sessionId === null ? restoreFromHistory(s, remembered, messages) : s));
               setResumed(messages.some((m) => m.text.trim() !== ""));
+              // この会話で前の指示がまだ実行中なら、つなぎ直して状況を出す（#1358）
+              const active = activeTurnOf(data.activeTurn);
+              if (active) attachRef.current(active);
               return;
             }
             kind = data?.kind ?? (response.status >= 500 ? "server_error" : "failed");
@@ -484,6 +510,23 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     return () => observer.disconnect();
   }, [keepLatestVisible]);
 
+  // つなぎ直したターン（#1358）の受け直しが追いついた。時刻をサーバー基準へ直し、確認カードをいまの状態へ揃える
+  // （溜めの提案は送出時点の内容で、実行・取り下げ済みでも「確認待ち」に見えるため）
+  const settleAttached = useCallback((info: ActiveTurnInfo) => {
+    if (correctionRef.current !== info) return;
+    correctionRef.current = null;
+    setChat((s) => correctTurnTimes(s, info, Date.now()));
+    void fetch("/api/hermes/proposals", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: { proposals?: ProposalView[] } | null) => {
+        const proposals = data?.proposals ?? [];
+        if (proposals.length > 0) setChat((s) => refreshProposals(s, proposals));
+      })
+      .catch(() => {
+        // 取れなければ送出時点の表示のまま（実行はサーバーが状態を見て断る）
+      });
+  }, []);
+
   // ターンのイベントを画面へ畳み込む。受けた数を数え、終わりのイベントを見たら印を立てる（#1000）
   const consume = useCallback(async (body: ReadableStream<Uint8Array>) => {
     for await (const event of readSseEvents<RelayEvent>(body, RELAY_EVENT_TYPES)) {
@@ -495,8 +538,10 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
         chatRef.current = next;
         return next;
       });
+      const correction = correctionRef.current;
+      if (correction && receivedRef.current >= correction.events) settleAttached(correction);
     }
-  }, []);
+  }, [settleAttached]);
 
   // 通信が切れたターンの続きを、サーバーが溜めた位置から受け直す（#1000）。終わりまで受けられたらtrue。
   const resume = useCallback(
@@ -529,29 +574,67 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     [consume],
   );
 
+  // サーバーが続けているターンを、`received` 番目の続きから最後まで受ける（#1000・#1358）。中断用のcontrollerを返す
+  const follow = useCallback(
+    (turnId: string, received: number): AbortController => {
+      const controller = new AbortController();
+      abortRef.current = controller;
+      receivedRef.current = received;
+      turnRef.current = turnId;
+      endedRef.current = false;
+      void (async () => {
+        const finished = await resume(controller);
+        if (controller.signal.aborted) {
+          // 止めるで受信を閉じた回は、終わりのイベントを受けないのでここで閉じる（画面の離脱・会話の切り替えでは何もしない）
+          if (releasedRef.current === controller) {
+            correctionRef.current = null;
+            setChat((s) => (s.running ? endTurn(s) : s));
+            if (abortRef.current === controller) abortRef.current = null;
+          }
+          return;
+        }
+        if (!finished) {
+          setChat((s) =>
+            addNotice(s, "error", "続きを受けられませんでした。途中まで実行された可能性があるので、結果を確認してから送り直してください。"),
+          );
+        }
+        correctionRef.current = null;
+        setChat((s) => (s.running ? endTurn(s) : s));
+        if (abortRef.current === controller) abortRef.current = null;
+      })();
+      return controller;
+    },
+    [resume],
+  );
+
+  // 開き直した・送れなかった会話で実行中のターンへつなぎ直す（#1358）。溜めを最初から受け直して道具・カードも出す
+  const attach = useCallback(
+    (info: ActiveTurnInfo) => {
+      // すでに何かを受けている（送信中・つなぎ直し中）なら重ねない
+      if (abortRef.current || chatRef.current.running) return;
+      correctionRef.current = info;
+      setChat((s) => {
+        const next = attachTurn(s, info.turnId, Date.now() - info.startedAgoMs);
+        chatRef.current = next;
+        return next;
+      });
+      if (info.events === 0) settleAttached(info);
+      follow(info.turnId, 0);
+    },
+    [follow, settleAttached],
+  );
+
+  useEffect(() => {
+    attachRef.current = attach;
+  }, [attach]);
+
   // 画面を離れている間も実行が続いていたターン（#1000）は、戻ったら続きから受け直す
   useEffect(() => {
     if (!resumeFrom) return;
     clearActiveTurn();
-    const active = resumeFrom;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    receivedRef.current = active.received;
-    turnRef.current = active.turnId;
-    endedRef.current = false;
-    void (async () => {
-      const finished = await resume(controller);
-      if (controller.signal.aborted) return;
-      if (!finished) {
-        setChat((s) =>
-          addNotice(s, "error", "続きを受けられませんでした。途中まで実行された可能性があるので、結果を確認してから送り直してください。"),
-        );
-      }
-      setChat((s) => (s.running ? endTurn(s) : s));
-      if (abortRef.current === controller) abortRef.current = null;
-    })();
+    const controller = follow(resumeFrom.turnId, resumeFrom.received);
     return () => controller.abort();
-  }, [resumeFrom, resume]);
+  }, [resumeFrom, follow]);
 
   const send = useCallback(async (override?: string) => {
     // 再送（override）は画像を持たない。画像つきの回は入力欄へ戻る（retryOf）
@@ -584,7 +667,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       });
       if (!response.ok || !response.body) {
         // 送れなかった指示は入力欄へ戻す（溜めて後で送ることはしない）
-        const data = (await response.json().catch(() => null)) as { error?: string; kind?: string } | null;
+        const data = (await response.json().catch(() => null)) as { error?: string; kind?: string; activeTurn?: unknown } | null;
         setOutgoing(null);
         restoreInput();
         const kind = data?.kind;
@@ -595,7 +678,14 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           clearChatSnapshot();
           setChat((s) => ({ ...s, sessionId: null }));
         }
-        setChat((s) => addNotice(s, "error", data?.error ?? "送れませんでした。もう一度試してください。"));
+        // 同じ案内は積み重ねない（#1358。送るたびに赤字が増えていた）
+        setChat((s) => addNoticeOnce(s, "error", data?.error ?? "送れませんでした。もう一度試してください。"));
+        // 前の指示がまだ実行中。そのターンへつなぎ直して状況を出す（入力欄の文はそのまま。終わったら送れる）
+        const active = kind === "session_busy" ? activeTurnOf(data?.activeTurn) : null;
+        if (active) {
+          if (abortRef.current === controller) abortRef.current = null;
+          attachRef.current(active);
+        }
         return;
       }
       started = true;
@@ -648,7 +738,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       }
     } finally {
       setOutgoing(null);
-      setChat((s) => (s.running ? endTurn(s) : s));
+      // 断られた後につなぎ直したターン（#1358）は、このturnの後始末で終わらせない
+      setChat((s) => (s.running && !s.attached ? endTurn(s) : s));
       setSending(false);
       if (abortRef.current === controller) abortRef.current = null;
     }
@@ -671,7 +762,10 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       storage,
       send: sendInterrupt,
       releaseStream: () => {
-        if (abortRef.current === controller) controller?.abort();
+        if (abortRef.current === controller) {
+          releasedRef.current = controller;
+          controller?.abort();
+        }
       },
     });
     if (!delivered) {
@@ -686,7 +780,10 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     });
     // 止まったあとは、応答が来なくても接続を閉じる
     window.setTimeout(() => {
-      if (abortRef.current === controller) controller?.abort();
+      if (abortRef.current === controller) {
+        releasedRef.current = controller;
+        controller?.abort();
+      }
     }, 8000);
   }, []);
 
@@ -792,9 +889,13 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const lastItem = chat.items.at(-1);
   const retryItemId = !busy && lastItem?.kind === "notice" && lastItem.retry ? lastItem.id : null;
   // 実行中の道具があればその経過、無ければ最後のイベントからの待ち（本文を流している間は出さない）
-  const progress = progressText(chat, now);
+  const showRunStatus = shouldShowRunStatus(chat, now);
+  const progress = showRunStatus ? null : progressText(chat, now);
   const aideDown = connection === "ok" && (aide === "unavailable" || aide === "login_required");
-  const empty = chat.items.length === 0 && pending.length === 0 && !restoring && !outgoing;
+  // つなぎ直したターンの確認カード（#1358）は会話の中に出るので、「前の会話から」と二重に出さない
+  const inChat = new Set(chat.items.flatMap((item) => (item.kind === "proposal" ? [item.proposal.id] : [])));
+  const pendingShown = pending.filter((proposal) => !inChat.has(proposal.id));
+  const empty = chat.items.length === 0 && pendingShown.length === 0 && !restoring && !outgoing;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -848,10 +949,10 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           style={{ paddingBottom: composerHeight + LATEST_GAP, scrollPaddingBottom: composerHeight + LATEST_GAP }}
         >
           <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
-            {pending.length > 0 && (
+            {pendingShown.length > 0 && (
               <section className="flex flex-col gap-2" aria-label="前の会話から残っている確認待ち">
                 <h2 className="text-xs font-medium text-muted">確認待ち（前の会話から）</h2>
-                {pending.map((proposal) => (
+                {pendingShown.map((proposal) => (
                   <ProposalCard
                     key={proposal.id}
                     proposal={proposal}
@@ -910,6 +1011,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 {progress}
               </p>
             )}
+            {showRunStatus && <RunStatus chat={chat} now={now} onStop={() => void stop()} />}
             {/* 記憶・スキルの確認待ち（#1354） */}
             <ChatReviews running={busy} onLayout={keepLatestVisible} />
             <MailNotice notice={mailNotice} />
