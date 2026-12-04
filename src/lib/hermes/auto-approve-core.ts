@@ -2,8 +2,9 @@
  * 記憶・スキルの案の自動登録（#1362）で、自動で承認してよいかを決める純粋な部分。**Prismaにも `@/` にも触れない。**
  *
  * Hermesの `write_approval` は入れたまま（保留へ溜めさせる）、Morrowが検証に通った保留だけを代わりに承認する。
- * 自動にするのは追加と書き換え（記憶の add・replace・patch、スキルの create・edit・patch・write_file）。会話の中の案も、
- * 会話の後の自動見直し（background_review）の案も同じに扱う（#1362で利用者が選んだ範囲）。
+ * 自動にするのは追加と書き換え（記憶の add・replace・patch、スキル本文〔SKILL.md〕の create・edit・patch）。会話の中の案も、
+ * 会話の後の自動見直し（background_review）の案も同じに扱う（#1362で利用者が選んだ範囲）。指示文の検出は補助なので、
+ * 言い換えた文は通りうる（他のAIツールと同じく、後から一覧で見て消せることで受け入れると利用者が決めた。#1375）。
  * 自動にしないもの（確認カードに残すもの）:
  * - ブリッジが保留を全部読めた印（`complete`）が無い（読めなかった操作も承認ではまるごと適用されるため。古いブリッジも含む）
  * - 形式の確認（`validatePendingMemory()`・`validatePendingSkill()`）に通らない
@@ -12,6 +13,7 @@
  * - 削除（記憶の remove・スキルの delete・remove_file）。消した内容は戻せないため
  * - 記憶: 書き換えの対象の項目がHermesに固定されていない
  * - スキル: 同梱スキルへの変更
+ * - スキル: 付属ファイル（SKILL.md 以外。スクリプトなど）に触れる案（#1375）
  */
 
 import {
@@ -20,7 +22,14 @@ import {
   validatePendingMemory,
   type PendingMemory,
 } from "./memory-core.ts";
-import { detectSensitive, hasBlockingIssue, reviewText, validatePendingSkill, type PendingSkill } from "./skill-core.ts";
+import {
+  detectSensitive,
+  hasBlockingIssue,
+  reviewText,
+  validatePendingSkill,
+  type PendingSkill,
+  type SkillOp,
+} from "./skill-core.ts";
 
 export type AutoDecision = { auto: true } | { auto: false; reason: string };
 
@@ -51,11 +60,17 @@ export function memoryAutoDecision(memory: Pick<PendingMemory, "ops" | "complete
   return { auto: true };
 }
 
+/** SKILL.md 以外のファイルに触れる操作か。`write_file` は対象によらず、ほかは `filePath` が SKILL.md でなければ当たる。 */
+function touchesSupportingFile(op: Pick<SkillOp, "action" | "filePath">): boolean {
+  return op.action === "write_file" || (op.filePath !== undefined && op.filePath !== "SKILL.md");
+}
+
 export function skillAutoDecision(skill: Pick<PendingSkill, "ops" | "touchesBundled" | "complete">): AutoDecision {
   if (!skill.complete) return { auto: false, reason: "保留の全部を読めていない" };
   if (hasBlockingIssue(validatePendingSkill(skill))) return { auto: false, reason: "形式の確認に通らない" };
   if (skill.touchesBundled) return { auto: false, reason: "同梱スキルの変更" };
   if (skill.ops.some((op) => op.action === "delete" || op.action === "remove_file")) return { auto: false, reason: "削除を含む" };
+  if (skill.ops.some(touchesSupportingFile)) return { auto: false, reason: "付属ファイルに触れる" };
   const text = reviewText(skill);
   if (detectSensitive(text).length > 0) return { auto: false, reason: "個人情報らしき文字列がある" };
   if (looksLikeInstruction(text)) return { auto: false, reason: "指示文らしき文がある" };
