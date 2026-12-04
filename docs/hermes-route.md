@@ -151,7 +151,7 @@ Hermesが作る「再利用できる手順（スキル）」は、Hermesの保�
 記憶・スキルの案は、**確認に通るものはMorrowが自動で承認する**（既定オン。`/memory`・`/skills` のスイッチ＝`User.hermesAutoRegister` でオフにできる）。profileの `write_approval` は入れたまま（保留へ溜めさせる）。他ハーネスの調査と理由は `docs/hermes-skills.md` の追記（#1362）。
 
 - **自動にする範囲（利用者が選んだ）**: 追加と書き換え（記憶の add・replace・patch、スキルの create・edit・patch・write_file）。会話の中の案も、会話の後の自動見直し（background_review）の案も同じ
-- **確認待ちに残すもの（判定は `auto-approve-core.ts`・`test/hermes-auto-approve.test.ts`）**: 削除（記憶の remove・スキルの delete・remove_file。戻せないため）・同梱スキルの変更・形式の確認に通らない・個人情報らしき文字列（`detectSensitive()`）・指示文らしき文（`looksLikeInstruction()`。外の文が記憶に入ると毎ターン注入されるため）・記憶の書き換えで対象の項目が固定されていない・**ブリッジが保留を全部読めた印（`complete`）が無い**。どれも補助で、保証ではない
+- **確認待ちに残すもの（判定は `auto-approve-core.ts`・`test/hermes-auto-approve.test.ts`）**: 削除（記憶の remove・スキルの delete・remove_file。戻せないため）・同梱スキルの変更・形式の確認に通らない・個人情報らしき文字列（`detectSensitive()`）・指示文らしき文（`looksLikeInstruction()`。外の文が記憶に入ると毎ターン注入されるため）・記憶の書き換えで対象の項目が固定されていない・スキルの `patch` でSKILL.mdの本文を丸ごと渡す（`content` だけ）のに説明（description）が無い・長すぎる（#1376）・**ブリッジが保留を全部読めた印（`complete`）が無い**。どれも補助で、保証ではない
 - **`complete` の印**: 解析（`memoryOpsFromPayload()`・`opsFromPayload()`）は11件目以降の操作・知らない操作・長すぎる文を落とすのに、承認は保留をまるごと適用する。そこでブリッジが `memoryPayloadComplete()`・`skillPayloadComplete()` の結果を `complete` で返し、Morrowは自分の解析でも落とさなかったときだけ真にする。**古いブリッジは印を返さないので、ブリッジを更新するまで自動登録は動かない**（全部が確認待ちに残る）
 - **起点**: 持ち主のターンの終わり（`autoRegisterAfterTurn()`）とその90秒後（会話の後の自動見直しの分）・`/memory`・`/skills` を開いたとき・チャットの確認カードの一覧（`GET /api/hermes/reviews`。返す前に済ませるので、承認済みの案がカードに残らない）・15分ごとのcron（`/api/briefing` の `after()`。`HERMES_PROFILE_OWNER_EMAIL` の利用者）。同じ利用者で同時には1回だけ走り、重なった呼び出しは走っている回の終わりを待つ
 - **利用の許可**: どの起点でも、処理の先頭で `isStoredUserAllowed()`（StatusHubの共通アクセス設定）を確かめる。許可が取り消されている・判定できないときは、保留を読まず、承認も通知もしない（#1375）。保留はそのまま残る

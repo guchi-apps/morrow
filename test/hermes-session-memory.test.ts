@@ -8,6 +8,8 @@ import {
   loadSessionId,
   saveChatSnapshot,
   saveSessionId,
+  saveUnsentText,
+  takeUnsentText,
   type StorageLike,
 } from "@/lib/hermes/session-memory";
 import { buildPrompt, stripAttachments } from "@/lib/hermes/prompt-attachment";
@@ -92,5 +94,21 @@ describe("チャットの前回の会話の記憶（#929）", () => {
     saveChatSnapshot("u1", initialChatState);
     saveChatSnapshot("u1", addNotice(initialChatState, "info", "x"));
     assert.equal(loadChatSnapshot("u1"), null);
+  });
+});
+
+describe("送信の準備中に離れた指示の控え（#1376）", () => {
+  it("取り出すと消え、別の利用者には渡さない", () => {
+    saveUnsentText("u1", "明日の予定を教えて");
+    assert.equal(takeUnsentText("u1"), "明日の予定を教えて");
+    assert.equal(takeUnsentText("u1"), null);
+    saveUnsentText("u1", "明日の予定を教えて");
+    assert.equal(takeUnsentText("u2"), null);
+    assert.equal(takeUnsentText("u1"), null);
+  });
+
+  it("空の文は控えない", () => {
+    saveUnsentText("u1", "  ");
+    assert.equal(takeUnsentText("u1"), null);
   });
 });
