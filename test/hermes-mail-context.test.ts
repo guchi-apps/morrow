@@ -98,3 +98,12 @@ describe("紐づけの由来 chat（#1284）", () => {
     assert.equal(LINK_SOURCE_LABELS.chat, "チャットで作成");
   });
 });
+
+describe("紐づけ済みの移動（#1388）", () => {
+  it("移動と分かる形で添え、予定の更新に使えないと書く", () => {
+    const text = buildMailContext({ id: "m-1", subject: "予約", from: "a", receivedAt: null, body: "本文" }, [{ kind: "travel", title: "高槻駅 → 東京駅", dateText: "2026-12-15", targetId: "tr1" }]);
+    assert.ok(text.includes("- 移動「高槻駅 → 東京駅」（2026-12-15） id: tr1"));
+    assert.ok(text.includes("移動のidは予定の更新・削除には使えません"));
+    assert.ok(text.includes('tool: "link_mail"'));
+  });
+});

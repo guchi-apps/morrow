@@ -290,6 +290,8 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 - **メールから作成したとき（`applyFlow()`）は自動で紐づく**。作成の応答にidがあればそれ、無ければ作成後に一覧を引いて**題名・時刻が一致する1件だけ**採る（複数なら決められないので紐づけない。失敗は本筋を止めずログのみ）
 - AIDE（予定の説明欄）・YoteiFlow（タスクの構造化リンク）側にメール参照を持たせる案は別リポジトリの変更になるため見送った
 
+**移動（`kind: "travel"`）への紐づけはチャットからだけ**（#1388）。Hermesが `link_mail` を提案し、Morrowが相手を引き直して確認カードで保存する（`lookupLinkTarget()`・`docs/hermes-actions.md`「メールの紐づけ」）。メール画面の候補は予定とタスクのまま。移動のidはAIDEの `list_events` の `travels[].id`（返るまで移動は紐づけられない）。
+
 ### メールから登録した内容の控え（#750）
 
 メールの提案（ハーフモーダル。#766）で流した内容を、あとからメール詳細・一覧で見返すために `MailFlowRecord` へ**登録時点の要約**（支払先・題名・金額・日付の1行。`flow-record-core.ts`）を残す。
@@ -401,6 +403,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - 重複防止は道具ごと。**冪等キー1本を前提にしない**。手段の無い道具は結果不明のとき自動再試行しない
 - **Issueの起案は確認カードの「イシューを作成する」を押したときだけ起票する**（#1281。`create_issue`）。件名・本文・リポジトリ・ラベルはカードで直せ、成功ならリンクを出す（`targetId` にはGitHubのURLを残し、表示はIssueDeckの `/issues/<owner>/<repo>/<番号>`〔issue-deck#5733。IDへの解決と未同期の見え方はIssueDeck側〕へ組み立てる。#1312の `issueLinkOf()`）。冪等キーが無いので結果不明は再実行させない。AIDEは失敗も `isError` にせず `{ok:false, reason}` で返す。保証はmorrow profileの許可リストから `create_issue` を外すこと（`docs/hermes-route.md`「Issueの起案は確認カード」）
 - `dryRun` は確認用の `previewDeleteEvent()` だけが持つ。実行用は `dryRun` を断る
+- **メールの紐づけ（`link_mail`。#1388）も提案と確認カードで受ける。** AIDEへは書かず `MailLink` へ保存するので、上の2つの表には入れない。
 - **メールのアーカイブ（`archive_mail`。#1320）も提案と確認カードで受ける。** AIDEの道具ではなくMorrowがメール画面と同じ `runMailAction()` で実行するので、上の2つの表には入れない。件名・差出人はDBに持たず表示のたびに引き（`withMails()`）、引けないあいだは押せない。詳細は `docs/hermes-actions.md`「メールのアーカイブ」
 - 通知の種類 `hermes-approval`・チャット画面への組み込みは #794 で実装済み
 
