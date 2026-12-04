@@ -14,9 +14,16 @@ export type RelayEvent =
   | BridgeEvent
   | { type: "proposal"; data: { proposal: ProposalView } }
   /** Morrowが発言へ添えたもの（受信メールの参照など。#813）を知らせる1行。 */
-  | { type: "notice"; data: { text: string } };
+  | { type: "notice"; data: { text: string } }
+  /**
+   * 承認・質問に答えた（#1358）。ブリッジは回答をイベントで流さないので、Morrowが回答の成功時に溜めへ積む。
+   * 開き直した画面が溜めを最初から受け直しても、答え済みのカードを「確認待ち」に戻さないため。
+   */
+  | { type: "answered"; data: { requestId: string; choice?: "once" | "deny"; answers?: Record<string, ClarifyAnswer> } }
+  /** 画面に出さない動き（思考・道具の途中経過）があった印（#1358。中身は持たない）。「最後の動き」を進めるだけ。 */
+  | { type: "activity"; data: Record<string, never> };
 
-export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType | "proposal" | "notice">([
+export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType | "proposal" | "notice" | "answered" | "activity">([
   "turn",
   "message.delta",
   "tool.start",
@@ -28,6 +35,8 @@ export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType | 
   "error",
   "proposal",
   "notice",
+  "answered",
+  "activity",
 ]);
 
 export type ChatItem =
@@ -104,9 +113,48 @@ export type ChatState = {
   nextId: number;
   /** 最後にイベントが届いた時刻（「考え中 N秒」の起点。#1158）。 */
   activityAt?: number | null;
+  /** 実行中のターンを始めた時刻（実行中の表示の「開始から」。#1358）。 */
+  turnStartedAt?: number | null;
+  /** 最後に何かの動きがあった時刻（画面に出さない思考なども含む。「最後の動き」。#1358）。 */
+  signalAt?: number | null;
+  /** この画面で送ったのではなく、開き直した・送れなかったときに実行中のターンへつなぎ直した（#1358）。 */
+  attached?: boolean;
 };
 
 export const initialChatState: ChatState = { items: [], sessionId: null, turnId: null, running: false, nextId: 1, activityAt: null };
+
+/**
+ * 実行中のターンへつなぎ直す（#1358）。サーバーが溜めたイベントを最初から受け直す前に、実行中の印だけを立てる。
+ * 利用者の発言は履歴（#929）から出ているので足さない。
+ */
+export function attachTurn(state: ChatState, turnId: string, startedAt: number, now: number = Date.now()): ChatState {
+  return { ...state, running: true, turnId, attached: true, turnStartedAt: startedAt, activityAt: now, signalAt: now };
+}
+
+/**
+ * つなぎ直しで溜めを受け直した後、時刻をサーバー基準へ直す（#1358）。受け直したイベントは届いた瞬間の時刻で数えられ、
+ * 「いま始まった」ように見えるため。実行中の道具は最後のものだけ、サーバーの開始時刻へ合わせる。
+ */
+export function correctTurnTimes(
+  state: ChatState,
+  info: { startedAgoMs: number; lastActivityAgoMs: number; tool: { agoMs: number } | null },
+  now: number = Date.now(),
+): ChatState {
+  if (!state.running) return state;
+  const lastActivity = now - info.lastActivityAgoMs;
+  let items = state.items;
+  if (info.tool) {
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const item = items[i];
+      if (item.kind === "tool" && item.status === "running") {
+        items = items.slice();
+        items[i] = { ...item, startedAt: now - info.tool.agoMs };
+        break;
+      }
+    }
+  }
+  return { ...state, items, turnStartedAt: now - info.startedAgoMs, activityAt: lastActivity, signalAt: lastActivity };
+}
 
 /** 前回の会話の履歴（#929）を並びへ戻す。発言の文だけで、道具のチップ・結果カードは復元しない。 */
 export function restoreFromHistory(
@@ -153,6 +201,9 @@ export function startTurn(state: ChatState, text: string, now: number = Date.now
     running: true,
     turnId: null,
     activityAt: now,
+    turnStartedAt: now,
+    signalAt: now,
+    attached: false,
   };
 }
 
@@ -179,11 +230,22 @@ export function endTurn(state: ChatState): ChatState {
     if (item.kind === "clarify" && item.status === "waiting") return { ...item, status: "closed" };
     return item;
   });
-  return { ...state, items, running: false, turnId: null, activityAt: null };
+  return { ...state, items, running: false, turnId: null, activityAt: null, turnStartedAt: null, signalAt: null, attached: false };
 }
 
 export function addNotice(state: ChatState, tone: "info" | "error", text: string): ChatState {
   return push(state, (id) => ({ kind: "notice", id, tone, text }));
+}
+
+/** 同じ文面のお知らせを外す（届いた後に「届いていません」を残さない。#1357）。 */
+export function removeNotice(state: ChatState, text: string): ChatState {
+  const items = state.items.filter((item) => !(item.kind === "notice" && item.text === text));
+  return items.length === state.items.length ? state : { ...state, items };
+}
+
+/** 同じ文面のお知らせを1つにする（押し直すたびに同じ行を積まない。#1357）。末尾へ出し直す。 */
+export function addNoticeOnce(state: ChatState, tone: "info" | "error", text: string): ChatState {
+  return addNotice(removeNotice(state, text), tone, text);
 }
 
 export function answerApproval(state: ChatState, requestId: string, choice: "once" | "deny"): ChatState {
@@ -266,7 +328,9 @@ export function usageText(usage: HermesUsage | undefined): string | null {
 }
 
 export function applyEventAt(state: ChatState, event: RelayEvent, now: number): ChatState {
-  return applyEventInner({ ...state, activityAt: now }, event, now);
+  // 画面に出さない動き（#1358）は「最後の動き」だけを進め、「考え中 N秒」（最後の表示の変化から）は数え直さない
+  if (event.type === "activity") return { ...state, signalAt: now };
+  return applyEventInner({ ...state, activityAt: now, signalAt: now }, event, now);
 }
 
 function applyEventInner(state: ChatState, event: RelayEvent, now: number): ChatState {
@@ -351,6 +415,12 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
       }));
     }
 
+    case "answered": {
+      if (event.data.choice) return answerApproval(state, event.data.requestId, event.data.choice);
+      if (event.data.answers) return answerClarify(state, event.data.requestId, event.data.answers);
+      return state;
+    }
+
     case "clarify.closed": {
       const index = state.items.findIndex((item) => item.kind === "clarify" && item.requestId === event.data.requestId);
       const item = state.items[index];
@@ -413,4 +483,39 @@ export function clarifyText(questions: unknown): string {
   };
   visit(questions);
   return texts.length > 0 ? texts.join("\n") : "Hermesが確認したいことがあるようです。続きを送って答えてください。";
+}
+
+/**
+ * 実行中のターンが「いま何をしているか」（#1358。実行中の表示）。実行中でなければ null。
+ * `since` はその状態になった時刻（分からなければ null）。
+ */
+export function currentActivity(state: ChatState): { label: string; since: number | null } | null {
+  if (!state.running) return null;
+  for (let i = state.items.length - 1; i >= 0; i -= 1) {
+    const item = state.items[i];
+    if (item.kind === "tool" && item.status === "running") return { label: `${item.label}中`, since: item.startedAt ?? null };
+  }
+  const last = state.items.at(-1);
+  if (last?.kind === "approval" && last.status === "waiting") return { label: "実行の確認を待っています", since: null };
+  if (last?.kind === "clarify" && last.status === "waiting") return { label: "質問への回答を待っています", since: null };
+  if (last?.kind === "assistant" && !last.done) return { label: "返答を書いています", since: null };
+  return { label: "考え中", since: state.activityAt ?? null };
+}
+
+/**
+ * 確認カードをいまの状態へ揃える（#1358。つなぎ直しで受け直した提案は送出時点の内容のため）。
+ * カードは中身を自分の状態に持つので、状態が変わったものは新しいidの項目にして描き直させる。
+ */
+export function refreshProposals(state: ChatState, current: readonly ProposalView[]): ChatState {
+  const byId = new Map(current.map((proposal) => [proposal.id, proposal]));
+  let nextId = state.nextId;
+  let changed = false;
+  const items = state.items.map((item): ChatItem => {
+    if (item.kind !== "proposal") return item;
+    const latest = byId.get(item.proposal.id);
+    if (!latest || latest.status === item.proposal.status) return item;
+    changed = true;
+    return { ...item, id: nextId++, proposal: latest };
+  });
+  return changed ? { ...state, items, nextId } : state;
 }

@@ -74,6 +74,44 @@ export async function flushInterrupts(storage: InterruptStorage | null, send: (t
   return listPendingInterrupts(storage).length > 0;
 }
 
+/**
+ * 「止める」の送信で、画面自身の受信（ターンのSSE）を手放すまでの待ち（ミリ秒）。#1357
+ *
+ * 本番はHTTP/1.1で、ブラウザは同じ相手への同時接続を6本までしか張らない。受信の接続が上限を埋めていると、interruptは
+ * 送られないまま待たされ、時間切れで「届いていません」になる（実機で、Hermes・Apacheのどちらにも届いていなかった）。
+ * サーバーは画面の接続と無関係にターンを続けるので（#1000）、受信を閉じてもターンは止まりも続きもしない。
+ */
+export const RELEASE_STREAM_AFTER_MS = 3000;
+
+/**
+ * 控えたinterruptを送る（「止める」。#1357）。すぐに届かなければ `releaseStream`（画面の受信を閉じる）を呼んで
+ * 接続を空け、もう一度送る。届いたか（控えが残っていないか）と、受信を閉じたかを返す。
+ */
+export async function deliverInterrupts(options: {
+  storage: InterruptStorage | null;
+  send: (turnId: string) => Promise<number | null>;
+  releaseStream: () => void;
+  releaseAfterMs?: number;
+}): Promise<{ delivered: boolean; released: boolean }> {
+  const { storage, send } = options;
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    options.releaseStream();
+  };
+  // 送信が上限の後ろで待たされている間に受信を閉じれば、待っている送信がそのまま出ていく
+  const timer = setTimeout(release, options.releaseAfterMs ?? RELEASE_STREAM_AFTER_MS);
+  try {
+    if (!(await flushInterrupts(storage, send))) return { delivered: true, released };
+    // 失敗が先に返った（回線の一時断など）。受信を閉じてから1度だけ送り直す。残りは呼び出し側の再送に任せる
+    release();
+    return { delivered: !(await flushInterrupts(storage, send)), released };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** 再送の間隔（ミリ秒）。使い切ったら、回線の復帰・画面の復帰・次に開いたときまで待つ。 */
 export const INTERRUPT_RETRY_DELAYS = [2000, 5000, 10000, 30000, 60000];
 

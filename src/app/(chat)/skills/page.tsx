@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { SkillsView } from "@/components/hermes/skill-card";
+import { autoRegisterPending } from "@/lib/hermes/auto-approve";
 import { hermesClient } from "@/lib/hermes/client";
 import { HermesError } from "@/lib/hermes/client-core";
 import { describeHermesError } from "@/lib/hermes/errors";
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 export default async function SkillsPage() {
   const user = await profileOwnerUser();
   if (!user) redirect("/");
+  // 開いたときに、確認に通る案を先に登録しておく（#1362。cron・ターンの終わりを待たずに一覧へ反映する）
+  await autoRegisterPending(user.id);
 
   let pending: PendingSkill[] = [];
   let installed: InstalledSkill[] = [];
@@ -31,7 +34,7 @@ export default async function SkillsPage() {
   return (
     <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-7">
-        <SkillsView pending={pending} installed={installed} error={error} />
+        <SkillsView pending={pending} installed={installed} error={error} autoRegister={user.hermesAutoRegister} />
       </div>
     </div>
   );

@@ -1,11 +1,13 @@
 "use client";
 
-import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
+import { AlertTriangle, BookOpen, Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AutoRegisterSwitch } from "@/components/hermes/auto-register-switch";
+import { ChatReviewHeading, ReviewScreenLink, type ChatReviewProps } from "@/components/hermes/review-card-frame";
 import { Highlighted, IssueList, ReviewActions, SensitiveWarning } from "@/components/hermes/review-parts";
-
+import { reviewWording } from "@/lib/hermes/review-list";
 import {
   detectSensitive,
   hasBlockingIssue,
@@ -26,15 +28,22 @@ const ACTION_LABELS: Record<SkillOp["action"], string> = {
   delete: "スキルの削除",
 };
 
-function PendingCard({ skill }: { skill: PendingSkill }) {
+/** 確認待ち1件のカード。`chat` を渡すとチャット用の見出しになり、押した結果をその場に出す（#1354）。 */
+export function PendingCard({ skill, chat }: { skill: PendingSkill; chat?: ChatReviewProps }) {
   const issues = validatePendingSkill(skill);
   const blocked = hasBlockingIssue(issues);
   const hits = detectSensitive(reviewText(skill));
+  const resolved = chat?.resolved ?? null;
+  const wording = reviewWording("skill", skill.ops.every((op) => op.action === "create"), resolved);
 
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4" aria-label={`確認待ち: ${skillTitle(skill)}`}>
       <header className="flex flex-col gap-1">
-        <h4 className="text-sm font-semibold">{skillTitle(skill)}</h4>
+        {chat ? (
+          <ChatReviewHeading wording={wording} resolved={resolved} icon={<BookOpen className="size-4" aria-hidden="true" />} />
+        ) : (
+          <h4 className="text-sm font-semibold">{skillTitle(skill)}</h4>
+        )}
         <p className="text-xs text-muted">
           {skill.origin === "background_review" ? "Hermesが会話の後で自動で見直して作った案" : "会話の中でHermesが作った案"}
           {skill.createdAt ? `・${new Date(skill.createdAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}` : ""}
@@ -42,16 +51,16 @@ function PendingCard({ skill }: { skill: PendingSkill }) {
         {skill.summary && <p className="text-xs text-muted">{skill.summary}</p>}
       </header>
 
-      {skill.touchesBundled && (
+      {!resolved && skill.touchesBundled && (
         <p className="flex items-start gap-1.5 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
           同梱スキルの変更です。差分を必ず確かめてください。
         </p>
       )}
 
-      <IssueList issues={issues} />
+      {!resolved && <IssueList issues={issues} />}
 
-      <SensitiveWarning hits={hits} />
+      {!resolved && <SensitiveWarning hits={hits} />}
 
       {skill.ops.map((op, index) => (
         <div key={index} className="flex flex-col gap-1">
@@ -74,7 +83,21 @@ function PendingCard({ skill }: { skill: PendingSkill }) {
         </details>
       )}
 
-      <ReviewActions endpoint={`/api/hermes/skills/pending/${skill.id}`} blocked={blocked} approveLabel="承認して登録" />
+      {resolved ? (
+        <div className="flex flex-wrap gap-2">
+          {wording.note && <p className="text-xs text-muted">{wording.note}</p>}
+          <ReviewScreenLink href="/skills" label="スキルの画面で見る" />
+        </div>
+      ) : (
+        <ReviewActions
+          endpoint={`/api/hermes/skills/pending/${skill.id}`}
+          blocked={blocked}
+          approveLabel={chat ? wording.approveLabel : "承認して登録"}
+          {...(chat
+            ? { rejectLabel: wording.rejectLabel, onDone: chat.onDone, onGone: chat.onGone, trailing: <ReviewScreenLink href="/skills" label="スキルの画面で見る" /> }
+            : {})}
+        />
+      )}
     </section>
   );
 }
@@ -130,7 +153,17 @@ function InstalledRow({ skill }: { skill: InstalledSkill }) {
 }
 
 /** スキルの画面（#1154）。承認待ちのカードと、登録済みの一覧（Hermesが作ったものだけ削除できる）。 */
-export function SkillsView({ pending, installed, error }: { pending: PendingSkill[]; installed: InstalledSkill[]; error: string | null }) {
+export function SkillsView({
+  pending,
+  installed,
+  error,
+  autoRegister,
+}: {
+  pending: PendingSkill[];
+  installed: InstalledSkill[];
+  error: string | null;
+  autoRegister: boolean;
+}) {
   const mine = installed.filter((skill) => !skill.bundled);
   const bundledCount = installed.length - mine.length;
   return (
@@ -138,9 +171,11 @@ export function SkillsView({ pending, installed, error }: { pending: PendingSkil
       <div>
         <h2 className="text-lg font-medium">スキル</h2>
         <p className="mt-1 text-xs text-muted">
-          Hermesが「次からも使える手順」として作ったスキルを、内容を確かめてから登録します。承認するまで、スキルは1つも登録されません。
+          Hermesが「次からも使える手順」として作ったスキルです。自動で登録する設定なら確認に通る案はそのまま登録し、それ以外は確認待ちに残ります。不要なものは下の一覧から消せます。
         </p>
       </div>
+
+      <AutoRegisterSwitch initialEnabled={autoRegister} />
 
       {error && (
         <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-500">

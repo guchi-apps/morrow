@@ -14,7 +14,7 @@ import { readJsonObject } from "@/lib/json-body";
 
 /**
  * Hermesの選択肢つきの質問（`clarify`）への回答（#1150）。実行中のターンの持ち主だけが答えられる。
- * 回答は、そのターンで受けた質問（溜め `turn-pump.ts` の `clarify` イベント）と突き合わせてから送る。ブリッジでも検証し直す。
+ * 答えたら溜めへ「回答済み」を積む（#1358）。回答は、そのターンで受けた質問（溜め `turn-pump.ts` の `clarify` イベント）と突き合わせてから送る。ブリッジでも検証し直す。
  */
 
 export const dynamic = "force-dynamic";
@@ -42,6 +42,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     await (await hermesClient()).answerClarify(id, requestId, body.answers as Record<string, ClarifyAnswer>);
+    log?.push({ type: "answered", data: { requestId, answers: body.answers as Record<string, ClarifyAnswer> } });
     return NextResponse.json({ ok: true });
   } catch (error) {
     const failure = describeHermesError(error instanceof HermesError ? error.kind : "unreachable");

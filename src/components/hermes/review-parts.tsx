@@ -2,7 +2,7 @@
 
 import { Check, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { PENDING_REVIEWED_EVENT } from "@/components/chat/memory-pending-badge";
 
@@ -69,18 +69,29 @@ export function SensitiveWarning({ hits, where = "本文" }: { hits: SensitiveHi
 /**
  * 「個人情報を含んでいないことを確認した」チェックと、承認・却下のボタン。
  * `endpoint` へ `POST { action, confirmed }` を送り、成功したら画面を取り直す。
+ * `onDone` を渡すと画面は取り直さず、呼び出し側が結果を出す（チャット。#1354。`router.refresh()` は会話画面を巻き込む）。
  */
 export function ReviewActions({
   endpoint,
   blocked,
   approveLabel,
   confirmLabel = "住所・口座・認証情報などの個人情報を含んでいないことを確認した",
+  rejectLabel = "却下",
+  onDone,
+  onGone,
+  trailing,
 }: {
   endpoint: string;
   /** 形式の確認に通らず、承認できない。 */
   blocked: boolean;
   approveLabel: string;
   confirmLabel?: string;
+  rejectLabel?: string;
+  onDone?: (action: "approve" | "discard") => void;
+  /** 案が見つからなかった（404。処理済み）ときに呼ぶ。 */
+  onGone?: () => void;
+  /** ボタンの並びの末尾に足すもの。 */
+  trailing?: ReactNode;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"approve" | "discard" | null>(null);
@@ -98,11 +109,13 @@ export function ReviewActions({
       });
       if (response.ok) {
         window.dispatchEvent(new Event(PENDING_REVIEWED_EVENT));
-        router.refresh();
+        if (onDone) onDone(action);
+        else router.refresh();
         return;
       }
       const data = (await response.json().catch(() => null)) as { error?: string } | null;
       setMessage(data?.error ?? "処理できませんでした。");
+      if (response.status === 404) onGone?.();
     } catch {
       setMessage("通信できませんでした。もう一度お試しください。");
     } finally {
@@ -123,7 +136,7 @@ export function ReviewActions({
         </p>
       )}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           type="button"
           disabled={busy !== null || blocked || !confirmed}
@@ -140,8 +153,9 @@ export function ReviewActions({
           className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-xs disabled:opacity-40"
         >
           {busy === "discard" && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
-          却下
+          {rejectLabel}
         </button>
+        {trailing}
       </div>
     </>
   );

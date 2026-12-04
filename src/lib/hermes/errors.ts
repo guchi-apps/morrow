@@ -28,7 +28,9 @@ export function describeHermesError(kind: HermesErrorKind): ChatFailure {
     case "no_session":
       return { connection: null, status: 404, kind, message: "続きの会話が見つかりません。新しい会話を始めてください。" };
     case "session_busy":
-      return { connection: null, status: 409, kind, message: "まだ前の指示を実行しています。終わってから送ってください。" };
+      // ブリッジ側だけが実行中と答えた（Morrowは把握していない）。Morrowの再起動ではブリッジが切断でターンを中断するので、
+      // 残っているのは中断の処理の途中のことが多い（#1358）。Morrowが把握している回は `SESSION_BUSY_RUNNING` を使う
+      return { connection: null, status: 409, kind, message: SESSION_BUSY_UNKNOWN };
     case "bridge_busy":
       return { connection: null, status: 429, kind, message: "Hermesが混み合っています。少し待ってからもう一度送ってください。" };
     case "turn_not_found":
@@ -68,6 +70,12 @@ export function describeHermesError(kind: HermesErrorKind): ChatFailure {
       return { connection: "unreachable", status: 502, kind, message: "Hermesの応答を読めませんでした。" };
   }
 }
+
+/** 実行中のターンがあって送れなかった（Morrowが把握している回。画面はそのターンへつなぎ直す。#1358）。 */
+export const SESSION_BUSY_RUNNING = "送れませんでした: 前の指示がまだ実行中です。終わったら、入力欄に残した文を送れます。";
+/** 実行中と断られたが、Morrowからは進み具合が分からない回（#1358）。 */
+export const SESSION_BUSY_UNKNOWN =
+  "送れませんでした: 前の指示を止める処理の途中の可能性があります。少し待って送り直してください（長くても30分で解放されます）。";
 
 export const RATE_LIMITED: ChatFailure = {
   connection: null,

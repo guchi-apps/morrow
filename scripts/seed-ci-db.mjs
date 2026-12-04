@@ -453,6 +453,16 @@ async function main() {
     ],
   });
   console.log("[aide-bot] Hermesの提案のダミーを3件投入しました");
+
+  // 定期実行（#1363）のダミー。有効・停止中・失敗を1件ずつ。画面は HERMES_PROFILE_OWNER_EMAIL がダミー利用者のときだけ開ける。
+  await db.hermesSchedule.deleteMany({ where: { userId: user.id } });
+  await db.hermesSchedule.createMany({
+    data: [
+      { userId: user.id, title: "週末のお出かけ提案", prompt: "週末のオススメお出かけポイントを3つ、天気と予定を見て提案してください。", daysMask: 0b0100000, hour: 18, minute: 0, lastRunAt: new Date(Date.now() - 6 * 24 * 60 * 60 * 1000), lastStatus: "done", lastSessionId: "seed-session" },
+      { userId: user.id, title: "朝の予定まとめ", prompt: "今日の予定と期限の近いタスクを短くまとめてください。", daysMask: 0b0111110, hour: 7, minute: 0, enabled: false },
+      { userId: user.id, title: "引き落とし前の確認", prompt: "今週の引き落としと残高を確認してください。", daysMask: 0b0000010, hour: 8, minute: 30, lastRunAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), lastStatus: "failed", lastError: "Hermesに届きません（DeskMiniが止まっている可能性があります）。" },
+    ],
+  });
 }
 
 main()

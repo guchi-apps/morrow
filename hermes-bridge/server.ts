@@ -356,7 +356,7 @@ export function createBridgeServer(options: BridgeOptions): Server {
   }
 
   /** スキルの口（#1154）。保留の一覧・承認・却下、登録済みの一覧・削除。 */
-  async function handleSkills(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> {
+  async function handleSkills(req: IncomingMessage, res: ServerResponse, pathname: string, query: URLSearchParams): Promise<boolean> {
     const pendingAction = /^\/skills\/pending\/([0-9a-f]{8})\/(approve|discard)$/.exec(pathname);
     const installed = /^\/skills\/installed\/([^/]+)$/.exec(pathname);
     const isRoute = pathname === "/skills/pending" || pathname === "/skills/installed" || pendingAction || installed;
@@ -368,7 +368,7 @@ export function createBridgeServer(options: BridgeOptions): Server {
       return true;
     }
     try {
-      if (req.method === "GET" && pathname === "/skills/pending") sendJson(res, 200, { pending: await skills.listPending() });
+      if (req.method === "GET" && pathname === "/skills/pending") sendJson(res, 200, { pending: await skills.listPending({ withDiff: query.get("diff") !== "0" }) });
       else if (req.method === "GET" && pathname === "/skills/installed") sendJson(res, 200, { skills: await skills.listInstalled() });
       else if (req.method === "POST" && pendingAction) {
         if (pendingAction[2] === "approve") await skills.approve(pendingAction[1]);
@@ -449,7 +449,7 @@ export function createBridgeServer(options: BridgeOptions): Server {
     const url = new URL(req.url ?? "/", "http://bridge");
     const route = (async () => {
       if (req.method === "GET" && url.pathname === "/health") return handleHealth(res);
-      if (await handleSkills(req, res, url.pathname)) return;
+      if (await handleSkills(req, res, url.pathname, url.searchParams)) return;
       if (await handleMemory(req, res, url.pathname)) return;
       if (await handleAide(req, res, url.pathname)) return;
       if (req.method === "POST" && url.pathname === "/turns") return handleStartTurn(req, res);

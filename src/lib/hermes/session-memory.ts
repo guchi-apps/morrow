@@ -101,3 +101,20 @@ export function peekActiveTurn(userId: string, state: ChatState): { turnId: stri
 export function clearActiveTurn(): void {
   activeTurn = null;
 }
+
+/**
+ * 送信の準備中（ターンidを受ける前）に画面を離れた指示の文（#1376）。離れると送信は中断され、サーバーは始める前なら
+ * ターンを始めない（#1356）。戻った画面が入力欄へ戻せるよう、他の控えと同じくメモリにだけ持つ（保存はしない）。
+ */
+let unsentText: { userId: string; text: string } | null = null;
+
+export function saveUnsentText(userId: string, text: string): void {
+  unsentText = text.trim() === "" ? null : { userId, text };
+}
+
+/** 控えた文を取り出して消す。利用者idが違えば読まずに捨てる。 */
+export function takeUnsentText(userId: string): string | null {
+  const saved = unsentText;
+  unsentText = null;
+  return saved && saved.userId === userId ? saved.text : null;
+}

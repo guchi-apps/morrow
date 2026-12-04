@@ -1,4 +1,12 @@
 import { currentToolName } from "@/lib/hermes/legacy-tool-names";
+import {
+  dateTimeLabel,
+  parseDaysText,
+  parseTimeText,
+  SCHEDULE_PROMPT_MAX,
+  SCHEDULE_TITLE_MAX,
+  SCHEDULE_TOOL,
+} from "@/lib/hermes/schedule-core";
 import { isMailMessageId } from "@/lib/mail/contract";
 import { flattenText } from "@/lib/mail/triage-core";
 
@@ -32,10 +40,11 @@ export const MAIL_ARCHIVE_TOOL = "archive_mail";
 /** 1枚のカードで扱う通数の上限。 */
 export const MAIL_ARCHIVE_MAX = 20;
 
-export type HermesProposalTool = AideProposalTool | typeof MAIL_ARCHIVE_TOOL;
+export type HermesProposalTool = AideProposalTool | typeof MAIL_ARCHIVE_TOOL | typeof SCHEDULE_TOOL;
 
 export function isHermesProposalTool(value: unknown): value is HermesProposalTool {
-  return typeof value === "string" && (value === MAIL_ARCHIVE_TOOL || (HERMES_PROPOSAL_TOOLS as readonly string[]).includes(value));
+  if (typeof value !== "string") return false;
+  return value === MAIL_ARCHIVE_TOOL || value === SCHEDULE_TOOL || (HERMES_PROPOSAL_TOOLS as readonly string[]).includes(value);
 }
 
 /** 承認待ちの期限（作ってから1時間）。 */
@@ -58,6 +67,7 @@ export const PROPOSAL_LABELS: Record<HermesProposalTool, string> = {
   record_subscription_cancellation: "サブスクの解約の記録",
   create_issue: "Issueの作成",
   archive_mail: "メールのアーカイブ",
+  create_schedule: "定期実行の登録",
 };
 
 export function idempotencyKeyFor(proposalId: string): string {
@@ -70,6 +80,7 @@ export function idempotencyKeyFor(proposalId: string): string {
  * - 予定の削除: `title` 一致が条件（消えた予定は消せない）
  * - サブスクの登録: `duplicateCandidates`（同名があれば登録しない）
  * - メールのアーカイブ: 何度行っても同じ結果
+ * - 定期実行の登録: 同じ提案からは1件しか作れない（`HermesSchedule.proposalId` が一意）
  * 料金改定・契約更新・解約の記録・Issueの作成には防ぐ手段が無いので、自動では再試行せず利用者に確かめさせる。
  */
 export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
@@ -81,6 +92,7 @@ export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
   record_subscription_cancellation: false,
   create_issue: false,
   archive_mail: true,
+  create_schedule: true,
 };
 
 /** 取り消せない書き込みの確認で「削除」と分かる赤い見た目にするか。 */
@@ -93,15 +105,17 @@ export const DANGEROUS: Record<HermesProposalTool, boolean> = {
   record_subscription_cancellation: false,
   create_issue: false,
   archive_mail: false,
+  create_schedule: false,
 };
 
 // ---- 項目の定義 ----
 
 /**
  * `repo`＝guchi-apps配下のリポジトリ名、`multiline`＝改行を残す本文、`labels`＝カンマ区切りで持つラベル名（#1281）、
- * `mailIds`＝カンマ区切りで持つメールID（#1320。IDにカンマは使えない）。
+ * `mailIds`＝カンマ区切りで持つメールID（#1320。IDにカンマは使えない）、
+ * `weekdays`＝曜日を日→土の順に並べた文字列（「月金」）、`time`＝30分刻みの「HH:MM」（#1363）。
  */
-type FieldKind = "text" | "int" | "number" | "date" | "bool" | "enum" | "repo" | "multiline" | "labels" | "mailIds";
+type FieldKind = "text" | "int" | "number" | "date" | "bool" | "enum" | "repo" | "multiline" | "labels" | "mailIds" | "weekdays" | "time";
 export type FieldValue = string | number | boolean | null;
 export type FieldValues = Record<string, FieldValue>;
 
@@ -146,6 +160,12 @@ const ISSUE_BODY_MAX = 20_000;
 
 const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
   archive_mail: [{ key: "messageIds", label: "対象のメール", kind: "mailIds", required: true, editable: false, hidden: true }],
+  create_schedule: [
+    text("title", "名前", true, SCHEDULE_TITLE_MAX),
+    { key: "days", label: "曜日", kind: "weekdays", required: true, editable: true },
+    { key: "time", label: "時刻", kind: "time", required: true, editable: true },
+    { key: "prompt", label: "頼む内容", kind: "multiline", required: true, editable: true, max: SCHEDULE_PROMPT_MAX },
+  ],
   create_issue: [
     { key: "repo", label: "リポジトリ", kind: "repo", required: true, editable: true, max: 100 },
     text("title", "件名", true, ISSUE_TITLE_MAX),
@@ -255,6 +275,10 @@ function coerce(spec: FieldSpec, raw: unknown): FieldValue {
       const ids = [...new Set(parts as string[])];
       return ids.length > 0 && ids.length <= MAIL_ARCHIVE_MAX ? ids.join(",") : null;
     }
+    case "weekdays":
+      return parseDaysText(raw);
+    case "time":
+      return parseTimeText(raw);
     case "bool":
       return typeof raw === "boolean" ? raw : null;
     case "enum": {
@@ -473,6 +497,8 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
 
 export type IssueLink = { url: string; label: string };
 
+const SCHEDULE_LINK: IssueLink = { url: "/schedules", label: "定期実行の一覧を開く" };
+
 /** IssueDeckの本番のオリジン。作成したIssueのリンクはここの詳細へ向ける（#1312）。 */
 export const ISSUE_DECK_ORIGIN = "https://issuedeck.gucchii.com";
 
@@ -500,6 +526,12 @@ export function issueLinkOf(url: string | null | undefined): IssueLink | null {
   };
 }
 
+/** 定期実行を登録した結果の一文。次回の日時は控え（`targetId`）のISO時刻から組み立てる。 */
+function scheduleDoneText(nextRun: string | null | undefined): string {
+  const at = nextRun ? new Date(nextRun) : null;
+  return at && !Number.isNaN(at.getTime()) ? `定期実行を登録しました。次回: ${dateTimeLabel(at)}` : "定期実行を登録しました。";
+}
+
 const ISSUE_UNKNOWN_TEXT = "結果を確認できませんでした。GitHubで作られたかを確かめてください（二重作成を避けるため、再実行はできません）。";
 
 const OUTCOME_TEXT: Record<string, string> = {
@@ -517,6 +549,7 @@ const OUTCOME_TEXT: Record<string, string> = {
   created: "サブスクを登録しました。",
   updated: "台帳を更新しました。",
   unchanged: "すでに同じ内容でした。変更はありません。",
+  scheduleLimit: "定期実行は5件までです。設定の「定期実行」で減らしてから、頼み直してください。",
   duplicateCandidates: "同名・類似名の契約があるため、登録しませんでした。",
   ignored: "Asset Managerが対象外と判断しました。",
   rejected: "実行できませんでした。何も変わっていません。",
@@ -643,8 +676,8 @@ export function proposalView(row: ProposalRow): ProposalView | null {
     canExecute: live && missing.size === 0 && (!needsPreview || !!args?.preview),
     canRetry: status === "unknown" && RETRY_SAFE[tool] && !!args,
     canCancel: status === "pending" || status === "unknown",
-    message: outcomeMessage(status, row.outcome, tool),
-    link: tool === "create_issue" && status === "done" ? issueLinkOf(row.targetId) : null,
+    message: tool === "create_schedule" && status === "done" ? scheduleDoneText(row.targetId) : outcomeMessage(status, row.outcome, tool),
+    link: status !== "done" ? null : tool === "create_issue" ? issueLinkOf(row.targetId) : tool === "create_schedule" ? SCHEDULE_LINK : null,
     reason: null,
   };
 }

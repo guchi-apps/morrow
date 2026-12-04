@@ -37,28 +37,7 @@ type Props = {
 export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, mail }: Props) {
   switch (item.kind) {
     case "user":
-      return (
-        <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
-          {mail && (
-            <Link
-              href={`/mail/${encodeURIComponent(mail.id)}?back=/chat`}
-              className="flex max-w-full items-center gap-2.5 rounded-2xl rounded-br-sm border border-accent bg-accent-surface px-3 py-2 text-sm hover:opacity-80"
-            >
-              <Mail className="size-[18px] shrink-0 text-accent" aria-hidden="true" />
-              <span className="min-w-0">
-                <b className="block truncate">{mail.subject === null ? "メール" : mail.subject || "（件名なし）"}</b>
-                {mail.from && <small className="block truncate text-[11px] text-muted">{mail.from}</small>}
-              </span>
-            </Link>
-          )}
-          {/* 送った画像（#1219）。再読み込み・履歴の復元では枚数だけの注記になる */}
-          <SentImages srcs={item.imageSrcs} count={item.images} />
-          {item.text && (
-            // 右寄せの縦並びでは `break-words` が最小幅を縮めず、長いURLが左へはみ出す（#1230）
-            <div className="max-w-full whitespace-pre-wrap wrap-anywhere rounded-2xl rounded-br-sm bg-accent px-3.5 py-2 text-sm text-white">{item.text}</div>
-          )}
-        </div>
-      );
+      return <UserMessage text={item.text} images={item.images} imageSrcs={item.imageSrcs} mail={mail} />;
 
     case "assistant":
       return (
@@ -178,6 +157,32 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
     case "usage":
       return <p className="self-start text-[11px] tabular-nums text-muted/70">{item.text}</p>;
   }
+}
+
+/** 自分の発言（添付カード・画像・本文）。送っている途中の表示（`pending-send.tsx`）も使う。 */
+export function UserMessage({ text, images, imageSrcs, mail }: { text: string; images?: number; imageSrcs?: string[]; mail?: Props["mail"] }) {
+  return (
+    <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
+      {mail && (
+        <Link
+          href={`/mail/${encodeURIComponent(mail.id)}?back=/chat`}
+          className="flex max-w-full items-center gap-2.5 rounded-2xl rounded-br-sm border border-accent bg-accent-surface px-3 py-2 text-sm hover:opacity-80"
+        >
+          <Mail className="size-[18px] shrink-0 text-accent" aria-hidden="true" />
+          <span className="min-w-0">
+            <b className="block truncate">{mail.subject === null ? "メール" : mail.subject || "（件名なし）"}</b>
+            {mail.from && <small className="block truncate text-[11px] text-muted">{mail.from}</small>}
+          </span>
+        </Link>
+      )}
+      {/* 送った画像（#1219）。再読み込み・履歴の復元では枚数だけの注記になる */}
+      <SentImages srcs={imageSrcs} count={images} />
+      {text && (
+        // 右寄せの縦並びでは `break-words` が最小幅を縮めず、長いURLが左へはみ出す（#1230）
+        <div className="max-w-full whitespace-pre-wrap wrap-anywhere rounded-2xl rounded-br-sm bg-accent px-3.5 py-2 text-sm text-white">{text}</div>
+      )}
+    </div>
+  );
 }
 
 /** 経過のミリ秒を「N秒」「M分N秒」にする。 */

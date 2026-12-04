@@ -2,12 +2,14 @@ import { timingSafeEqual } from "node:crypto";
 
 import { NextResponse, after } from "next/server";
 
+import { autoRegisterForProfileOwner } from "@/lib/hermes/auto-approve";
 import { sweepProposals } from "@/lib/hermes/proposals";
+import { runDueSchedules } from "@/lib/hermes/schedule";
 import { runMailChecks } from "@/lib/mail/triage";
 import { runScheduledPushes } from "@/lib/scheduled-push";
 
 /**
- * 定時のお知らせと、メールの新着確認（#683）を起動する。**cronから叩かれる、利用者のいない経路。**
+ * 定時のお知らせ・メールの新着確認（#683）・定期実行（#1363）を起動する。**cronから叩かれる、利用者のいない経路。**
  * vpsの `cron/crontab.txt` から15分ごと（毎時0・15・30・45分。`scripts/aide-bot-briefing.sh`）に叩かれる。
  *
  * 以前は朝の見通し（#79）・先回りの提案（#325）もここから起動していたが、#675で廃止した。
@@ -90,6 +92,17 @@ export async function POST(request: Request) {
     }
   });
 
+  // チャットから登録した定期実行（#1363）。始めるまでだけ待ち、返答は溜めが読み切る。独立に走らせる。
+  after(async () => {
+    try {
+      for (const { id, result } of await runDueSchedules()) {
+        console.info(`[aide-bot] 定期実行: ${id} ${result.status}${result.status === "started" ? "" : ` ${result.message}`}`);
+      }
+    } catch (error) {
+      console.error("[aide-bot] 定期実行の起動に失敗した", error);
+    }
+  });
+
   // Hermesの提案（#748）。期限切れ・実行中のまま止まった行を進め、90日を過ぎた記録を消す。独立に走らせる。
   after(async () => {
     try {
@@ -100,6 +113,11 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error("[aide-bot] Hermesの提案の掃除に失敗した", error);
     }
+  });
+
+  // 記憶・スキルの案の自動登録（#1362）。会話の後の自動見直しが作った保留の取りこぼしを拾う。失敗はログだけ
+  after(async () => {
+    await autoRegisterForProfileOwner();
   });
 
   return NextResponse.json({ ran: true });

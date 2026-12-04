@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { boxClass, ChoiceSelect, DateInput, NumberInput, RemoteSelect } from "@/components/hermes/field-inputs";
+import { boxClass, ChoiceSelect, DateInput, NumberInput, RemoteSelect, WeekdayInput } from "@/components/hermes/field-inputs";
 import { RepoSelect } from "@/components/hermes/repo-select";
 import { controlFor, isFoldedField, normalizeNumberInput, optionLabel } from "@/lib/hermes/field-input-core";
 import { ISSUE_OWNER, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
@@ -51,6 +51,8 @@ function raw(field: FieldView): string {
 /** 読み取れなかった欄の案内。部品に合わせて言い方を変える。 */
 function needsCheckText(field: FieldView, tool: string): string {
   if (field.kind === "date") return "カレンダーから選んでください";
+  if (field.kind === "weekdays") return "曜日を選んでください";
+  if (field.kind === "time") return "30分刻みの時刻を選んでください";
   const type = controlFor(field, tool).type;
   return field.kind === "repo" || type === "select" || type === "paymentMethod" ? "読み取れませんでした。選んでください" : "読み取れませんでした。入力してください";
 }
@@ -85,6 +87,8 @@ function FieldControlView({ field, tool, edit, disabled, onChange }: ControlProp
   switch (control.type) {
     case "date":
       return <DateInput {...common} onChange={onChange} />;
+    case "weekdays":
+      return <WeekdayInput {...common} onChange={onChange} />;
     case "number":
       return <NumberInput {...common} decimal={control.decimal} yen={control.yen} onChange={onChange} />;
     case "select":
@@ -259,7 +263,8 @@ export function ProposalCard({ proposal, onChange }: Props) {
       {view.message ? <p className="mt-2">{view.message}</p> : null}
       {view.link ? (
         <p className="mt-1">
-          <a href={view.link.url} target="_blank" rel="noopener noreferrer" className="break-all text-accent underline">
+          {/* アプリ内の画面（定期実行の一覧）は同じタブで開く */}
+          <a href={view.link.url} {...(view.link.url.startsWith("/") ? {} : { target: "_blank", rel: "noopener noreferrer" })} className="break-all text-accent underline">
             {view.link.label}
           </a>
         </p>
@@ -275,7 +280,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
             onClick={() => send("execute")}
             className={`rounded-lg px-4 py-2 text-white disabled:opacity-45 ${view.danger ? "bg-red-600" : "bg-accent"}`}
           >
-            {view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : view.mails ? (busy ? "アーカイブしています…" : "アーカイブする") : "実行"}
+            {view.tool === "create_schedule" ? "定期実行を登録する" : view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : view.mails ? (busy ? "アーカイブしています…" : "アーカイブする") : "実行"}
           </button>
         ) : null}
         {view.canRetry ? (
@@ -289,6 +294,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
           </button>
         ) : null}
       </div>
+      {view.tool === "create_schedule" && live ? <p className="mt-2 text-xs text-muted">押すまで登録されません。定期実行では、調べて伝えるだけで予定やタスクは変更しません。</p> : null}
       {issue && live ? <p className="mt-2 text-xs text-muted">押すまでIssueは作成されません。内容はここで直せます。</p> : null}
     </section>
   );

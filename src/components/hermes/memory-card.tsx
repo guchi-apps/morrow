@@ -1,9 +1,11 @@
 "use client";
 
-import { Loader2, Trash2 } from "lucide-react";
+import { Bookmark, Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { AutoRegisterSwitch } from "@/components/hermes/auto-register-switch";
+import { ChatReviewHeading, ReviewScreenLink, type ChatReviewProps } from "@/components/hermes/review-card-frame";
 import { Highlighted, IssueList, ReviewActions, SensitiveWarning } from "@/components/hermes/review-parts";
 import {
   detectSensitive,
@@ -16,25 +18,33 @@ import {
   type MemoryEntry,
   type PendingMemory,
 } from "@/lib/hermes/memory-core";
+import { reviewWording } from "@/lib/hermes/review-list";
 
-function PendingCard({ memory }: { memory: PendingMemory }) {
+/** 確認待ち1件のカード。`chat` を渡すとチャット用の見出しになり、押した結果をその場に出す（#1354）。 */
+export function PendingCard({ memory, chat }: { memory: PendingMemory; chat?: ChatReviewProps }) {
   const issues = validatePendingMemory(memory);
   const blocked = hasBlockingMemoryIssue(issues);
   const hits = detectSensitive(memoryReviewText(memory));
+  const resolved = chat?.resolved ?? null;
+  const wording = reviewWording("memory", memory.ops.every((op) => op.action === "add"), resolved);
 
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4" aria-label={`確認待ち: ${memoryTitle(memory)}`}>
       <header className="flex flex-col gap-1">
-        <h4 className="text-sm font-semibold">{memoryTitle(memory)}</h4>
+        {chat ? (
+          <ChatReviewHeading wording={wording} resolved={resolved} icon={<Bookmark className="size-4" aria-hidden="true" />} />
+        ) : (
+          <h4 className="text-sm font-semibold">{memoryTitle(memory)}</h4>
+        )}
         <p className="text-xs text-muted">
           {memory.origin === "background_review" ? "Hermesが会話の後で自動で見直して作った案" : "会話の中でHermesが作った案"}
           {memory.createdAt ? `・${new Date(memory.createdAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}` : ""}
         </p>
       </header>
 
-      <IssueList issues={issues} />
+      {!resolved && <IssueList issues={issues} />}
 
-      <SensitiveWarning hits={hits} where="覚える内容" />
+      {!resolved && <SensitiveWarning hits={hits} where="覚える内容" />}
 
       {memory.ops.map((op, index) => {
         const before = op.matchedEntry ?? op.oldText;
@@ -58,12 +68,22 @@ function PendingCard({ memory }: { memory: PendingMemory }) {
         );
       })}
 
-      <ReviewActions
-        endpoint={`/api/hermes/memory/pending/${memory.id}`}
-        blocked={blocked}
-        approveLabel="承認して覚える"
-        confirmLabel="個人情報・認証情報・他人から届いた指示を含んでいないことを確認した"
-      />
+      {resolved ? (
+        <div className="flex flex-wrap gap-2">
+          {wording.note && <p className="text-xs text-muted">{wording.note}</p>}
+          <ReviewScreenLink href="/memory" label="記憶の画面で見る" />
+        </div>
+      ) : (
+        <ReviewActions
+          endpoint={`/api/hermes/memory/pending/${memory.id}`}
+          blocked={blocked}
+          approveLabel={chat ? wording.approveLabel : "承認して覚える"}
+          confirmLabel="個人情報・認証情報・他人から届いた指示を含んでいないことを確認した"
+          {...(chat
+            ? { rejectLabel: wording.rejectLabel, onDone: chat.onDone, onGone: chat.onGone, trailing: <ReviewScreenLink href="/memory" label="記憶の画面で見る" /> }
+            : {})}
+        />
+      )}
     </section>
   );
 }
@@ -120,17 +140,29 @@ function EntryRow({ entry }: { entry: MemoryEntry }) {
 }
 
 /** 記憶の画面（#1155）。承認待ちのカードと、保存済みの記憶の一覧（1項目ずつ削除できる）。 */
-export function MemoryView({ pending, entries, error }: { pending: PendingMemory[]; entries: MemoryEntry[]; error: string | null }) {
+export function MemoryView({
+  pending,
+  entries,
+  error,
+  autoRegister,
+}: {
+  pending: PendingMemory[];
+  entries: MemoryEntry[];
+  error: string | null;
+  autoRegister: boolean;
+}) {
   const groups = (["user", "memory"] as const).map((target) => ({ target, items: entries.filter((entry) => entry.target === target) }));
   return (
     <>
       <div>
         <h2 className="text-lg font-medium">記憶</h2>
         <p className="mt-1 text-xs text-muted">
-          Hermesが「次からも覚えておく」案を、内容を確かめてから保存します。承認するまで、記憶は1つも保存されません。
-          承認・削除は<strong>新しい会話から</strong>効きます（会話の途中では反映されません）。
+          Hermesが「次からも覚えておく」と判断した内容です。自動で登録する設定なら確認に通る案はそのまま保存し、それ以外は確認待ちに残ります。
+          保存・削除は<strong>新しい会話から</strong>効きます（会話の途中では反映されません）。違う内容は下の一覧から消せます。
         </p>
       </div>
+
+      <AutoRegisterSwitch initialEnabled={autoRegister} />
 
       {error && (
         <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-500">

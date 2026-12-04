@@ -106,6 +106,8 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
                     linkedKeys={mailLinks.map((l) => `${l.kind}:${l.targetId}`)}
                     // このメールについてHermesのチャットで頼む入口（#1284）。共有profileの持ち主だけ（#1181）
                     chatEnabled={isHermesProfileOwner(user)}
+                    // チャットへ移る間も添付カードを出せるように（#1356）
+                    header={{ subject: message.subject, from: message.from }}
                   />
 
                   {/* 紐づけた予定・タスク（#834）。メールから作った直後はrefreshで入れ替わるので、一覧の中身をkeyにする */}

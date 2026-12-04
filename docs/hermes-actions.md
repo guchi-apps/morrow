@@ -176,6 +176,11 @@ AIDEのメールの道具（`search_mail`・`get_mail`）は読み取り専用�
 - `HERMES_PROPOSAL_TOOLS`・`HERMES_WRITE_TOOLS`（AIDEへ呼ぶ道具の表）には入れない。ゴミ箱・削除・送信は対象外
 - 反映（人の作業）: `SOUL.md` の反映と `scripts/update-hermes-bridge.sh`（提案の道具の説明文）。`docs/hermes-route.md`「SOUL.mdの反映」
 
+## 定期実行の登録（#1363。AIDEの道具ではない）
+
+提案 `{ tool: "create_schedule", args: { title, prompt, days, time } }` を確認カードで承認すると、MorrowのDB（`HermesSchedule`）へ登録する。
+`HERMES_PROPOSAL_TOOLS`・`HERMES_WRITE_TOOLS` には入れない。**無人の実行では読み取りだけを通し**、提案は保存しない（`docs/hermes-route.md`「定期実行」）。
+
 ## 取り消せない書き込みの提案と確認
 
 ### 流れ
@@ -272,6 +277,6 @@ Morrowに「誰が・いつ・何を」だけを残す（#683の `MailTriage` �
 ## スキルの作成・変更（#1154）
 
 `skill_manage`（スキルの作成・書き換え・削除）は「取り消せない書き込み」ではなく**自己書き換え**として別に扱う。道具の許可リストでは分けられない
-（`skills` ツールセット単位でしか外せない。#1153）ため、`skills.write_approval: true` で**常に保留に入れ、Morrowの確認カード（`/skills`）で利用者が内容を見て承認した分だけ登録する**。
+（`skills` ツールセット単位でしか外せない。#1153）ため、`skills.write_approval: true` で**常に保留に入れ、保留を経て登録する**（#1362から、確認に通る案はMorrowが自動で承認し、残りは確認カード〔`/skills`〕で利用者が見て承認する。`docs/hermes-route.md`「記憶・スキルの自動登録」）。
 Hermesの `approval`（`once`・`deny`）や `morrow_propose_action` の確認カードとは別の経路（`docs/hermes-route.md`「スキルの確認・承認」）。
 記録は持たない（保留はHermes側のファイル。確定したら消える）。
