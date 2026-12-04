@@ -13,11 +13,12 @@ import { activeTurnOfSession } from "@/lib/hermes/turn-pump";
  * 会話の履歴（#929）。チャット画面が開いたとき、端末に覚えたセッションidの前回の会話を取り直す。
  * ブリッジの `GET /sessions/<id>/messages`（#752）を中継するだけで、Morrowは保存しない。
  * この会話で実行中のターンがあれば `activeTurn` を添え、画面はそこへつなぎ直して進み具合を出す（#1358）。
+ * `?active=1` は実行中のターンだけを返す（#1367。会話を表示済みの画面が、履歴を読み直さずに確かめる）。
  */
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 });
   if (!isHermesProfileOwner(user)) return NextResponse.json({ error: PROFILE_OWNER_ONLY_MESSAGE }, { status: 403 });
@@ -31,6 +32,10 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!(await ownsHermesSession(user.id, id))) {
     const failure = describeHermesError("no_session");
     return NextResponse.json({ error: failure.message, kind: failure.kind }, { status: failure.status });
+  }
+
+  if (new URL(request.url).searchParams.get("active") === "1") {
+    return NextResponse.json({ activeTurn: activeTurnOfSession(user.id, id) });
   }
 
   try {

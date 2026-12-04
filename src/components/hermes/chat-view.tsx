@@ -59,6 +59,7 @@ import {
   addNoticeOnce,
   answerApproval,
   attachTurn,
+  canRestoreInto,
   correctTurnTimes,
   refreshProposals,
   answerClarify,
@@ -83,6 +84,7 @@ import {
  * 画面を閉じてもターンはMorrowのサーバーで続く（#1000）。見ていない間に終わったら「返答が届きました」を通知し、
  * 押すと `?session=` でその会話を開く（#1150）。確認待ちは保存されているので、開き直せば承認できる。
  * 開き直した会話・送れなかった（実行中で断られた）会話に実行中のターンがあれば、そこへつなぎ直して状況を出す（#1358）。
+ * 表示済みの会話も、画面遷移で戻った・アプリへ戻った・回線が戻ったときに実行中のターンを確かめる（#1367）。
  */
 
 type Props = {
@@ -214,6 +216,13 @@ const RESUME_DELAYS = [500, 1500, 3000, 6000, 10_000];
 /** 「止める」が届かなかったときのお知らせ（届いたら消す。#1005・#1357）。 */
 const INTERRUPT_UNDELIVERED = "止める操作が届いていません。通信が戻りしだい自動で再送します。";
 
+/** 受け直しを諦めたときの案内。つなぎ直せたら外す（#1367。古い「受けられませんでした」を残さない）。 */
+const FOLLOW_FAILED = "続きを受けられませんでした。途中まで実行された可能性があるので、結果を確認してから送り直してください。";
+const RESUME_FAILED =
+  "アプリを離れるなどで接続が切れ、続きを受けられませんでした。途中まで実行された可能性があるので、結果を確認してから送り直してください。";
+const STREAM_LOST =
+  "アプリを離れるなどで接続が切れ、実行が途中で止まりました。途中まで実行された可能性があるので、結果を確認してから送り直してください。";
+
 /** 画面遷移で戻ったときの控え（#976）。端末に覚えたセッションと同じ会話のときだけ使う。 */
 function snapshotFor(userId: string): ChatState | null {
   const snapshot = loadChatSnapshot(userId);
@@ -287,6 +296,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const correctionRef = useRef<ActiveTurnInfo | null>(null);
   // つなぎ直し（下で定義）を、先に定義する履歴の復元・送信から呼ぶための口
   const attachRef = useRef<(info: ActiveTurnInfo) => void>(() => {});
+  // 表示済みの会話で実行中のターンを確かめている問い合わせ（#1367）の中断口
+  const checkAbortRef = useRef<AbortController | null>(null);
   // 前回の会話の復元の中断口。復元中に「新しい会話」を選んだとき、遅れて届いた旧履歴で画面を上書きさせない（#936）
   const restoreAbortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -405,7 +416,18 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
             if (controller.signal.aborted) return;
             if (response.ok && Array.isArray(data?.messages)) {
               const messages = data.messages;
-              setChat((s) => (s.items.length === 0 && s.sessionId === null ? restoreFromHistory(s, remembered, messages) : s));
+              // 再試行を待つ間に送り始めた・別の会話になった画面には、この履歴もターンも混ぜない（#1367）
+              if (abortRef.current && !abortRef.current.signal.aborted) {
+                // 送信中。送れなければ読み直せるように、ボタンを残す
+                setRestoreFailed(true);
+                return;
+              }
+              if (!canRestoreInto(chatRef.current)) return;
+              setChat((s) => {
+                const next = canRestoreInto(s) ? restoreFromHistory(s, remembered, messages) : s;
+                chatRef.current = next;
+                return next;
+              });
               setResumed(messages.some((m) => m.text.trim() !== ""));
               // この会話で前の指示がまだ実行中なら、つなぎ直して状況を出す（#1358）
               const active = activeTurnOf(data.activeTurn);
@@ -448,6 +470,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   }, [restore, userId]);
 
   const retryRestore = useCallback(() => {
+    // 送信中は読み直さない（送信を止めないし、履歴を混ぜない）
+    if (abortRef.current && !abortRef.current.signal.aborted) return;
     setRestoreFailed(false);
     setRestoring(true);
     startRestore();
@@ -626,9 +650,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           return;
         }
         if (!finished) {
-          setChat((s) =>
-            addNotice(s, "error", "続きを受けられませんでした。途中まで実行された可能性があるので、結果を確認してから送り直してください。"),
-          );
+          setChat((s) => addNoticeOnce(s, "error", FOLLOW_FAILED));
         }
         correctionRef.current = null;
         setChat((s) => (s.running ? endTurn(s) : s));
@@ -643,11 +665,12 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const attach = useCallback(
     (info: ActiveTurnInfo) => {
       // すでに何かを受けている（送信中・つなぎ直し中）なら重ねない
-      if (abortRef.current || chatRef.current.running) return;
+      if ((abortRef.current && !abortRef.current.signal.aborted) || chatRef.current.running) return;
       correctionRef.current = info;
       setChat((s) => {
         const now = Date.now();
-        const next = attachTurn(s, info.turnId, now - info.startedAgoMs, now, info.userText);
+        const cleared = [FOLLOW_FAILED, RESUME_FAILED, STREAM_LOST].reduce(removeNotice, s);
+        const next = attachTurn(cleared, info.turnId, now - info.startedAgoMs, now, info.userText);
         chatRef.current = next;
         return next;
       });
@@ -660,6 +683,42 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   useEffect(() => {
     attachRef.current = attach;
   }, [attach]);
+
+  // 表示済みの会話でターンが実行中なら、つなぎ直す（#1367）。控えから開いた・受け直しを諦めた画面は、履歴を取り直さないため
+  const reattach = useCallback(async () => {
+    const before = chatRef.current;
+    if (!before.sessionId || before.running || (abortRef.current && !abortRef.current.signal.aborted)) return;
+    checkAbortRef.current?.abort();
+    const controller = new AbortController();
+    checkAbortRef.current = controller;
+    try {
+      const response = await fetch(`/api/hermes/sessions/${encodeURIComponent(before.sessionId)}/messages?active=1`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const data = (await response.json().catch(() => null)) as { activeTurn?: unknown } | null;
+      const active = response.ok ? activeTurnOf(data?.activeTurn) : null;
+      // 問い合わせの間に画面が変わったら重ねない。溜めきれなかった回（userTextがnull）は受け直せない
+      if (!controller.signal.aborted && active && active.userText !== null && chatRef.current === before) attachRef.current(active);
+    } catch {
+      // 確かめられなければ表示はそのまま（次に戻ったときにもう一度確かめる）
+    }
+  }, []);
+
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== "hidden") void reattach();
+    };
+    // 画面遷移で戻った控えは、離れた後に始まった・受け直せなかったターンを知らない
+    if (snapshot !== null && !resumeFrom) check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+      checkAbortRef.current?.abort();
+    };
+  }, [reattach, snapshot, resumeFrom]);
 
   // 画面を離れている間も実行が続いていたターン（#1000）は、戻ったら続きから受け直す
   useEffect(() => {
@@ -723,6 +782,13 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       }
       started = true;
       setConnection("ok");
+      // 新しい会話が始まった。前の会話の取り直し（再試行待ち・失敗の案内）は終える（#1367）
+      if (!chat.sessionId) {
+        restoreAbortRef.current?.abort();
+        restoreAbortRef.current = null;
+        setRestoring(false);
+        setRestoreFailed(false);
+      }
       receivedRef.current = 0;
       endedRef.current = false;
       // ターンIDはヘッダーで本文より先に届く。最初のイベント前の「止める」でもinterruptを送れる（#1005）
@@ -737,13 +803,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       }
       // iOSで別アプリへ移ると通信が切られるが、サーバーはターンを続けている（#1000）。戻ったら続きから受け直す
       if (!endedRef.current && !controller.signal.aborted && !(await resume(controller)) && !controller.signal.aborted) {
-        setChat((s) =>
-          addNotice(
-            s,
-            "error",
-            "アプリを離れるなどで接続が切れ、続きを受けられませんでした。途中まで実行された可能性があるので、結果を確認してから送り直してください。",
-          ),
-        );
+        setChat((s) => addNotice(s, "error", RESUME_FAILED));
         void fetchStatus().then(applyStatus);
       }
     } catch {
@@ -751,13 +811,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
         if (started) {
           // iOSで別アプリへ移ると通信が切られ、実行は途中で止まる（#930）。指示はHermesへ届いて書き込みが済んでいる場合があるので、
           // 入力は戻さない（再送すると二重に実行しうる）。結果を確かめてから送り直してもらう
-          setChat((s) =>
-            addNotice(
-              s,
-              "error",
-              "アプリを離れるなどで接続が切れ、実行が途中で止まりました。途中まで実行された可能性があるので、結果を確認してから送り直してください。",
-            ),
-          );
+          setChat((s) => addNotice(s, "error", STREAM_LOST));
           void fetchStatus().then(applyStatus);
         } else {
           restoreInput();
@@ -830,7 +884,12 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       addPendingInterrupt(storage, turnId);
       startInterruptFlush(storage);
     }
+    // 中断した受信の口は残さない。残すと、次に開いた会話の実行中ターンへつなぎ直せない（#1367）
     abortRef.current?.abort();
+    abortRef.current = null;
+    turnRef.current = null;
+    correctionRef.current = null;
+    checkAbortRef.current?.abort();
     // 復元中なら取り消す（中断された復元は結果を反映しないので、読み込み中の表示もここで閉じる）
     restoreAbortRef.current?.abort();
     restoreAbortRef.current = null;
@@ -839,6 +898,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     clearChatSnapshot();
     setResumed(false);
     setOutgoing(null);
+    chatRef.current = initialChatState;
     setChat(initialChatState);
     // メールの帯も外す（開き直した会話がメールのものなら、下の取得で出し直す）
     setMailBand(null);
@@ -855,13 +915,16 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   // 過去の会話を開く（#1156）。覚えるidを差し替えて、既存の履歴の復元で続きから話せる状態にする
   const openConversation = useCallback(
     (sessionId: string) => {
-      if (sessionId === chatRef.current.sessionId) return;
+      if (sessionId === chatRef.current.sessionId) {
+        void reattach();
+        return;
+      }
       resetConversation();
       saveSessionId(browserStorage(), userId, sessionId);
       setRestoring(true);
       startRestore();
     },
-    [resetConversation, startRestore, userId],
+    [reattach, resetConversation, startRestore, userId],
   );
 
   // メールから始めた会話（#1284）: 画面で書いた頼みごとを自動で送り、URLの `?mail=` を外す（読み込み直しで再び新しい会話にしない）
