@@ -17,6 +17,7 @@ import {
   type TurnRequestBody,
 } from "../src/lib/hermes/contract.ts";
 import { parseTurnImages, TURN_BODY_MAX_BYTES_WITH_IMAGES } from "../src/lib/hermes/image-core.ts";
+import { PENDING_ID_PATTERN } from "../src/lib/hermes/skill-core.ts";
 import type { AideHealth } from "../src/lib/hermes/aide-health.ts";
 import { AideActionError, createAideControl, probeAideHealth, readRegisteredRedirect, type AideControl } from "./aide.ts";
 import { authorize, parseAllowedIps } from "./auth.ts";
@@ -368,7 +369,12 @@ export function createBridgeServer(options: BridgeOptions): Server {
       return true;
     }
     try {
-      if (req.method === "GET" && pathname === "/skills/pending") sendJson(res, 200, { pending: await skills.listPending({ withDiff: query.get("diff") !== "0" }) });
+      if (req.method === "GET" && pathname === "/skills/pending") {
+        // `diff=0` は差分なし、`diff=<id>` はその1件だけ（#1368）。指定なしは全件（古いMorrow向け）
+        const diff = query.get("diff") ?? "";
+        const withDiff = diff === "0" ? false : PENDING_ID_PATTERN.test(diff) ? diff : true;
+        sendJson(res, 200, { pending: await skills.listPending({ withDiff }) });
+      }
       else if (req.method === "GET" && pathname === "/skills/installed") sendJson(res, 200, { skills: await skills.listInstalled() });
       else if (req.method === "POST" && pendingAction) {
         if (pendingAction[2] === "approve") await skills.approve(pendingAction[1]);

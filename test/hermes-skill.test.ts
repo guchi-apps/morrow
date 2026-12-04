@@ -133,6 +133,22 @@ describe("ブリッジのスキル管理", () => {
     }
   });
 
+  it("差分は指定した分だけ取る（#1368）", async () => {
+    const home = await setup();
+    try {
+      await putPending(home, "0a1b2c3d", Date.now() / 1000 - 60, { action: "create", name: "a", content: GOOD });
+      await putPending(home, "1a1b2c3d", Date.now() / 1000 - 30, { action: "create", name: "b", content: GOOD });
+      const calls: string[] = [];
+      const store = createSkillStore({ hermesHome: home, connect: fakeLink(calls, { "diff 1a1b2c3d": "DIFF" }) });
+      assert.deepEqual((await store.listPending({ withDiff: false })).map((s) => s.diff), [null, null]);
+      assert.deepEqual(calls, []);
+      assert.deepEqual((await store.listPending({ withDiff: "1a1b2c3d" })).map((s) => s.diff), [null, "DIFF"]);
+      assert.deepEqual(calls, ["skills diff 1a1b2c3d"]);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("承認はApprovedが返ったときだけ成功、却下で保留が消える、無いidは404相当", async () => {
     const home = await setup();
     try {
@@ -176,8 +192,12 @@ describe("ブリッジのスキル管理", () => {
 describe("ブリッジのHTTP口", () => {
   it("認証を通した上で、保留の一覧・承認・削除が動き、失敗の種類が区別される", async () => {
     const calls: string[] = [];
+    const diffs: unknown[] = [];
     const store = {
-      listPending: async () => [],
+      listPending: async (options?: { withDiff?: boolean | string }) => {
+        diffs.push(options?.withDiff);
+        return [];
+      },
       approve: async (id: string) => {
         calls.push(`approve ${id}`);
         if (id === "ffffffff") throw new SkillNotFoundError("x");
@@ -197,6 +217,8 @@ describe("ブリッジのHTTP口", () => {
     try {
       assert.equal((await call("GET", "/skills/pending", false)).status, 401);
       assert.deepEqual(await (await call("GET", "/skills/pending")).json(), { pending: [] });
+      for (const query of ["?diff=0", "?diff=0a1b2c3d", "?diff=zzzz"]) await call("GET", `/skills/pending${query}`);
+      assert.deepEqual(diffs, [true, false, "0a1b2c3d", true]);
       assert.equal((await call("POST", "/skills/pending/0a1b2c3d/approve")).status, 200);
       assert.equal((await call("POST", "/skills/pending/0a1b2c3d/discard")).status, 200);
       assert.equal((await call("POST", "/skills/pending/ffffffff/approve")).status, 404);

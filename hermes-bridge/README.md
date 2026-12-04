@@ -20,7 +20,7 @@ pnpm hermes-bridge   # node hermes-bridge/server.ts
 API: `GET /health`（#1158から、Hermesの `mcp.servers.status` を読んでAIDEの道具の読み込み状態 `aide` も返す）・`POST /turns`（SSE）・`POST /turns/<id>/approval`（`once`・`deny` だけ）・`POST /turns/<id>/interrupt`・`GET /sessions/<id>/messages?limit=N`（#752。直近N件・既定50・上限100）・`PUT /sessions/<id>/title`（#1347。会話全体の要約を題名にする。Hermes RESTのPATCH）。
 記憶（#1155）: `GET /memory/pending`（保留。`<HERMES_HOME>/pending/memory/*.json` を読み、7日超は消す）・`POST /memory/pending/<id>/approve|discard`（`command.dispatch` の `memory approve|reject <id>`。`arg` は `pending`・`approve`・`reject`＋8桁hexだけ）・`GET /memory/entries`（`memories/{USER,MEMORY}.md` を `\n§\n` で分けて返す）・`DELETE /memory/entries`（`{ target, text }`。全文が一致した1項目だけをファイルから外す）。
 
-スキル（#1154）: `GET /skills/pending`（保留。`<HERMES_HOME>/pending/skills/*.json` を読み、7日超は消す）・`POST /skills/pending/<id>/approve|discard`（Hermesの `command.dispatch` の `skills approve|reject <id>` へ。`arg` は `pending`・`diff`・`approve`・`reject`＋8桁hexだけ通す）・`GET /skills/installed`・`DELETE /skills/installed/<name>`（同梱スキルは409）。
+スキル（#1154）: `GET /skills/pending`（保留。`<HERMES_HOME>/pending/skills/*.json` を読み、7日超は消す。`?diff=0` は差分なし、`?diff=<id>` はその1件だけ差分を取る。#1368）・`POST /skills/pending/<id>/approve|discard`（Hermesの `command.dispatch` の `skills approve|reject <id>` へ。`arg` は `pending`・`diff`・`approve`・`reject`＋8桁hexだけ通す）・`GET /skills/installed`・`DELETE /skills/installed/<name>`（同梱スキルは409）。
 1セッション1ターン（409）・全体2本（429）・1ターン10分・15秒ハートビート・切断で中断。
 
 **Morrowのデプロイでは配られない。** subpcでは `~/apps/morrow-hermes-bridge` のチェックアウトから動くので、このディレクトリを変えたらmainへ入った後に `scripts/update-hermes-bridge.sh` で更新・再起動する（#1145。`docs/hermes-route.md`）。

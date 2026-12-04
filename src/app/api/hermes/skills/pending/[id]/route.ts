@@ -13,9 +13,32 @@ import { readJsonObject } from "@/lib/json-body";
  * 承認は、**保留をブリッジから読み直して形式・長さを検証し直す**（画面の申告は信じない）。個人情報らしき文字列が
  * 見つかった保留は `confirmed: true`（「含まれていないことを確認した」）が無ければ断る。
  * 承認しない限りスキルは書かれない（却下はHermesの保留を消すだけ）。
+ *
+ * `GET` はその1件の差分（`{ diff }`）。一覧は差分を取らないので、カードで開いたときだけ読む（#1368）。
  */
 
 export const dynamic = "force-dynamic";
+
+export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const denied = await denyUnlessProfileOwner();
+  if (denied) return denied;
+
+  const { id } = await context.params;
+  if (!PENDING_ID_PATTERN.test(id)) return NextResponse.json({ error: "idの形が正しくありません。" }, { status: 400 });
+
+  try {
+    const skill = await (await hermesClient()).pendingSkill(id);
+    if (!skill) return NextResponse.json({ error: "このスキル案は見つかりません（すでに処理された可能性があります）。" }, { status: 404 });
+    // 取れなかった（null）を「差分が無い」と混ぜない
+    if (skill.diff === null) return NextResponse.json({ error: "Hermesから差分を取得できませんでした。" }, { status: 502 });
+    return NextResponse.json({ diff: skill.diff });
+  } catch (error) {
+    const kind = error instanceof HermesError ? error.kind : "unreachable";
+    console.warn(`[hermes] スキルの差分の取得に失敗（${kind}）`, error instanceof Error ? error.message : String(error));
+    const failure = describeHermesError(kind);
+    return NextResponse.json({ error: failure.message, kind: failure.kind }, { status: failure.status });
+  }
+}
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const denied = await denyUnlessProfileOwner();
