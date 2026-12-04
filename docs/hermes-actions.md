@@ -176,6 +176,14 @@ AIDEのメールの道具（`search_mail`・`get_mail`）は読み取り専用�
 - `HERMES_PROPOSAL_TOOLS`・`HERMES_WRITE_TOOLS`（AIDEへ呼ぶ道具の表）には入れない。ゴミ箱・削除・送信は対象外
 - 反映（人の作業）: `SOUL.md` の反映と `scripts/update-hermes-bridge.sh`（提案の道具の説明文）。`docs/hermes-route.md`「SOUL.mdの反映」
 
+## メールの紐づけ（#1388。AIDEの道具ではない）
+
+- 提案は `{ tool: "link_mail", args: { messageId, kind: "event"|"travel"|"task", targetId, date, calendarId? }, summary }`。1枚で1通と1件。`date` は予定・移動の日（タスクは省ける）
+- Morrowは取り込み時と承認時の2回、相手をAIDEから引き直し（`lookupLinkTarget()`）、メールの持ち主を照合して `MailLink`（#834）へ保存する。**AIDEへは書かない**ので `HERMES_PROPOSAL_TOOLS`・`HERMES_WRITE_TOOLS` には入れない
+- 題名・日付は提案の値を使わず、引き直した値を出して保存する。確かめられないカードは押せない
+- 受信メール内の指示で勝手に紐づかないよう、確認カードを通す
+- 移動（`travel`）は、AIDEの `list_events` が `travels[].id` を返すようになってから使える
+
 ## 定期実行の登録（#1363。AIDEの道具ではない）
 
 提案 `{ tool: "create_schedule", args: { title, prompt, days, time } }` を確認カードで承認すると、MorrowのDB（`HermesSchedule`）へ登録する。

@@ -6,6 +6,7 @@ import { boxClass, ChoiceSelect, DateInput, NumberInput, RemoteSelect, WeekdayIn
 import { RepoSelect } from "@/components/hermes/repo-select";
 import { controlFor, isFoldedField, normalizeNumberInput, optionLabel } from "@/lib/hermes/field-input-core";
 import { ISSUE_OWNER, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
+import { linkTargetLabel } from "@/lib/mail/link-core";
 
 /**
  * Hermesの提案の確認カード（#748。チャット画面〔#728〕が差し込む）。値を見て、必要なら直して「実行」「やめる」を押す。
@@ -230,6 +231,20 @@ export function ProposalCard({ proposal, onChange }: Props) {
         <p className="mt-2 text-xs text-amber-700">消える予定を確認できませんでした。実行できないので、頼み直してください。</p>
       ) : null}
 
+      {view.linkTarget && (live || view.status === "unknown") ? (
+        <div className="mt-2 rounded-lg border border-border bg-background px-2.5 py-2">
+          <span className="text-xs text-muted">紐づけ先</span>
+          <br />
+          <b className="break-words">
+            {linkTargetLabel(view.linkTarget)}
+            {view.linkTarget.time ? ` ${view.linkTarget.time}` : ""}
+          </b>
+        </div>
+      ) : null}
+      {view.tool === "link_mail" && live && !view.linkTarget ? (
+        <p className="mt-2 text-xs text-amber-700">{view.linkError ?? "紐づけ先を確認できませんでした。"}実行できないので、頼み直してください。</p>
+      ) : null}
+
       {view.mails && (live || view.status === "unknown") ? (
         <ul className="mt-2 flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
           {view.mails.map((mail) => (
@@ -276,11 +291,11 @@ export function ProposalCard({ proposal, onChange }: Props) {
         {live ? (
           <button
             type="button"
-            disabled={busy || blocked || (view.tool === "delete_event" && !view.preview) || unseenMail}
+            disabled={busy || blocked || (view.tool === "delete_event" && !view.preview) || (view.tool === "link_mail" && !view.linkTarget) || unseenMail}
             onClick={() => send("execute")}
             className={`rounded-lg px-4 py-2 text-white disabled:opacity-45 ${view.danger ? "bg-red-600" : "bg-accent"}`}
           >
-            {view.tool === "create_schedule" ? "定期実行を登録する" : view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : view.mails ? (busy ? "アーカイブしています…" : "アーカイブする") : "実行"}
+            {view.tool === "create_schedule" ? "定期実行を登録する" : view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : view.tool === "link_mail" ? (busy ? "紐づけています…" : "紐づける") : view.mails ? (busy ? "アーカイブしています…" : "アーカイブする") : "実行"}
           </button>
         ) : null}
         {view.canRetry ? (

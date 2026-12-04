@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { linkAppUrl } from "@/lib/mail/app-links";
-import { LINK_KIND_META, LINK_SOURCE_LABELS, type LinkKind, type LinkView } from "@/lib/mail/link-core";
+import { LINK_KIND_META, LINK_SOURCE_LABELS, type LinkKind, type LinkView, type PickerLinkKind } from "@/lib/mail/link-core";
 import { cn } from "@/lib/utils";
 
 /**
@@ -106,7 +106,7 @@ export function MailLinks({ id, links }: { id: string; links: LinkView[] }) {
 /** 紐づけ先を選ぶハーフモーダル。開いたときに候補を取る。 */
 function PickerSheet({ id, linked, onClose, onLinked }: { id: string; linked: LinkView[]; onClose: () => void; onLinked: (links: LinkView[]) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [kind, setKind] = useState<LinkKind>("event");
+  const [kind, setKind] = useState<PickerLinkKind>("event");
   const [items, setItems] = useState<Candidate[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);

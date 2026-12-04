@@ -8,6 +8,8 @@ import {
   findCreatedTask,
   linkKey,
   normalizeLinkTarget,
+  findScheduleTarget,
+  parseLinkKind,
   parseCalendarChoices,
   parseEventCandidates,
   parseTaskCandidates,
@@ -155,5 +157,42 @@ describe("parseCalendarChoices（予定の保存先の候補。#908）", () => {
   it("未設定・読めない応答は空", () => {
     assert.deepEqual(parseCalendarChoices({ configured: false }), []);
     assert.deepEqual(parseCalendarChoices(null), []);
+  });
+});
+
+describe("findScheduleTarget（#1388。チャットの提案の紐づけ先を引き直す）", () => {
+  // 形は2026-12-04に `list_events` の実物で確認。`travels[].id` はAIDE側の対応後に返る（それまではidなし）
+  const travel = { title: "高槻駅 → 東京駅", origin: "高槻駅", destination: "東京駅", mode: "PUBLIC_TRANSIT", startTime: "06:12", endTime: "08:57", estimated: true };
+  const event = { id: "ev1", calendarId: "cal1", title: "出張", allDay: false, startTime: "09:30", endTime: "17:00", calendarName: "仕事", outcome: null };
+  const day = (travels: unknown[], events: unknown[] = [event]) => ({ days: [{ date: "2026-12-15", events, travels }] });
+  const query = (kind: "event" | "travel", targetId: string, calendarId: string | null = null) => ({ kind, targetId, calendarId, date: "2026-12-15" });
+
+  it("移動はidで探し、題名と日付を応答から作る", () => {
+    const found = findScheduleTarget(day([{ ...travel, id: "tr1" }]), query("travel", "tr1"));
+    assert.deepEqual(found, { ok: true, target: { kind: "travel", targetId: "tr1", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15" }, time: "06:12" });
+  });
+
+  it("移動のidが返らないときは理由を分ける", () => {
+    assert.deepEqual(findScheduleTarget(day([travel]), query("travel", "tr1")), { ok: false, reason: "no_travel_id" });
+    assert.deepEqual(findScheduleTarget(day([{ ...travel, id: "tr2" }]), query("travel", "tr1")), { ok: false, reason: "not_found" });
+  });
+
+  it("予定はカレンダーidが無くても1件なら決まり、複数なら決めない", () => {
+    const one = findScheduleTarget(day([]), query("event", "ev1"));
+    assert.equal(one.ok && one.target.calendarId, "cal1");
+    const two = day([], [event, { ...event, calendarId: "cal2" }]);
+    assert.deepEqual(findScheduleTarget(two, query("event", "ev1")), { ok: false, reason: "ambiguous" });
+    assert.equal(findScheduleTarget(two, query("event", "ev1", "cal2")).ok, true);
+  });
+
+  it("別の日・中止の予定は採らない", () => {
+    assert.deepEqual(findScheduleTarget(day([]), { ...query("event", "ev1"), date: "2026-12-16" }), { ok: false, reason: "not_found" });
+    assert.deepEqual(findScheduleTarget(day([], [{ ...event, outcome: "CANCELED" }]), query("event", "ev1")), { ok: false, reason: "not_found" });
+  });
+});
+
+describe("parseLinkKind", () => {
+  it("移動の行は移動のまま読み、知らない値は予定にする（#1388）", () => {
+    assert.deepEqual(["travel", "task", "event", "x"].map(parseLinkKind), ["travel", "task", "event", "event"]);
   });
 });

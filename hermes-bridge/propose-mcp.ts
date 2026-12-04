@@ -18,7 +18,8 @@ const PROPOSE_TOOL = {
   name: PROPOSE_TOOL_NAME,
   description:
     "取り消せない操作（予定の削除・家計簿の登録・サブスクの登録や更新など）、GitHubのIssueの作成（create_issue）、" +
-    "受信メールのアーカイブ（archive_mail。args は {messageIds: [メールのid]}、20通まで）を、" +
+    "受信メールのアーカイブ（archive_mail。args は {messageIds: [メールのid]}、20通まで）、" +
+    "受信メールと既存の予定・移動・タスクの紐づけ（link_mail。args は {messageId, kind: event|travel|task, targetId, date, calendarId}）を、" +
     "実行せずに利用者へ提案する。" +
     "この道具は何も実行しない。利用者がMorrowの画面で値を確認して承認したときに、Morrowが実行する。",
   inputSchema: {

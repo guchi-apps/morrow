@@ -1,4 +1,4 @@
-import { createdIdFrom, type LinkKind, type LinkTarget } from "@/lib/mail/link-core";
+import { createdIdFrom, LINK_KIND_META, type LinkKind, type LinkTarget, type PickerLinkKind } from "@/lib/mail/link-core";
 import { knownToolKey, resultFailed } from "@/lib/hermes/tool-labels";
 
 /**
@@ -64,13 +64,16 @@ export function buildMailContext(mail: MailContextInput, links: readonly MailCon
     ...(truncated ? [`（本文は${MAIL_CONTEXT_BODY_LIMIT}字で切っています。続きが要るときは get_mail で読んでください）`] : []),
   ];
   if (links.length > 0) {
-    lines.push("このメールに紐づけ済みの予定・タスク（完了・更新するときはこのidを使えます）:");
+    lines.push("このメールに紐づけ済みの予定・タスク（完了・更新するときはこのidを使えます。移動のidは予定の更新・削除には使えません）:");
     for (const link of links) {
-      const label = link.kind === "task" ? "タスク" : "予定";
+      const label = LINK_KIND_META[link.kind].label;
       lines.push(`- ${label}「${oneLine(link.title, 100)}」${link.dateText ? `（${link.dateText}）` : ""} id: ${link.targetId}`);
     }
   }
   lines.push("この会話で作った予定・タスクは、Morrowが自動でこのメールに紐づけます。");
+  lines.push(
+    `このメールを既存の予定・移動・タスクに紐づけてと頼まれたら、list_events（タスクは list_tasks）で相手を確かめてから、morrow_propose_action に tool: "link_mail"、args: {"messageId": "${mail.id}", "kind": "event" か "travel" か "task", "targetId": そのid, "date": "YYYY-MM-DD"（予定・移動の日）, "calendarId": 予定のカレンダーid} を渡して提案します。利用者がカードを押すまで紐づかないので、「紐づけました」とは言いません。`,
+  );
   lines.push(
     `このメールのアーカイブを利用者に頼まれたら、morrow_propose_action に tool: "archive_mail"、args: {"messageIds": ["${mail.id}"]} を渡して提案します。利用者がカードを押すまで実行されないので、「アーカイブしました」とは言いません。`,
   );
@@ -130,7 +133,7 @@ function dateOf(value: unknown): string | null {
  */
 export function createdLinkTarget(name: string | undefined, args: unknown, result: unknown): LinkTarget | null {
   const key = knownToolKey(name);
-  const kind: LinkKind | null = key === "create_task" ? "task" : key === "create_event" ? "event" : null;
+  const kind: PickerLinkKind | null = key === "create_task" ? "task" : key === "create_event" ? "event" : null;
   if (!kind || resultFailed(result)) return null;
   const json = resultObject(result);
   if (!json) return null;

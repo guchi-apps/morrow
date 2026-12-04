@@ -11,6 +11,7 @@ import {
   hermesNote,
   idempotencyKeyFor,
   mailIdsOf,
+  mailLinkQueryOf,
   parseDeletePreview,
   parseProposalEvent,
   PROPOSAL_TTL_MS,
@@ -27,8 +28,9 @@ import {
   type ToolOutcome,
 } from "@/lib/hermes/proposal-core";
 import { runMailAction } from "@/lib/mail/action-run";
-import { getMailCached, type MailUser } from "@/lib/mail/aide-client";
+import { getMail, getMailCached, type MailUser } from "@/lib/mail/aide-client";
 import { MAIL_FAILURE_MESSAGES, mailAccountKeyOf } from "@/lib/mail/contract";
+import { addMailLink, linksForMessage, lookupLinkTarget } from "@/lib/mail/link";
 
 /**
  * Hermesの提案の保存と実行（#748）。**サーバー専用。** 純粋な部分は `proposal-core.ts`。
@@ -39,6 +41,7 @@ import { MAIL_FAILURE_MESSAGES, mailAccountKeyOf } from "@/lib/mail/contract";
  * - メールのアーカイブ（#1320）だけはAIDEの道具ではなく、メール画面と同じ `runMailAction()` で実行する。
  *   件名・差出人は保存せず、`withMails()` が表示のたびに持ち主を照合して引く
  * - 定期実行の登録（#1363）もAIDEを呼ばず、Morrow自身のDBへ書く（`schedule-store.ts`）
+ * - メールの紐づけ（#1388）もAIDEへは書かない。相手は取り込み時と承認時の2回AIDEから引き直し、`MailLink` へ保存する
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -84,6 +87,19 @@ export async function ingestStreamToolStart(input: {
       console.error("[aide-bot] 予定削除の確認（dryRun）に失敗した", error instanceof Error ? error.message : error);
     }
     args.previewFailed = args.preview === null;
+  }
+
+  // メールの紐づけは、相手をAIDEから引き直してカードに出す。確かめられなければ実行させない（#1388）
+  if (parsed.tool === "link_mail" && parsed.missing.length === 0) {
+    const query = mailLinkQueryOf(args.values);
+    const found = query ? await lookupLinkTarget(input.userId, query) : null;
+    if (found?.ok) {
+      const { kind, title, dateText, calendarId } = found.target;
+      args.linkTarget = { kind, title, dateText, time: found.time };
+      args.values = { ...args.values, calendarId };
+    } else {
+      args.linkError = found?.message ?? "紐づけ先を確認できませんでした。";
+    }
   }
 
   try {
@@ -155,6 +171,26 @@ async function archiveMails(user: MailUser, ids: string[]): Promise<ToolOutcome 
   return { kind: "failed", code: done > 0 ? "mailArchivePartial" : "mailArchiveFailed", targetId: null, reason };
 }
 
+// ---- メールの紐づけ ----
+
+/** 持ち主と紐づけ先を確かめ直して `MailLink` へ保存する（AIDEへは書かない）。 */
+async function linkMail(user: MailUser, values: ProposalArgs["values"]): Promise<ToolOutcome> {
+  const failed = (reason: string): ToolOutcome => ({ kind: "failed", code: "mailLinkFailed", targetId: null, reason });
+  const query = mailLinkQueryOf(values);
+  if (!query) return failed("入力内容を読めませんでした。");
+  const mail = await getMail(user, query.messageId);
+  if (!mail.ok) return failed(mail.message ?? MAIL_FAILURE_MESSAGES[mail.kind]);
+  const found = await lookupLinkTarget(user.id, query);
+  if (!found.ok) return failed(found.message);
+  const targetId = query.messageId.length <= 191 ? query.messageId : null;
+  const links = await linksForMessage(user.id, query.messageId);
+  if (links.some((link) => link.kind === found.target.kind && link.targetId === found.target.targetId)) {
+    return { kind: "duplicate", code: "alreadyLinked", targetId, reason: null };
+  }
+  if (!(await addMailLink(user.id, query.messageId, found.target, "manual"))) return failed("紐づけを保存できませんでした。");
+  return { kind: "done", code: "mailLinked", targetId, reason: null };
+}
+
 // ---- 一覧 ----
 
 export async function listProposals(userId: string, now = new Date()): Promise<ProposalView[]> {
@@ -209,8 +245,12 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
     return { ok: false, status: 409, message: "消える予定を確認できていないため実行できません。頼み直してください。" };
   }
 
-  // アーカイブ（メールAPI）と定期実行（MorrowのDB）はAIDEのMCPを呼ばないので、接続は要らない
-  const local = tool === "archive_mail" || tool === "create_schedule";
+  if (tool === "link_mail" && !stored.linkTarget) {
+    return { ok: false, status: 409, message: "紐づけ先を確認できていないため実行できません。頼み直してください。" };
+  }
+
+  // アーカイブ（メールAPI）・紐づけと定期実行（MorrowのDB）はAIDEへ書かないので、ここでは接続を要らない
+  const local = tool === "archive_mail" || tool === "link_mail" || tool === "create_schedule";
   if (tool === "create_schedule" && !isHermesProfileOwner(user)) return { ok: false, status: 403, message: "定期実行はHermesのprofileの持ち主だけが登録できます。" };
   const server = local ? null : await connectedServerFor(userId, "aide");
   if (!local && !server) return { ok: false, status: 503, message: "AIDEが接続されていません。設定の接続から繋いでください。" };
@@ -230,6 +270,13 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
   let outcome: ToolOutcome | null = null;
   let reason: string | null = null;
   if (tool === "archive_mail") outcome = await archiveMails(user, mailIdsOf(built.args as ProposalArgs["values"]));
+  if (tool === "link_mail") {
+    try {
+      outcome = await linkMail(user, built.args as ProposalArgs["values"]);
+    } catch (error) {
+      console.error("[aide-bot] メールを紐づけられなかった", error instanceof Error ? error.message : error);
+    }
+  }
   if (tool === "create_schedule") {
     try {
       outcome = await createScheduleFromProposal(userId, id, built.args as ProposalArgs["values"], now);
@@ -239,8 +286,8 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
   }
   const attempts = RETRY_SAFE[tool] ? 2 : 1;
   for (let attempt = 0; attempt < attempts && outcome === null; attempt += 1) {
-    // アーカイブ・定期実行は上で1回だけ実行した（結果が分からなければ利用者の「もう一度実行」に任せる）
-    if (tool === "archive_mail" || tool === "create_schedule" || !server) break;
+    // アーカイブ・紐づけ・定期実行は上で1回だけ実行した（結果が分からなければ利用者の「もう一度実行」に任せる）
+    if (tool === "archive_mail" || tool === "link_mail" || tool === "create_schedule" || !server) break;
     try {
       outcome = readHermesOutcome(tool, await callHermesWriteToolJson(server, tool, built.args));
     } catch (error) {

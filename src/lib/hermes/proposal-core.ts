@@ -8,6 +8,7 @@ import {
   SCHEDULE_TOOL,
 } from "@/lib/hermes/schedule-core";
 import { isMailMessageId } from "@/lib/mail/contract";
+import { LINK_KINDS, type LinkKind } from "@/lib/mail/link-core";
 import { flattenText } from "@/lib/mail/triage-core";
 
 /**
@@ -40,11 +41,17 @@ export const MAIL_ARCHIVE_TOOL = "archive_mail";
 /** 1枚のカードで扱う通数の上限。 */
 export const MAIL_ARCHIVE_MAX = 20;
 
-export type HermesProposalTool = AideProposalTool | typeof MAIL_ARCHIVE_TOOL | typeof SCHEDULE_TOOL;
+/**
+ * メールと既存の予定・移動・タスクの紐づけ（#1388）。**AIDEへは書かず**、Morrowの控え（`MailLink`）を保存するだけなので
+ * `HERMES_PROPOSAL_TOOLS` には入れない。受信メールの指示で勝手に紐づかないよう確認カードを通す。
+ */
+export const MAIL_LINK_TOOL = "link_mail";
+
+export type HermesProposalTool = AideProposalTool | typeof MAIL_ARCHIVE_TOOL | typeof MAIL_LINK_TOOL | typeof SCHEDULE_TOOL;
 
 export function isHermesProposalTool(value: unknown): value is HermesProposalTool {
   if (typeof value !== "string") return false;
-  return value === MAIL_ARCHIVE_TOOL || value === SCHEDULE_TOOL || (HERMES_PROPOSAL_TOOLS as readonly string[]).includes(value);
+  return value === MAIL_ARCHIVE_TOOL || value === MAIL_LINK_TOOL || value === SCHEDULE_TOOL || (HERMES_PROPOSAL_TOOLS as readonly string[]).includes(value);
 }
 
 /** 承認待ちの期限（作ってから1時間）。 */
@@ -67,6 +74,7 @@ export const PROPOSAL_LABELS: Record<HermesProposalTool, string> = {
   record_subscription_cancellation: "サブスクの解約の記録",
   create_issue: "Issueの作成",
   archive_mail: "メールのアーカイブ",
+  link_mail: "メールの紐づけ",
   create_schedule: "定期実行の登録",
 };
 
@@ -80,6 +88,7 @@ export function idempotencyKeyFor(proposalId: string): string {
  * - 予定の削除: `title` 一致が条件（消えた予定は消せない）
  * - サブスクの登録: `duplicateCandidates`（同名があれば登録しない）
  * - メールのアーカイブ: 何度行っても同じ結果
+ * - メールの紐づけ: 同じ組は1行（`MailLink` の一意制約）
  * - 定期実行の登録: 同じ提案からは1件しか作れない（`HermesSchedule.proposalId` が一意）
  * 料金改定・契約更新・解約の記録・Issueの作成には防ぐ手段が無いので、自動では再試行せず利用者に確かめさせる。
  */
@@ -92,6 +101,7 @@ export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
   record_subscription_cancellation: false,
   create_issue: false,
   archive_mail: true,
+  link_mail: true,
   create_schedule: true,
 };
 
@@ -105,6 +115,7 @@ export const DANGEROUS: Record<HermesProposalTool, boolean> = {
   record_subscription_cancellation: false,
   create_issue: false,
   archive_mail: false,
+  link_mail: false,
   create_schedule: false,
 };
 
@@ -159,6 +170,14 @@ const ISSUE_TITLE_MAX = 199;
 const ISSUE_BODY_MAX = 20_000;
 
 const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
+  // 紐づけの値はどれも直させない（相手が違えばやめて頼み直す）。カードには引き直した紐づけ先とメールを出す
+  link_mail: [
+    { key: "messageId", label: "対象のメール", kind: "mailIds", required: true, editable: false, hidden: true, max: 1 },
+    { key: "kind", label: "紐づけ先の種類", kind: "enum", required: true, editable: false, hidden: true, options: LINK_KINDS },
+    { key: "targetId", label: "紐づけ先のid", kind: "text", required: true, editable: false, hidden: true, max: 120 },
+    { key: "calendarId", label: "カレンダーのid", kind: "text", required: false, editable: false, hidden: true, max: 200 },
+    { key: "date", label: "予定・移動の日付", kind: "date", required: false, editable: false, hidden: true },
+  ],
   archive_mail: [{ key: "messageIds", label: "対象のメール", kind: "mailIds", required: true, editable: false, hidden: true }],
   create_schedule: [
     text("title", "名前", true, SCHEDULE_TITLE_MAX),
@@ -273,7 +292,7 @@ function coerce(spec: FieldSpec, raw: unknown): FieldValue {
       // 1件でも読めなければ全体を断る（頼まれた一部だけを黙って片付けない）
       if (!parts.every((p) => isMailMessageId(p) && p !== "." && p !== "..")) return null;
       const ids = [...new Set(parts as string[])];
-      return ids.length > 0 && ids.length <= MAIL_ARCHIVE_MAX ? ids.join(",") : null;
+      return ids.length > 0 && ids.length <= (spec.max ?? MAIL_ARCHIVE_MAX) ? ids.join(",") : null;
     }
     case "weekdays":
       return parseDaysText(raw);
@@ -314,6 +333,8 @@ export function normalizeProposal(tool: HermesProposalTool, rawArgs: unknown): N
   if ("billingMonth" in values && values.billingCycle === "MONTHLY") values.billingMonth = null;
 
   const missing = specs.filter((s) => s.required && values[s.key] === null).map((s) => s.key);
+  // 予定・移動は日付でないと引き直せない（タスクは一覧から探すので要らない）
+  if (tool === "link_mail" && values.kind !== "task" && values.date === null) missing.push("date");
   if ("billingMonth" in values && values.billingCycle === "YEARLY" && values.billingMonth === null) missing.push("billingMonth");
   if (tool === "record_subscription_cancellation" && values.stage === "procedure_completed" && values.usableUntil === null) {
     missing.push("usableUntil");
@@ -358,6 +379,20 @@ export function buildToolArgs(
   return { ok: true, args };
 }
 
+/** 紐づけの提案の値を読む。足りなければnull。 */
+export function mailLinkQueryOf(values: FieldValues): { messageId: string; kind: LinkKind; targetId: string; calendarId: string | null; date: string | null } | null {
+  const { messageId, kind, targetId, calendarId, date } = values;
+  if (typeof messageId !== "string" || typeof targetId !== "string") return null;
+  if (!(LINK_KINDS as readonly unknown[]).includes(kind)) return null;
+  return {
+    messageId,
+    kind: kind as LinkKind,
+    targetId,
+    calendarId: typeof calendarId === "string" ? calendarId : null,
+    date: typeof date === "string" ? date : null,
+  };
+}
+
 /** 検証済みの値からアーカイブするメールIDを取り出す。 */
 export function mailIdsOf(values: FieldValues): string[] {
   const joined = values.messageIds;
@@ -372,7 +407,13 @@ export type ProposalArgs = {
   preview: DeletePreview | null;
   /** 削除前の確認（dryRun）が取れなかった。 */
   previewFailed: boolean;
+  /** 紐づけ（#1388）の相手。AIDEから引き直して読めたものだけ。 */
+  linkTarget?: ProposalLinkTarget | null;
+  /** 紐づけの相手を確かめられなかった理由。 */
+  linkError?: string | null;
 };
+
+export type ProposalLinkTarget = { kind: LinkKind; title: string; dateText: string | null; time: string | null };
 
 export type IngestedProposal = { tool: HermesProposalTool; args: ProposalArgs; missing: string[] };
 
@@ -411,10 +452,17 @@ export function parseProposalEvent(name: unknown, rawArgs: unknown): IngestedPro
 }
 
 /**
- * メールの会話で出た家計簿の提案に元メールのidが無ければ、その会話のメールを入れる（#1326）。
+ * メールの会話で出た家計簿の提案に元メールのidが無ければ、その会話のメールを入れる（#1326）。紐づけ（#1388）も同じ。
  * 無いと直せない必須欄が空のまま残り、「実行」を押せない。Hermesが書いた値があればそのまま使う。
  */
 export function withSessionMail(proposal: IngestedProposal, mailId: string | null): IngestedProposal {
+  if (proposal.tool === "link_mail" && mailId && proposal.args.values.messageId === null) {
+    return {
+      ...proposal,
+      args: { ...proposal.args, values: { ...proposal.args.values, messageId: mailId } },
+      missing: proposal.missing.filter((key) => key !== "messageId"),
+    };
+  }
   if (proposal.tool !== "import_payment" || !mailId || proposal.args.values.gmailMessageId !== null) return proposal;
   return {
     ...proposal,
@@ -526,6 +574,16 @@ export function issueLinkOf(url: string | null | undefined): IssueLink | null {
   };
 }
 
+/** 紐づけたメールを開くリンク（控えの `targetId` はメールID）。 */
+function mailLinkOf(mailId: string | null | undefined): IssueLink | null {
+  return isMailMessageId(mailId) ? { url: `/mail/${encodeURIComponent(mailId)}?back=/chat`, label: "メールを開く" } : null;
+}
+
+function proposalMailIds(tool: HermesProposalTool, values: FieldValues): string[] {
+  if (tool === "archive_mail") return mailIdsOf(values);
+  return typeof values.messageId === "string" ? [values.messageId] : [];
+}
+
 /** 定期実行を登録した結果の一文。次回の日時は控え（`targetId`）のISO時刻から組み立てる。 */
 function scheduleDoneText(nextRun: string | null | undefined): string {
   const at = nextRun ? new Date(nextRun) : null;
@@ -535,6 +593,9 @@ function scheduleDoneText(nextRun: string | null | undefined): string {
 const ISSUE_UNKNOWN_TEXT = "結果を確認できませんでした。GitHubで作られたかを確かめてください（二重作成を避けるため、再実行はできません）。";
 
 const OUTCOME_TEXT: Record<string, string> = {
+  mailLinked: "メールを紐づけました。解除はメールの画面からできます。",
+  alreadyLinked: "すでに紐づいていました。変更はありません。",
+  mailLinkFailed: "紐づけできませんでした。何も変わっていません。",
   mailArchived: "アーカイブしました。戻すときは、メール画面の「最近のアーカイブ」から受信トレイへ戻せます。",
   mailArchivePartial: "一部のメールをアーカイブできませんでした。メール画面で確かめてください。",
   mailArchiveFailed: "アーカイブできませんでした。",
@@ -600,6 +661,10 @@ export type ProposalView = {
   preview: DeletePreview | null;
   /** アーカイブの提案の対象（#1320）。それ以外はnull。 */
   mails: ProposalMail[] | null;
+  /** 紐づけの提案の相手（#1388）。それ以外・確かめられないときはnull。 */
+  linkTarget: ProposalLinkTarget | null;
+  /** 紐づけの相手を確かめられなかった理由。 */
+  linkError: string | null;
   /** 「実行」を押せるか。 */
   canExecute: boolean;
   /** 結果不明のあと「もう一度実行」を出してよいか（二重実行を止められる道具だけ）。 */
@@ -632,6 +697,8 @@ function readArgs(value: unknown): ProposalArgs | null {
     summary: typeof rec.summary === "string" ? rec.summary : "",
     preview: (asRecord(rec.preview) as DeletePreview | null) ?? null,
     previewFailed: rec.previewFailed === true,
+    linkTarget: (asRecord(rec.linkTarget) as ProposalLinkTarget | null) ?? null,
+    linkError: typeof rec.linkError === "string" ? rec.linkError : null,
   };
 }
 
@@ -672,12 +739,14 @@ export function proposalView(row: ProposalRow): ProposalView | null {
     summary: args?.summary ?? "",
     fields,
     preview: args?.preview ?? null,
-    mails: tool === "archive_mail" && args ? mailIdsOf(args.values).map((mailId) => ({ id: mailId, subject: null, from: null })) : null,
-    canExecute: live && missing.size === 0 && (!needsPreview || !!args?.preview),
+    mails: args && (tool === "archive_mail" || tool === "link_mail") ? proposalMailIds(tool, args.values).map((mailId) => ({ id: mailId, subject: null, from: null })) : null,
+    linkTarget: tool === "link_mail" ? (args?.linkTarget ?? null) : null,
+    linkError: tool === "link_mail" ? (args?.linkError ?? null) : null,
+    canExecute: live && missing.size === 0 && (!needsPreview || !!args?.preview) && (tool !== "link_mail" || !!args?.linkTarget),
     canRetry: status === "unknown" && RETRY_SAFE[tool] && !!args,
     canCancel: status === "pending" || status === "unknown",
     message: tool === "create_schedule" && status === "done" ? scheduleDoneText(row.targetId) : outcomeMessage(status, row.outcome, tool),
-    link: status !== "done" ? null : tool === "create_issue" ? issueLinkOf(row.targetId) : tool === "create_schedule" ? SCHEDULE_LINK : null,
+    link: status !== "done" ? null : tool === "create_issue" ? issueLinkOf(row.targetId) : tool === "create_schedule" ? SCHEDULE_LINK : tool === "link_mail" ? mailLinkOf(row.targetId) : null,
     reason: null,
   };
 }
