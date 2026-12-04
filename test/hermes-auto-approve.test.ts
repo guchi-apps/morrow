@@ -102,6 +102,17 @@ describe("スキルの自動登録の判定（#1362）", () => {
     assert.equal(skillAutoDecision(body!.pending[0]).auto, false);
   });
 
+  it("patchでSKILL.mdの本文を丸ごと渡すときは、説明の確認に通るものだけ自動（#1376）", () => {
+    assert.equal(skillAutoDecision(skill([{ action: "patch", name: "weekly-review", content: SKILL_MD }])).auto, true);
+    assert.equal(skillAutoDecision(skill([{ action: "patch", name: "weekly-review", content: "1. 予定を見る\n" }])).auto, false);
+    assert.equal(
+      skillAutoDecision(skill([{ action: "patch", name: "weekly-review", filePath: "SKILL.md", content: `---\nname: weekly-review\ndescription: ${"あ".repeat(61)}\n---\n本文` }])).auto,
+      false,
+    );
+    // SKILL.md 以外のファイルの全文差し替えは説明を持たない
+    assert.equal(skillAutoDecision(skill([{ action: "patch", name: "weekly-review", filePath: "references/tips.md", content: "# コツ" }])).auto, true);
+  });
+
   it("ブリッジが全部読めた印の無い保留は確認待ち", () => {
     assert.equal(skillAutoDecision({ ops: [{ action: "create", name: "weekly-review", content: SKILL_MD }], touchesBundled: false, complete: false }).auto, false);
   });

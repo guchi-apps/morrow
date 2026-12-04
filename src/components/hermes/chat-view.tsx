@@ -46,6 +46,8 @@ import {
   saveActiveTurn,
   saveChatSnapshot,
   saveSessionId,
+  saveUnsentText,
+  takeUnsentText,
   peekActiveTurn,
 } from "@/lib/hermes/session-memory";
 import type { ClarifyAnswer } from "@/lib/hermes/contract";
@@ -244,15 +246,26 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     const active = saved?.running ? peekActiveTurn(userId, saved) : null;
     return { snapshot: saved && saved.running && !active ? endTurn(saved) : saved, resumeFrom: active };
   });
-  const [chat, setChat] = useState<ChatState>(snapshot ?? initialChatState);
+  // 送信の準備中に画面を離れて送られなかった指示（#1376）。戻ったら入力欄へ戻して知らせる（メールから始める会話は控えを使わない）
+  const [unsent] = useState(() => {
+    const text = takeUnsentText(userId);
+    return startMail ? null : text;
+  });
+  const [chat, setChat] = useState<ChatState>(() => {
+    const base = snapshot ?? initialChatState;
+    return unsent
+      ? addNotice(base, "info", "画面を離れたため、指示を送らずに入力欄へ戻しました。届いていた可能性もあるので、会話を確かめてから送り直してください。")
+      : base;
+  });
   const chatRef = useRef(chat);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(unsent ?? "");
   const [sending, setSending] = useState(false);
   // 送っている途中の発言（#1356）。メールから始める会話は、控えがあれば開いた最初の描画から出す
   const [outgoing, setOutgoing] = useState<Outgoing | null>(() => {
     const draft = startMail ? peekMailChatDraft(startMail.id) : null;
     return draft ? { text: draft.text, imageSrcs: [], label: MAIL_PREPARING_LABEL, since: Date.now() } : null;
   });
+  const outgoingRef = useRef(outgoing);
   // 「止める」で打ち切った送信（新しい会話・画面離脱の中断と区別する）
   const stoppedRef = useRef<AbortController | null>(null);
   // 「止める」が受信の接続を閉じた（#1357）。受け直し（follow）は、これで閉じた回だけ実行中を終える（#1358）
@@ -328,6 +341,10 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   useEffect(() => {
     chatRef.current = chat;
   }, [chat]);
+
+  useEffect(() => {
+    outgoingRef.current = outgoing;
+  }, [outgoing]);
 
   const applyStatus = useCallback((status: ChatStatus) => {
     setConnection(status.state);
@@ -487,6 +504,10 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       } else {
         clearActiveTurn();
         saveChatSnapshot(userId, state);
+        // ターンidを受ける前（送信の準備中）に離れた。下のabortで送信は中断され、サーバーは始める前ならターンを始めない（#1356）。
+        // 文が消えないよう控え、戻った画面が入力欄へ戻す（#1376。画像は付け直してもらう）
+        const unsentOutgoing = outgoingRef.current;
+        if (abortRef.current !== null && unsentOutgoing && unsentOutgoing.text !== IMAGE_ONLY_TEXT) saveUnsentText(userId, unsentOutgoing.text);
       }
       // 受信の接続も閉じる（ターンはサーバーが続け、戻った画面が続きから受け直す）。閉じないと離れた画面の受信が残り、
       // 戻った画面の受け直しと合わせて同時接続の上限を埋め、「止める」などの送信が出ていかなくなる（#1357）
