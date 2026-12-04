@@ -10,6 +10,7 @@ import {
   looksLikeInstruction,
   memoryAutoDecision,
   skillAutoDecision,
+  settlesWithin,
 } from "../src/lib/hermes/auto-approve-core.ts";
 import { memoryPayloadComplete, parsePendingMemoriesBody, type MemoryOp } from "../src/lib/hermes/memory-core.ts";
 import { parsePendingSkillsBody, skillPayloadComplete, type SkillOp } from "../src/lib/hermes/skill-core.ts";
@@ -187,6 +188,24 @@ describe("ブリッジが保留に付ける complete の印（#1362）", () => {
     const memoryRecord = (payload: unknown) => ({ id: "0123abcd", origin: "background_review", created_at: 1, summary: "", payload });
     assert.equal(projectPendingMemory(memoryRecord({ action: "add", target: "user", content: "a" }))?.complete, true);
     assert.equal(projectPendingMemory(memoryRecord({ action: "batch", target: "user", operations: [{ action: "wipe" }] }))?.complete, false);
+  });
+});
+
+describe("画面が待つ上限（#1374）", () => {
+  it("上限内に終われば（失敗でも）true", async () => {
+    assert.equal(await settlesWithin(Promise.resolve(), 1000), true);
+    assert.equal(await settlesWithin(Promise.reject(new Error("x")), 1000), true);
+  });
+
+  it("終わらなければ false を返し、処理は止めない", async () => {
+    let finished = false;
+    const task = new Promise<void>((resolve) => setTimeout(resolve, 30)).then(() => {
+      finished = true;
+    });
+    assert.equal(await settlesWithin(task, 1), false);
+    assert.equal(finished, false);
+    await task;
+    assert.equal(finished, true);
   });
 });
 
