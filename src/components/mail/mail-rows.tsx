@@ -105,7 +105,12 @@ export function MailRows({ messages: listed, inTrash, nowMs, back, inboxView, in
             <SwipeArchiveRow
               key={message.id}
               enabled={!inTrash && message.labelIds.includes("INBOX")}
-              onArchive={() => archiveRow(message.id, message.unread)}
+              onArchive={async () => {
+                const ok = await archiveRow(message.id, message.unread);
+                // 足した続きの行は `router.refresh()` では取り直されないので、失敗・期限切れの回はここで取り直す（#1382）
+                if (!ok) void refreshPages((m) => m.id === message.id);
+                return ok;
+              }}
               className={cn(
                 "flex items-start gap-2.5 px-4 py-3 transition-colors md:items-center md:px-7",
                 opening === message.id ? "bg-accent-surface" : "bg-surface hover:bg-rail",
