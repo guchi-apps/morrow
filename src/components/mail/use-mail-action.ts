@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { forgetArchived, rememberArchived } from "@/lib/mail/archived-memory";
 import type { MailAction } from "@/lib/mail/contract";
+import { applyToListSnapshots } from "@/lib/mail/list-snapshot";
 
 import { createPendingCounter, createRefreshGate } from "./action-queue";
 import {
@@ -51,6 +52,8 @@ export function useMailAction() {
     setPending(true);
     setNotice(null);
     setBackgroundFailure(null);
+    // 本文から一覧へ先に戻っても既読に見えるよう、直前の一覧の控えは送る前に直す（#1389。失敗は取り直しが上書きする）
+    if (action === "read" || action === "unread") applyToListSnapshots(action, ids);
     try {
       // 受信トレイへ戻す・ゴミ箱へ移すメールは、確かめ直しで後からアーカイブしない
       if (action === "inbox" || action === "trash") pendingArchives.dropIds(ids);
@@ -63,6 +66,7 @@ export function useMailAction() {
       }
       if (action === "archive") rememberArchived(ids);
       else if (action === "inbox") forgetArchived(ids);
+      if (action !== "read" && action !== "unread") applyToListSnapshots(action, ids);
       if (!quiet) setNotice({ text: result.done, error: false });
       router.refresh();
       return true;
@@ -106,6 +110,8 @@ export function useMailAction() {
       }
       refreshGate.markSucceeded();
       rememberArchived([id]);
+      if (unread) applyToListSnapshots("read", [id]);
+      applyToListSnapshots("archive", [id]);
       if (!optimistic) setNotice({ text: archived.done, error: false });
       return true;
     } finally {

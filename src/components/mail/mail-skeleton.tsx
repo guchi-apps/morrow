@@ -32,6 +32,9 @@ export function MailDetailSkeleton() {
   );
 }
 
+/** 一覧の画面で上に固定する帯（#997）のクラス。本物の画面と、直前の一覧を出す待ち画面（#1389）で共有する。 */
+export const MAIL_LIST_STICKY_CLASS = "sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-surface px-4 pb-2.5 pt-3 md:px-7 md:pt-5";
+
 const ROW_WIDTHS = ["w-[72%]", "w-[58%]", "w-[80%]", "w-[64%]", "w-[76%]", "w-[52%]"];
 
 /** 一覧を取得している間の形（#699）。見出しと行だけを描く。 */

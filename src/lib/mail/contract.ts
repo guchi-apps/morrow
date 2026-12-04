@@ -200,6 +200,8 @@ export type MailDetail = MailSummary & {
 };
 
 export type MailListPage = {
+  /** 古いキャッシュを返した印（#1389。AIDEの項目ではなくMorrowが付ける）。 */
+  stale?: boolean;
   owner: string;
   supportsLabels: boolean;
   /** 一部のアカウントが読めなかった。`messages` に欠落がある（#801）。 */

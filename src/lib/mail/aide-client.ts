@@ -1,6 +1,7 @@
 import { fetchFilteredPage, singleAccountKey, type AccountFilter } from "@/lib/mail/account-filter";
 import { forgetMailBodies, readMailBody, writeMailBody } from "@/lib/mail/body-cache";
-import { cachedMailList, invalidateMailList, mailListKey } from "@/lib/mail/list-cache";
+import { cachedMailList, forgetMailListOps, invalidateMailList, mailListKey, patchMailList } from "@/lib/mail/list-cache";
+import { isMailListOp } from "@/lib/mail/list-ops";
 import { forgetSharedToken, sharedTokenOrEnv } from "@/lib/shared-token";
 
 import {
@@ -139,13 +140,16 @@ export async function listMail(user: MailUser, query: MailListQuery = {}): Promi
   return { ok: true, value: page };
 }
 
+/** `waitFresh`: 古いキャッシュを返さず、取り直しの完了を待つ（#1389）。 */
+export type ListCacheOptions = { waitFresh?: boolean };
+
 /**
  * 画面（`/mail`）用の一覧。短期キャッシュを通す（#823。`list-cache.ts`）。
  * 新着確認・チャット文脈など、最新が要る経路は `listMail()` を直接呼ぶ。持ち主の照合は取得時（`listMail()`）に済んでいる。
  */
-export async function listMailCached(user: MailUser, query: MailListQuery = {}): Promise<MailOutcome<MailListPage>> {
+export async function listMailCached(user: MailUser, query: MailListQuery = {}, options: ListCacheOptions = {}): Promise<MailOutcome<MailListPage>> {
   const key = mailListKey(user.id, user.email, JSON.stringify([query.view ?? "inbox", query.labelId ?? null, query.account ?? null, query.q ?? "", query.pageToken ?? null]));
-  return cachedMailList(user.id, key, () => listMail(user, query));
+  return cachedMailList(user.id, key, () => listMail(user, query), Date.now(), options);
 }
 
 /**
@@ -156,15 +160,16 @@ export async function listMailCached(user: MailUser, query: MailListQuery = {}):
 export async function listMailForPage(
   user: MailUser,
   query: Omit<MailListQuery, "account"> & { filter: AccountFilter },
+  options: ListCacheOptions = {},
 ): Promise<MailOutcome<MailListPage>> {
   const { filter, ...rest } = query;
   const single = singleAccountKey(filter);
   if (single) {
-    const result = await listMailCached(user, { ...rest, account: single });
+    const result = await listMailCached(user, { ...rest, account: single }, options);
     if (result.ok) result.value.accounts = result.value.accounts ?? inferMailAccounts(result.value.messages);
     return result;
   }
-  return fetchFilteredPage((pageToken) => listMailCached(user, { ...rest, account: null, pageToken }), filter, rest.pageToken ?? null, inferMailAccounts);
+  return fetchFilteredPage((pageToken) => listMailCached(user, { ...rest, account: null, pageToken }, options), filter, rest.pageToken ?? null, inferMailAccounts);
 }
 
 export { invalidateMailList };
@@ -266,7 +271,14 @@ export async function applyMailAction(
     return { ok: false, kind: "not_owner", message: "操作の応答の持ち主が一致しませんでした。変更が行われた可能性があります。" };
   }
 
-  invalidateMailList(user.id);
+  // 既読・未読・アーカイブは一覧を捨てずに反映する（本文から戻るたびに取り直しを待たせない。#1389）
+  if (isMailListOp(input.action)) {
+    patchMailList(user.id, input.action, input.ids);
+  } else {
+    // 戻す・ゴミ箱は覚えている反映（アーカイブなど）を打ち消す。ラベル・スターは打ち消さない
+    if (input.action === "inbox" || input.action === "trash" || input.action === "untrash") forgetMailListOps(user.id, input.ids);
+    invalidateMailList(user.id);
+  }
   forgetMailBodies(user.id, input.ids);
   return { ok: true, value: done };
 }

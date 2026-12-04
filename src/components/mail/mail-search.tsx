@@ -24,6 +24,8 @@ type Props = {
   inTrash: boolean;
   /** 検索欄を出すか。「最近のアーカイブ」（#1122）では出さない。 */
   searchable?: boolean;
+  /** 検索欄を出したまま打てなくする（取得を待つ間の直前の一覧。#1389）。 */
+  searchDisabled?: boolean;
   nowMs: number;
   /** 上に固定する帯（#997）のクラス。検索欄はこの帯の末尾に入る。 */
   stickyClassName: string;
@@ -41,7 +43,7 @@ type Props = {
  * メールの検索欄と、検索結果への一覧の差し替え（#998）。Enterで画面全体を読み込み直さず、この下の一覧だけを結果に変える。
  * URLの `?q=` は書き換えるだけ（遷移しない）。×・空で送ると、サーバーで描いた元の一覧へすぐ戻る。
  */
-export function MailSearch({ initialQuery, view, account, inTrash, searchable = true, nowMs, stickyClassName, tabs, top, below, children }: Props) {
+export function MailSearch({ initialQuery, view, account, inTrash, searchable = true, searchDisabled = false, nowMs, stickyClassName, tabs, top, below, children }: Props) {
   const [text, setText] = useState(initialQuery);
   const [active, setActive] = useState(initialQuery);
   // 同じ語で送り直したときも結果を取り直す（覚えた結果があればすぐ返る）
@@ -146,6 +148,7 @@ export function MailSearch({ initialQuery, view, account, inTrash, searchable = 
             type="search"
             name="q"
             value={text}
+            disabled={searchDisabled}
             onChange={(event) => setText(event.target.value)}
             maxLength={TEXT_LIMIT}
             enterKeyHint="search"
