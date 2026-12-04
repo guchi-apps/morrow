@@ -18,6 +18,7 @@ import {
   clarifyText,
   endTurn,
   initialChatState,
+  restoreFromHistory,
   RELAY_EVENT_TYPES,
   retryOf,
   startTurn,
@@ -534,6 +535,50 @@ describe("実行中ターンへのつなぎ直しと状況の表示（#1358）",
     assert.equal(describeHermesError("session_busy").message, SESSION_BUSY_UNKNOWN);
     assert.notEqual(SESSION_BUSY_RUNNING, SESSION_BUSY_UNKNOWN);
     assert.match(SESSION_BUSY_RUNNING, /入力欄に残した文/);
+  });
+});
+
+describe("つなぎ直しで本文を重ねない（#1372）", () => {
+  // Hermesはターンの途中の返答を保存するので、実行中でも履歴に今のターンの分が出る
+  const history = [
+    { role: "user" as const, text: "前の質問", at: 1_000 },
+    { role: "assistant" as const, text: "前の答え", at: 2_000 },
+    { role: "user" as const, text: "<!--morrow-context-->\n今日の予定\n<!--/morrow-context-->\n\n予定を教えて", at: 500_000 },
+    { role: "assistant" as const, text: "確認します。", at: 501_000 },
+  ];
+  const replay: RelayEvent[] = [
+    { type: "turn", data: { turnId: "t1", sessionId: "s1" } },
+    { type: "message.delta", data: { text: "確認します。" } },
+    { type: "tool.start", data: { name: "list_events", args: {} } },
+  ];
+  const texts = (state: ChatState) => state.items.map((item) => (item.kind === "user" || item.kind === "assistant" ? item.text : item.kind));
+  const restored = () => restoreFromHistory(initialChatState, "s1", history);
+
+  it("今のターンの返答は受け直しの分だけになり、前のターンは残る", () => {
+    const state = replay.reduce(applyEvent, attachTurn(restored(), "t1", 499_000, 510_000, "予定を教えて"));
+    assert.deepEqual(texts(state), ["前の質問", "前の答え", "予定を教えて", "確認します。", "tool"]);
+  });
+
+  it("発言がまだ保存されていなければ、足すだけで何も消さない", () => {
+    const state = attachTurn(restoreFromHistory(initialChatState, "s1", history.slice(0, 2)), "t1", 499_000, 510_000, "予定を教えて");
+    assert.deepEqual(texts(state), ["前の質問", "前の答え", "予定を教えて"]);
+  });
+
+  it("前のターンが同じ文でも、時刻が古ければその返答は消さない", () => {
+    const state = attachTurn(restoreFromHistory(initialChatState, "s1", history.slice(0, 2)), "t1", 499_000, 510_000, "前の質問");
+    assert.deepEqual(texts(state), ["前の質問", "前の答え", "前の質問"]);
+  });
+
+  it("受信が切れた後に送って断られた画面でも重ねず、赤い案内は残す", () => {
+    let state = startTurn(restoreFromHistory(initialChatState, "s1", history.slice(0, 2)), "予定を教えて", 500_000);
+    state = endTurn(replay.reduce(applyEvent, state));
+    state = addNotice(state, "error", "前の指示を実行中です");
+    state = replay.reduce(applyEvent, attachTurn(state, "t1", 499_000, 520_000, "予定を教えて"));
+    assert.deepEqual(texts(state), ["前の質問", "前の答え", "予定を教えて", "notice", "確認します。", "tool"]);
+  });
+
+  it("発言の分からないターンは、画面をそのままにする", () => {
+    assert.deepEqual(texts(attachTurn(restored(), "t1", 499_000, 510_000, null)), texts(restored()));
   });
 });
 

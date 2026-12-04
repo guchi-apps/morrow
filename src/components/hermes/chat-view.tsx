@@ -129,7 +129,7 @@ function activeTurnOf(value: unknown): ActiveTurnInfo | null {
   const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
   if (typeof info.turnId !== "string" || info.turnId === "" || !num(info.startedAgoMs) || !num(info.lastActivityAgoMs) || !num(info.events)) return null;
   const tool = info.tool && typeof info.tool === "object" && num(info.tool.agoMs) ? info.tool : null;
-  return { ...(info as ActiveTurnInfo), tool };
+  return { ...(info as ActiveTurnInfo), tool, userText: typeof info.userText === "string" ? info.userText : null };
 }
 
 /** 送ってから、ターンが始まるまでの自分の発言（#1356）。 */
@@ -398,7 +398,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
               signal: controller.signal,
             });
             const data = (await response.json().catch(() => null)) as {
-              messages?: { role: "user" | "assistant"; text: string }[];
+              messages?: { role: "user" | "assistant"; text: string; at?: number | null }[];
               kind?: string;
               activeTurn?: unknown;
             } | null;
@@ -646,7 +646,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       if (abortRef.current || chatRef.current.running) return;
       correctionRef.current = info;
       setChat((s) => {
-        const next = attachTurn(s, info.turnId, Date.now() - info.startedAgoMs);
+        const now = Date.now();
+        const next = attachTurn(s, info.turnId, now - info.startedAgoMs, now, info.userText);
         chatRef.current = next;
         return next;
       });

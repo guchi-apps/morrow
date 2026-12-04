@@ -34,8 +34,11 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
 
   try {
+    // 履歴を読んでいる間にターンが終わると、最終回答が履歴にも `activeTurn` にも無くなる。読む前の分も控え、
+    // 終わっていても溜め（終了後10分）を受け直させる（#1372）
+    const before = activeTurnOfSession(user.id, id);
     const history = await (await hermesClient()).history(id);
-    return NextResponse.json({ messages: history.messages, hasMore: history.hasMore, activeTurn: activeTurnOfSession(user.id, id) });
+    return NextResponse.json({ messages: history.messages, hasMore: history.hasMore, activeTurn: activeTurnOfSession(user.id, id) ?? before });
   } catch (error) {
     // 画面は「読み込めませんでした」としか出さないので、原因の切り分け用にログへ残す（#1145。古いブリッジが履歴APIを持たず
     // 404 `not_found`→`bad_response` になっていたのが、画面からもログからも見えなかった）。会話の本文・トークンは含まない

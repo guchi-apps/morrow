@@ -86,7 +86,7 @@ async function runSchedule(row: HermesSchedule, options: { now: Date; key: strin
     if (!(await claimHermesSession(user.id, sessionId))) throw new HermesError("bad_response", "別の利用者のセッションが返った");
     await db.hermesSession.update({ where: { sessionId: sessionId.slice(0, 128) }, data: { scheduleId: row.id } });
     registerTurn(turnId, user.id);
-    registerTurnLog(turnId, user.id, log as TurnLog<unknown>, { sessionId, activity });
+    registerTurnLog(turnId, user.id, log as TurnLog<unknown>, { sessionId, activity, userText: row.prompt });
     log.push(first.value);
   } catch (error) {
     const kind = error instanceof HermesError ? error.kind : "unreachable";
