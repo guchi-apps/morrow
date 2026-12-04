@@ -12,6 +12,8 @@
  * - 削除（記憶の remove・スキルの delete・remove_file）。消した内容は戻せないため
  * - 記憶: 書き換えの対象の項目がHermesに固定されていない
  * - スキル: 同梱スキルへの変更
+ * - スキル: `patch` で SKILL.md の本文を丸ごと渡す（`content` だけで `old_string` が無い）のに、説明（description）が無い・長すぎる
+ *   （作成・全文の書き換えと同じ確認を通さないと、説明の無いスキルが自動で入るため。#1376）
  */
 
 import {
@@ -20,7 +22,16 @@ import {
   validatePendingMemory,
   type PendingMemory,
 } from "./memory-core.ts";
-import { detectSensitive, hasBlockingIssue, reviewText, validatePendingSkill, type PendingSkill } from "./skill-core.ts";
+import {
+  descriptionOf,
+  detectSensitive,
+  hasBlockingIssue,
+  reviewText,
+  SKILL_DESCRIPTION_MAX,
+  validatePendingSkill,
+  type PendingSkill,
+  type SkillOp,
+} from "./skill-core.ts";
 
 export type AutoDecision = { auto: true } | { auto: false; reason: string };
 
@@ -51,11 +62,20 @@ export function memoryAutoDecision(memory: Pick<PendingMemory, "ops" | "complete
   return { auto: true };
 }
 
+/** `patch` が SKILL.md の本文を丸ごと渡しているのに、説明が確認できないか（#1376）。 */
+function rewritesSkillMdWithoutDescription(op: SkillOp): boolean {
+  if (op.action !== "patch" || op.content === undefined || op.oldString !== undefined) return false;
+  if (op.filePath !== undefined && op.filePath !== "SKILL.md") return false;
+  const description = descriptionOf(op.content);
+  return description === null || [...description].length > SKILL_DESCRIPTION_MAX;
+}
+
 export function skillAutoDecision(skill: Pick<PendingSkill, "ops" | "touchesBundled" | "complete">): AutoDecision {
   if (!skill.complete) return { auto: false, reason: "保留の全部を読めていない" };
   if (hasBlockingIssue(validatePendingSkill(skill))) return { auto: false, reason: "形式の確認に通らない" };
   if (skill.touchesBundled) return { auto: false, reason: "同梱スキルの変更" };
   if (skill.ops.some((op) => op.action === "delete" || op.action === "remove_file")) return { auto: false, reason: "削除を含む" };
+  if (skill.ops.some(rewritesSkillMdWithoutDescription)) return { auto: false, reason: "本文の書き換えで説明を確認できない" };
   const text = reviewText(skill);
   if (detectSensitive(text).length > 0) return { auto: false, reason: "個人情報らしき文字列がある" };
   if (looksLikeInstruction(text)) return { auto: false, reason: "指示文らしき文がある" };
