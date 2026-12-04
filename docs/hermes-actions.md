@@ -277,6 +277,6 @@ Morrowに「誰が・いつ・何を」だけを残す（#683の `MailTriage` �
 ## スキルの作成・変更（#1154）
 
 `skill_manage`（スキルの作成・書き換え・削除）は「取り消せない書き込み」ではなく**自己書き換え**として別に扱う。道具の許可リストでは分けられない
-（`skills` ツールセット単位でしか外せない。#1153）ため、`skills.write_approval: true` で**常に保留に入れ、Morrowの確認カード（`/skills`）で利用者が内容を見て承認した分だけ登録する**。
+（`skills` ツールセット単位でしか外せない。#1153）ため、`skills.write_approval: true` で**常に保留に入れ、保留を経て登録する**（#1362から、確認に通る案はMorrowが自動で承認し、残りは確認カード〔`/skills`〕で利用者が見て承認する。`docs/hermes-route.md`「記憶・スキルの自動登録」）。
 Hermesの `approval`（`once`・`deny`）や `morrow_propose_action` の確認カードとは別の経路（`docs/hermes-route.md`「スキルの確認・承認」）。
 記録は持たない（保留はHermes側のファイル。確定したら消える）。

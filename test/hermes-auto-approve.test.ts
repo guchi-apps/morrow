@@ -12,7 +12,7 @@ import {
   skillAutoDecision,
 } from "../src/lib/hermes/auto-approve-core.ts";
 import { memoryPayloadComplete, parsePendingMemoriesBody, type MemoryOp } from "../src/lib/hermes/memory-core.ts";
-import { skillPayloadComplete, type SkillOp } from "../src/lib/hermes/skill-core.ts";
+import { parsePendingSkillsBody, skillPayloadComplete, type SkillOp } from "../src/lib/hermes/skill-core.ts";
 
 const SKILL_MD = "---\nname: weekly-review\ndescription: 週の振り返りの手順\n---\n\n1. 予定を見る\n2. タスクを見る\n";
 
@@ -71,10 +71,35 @@ describe("スキルの自動登録の判定（#1362）", () => {
   it("作成・一部修正は自動", () => {
     assert.equal(skillAutoDecision(skill([{ action: "create", name: "weekly-review", content: SKILL_MD }])).auto, true);
     assert.equal(skillAutoDecision(skill([{ action: "patch", name: "weekly-review", oldString: "予定", newString: "今週の予定" }])).auto, true);
-    assert.equal(
-      skillAutoDecision(skill([{ action: "write_file", name: "weekly-review", filePath: "references/tips.md", content: "# コツ\n短く書く" }])).auto,
-      true,
-    );
+    assert.equal(skillAutoDecision(skill([{ action: "patch", name: "weekly-review", filePath: "SKILL.md", oldString: "予定", newString: "今週の予定" }])).auto, true);
+  });
+
+  it("付属ファイル（SKILL.md 以外）に触れる案は確認待ち（#1375）", () => {
+    const cases: SkillOp[] = [
+      { action: "write_file", name: "weekly-review", filePath: "scripts/run.sh", content: "echo hello" },
+      { action: "write_file", name: "weekly-review", filePath: "references/tips.md", content: "# コツ\n短く書く" },
+      { action: "write_file", name: "weekly-review", content: "対象の分からない書き込み" },
+      { action: "patch", name: "weekly-review", filePath: "scripts/run.sh", oldString: "hello", newString: "bye" },
+      { action: "patch", name: "weekly-review", filePath: "./SKILL.md", oldString: "a", newString: "b" },
+    ];
+    for (const op of cases) {
+      assert.deepEqual(skillAutoDecision(skill([op])), { auto: false, reason: "付属ファイルに触れる" }, `${op.action} ${op.filePath}`);
+    }
+    // 本文の作成と同じ保留に混ざっていても、まるごと確認待ちにする
+    assert.equal(skillAutoDecision(skill([{ action: "create", name: "weekly-review", content: SKILL_MD }, cases[0]])).auto, false);
+  });
+
+  it("ブリッジの応答を読み直しても、付属ファイルの対象は落ちない", () => {
+    const record = {
+      id: "0123abcd",
+      origin: "background_review",
+      created_at: 1,
+      summary: "",
+      payload: { action: "patch", name: "weekly-review", file_path: "scripts/run.sh", old_string: "a", new_string: "b" },
+    };
+    const body = parsePendingSkillsBody({ pending: [projectPending(record, new Set(), null)] });
+    assert.equal(body?.pending[0]?.complete, true);
+    assert.equal(skillAutoDecision(body!.pending[0]).auto, false);
   });
 
   it("patchでSKILL.mdの本文を丸ごと渡すときは、説明の確認に通るものだけ自動（#1376）", () => {
@@ -84,8 +109,8 @@ describe("スキルの自動登録の判定（#1362）", () => {
       skillAutoDecision(skill([{ action: "patch", name: "weekly-review", filePath: "SKILL.md", content: `---\nname: weekly-review\ndescription: ${"あ".repeat(61)}\n---\n本文` }])).auto,
       false,
     );
-    // SKILL.md 以外のファイルの全文差し替えは説明を持たない
-    assert.equal(skillAutoDecision(skill([{ action: "patch", name: "weekly-review", filePath: "references/tips.md", content: "# コツ" }])).auto, true);
+    // SKILL.md 以外のファイルに触れる案は、説明の有無によらず確認待ち（#1375）
+    assert.equal(skillAutoDecision(skill([{ action: "patch", name: "weekly-review", filePath: "references/tips.md", content: "# コツ" }])).auto, false);
   });
 
   it("ブリッジが全部読めた印の無い保留は確認待ち", () => {

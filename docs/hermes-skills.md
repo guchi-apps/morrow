@@ -157,4 +157,5 @@ hermes profile delete morrow-eval
 ### Morrowでの扱い（#1362）
 
 - profileの `write_approval` は**入れたまま**にし、Morrowが保留を読み直して、確認に通ったものだけ代わりに承認する（`src/lib/hermes/auto-approve.ts`）。`write_approval` を外すと、`validatePendingMemory()`・`detectSensitive()` の確認が効かず、会話の後の自動見直しの書き込みにMorrowが気付けないため
+- **#1375（リリース候補の指摘）**: スキルの付属ファイル（SKILL.md 以外。スクリプトなど）に触れる案は確認待ちに戻した。指示文の言い換えが通る点は、表のツールと同じ「自動で書き、後から見て消せる」形を保つと利用者が決めて受け入れた（`docs/hermes-route.md`「受け入れている危険」）
 - 量は Hermes の既定（2,200＋1,375字）のまま。スキルは上限が無いので、増え方を見て Curator の有効化（`hermes -p morrow config set curator.enabled true`。人の作業）を決める
