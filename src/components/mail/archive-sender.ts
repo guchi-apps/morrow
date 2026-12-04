@@ -1,3 +1,4 @@
+import { followArchive, type Reply, type SendResult } from "@/lib/mail/archive-follow";
 import { forgetArchived, rememberArchived } from "@/lib/mail/archived-memory";
 import type { MailAction } from "@/lib/mail/contract";
 import { createPendingStore, type PendingArchive } from "@/lib/mail/pending-archive";
@@ -11,14 +12,7 @@ import { createPendingStore, type PendingArchive } from "@/lib/mail/pending-arch
 
 export type MailActionNotice = { text: string; error: boolean };
 
-export type SendResult =
-  | { ok: true; done: string }
-  /** `unknown` は結果が分からない（控えは残す）。`cancelled` は受信トレイへ戻すなどで取り下げた。 */
-  | { ok: false; error: string; markedRead?: boolean; unknown?: boolean; cancelled?: boolean };
-
-const POLL_MS = 1500;
-/** 通信できないときに間をあけて確かめ直す回数と間隔。 */
-const RETRY_DELAYS_MS = [1000, 3000, 8000];
+export type { SendResult };
 
 export const pendingArchives = createPendingStore(() => window.localStorage);
 
@@ -38,10 +32,8 @@ export function subscribeBackgroundFailure(listener: () => void): () => void {
   return () => failureListeners.delete(listener);
 }
 
-type Reply = SendResult | "running";
-
 async function request(body: Record<string, unknown>): Promise<Reply> {
-  const unknown: SendResult = { ok: false, error: "操作できませんでした（通信できませんでした）。", unknown: true };
+  const unknown: Reply = { ok: false, error: "操作できませんでした（通信できませんでした）。", unknown: true };
   try {
     const response = await fetch("/api/mail/actions", {
       method: "POST",
@@ -76,35 +68,16 @@ async function pause(ms: number) {
 
 const inflight = new Map<string, Promise<SendResult>>();
 
-async function follow(opId: string): Promise<SendResult> {
-  let failures = 0;
-  for (;;) {
-    // 控えから消えた＝取り下げたか、10分を過ぎた
-    const entry = pendingArchives.get(opId);
-    if (!entry) return { ok: false, error: "アーカイブの結果を確認できませんでした。一覧を確かめてください。", cancelled: true };
-    const reply = await request({ action: "archive", ids: entry.ids, labelId: null, markRead: entry.markRead, opId });
-    if (reply === "running") {
-      failures = 0;
-      await pause(POLL_MS);
-      continue;
-    }
-    if (!reply.ok && reply.unknown) {
-      const delay = RETRY_DELAYS_MS[failures];
-      if (delay === undefined) return reply;
-      failures += 1;
-      await pause(delay);
-      continue;
-    }
-    pendingArchives.remove(opId);
-    return reply;
-  }
-}
-
-function track(opId: string): Promise<SendResult> {
-  let running = inflight.get(opId);
+function track(entry: PendingArchive): Promise<SendResult> {
+  let running = inflight.get(entry.opId);
   if (!running) {
-    running = follow(opId).finally(() => inflight.delete(opId));
-    inflight.set(opId, running);
+    running = followArchive(entry, {
+      get: pendingArchives.get,
+      remove: pendingArchives.remove,
+      request: ({ opId, ids, markRead }) => request({ action: "archive", ids, labelId: null, markRead, opId }),
+      pause,
+    }).finally(() => inflight.delete(entry.opId));
+    inflight.set(entry.opId, running);
   }
   return running;
 }
@@ -113,7 +86,7 @@ function track(opId: string): Promise<SendResult> {
 export function sendArchive(ids: string[], markRead: boolean): Promise<SendResult> {
   const entry: PendingArchive = { opId: newOpId(), ids, markRead, at: Date.now() };
   pendingArchives.add(entry);
-  return track(entry.opId);
+  return track(entry);
 }
 
 function newOpId(): string {
@@ -126,15 +99,23 @@ export function flushPendingArchives(onDone: () => void) {
   for (const entry of pendingArchives.list()) {
     if (inflight.has(entry.opId)) continue;
     rememberArchived(entry.ids);
-    void track(entry.opId).then((result) => {
+    void track(entry).then((result) => {
       if (result.ok) {
         rememberArchived(entry.ids);
         setBackgroundFailure(null);
         onDone();
         return;
       }
+      if (result.gone) {
+        // 取り下げた回は、後の操作の表示を上書きしない（#1382）
+        if (result.gone === "withdrawn") return;
+        // 期限切れは結果が分からないだけなので赤字にせず、一覧を取り直して実際の状態を出す
+        forgetArchived(entry.ids);
+        onDone();
+        return;
+      }
       forgetArchived(entry.ids);
-      if (!result.cancelled) setBackgroundFailure({ text: result.error, error: true });
+      setBackgroundFailure({ text: result.error, error: true });
       if (result.markedRead) onDone();
     });
   }
