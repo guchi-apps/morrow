@@ -7,6 +7,7 @@ import {
   cachedMailList,
   invalidateMailList,
   mailListKey,
+  patchMailList,
   resetMailListCache,
 } from "../src/lib/mail/list-cache.ts";
 
@@ -92,4 +93,80 @@ test("利用者・メールが違えば共有しない／返却値の書き換�
   if (first.ok) first.value.messages = [];
   const again = await cachedMailList("u1", key, c.fetcher);
   assert.deepEqual(again.ok && again.value.messages, ["a"]);
+});
+
+type Row = { id: string; unread: boolean; labelIds: string[] };
+const row = (id: string): Row => ({ id, unread: true, labelIds: ["INBOX", "UNREAD"] });
+const rowsOk = (messages: Row[], partial = false) => ({ ok: true as const, value: { partial, messages } });
+const viewKey = (view: string) => mailListKey("u", "e", JSON.stringify([view, null, null, "", null]));
+
+test("既読・アーカイブは捨てずに反映し、古い印を付けて返す", async () => {
+  const t = Date.now();
+  const original = [row("a"), row("b")];
+  let calls = 0;
+  const fetcher = async () => {
+    calls++;
+    return rowsOk([row("a"), row("b")]);
+  };
+  await cachedMailList("u", viewKey("inbox"), async () => rowsOk(original), t);
+  patchMailList("u", "read", ["a"], t + 1);
+  patchMailList("u", "archive", ["b"], t + 2);
+  const r = await cachedMailList("u", viewKey("inbox"), fetcher, t + 3);
+  assert.ok(r.ok);
+  assert.equal(r.value.stale, true);
+  assert.deepEqual(r.value.messages, [
+    { id: "a", unread: false, labelIds: ["INBOX"] },
+    { id: "b", unread: true, labelIds: ["UNREAD"] },
+  ]);
+  assert.equal(original[0]?.unread, true, "元の行は書き換えない");
+  assert.equal(calls, 1, "裏で取り直す");
+});
+
+test("反映前の値が返ってきた取り直しにも、直近の操作を当てる", async () => {
+  const t = Date.now();
+  await cachedMailList("u", viewKey("unread"), async () => rowsOk([row("a")]), t);
+  patchMailList("u", "read", ["a"], t + 1);
+  const r = await cachedMailList("u", viewKey("unread"), async () => rowsOk([row("a")]), t + 2, { waitFresh: true });
+  assert.ok(r.ok);
+  assert.deepEqual(r.value.messages, []);
+  assert.equal(r.value.stale, undefined);
+  const later = await cachedMailList("u", viewKey("unread"), async () => rowsOk([row("a")]), t + 3 + MAIL_LIST_STALE_MS);
+  assert.ok(later.ok);
+  assert.equal(later.value.messages.length, 1, "覚えている期限を過ぎたら当てない");
+});
+
+test("未読に戻すと既読の反映は打ち消し、未読ビューは捨てる", async () => {
+  const t = Date.now();
+  await cachedMailList("u", viewKey("unread"), async () => rowsOk([row("a")]), t);
+  patchMailList("u", "read", ["a"], t + 1);
+  patchMailList("u", "unread", ["a"], t + 2);
+  const r = await cachedMailList("u", viewKey("unread"), async () => rowsOk([row("a")]), t + 3);
+  assert.ok(r.ok);
+  assert.equal(r.value.stale, undefined);
+  assert.equal(r.value.messages.length, 1);
+});
+
+test("取り直しを待った回が失敗・欠落なら、古い値も捨てる", async () => {
+  const t = Date.now();
+  const key = viewKey("inbox");
+  await cachedMailList("u", key, async () => rowsOk([row("a")]), t);
+  patchMailList("u", "read", ["a"], t + 1);
+  const failed = await cachedMailList("u", key, async () => ({ ok: false as const }), t + 2, { waitFresh: true });
+  assert.equal(failed.ok, false);
+  const next = await cachedMailList("u", key, async () => rowsOk([row("z")]), t + 3);
+  assert.ok(next.ok);
+  assert.equal((next.value.messages as Row[])[0]?.id, "z");
+});
+
+test("操作の前に走り出した取得は保存しない", async () => {
+  const t = Date.now();
+  const key = viewKey("inbox");
+  let release: (v: ReturnType<typeof rowsOk>) => void = () => undefined;
+  const running = cachedMailList("u", key, () => new Promise<ReturnType<typeof rowsOk>>((r) => (release = r)), t);
+  patchMailList("u", "read", ["a"], t + 1);
+  release(rowsOk([row("old")]));
+  await running;
+  const next = await cachedMailList("u", key, async () => rowsOk([row("new")]), t + 2);
+  assert.ok(next.ok);
+  assert.equal((next.value.messages as Row[])[0]?.id, "new");
 });

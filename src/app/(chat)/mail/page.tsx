@@ -5,10 +5,12 @@ import { MailAccountMenu } from "@/components/mail/mail-account-menu";
 import { MailCheckButton } from "@/components/mail/mail-check-button";
 import { MailCriteriaDialog } from "@/components/mail/mail-criteria-dialog";
 import { MailCriteriaForm } from "@/components/mail/mail-criteria-form";
+import { MailListFreshness, MailListKeeper } from "@/components/mail/mail-list-freshness";
 import { MailLearnedRules } from "@/components/mail/mail-learned-rules";
 import { ArchivedList, type ArchivedGroup } from "@/components/mail/archived-list";
 import { MailRows } from "@/components/mail/mail-rows";
 import { MailSearch } from "@/components/mail/mail-search";
+import { MAIL_LIST_STICKY_CLASS } from "@/components/mail/mail-skeleton";
 import { getCurrentUser } from "@/lib/auth-user";
 import { jstDayKey, jstTimeLabel } from "@/lib/day-key";
 import { getMail, listMailForPage, prefetchMailBodies } from "@/lib/mail/aide-client";
@@ -157,6 +159,16 @@ export default async function MailPage({ searchParams }: Props) {
           <MailLearnedRules initial={learnedRules} />
         </MailCriteriaDialog>
 
+        {/* 本文から戻った瞬間に出すための控え（#1389。ブラウザのメモリだけ） */}
+        {!archivedView && (
+          <MailListKeeper
+            view={view}
+            account={account}
+            rows={result.ok && !result.value.partial && rows.length > 0 ? rows : null}
+            nowMs={now.getTime()}
+          />
+        )}
+
         {/* 表示切替と検索は上に固定し、その下の一覧だけを流す（#997）。検索すると一覧だけが結果に変わる（#998） */}
         <MailSearch
           key={`${view}\u0000${account ?? ""}`}
@@ -166,12 +178,15 @@ export default async function MailPage({ searchParams }: Props) {
           inTrash={view === "trash"}
           searchable={!archivedView}
           nowMs={now.getTime()}
-          stickyClassName="sticky top-0 z-10 flex flex-col gap-2 border-b border-border bg-surface px-4 pb-2.5 pt-3 md:px-7 md:pt-5"
+          stickyClassName={MAIL_LIST_STICKY_CLASS}
           tabs={MAIL_PAGE_VIEWS.map((item) => ({ key: item.key, label: item.label, href: viewHref(item.key) }))}
           top={
-            <p className="whitespace-nowrap text-right text-[0.625rem] leading-snug text-muted sm:text-[0.6875rem]">
-              {checkedAt ? `${jstTimeLabel(checkedAt)}確認（15分ごとに確認）` : "まだ新着を確認していません"}
-            </p>
+            // 古いキャッシュを出した回は、取り直しが終わるまで「更新しています」に替わる（#1389）
+            <MailListFreshness stale={result.ok && Boolean(result.value.stale)} view={view} account={account}>
+              <p className="whitespace-nowrap text-right text-[0.625rem] leading-snug text-muted sm:text-[0.6875rem]">
+                {checkedAt ? `${jstTimeLabel(checkedAt)}確認（15分ごとに確認）` : "まだ新着を確認していません"}
+              </p>
+            </MailListFreshness>
           }
           // 「いま確認」のボタンはヘッダーへ。結果のメッセージだけがここ（固定部分の下）に出る
           below={
