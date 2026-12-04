@@ -56,7 +56,9 @@ export function useMailAction() {
       if (action === "inbox" || action === "trash") pendingArchives.dropIds(ids);
       const result = action === "archive" ? await sendArchive(ids, false) : await send(action, ids, labelId);
       if (!result.ok) {
-        setNotice({ text: result.error, error: true });
+        // 控えの期限切れ・取り下げは失敗ではないので赤字にしない（#1382）
+        if (result.gone === "expired") router.refresh();
+        else if (!result.gone) setNotice({ text: result.error, error: true });
         return false;
       }
       if (action === "archive") rememberArchived(ids);
@@ -91,6 +93,14 @@ export function useMailAction() {
     try {
       const archived = await sendArchive([id], unread);
       if (!archived.ok) {
+        if (archived.gone) {
+          // 取り下げた回は、後の操作（受信トレイに戻すなど）の表示に触れない（#1382）
+          if (archived.gone === "withdrawn") return false;
+          // 期限切れは赤字にせず、隠していた行を戻したうえで一覧を取り直して実際の状態を出す
+          if (optimistic) forgetArchived([id]);
+          refreshGate.markSucceeded();
+          return false;
+        }
         if (archived.markedRead) refreshGate.markSucceeded();
         return fail(archived.error);
       }
