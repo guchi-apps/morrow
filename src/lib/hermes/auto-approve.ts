@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
 import { sendPushToUser } from "@/lib/push/subscriptions";
 
-import { autoRegisteredNotice, memoryAutoDecision, skillAutoDecision } from "./auto-approve-core";
+import { autoRegisteredNotice, memoryAutoDecision, PAGE_WAIT_MS, settlesWithin, skillAutoDecision } from "./auto-approve-core";
 import { hermesClient } from "./client";
 import { memoryTitle } from "./memory-core";
 import { isProfileOwner } from "./profile-owner-core";
@@ -64,6 +64,19 @@ export function autoRegisterPending(userId: string): Promise<AutoRegisterResult 
     .finally(() => store.running.delete(userId));
   store.running.set(userId, task);
   return task;
+}
+
+/**
+ * 記憶・スキルの画面用（#1374）: 1回処理し、終わるのを短時間だけ待つ。待ち切れなければ true（処理は裏で続く）。
+ * ブリッジが止まっている・承認が多いときに、画面の表示を処理の終わりまで止めないため。
+ */
+export async function autoRegisterForPage(userId: string): Promise<boolean> {
+  return !(await settlesWithin(autoRegisterPending(userId), PAGE_WAIT_MS));
+}
+
+/** 走っている回があれば終わりを待つ（新しくは始めない。#1374）。 */
+export async function waitForAutoRegister(userId: string): Promise<void> {
+  await store.running.get(userId);
 }
 
 /** ターンの終わりに呼ぶ: いま1回処理し、会話の後の自動見直しの分のためにもう1回を予約する（待たない）。 */

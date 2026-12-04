@@ -104,3 +104,18 @@ export function autoRegisteredNotice(kind: "memory" | "skill", titles: readonly 
     body: `${titles.slice(0, 3).join("・")}。不要ならスキルの画面から消せます。`,
   };
 }
+
+/** 記憶・スキルの画面が、表示の前に自動登録を待つ上限（#1374）。過ぎたら今の一覧を先に出す。 */
+export const PAGE_WAIT_MS = 1_500;
+
+/** `task` を最大 `ms` ミリ秒だけ待つ。終わった（失敗を含む）なら true。打ち切っても `task` は止めない。 */
+export function settlesWithin(task: Promise<unknown>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), ms);
+    const done = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    task.then(done, done);
+  });
+}
