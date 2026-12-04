@@ -192,6 +192,14 @@ export function correctTurnTimes(
   return { ...state, items, turnStartedAt: now - info.startedAgoMs, activityAt: lastActivity, signalAt: lastActivity };
 }
 
+/**
+ * 取り直した履歴を、いまの画面へ戻してよいか（#1367）。送り始めた・別の会話を開いた画面には混ぜない。
+ * お知らせだけの画面（送れなかった・指示を入力欄へ戻した）には戻す（戻さないと会話が消えたままになる）。
+ */
+export function canRestoreInto(state: ChatState): boolean {
+  return state.sessionId === null && !state.running && state.items.every((item) => item.kind === "notice");
+}
+
 /** 前回の会話の履歴（#929）を並びへ戻す。発言の文だけで、道具のチップ・結果カードは復元しない。 */
 export function restoreFromHistory(
   state: ChatState,
