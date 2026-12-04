@@ -36,7 +36,7 @@ export interface AutoRegisterUser {
 export interface AutoRegisterClient {
   pendingMemories(): Promise<PendingMemory[]>;
   approveMemory(id: string): Promise<unknown>;
-  pendingSkills(sessionId: undefined, options: { withDiff: boolean }): Promise<PendingSkill[]>;
+  pendingSkills(): Promise<PendingSkill[]>;
   approveSkill(id: string): Promise<unknown>;
 }
 
@@ -99,7 +99,7 @@ export async function runAutoRegister(
 
   try {
     // 差分は要らない（判定は操作の中身で行う）。差分を頼むと保留ごとにHermesのセッションができる
-    const pending = await client.pendingSkills(undefined, { withDiff: false });
+    const pending = await client.pendingSkills();
     for (const skill of pending) {
       const key = `skill:${skill.id}`;
       if (user.hermesAutoRegister && !state.settled.has(key)) {
