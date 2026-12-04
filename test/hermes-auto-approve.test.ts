@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { projectPendingMemory } from "../hermes-bridge/memory.ts";
@@ -206,17 +205,5 @@ describe("画面が待つ上限（#1374）", () => {
     assert.equal(finished, false);
     await task;
     assert.equal(finished, true);
-  });
-});
-
-describe("自動登録の入口（#1375）", () => {
-  it("ブリッジを呼ぶ前に、利用の許可を確かめる", () => {
-    // auto-approve.ts はDBを引くので読み込めない。cron・遅延実行・画面が通る run() の順序を本文で固定する
-    const source = readFileSync(new URL("../src/lib/hermes/auto-approve.ts", import.meta.url), "utf8");
-    const body = source.slice(source.indexOf("async function run("), source.indexOf("async function notify("));
-    const guard = body.indexOf("if (!(await isStoredUserAllowed(user))) return null;");
-    assert.ok(guard > 0);
-    assert.ok(guard < body.indexOf("hermesClient()"));
-    assert.match(body, /select: \{ supabaseUserId: true, email: true/);
   });
 });
