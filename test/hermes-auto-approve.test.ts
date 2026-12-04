@@ -109,8 +109,8 @@ describe("スキルの自動登録の判定（#1362）", () => {
       skillAutoDecision(skill([{ action: "patch", name: "weekly-review", filePath: "SKILL.md", content: `---\nname: weekly-review\ndescription: ${"あ".repeat(61)}\n---\n本文` }])).auto,
       false,
     );
-    // SKILL.md 以外のファイルの全文差し替えは説明を持たない
-    assert.equal(skillAutoDecision(skill([{ action: "patch", name: "weekly-review", filePath: "references/tips.md", content: "# コツ" }])).auto, true);
+    // SKILL.md 以外のファイルに触れる案は、説明の有無によらず確認待ち（#1375）
+    assert.equal(skillAutoDecision(skill([{ action: "patch", name: "weekly-review", filePath: "references/tips.md", content: "# コツ" }])).auto, false);
   });
 
   it("ブリッジが全部読めた印の無い保留は確認待ち", () => {
