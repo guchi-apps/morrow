@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { ARCHIVE_LOG_DAYS, archiveCutoff, archiveDayLabel, groupArchiveByDay, resolveArchivedRow } from "../src/lib/mail/archive-log-core.ts";
+import {
+  ARCHIVE_LOG_DAYS,
+  archiveCutoff,
+  archiveDayLabel,
+  archivePreview,
+  groupArchiveByDay,
+  mapWithLimit,
+  resolveArchivedRow,
+} from "../src/lib/mail/archive-log-core.ts";
 
 // 日本時間 2026-11-23 15:00（= UTC 06:00）
 const NOW = new Date("2026-11-23T06:00:00Z");
@@ -55,24 +63,70 @@ describe("最近のアーカイブ（#1122）", () => {
   });
 });
 
-describe("控えの行の扱い（#1451）", () => {
-  it("引けなかった行は控えのIDのまま出す（戻すボタンは残す）", () => {
-    assert.deepEqual(resolveArchivedRow({ messageId: "sub~a.1.5" }, null), { kind: "row", id: "sub~a.1.5", movedFrom: null });
+describe("控えの行の扱い（#1451・#1458）", () => {
+  it("見つからないメールは行にせず、通信などの失敗は件数に数える側へ分ける", () => {
+    assert.deepEqual(resolveArchivedRow({ messageId: "sub~a.1.5" }, { ok: false, kind: "not_found" }), { kind: "gone" });
+    for (const kind of ["unreachable", "mailbox_unauthorized", "failed", "not_owner"] as const) {
+      assert.deepEqual(resolveArchivedRow({ messageId: "sub~a.1.5" }, { ok: false, kind }), { kind: "failed" });
+    }
   });
 
   it("受信トレイにあるメールは出さない（Gmailで直接戻した・戻した直後）", () => {
-    assert.deepEqual(resolveArchivedRow({ messageId: "main~x" }, { id: "main~x", labelIds: ["INBOX", "UNREAD"] }), { kind: "back" });
+    assert.deepEqual(resolveArchivedRow({ messageId: "main~x" }, { ok: true, id: "main~x", labelIds: ["INBOX", "UNREAD"] }), { kind: "back" });
   });
 
   it("アーカイブ済みでIDが同じ（Gmail）ならそのまま", () => {
-    assert.deepEqual(resolveArchivedRow({ messageId: "main~x" }, { id: "main~x", labelIds: [] }), { kind: "row", id: "main~x", movedFrom: null });
+    assert.deepEqual(resolveArchivedRow({ messageId: "main~x" }, { ok: true, id: "main~x", labelIds: [] }), {
+      kind: "row",
+      id: "main~x",
+      movedFrom: null,
+    });
   });
 
   it("IMAPでフォルダを移してIDが変わったら、今のIDで出して古いIDを付け替える", () => {
-    assert.deepEqual(resolveArchivedRow({ messageId: "sub~SU5CT1g.1.5" }, { id: "sub~QWxs.9.42", labelIds: [] }), {
+    assert.deepEqual(resolveArchivedRow({ messageId: "sub~SU5CT1g.1.5" }, { ok: true, id: "sub~QWxs.9.42", labelIds: [] }), {
       kind: "row",
       id: "sub~QWxs.9.42",
       movedFrom: "sub~SU5CT1g.1.5",
     });
+  });
+});
+
+describe("本文の冒頭（#1458）", () => {
+  it("snippetがあればそれを使う", () => {
+    assert.equal(archivePreview({ snippet: "冒頭です", text: "本文", html: null }), "冒頭です");
+  });
+
+  it("snippetが無ければ本文テキストから作り、区切り線の行は飛ばす", () => {
+    assert.equal(archivePreview({ snippet: "", text: "━━━━\r\n-----\r\n\r\nいつもご利用\r\nありがとうございます。", html: null }), "いつもご利用 ありがとうございます。");
+  });
+
+  it("HTMLだけならタグ・head・コメントを落とす", () => {
+    const html = "<html><head><title>件名</title><style>p{color:red}</style></head><body><!-- 注 --><p>A&amp;B&#12398;お知らせ&#8203;</p></body></html>";
+    assert.equal(archivePreview({ snippet: "", text: " ", html }), "A&Bのお知らせ");
+  });
+
+  it("長い本文は切り詰め、本文が無ければ空", () => {
+    assert.equal(archivePreview({ snippet: "", text: "あ".repeat(500), html: null }).length, 120);
+    assert.equal(archivePreview({ snippet: "", text: null, html: null }), "");
+  });
+});
+
+describe("同時実行を絞る（#1458）", () => {
+  it("順番を保ち、同時に走るのは上限まで", async () => {
+    let running = 0;
+    let peak = 0;
+    const out = await mapWithLimit([1, 2, 3, 4, 5, 6, 7], 3, async (n) => {
+      peak = Math.max(peak, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 8 - n));
+      running--;
+      return n * 2;
+    });
+    assert.deepEqual(out, [2, 4, 6, 8, 10, 12, 14]);
+    assert.equal(peak, 3);
+  });
+
+  it("空でも終わる", async () => {
+    assert.deepEqual(await mapWithLimit([], 4, async (n) => n), []);
   });
 });
