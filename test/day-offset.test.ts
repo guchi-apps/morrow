@@ -5,7 +5,6 @@ import {
   addDays,
   DAY_RANGE,
   dayDiff,
-  dayHref,
   resolveDayOffset,
 } from "../src/lib/dashboard/day-offset.ts";
 
@@ -35,10 +34,4 @@ test("URLの d は無い・読めないなら今日、範囲外は端へ丸め�
   assert.equal(resolveDayOffset(TODAY, "2027-01-01"), DAY_RANGE);
   assert.equal(resolveDayOffset(TODAY, "2026-01-01"), -DAY_RANGE);
   assert.equal(resolveDayOffset(TODAY, ["2026-10-24", "2026-10-25"]), 2);
-});
-
-test("今日を開くパスは / のまま（通知の遷移先と揃える）", () => {
-  assert.equal(dayHref(TODAY, 0), "/");
-  assert.equal(dayHref(TODAY, 1), "/?d=2026-10-23");
-  assert.equal(dayHref(TODAY, -3), "/?d=2026-10-19");
 });

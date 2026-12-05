@@ -100,8 +100,9 @@ test("形の違う内部パスは押せない", () => {
   }
 });
 
-test("本文の画面の戻り先は一覧とチャットだけ", () => {
+test("本文の画面の戻り先は一覧・チャット・確認待ちだけ", () => {
   assert.equal(safeMailBack("/chat"), "/chat");
+  assert.equal(safeMailBack("/"), "/");
   assert.equal(safeMailBack("/mail?view=all"), "/mail?view=all");
   for (const value of ["/chat?session=x", "/chat/..", "/settings", "//example.com", null]) {
     assert.equal(safeMailBack(value), "/mail", String(value));
