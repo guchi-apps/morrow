@@ -1625,12 +1625,14 @@ VPS上で `pnpm exec prisma migrate resolve --rolled-back <マイグレーショ
 
 # Issueごとの複数Claude Codeエージェント運用
 
-`@claude` コメントを起点に、計画提示〜実装〜develop向けPR作成〜レビュー〜マージまでをGitHub Actions上で
-無人実行する運用を導入している。仕組みの本体は `guchi-apps/issue-deck` にあり、aide-botはその
-再利用可能ワークフロー（`workflows/v27` タグ）を参照する側として構成している。
+**計画・実装・develop向けPRの作成は、IssueDeckから起動するホスト上のセッションで行う。** GitHub Actions上で
+無人実行するのは、PRのレビュー・自動マージ、CI失敗・コンフリクト・レビュー指摘の修復と、進捗の報告・リリースだけ。
+`@claude` コメントを起点にした実装（`claude-issue-dispatch.yml`）は、issue-deck側で呼び先が廃止されたため撤去した
+（#1398・issue-deck#4680。**`@claude` とコメントしても何も起動しない**）。仕組みの本体は `guchi-apps/issue-deck` にあり、
+aide-botはその再利用可能ワークフローを参照する側として構成している。
 
-設計の詳細・各モードの判定ロジックは issue-deck の `docs/multi-agent-workflow.md`・`docs/multi-agent/` を
-一次情報源とする。ここにはaide-bot側の運用に必要な事項のみを置く。
+設計の詳細は issue-deck の `docs/multi-agent-workflow.md`・`docs/multi-agent/` を一次情報源とする。
+ここにはaide-bot側の運用に必要な事項のみを置く。
 
 ## ブランチ運用
 
@@ -1670,9 +1672,9 @@ VPS上で `pnpm exec prisma migrate resolve --rolled-back <マイグレーショ
 | `21.plan-required` | 実装前に計画を提示し、承認を得てから実装に入る |
 | `22.merge-confirm-required` | 内容によらず、developへのマージ前に必ず `00.check-user` を付ける |
 | `23.preview-required` | PR作成前に開発サーバーの画面で確認し、承認を得る |
-| `24.screenshot-required` | PR作成前にスクリーンショットで確認し、承認を得る。**無人実行ではまだ使えない**（開発用ログイン（Cookieバイパス）は#25で入ったが、スクリーンショットを撮るPlaywright依存とワークフロー側の手当てが無いため） |
+| `24.screenshot-required` | PR作成前にスクリーンショットで確認し、承認を得る。**まだ使えない**（開発用ログイン（Cookieバイパス）は#25で入ったが、スクリーンショットを撮るPlaywright依存が無いため） |
 | `25.artifact-required` | 実装着手前に見た目のアーティファクトを公開し、承認を得る（ローカル実行専用） |
-| `11.local` | 付いている間、無人実行ワークフローが計画・実装・分割・追加対応を行わない。ローカルのClaude Codeセッションと二重に進めないための停止フラグ |
+| `11.local` | ローカル（ホスト上）のセッションで対応中の印。付いている間、レビュー指摘の自動修正は走らず、二重に進めない |
 | `71.manual-step` | エージェントが代行できないユーザー自身の手作業を追跡するIssue |
 
 ## 自動マージ不可カテゴリ
@@ -1740,16 +1742,16 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ## ワークフローの構成
 
-すべてissue-deckの再利用可能ワークフローを `@workflows/v27` で参照する薄いcallerで、
-ジョブ本体はこのリポジトリに持たない。
+下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v56` で参照する薄いcallerで、
+ジョブ本体はこのリポジトリに持たない（CI・デプロイ・iOS配布などは、このリポジトリに本体を持つ別のファイル）。
 
 | ファイル | 内容 |
 |---|---|
 | `issue-labels.yml` | 進捗（Project Status）の報告 |
-| `claude-issue-dispatch.yml` | `@claude` 起点の計画・実装・PR作成 |
 | `claude-review-develop.yml` | develop向けPRの自動レビュー・リスク判定・Auto-merge |
 | `claude-conflict-resolve.yml` | developとのコンフリクト自動解消 |
 | `claude-ci-fix.yml` | CI失敗の自動修正 |
+| `claude-review-fix.yml` | 自動レビューが「要修正」とした指摘の自動修正 |
 | `claude-pr-repair.yml` | Issueに紐づかないPRの修復（画面のボタンから起動） |
 | `deploy-retry.yml` | デプロイ失敗の再実行（画面のボタンから起動） |
 | `sync-secrets.yml` | 1Password（正）からこのリポジトリのsecret / variableへ同期（画面のボタンから起動） |
@@ -1767,7 +1769,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 実際に踏んだ形（aide-bot#1）。
 
-- **`database-name` を受け取るのは `reusable-issue-dispatch.yml` だけ。**
+- **`database-name` は渡さない。** 受け取っていたのは撤去した旧 `reusable-issue-dispatch.yml` だけで、
   `reusable-claude-ci-fix.yml`・`reusable-claude-conflict-resolve.yml` には無い。
   DBを使うリポジトリで揃えたくなるが、渡してはいけない
 - **`reusable-deploy-retry.yml` は `workflows/v25` に存在しなかった**ため、当時は
@@ -1777,7 +1779,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ```bash
 cd ~/apps/issue-deck
-git show workflows/v27:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
+git show workflows/v56:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
 ```
 
 ### CIのチェックが `queued` のまま完了しないとき（#85）

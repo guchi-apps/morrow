@@ -4,7 +4,8 @@ name: Claude Conflict Resolve
 # aide-bot側のトリガー定義。ジョブ本体は持たず、issue-deckの再利用可能ワークフローを
 # 参照する（guchi-apps/issue-deck#1066・#1090）。
 #
-# `uses:`のタグと`prompts-ref`は必ず同じ値にする（claude-issue-dispatch.ymlと同じ理由）。
+# `uses:`のタグと`prompts-ref`は必ず同じ値にする（片方だけ上げると
+# 新しいワークフローで古いプロンプトが動く）。
 #
 # トリガー:
 # - workflow_run(CI / requested / develop): developへ新たな変更が入るとOPENなPRが

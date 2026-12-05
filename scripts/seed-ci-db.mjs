@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // 開発／CI用のダミーデータを投入する。
 //
-// 共有ワークフロー（issue-deckのreusable-issue-dispatch.yml）が `db:seed:ci` という
-// 名前で `--if-present` 付きで呼ぶ。**スクリプト名を変えると無言でスキップされる。**
-// ローカルからは `pnpm db:seed:dev`（scripts/seed-dev-db.sh）が接続先を確かめてから呼ぶ。
+// `package.json` の `db:seed:ci` はこのファイルを指す。ローカルからは `pnpm db:seed:dev`
+// （scripts/seed-dev-db.sh）が接続先を確かめてから呼ぶ。
 //
 // ここで作るユーザーは、開発用ログイン（#25）で入るバイパス対象のダミーユーザー。
 // supabaseUserId の値は src/lib/ci-auth-bypass.ts の CI_BYPASS_SUPABASE_USER_ID と
