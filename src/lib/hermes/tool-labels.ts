@@ -224,6 +224,9 @@ const ARG_LABELS: Record<string, string> = {
   // 活動記録（#1287）の対象の現在の項目名。新しい項目名（`title`）より先に出す
   expectedTitle: "対象",
   title: "件名",
+  // タスクの期限と予定日（#1443。AIDEの `create_task`・`update_task`）
+  due: "期限",
+  planned: "予定日",
   name: "名称",
   // 買い物リスト（#1280・aide#938）の区分
   wanted: "区分",
@@ -279,8 +282,36 @@ function shoppingListName(wanted: boolean): string {
   return wanted ? "欲しいもの" : "買うもの";
 }
 
-/** 道具の引数を、結果カードの「何をどう変えたか」の行へ。JSON文字列で届く場合も読む。最大6行。 */
-export function argLines(rawArgs: unknown): ArgLine[] {
+const TASK_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/**
+ * タスクの期限・予定日を `2026年12月31日（木） 15:00` の形へ（#1443）。時差つきの時刻は日本時間に直し、
+ * 時差の無い時刻は書かれたまま読む。読めない形は null（呼び出し側が元の文字列を出す）。
+ */
+function taskDateText(raw: string): string | null {
+  const m = TASK_DATE.exec(raw.trim());
+  if (!m) return null;
+  const [, year, month, day, hour, minute, offset] = m;
+  const written = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour ?? 0), Number(minute ?? 0)));
+  // 2月30日などは別の日へ繰り上がるので、読めない扱いにする
+  if (written.toISOString().slice(0, 10) !== `${year}-${month}-${day}`) return null;
+  let at = written;
+  if (offset) {
+    const instant = Date.parse(raw.trim().replace(" ", "T"));
+    if (Number.isNaN(instant)) return null;
+    at = new Date(instant + JST_OFFSET_MS);
+  }
+  const date = `${at.getUTCFullYear()}年${at.getUTCMonth() + 1}月${at.getUTCDate()}日（${WEEKDAYS[at.getUTCDay()]}）`;
+  return hour === undefined ? date : `${date} ${at.toISOString().slice(11, 16)}`;
+}
+
+/**
+ * 道具の引数を、結果カードの「何をどう変えたか」の行へ。JSON文字列で届く場合も読む。最大6行。
+ * `toolName` は、nullが「外した」を意味する道具（`update_task`）を見分けるために使う。
+ */
+export function argLines(rawArgs: unknown, toolName?: string | null): ArgLine[] {
   let args: unknown = rawArgs;
   if (typeof args === "string") {
     try {
@@ -300,6 +331,10 @@ export function argLines(rawArgs: unknown): ArgLine[] {
     } else if (key === "labels" && Array.isArray(raw)) {
       const names = raw.map((x) => show(x)).filter((x): x is string => x !== null);
       value = names.length > 0 ? show(names.join(", ")) : null;
+    } else if (key === "due" || key === "planned") {
+      const text = show(raw);
+      if (raw === null && knownToolKey(toolName) === "update_task") value = "解除";
+      else value = text === null ? null : (taskDateText(text) ?? text);
     } else if (key === "wanted") {
       value = typeof raw === "boolean" ? shoppingListName(raw) : null;
     } else {

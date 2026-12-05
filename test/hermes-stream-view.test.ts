@@ -224,6 +224,22 @@ describe("道具の表示名", () => {
     assert.ok(argLines({ memo: "あ".repeat(200) })[0].value.endsWith("…"));
   });
 
+  it("タスクの期限・予定日（#1443）は件名の次に読める日付で出す", () => {
+    assert.deepEqual(argLines({ memo: "m", planned: "2026-12-08T06:00:00Z", due: "2026-12-31", title: "寄付する" }, "mcp_aide_create_task"), [
+      { label: "件名", value: "寄付する" },
+      { label: "期限", value: "2026年12月31日（木）" },
+      { label: "予定日", value: "2026年12月8日（火） 15:00" },
+      { label: "メモ", value: "m" },
+    ]);
+    // 時差の無い時刻は書かれたまま。読めない値は元の文字列
+    assert.equal(argLines({ due: "2026-12-06T10:00" })[0].value, "2026年12月6日（日） 10:00");
+    assert.equal(argLines({ due: "2026-02-30" })[0].value, "2026-02-30");
+    assert.equal(argLines({ due: "年内" })[0].value, "年内");
+    // null は更新なら「解除」、作成なら指定なし
+    assert.deepEqual(argLines({ due: null }, "mcp_aide_update_task"), [{ label: "期限", value: "解除" }]);
+    assert.deepEqual(argLines({ due: null, planned: null }, "create_task"), []);
+  });
+
   it("買い物リスト（#1258）の道具は表示名を持ち、結果カードに項目と変えなかった理由を出す", () => {
     assert.equal(toolLabel("mcp_aide_list_shopping_items"), "買い物リストの確認");
     assert.equal(toolLabel("mcp_aide_add_shopping_item"), "買い物リストに追加");
