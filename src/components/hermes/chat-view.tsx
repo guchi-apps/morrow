@@ -10,6 +10,7 @@ import { HEADER_ICON_BUTTON, useHeaderSlot, useHeaderStatusSlot } from "@/compon
 import { ChatComposer } from "@/components/hermes/chat-composer";
 import { ChatItemView, ThinkingChip } from "@/components/hermes/chat-items";
 import { ChatReviews } from "@/components/hermes/chat-reviews";
+import { ChatgptQuotaGauge } from "@/components/hermes/chatgpt-quota-gauge";
 import { useImageAttachments } from "@/components/hermes/image-attach";
 import { MAIL_PREPARING_LABEL, PendingSend, SENDING_LABEL } from "@/components/hermes/pending-send";
 import { ProposalCard } from "@/components/hermes/proposal-card";
@@ -996,6 +997,9 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           </span>,
           statusSlot,
         )}
+
+      {/* ChatGPTサブスクの残り枠（#1444）。「新しい会話」の左に並ぶ */}
+      <ChatgptQuotaGauge running={busy} />
 
       {headerSlot &&
         createPortal(

@@ -155,6 +155,8 @@ const SCHEMAS: Record<string, Schema> = {
   },
   get_weather: { props: {} },
   get_balances: { props: {} },
+  // #1444。引数なし・scope不要。2026-12-05に実物を呼んで確認（応答の実例は `test/chatgpt-quota.test.ts`）
+  get_service_quotas: { props: {} },
   list_subscriptions: {
     props: { includeEnded: { type: "boolean" }, includeHistory: { type: "boolean" }, name: { type: "string" } },
   },
@@ -437,9 +439,10 @@ describe("読み取りの呼び出し（引数は入力の範囲内）", () => {
     assertValid("list_events", { date: "2026-11-12", days: 1 });
     assertValid("list_events", { date: undefined, days: 1 });
   });
-  it("引数なしの道具（天気・残高）", () => {
+  it("引数なしの道具（天気・残高・残枠）", () => {
     assertValid("get_weather", {});
     assertValid("get_balances", {});
+    assertValid("get_service_quotas", {});
   });
 });
 
