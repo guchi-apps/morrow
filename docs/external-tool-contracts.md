@@ -125,3 +125,20 @@ CIから実AIDEを呼ぶにはトークンが要るので、自動化はしな�
 ## レビュー側（issue-deck）
 
 未確認範囲を「要確認」ではなく注記にとどめる／外部契約を固定して渡す、というレビューの仕様は `guchi-apps/issue-deck` の領分。Morrow側ではこのファイルとテストで根拠を置くところまでを担う。
+
+### AIDEのメールAPIの `Message-ID`（`rfcMessageId`。#1417・aide#967）
+
+**2026-12-05時点で aide#967 は未マージ**。実装中の差分（`src/api/mail.ts`・`gmail-inbox/message.ts`・`imap-inbox/client.ts`）を読んで確認した（実呼び出しではない）。`test/mail-linked.test.ts`「rfcMessageId の契約」が読み方を固定する。
+
+- `GET /api/mail/messages/<id>` の `message.rfcMessageId`: `Message-ID` ヘッダー（`<` `>` を含む。印字できるASCIIの998字以内）。無ければ `null`
+- 任意のクエリ `?rfcMessageId=<値>`: `<id>` で引けないとき同じアカウントのフォルダを探し直し、`message.id` に今のIDを返す。見つからなければ404 `not_found`。形の違う値は指定なしと同じ
+- 値はログに出さない。AIDEが未対応の間は応答に無く、クエリも無視されるので、Morrowは従来の取得として動く
+- aide#967がマージされたら、移したIMAPのメールを実際に引けることを確かめ、ここに確認日を書く
+
+## MorrowがYoteiFlowへ出す口（`GET /api/mail/linked`。#1417・yoteiflow#1843）
+
+`?owner=<利用者のメール>&kind=event|travel&targetId=<id>`・`Authorization: Bearer <共有トークン YOTEIFLOW_MAIL_LINKS_TOKEN>`。
+
+- 200: `{ ok: true, mails: [{ messageId（今のID）, status: "ok" | "not_found" | "error", subject, from, receivedAt（ISO8601） }] }`。`ok` 以外の行は `subject`・`from`・`receivedAt` が `null`。該当する利用者・紐づけが無ければ `mails: []`
+- 失敗: 400（指定が不正）・401（トークン不一致）・500・503（トークン未設定、または利用の許可を確かめられない）
+- 新しい順に最大10件を並列で取り、全体を15秒で打ち切る。1件の失敗はその行だけ `error`

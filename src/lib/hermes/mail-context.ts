@@ -73,8 +73,8 @@ export async function sessionsOfMail(userId: string, mailId: string): Promise<st
 }
 
 /** 会話で作った予定・タスクをメールへ紐づける（由来 `chat`）。 */
-export async function linkCreatedToMail(userId: string, mailId: string, target: LinkTarget): Promise<void> {
-  await addMailLink(userId, mailId, target, "chat");
+export async function linkCreatedToMail(user: MailUser, mailId: string, target: LinkTarget): Promise<void> {
+  await addMailLink(user, mailId, target, "chat");
 }
 
 export type MailHeader = { id: string; subject: string | null; from: string | null };

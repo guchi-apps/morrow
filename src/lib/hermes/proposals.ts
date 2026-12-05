@@ -187,7 +187,7 @@ async function linkMail(user: MailUser, values: ProposalArgs["values"]): Promise
   if (links.some((link) => link.kind === found.target.kind && link.targetId === found.target.targetId)) {
     return { kind: "duplicate", code: "alreadyLinked", targetId, reason: null };
   }
-  if (!(await addMailLink(user.id, query.messageId, found.target, "manual"))) return failed("紐づけを保存できませんでした。");
+  if (!(await addMailLink(user, query.messageId, found.target, "manual", mail.value.message.rfcMessageId))) return failed("紐づけを保存できませんでした。");
   return { kind: "done", code: "mailLinked", targetId, reason: null };
 }
 
