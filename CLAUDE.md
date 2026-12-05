@@ -381,6 +381,14 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 - **会話の一覧と再開（#1156）**: Morrowの `GET /api/hermes/sessions`（**`HermesSession` で自分のidを先に引く**〔新しい順100件。他の利用者・持ち主不明・Discordは載らない〕）→ ブリッジ `GET /sessions?ids=`（idごとに `/api/sessions/{id}` を読み、`source: morrow` の題名・最終更新・件数だけ。本文は返さない）→ `SessionList`（#1228から全画面の左メニューの上部。見えている間だけ取り、チャット画面が開いていれば `chat-link.ts` でその場で切り替え、他の画面からは `/chat?session=<id>` へ移る。チャット画面内の左の列・下シートは廃止）。選ぶと記憶のセッションidを差し替えて既存の履歴復元（#929）で続きから話せる。題名は最初の発言の先頭30字（`session-title.ts`）を `title` で送り、**利用者の発言が2・4・6…回目のターンの終わりに会話全体の要約（30字まで）へ付け直す**（#1347。`session-summary.ts`。ブリッジの `PUT /sessions/<id>/title`＝Hermes RESTのPATCH。題名はMorrowに保存しない。失敗は今の題名のまま。**ブリッジの更新が要る**。`docs/hermes-route.md`「会話の題名の要約」）。**ブリッジの更新が要る**（古いと404。#1175から、ブリッジの404 `not_found` は `bridge_outdated` として画面に「ブリッジの更新が必要」と出す。最終更新は `last_active` がnullの行もあるので `last_activity_at`・`ended_at` も見る）。**過去の会話の検索（`session_search`）はmorrow profileでの有効化が人の作業**（手順・実測項目は `docs/hermes-route.md`）。セッションの削除は対象外
 
+### ChatGPTサブスクの残り枠（#1444）
+
+チャットのヘッダー（「新しい会話」の左）に、ChatGPTの「5時間」「週間」の残り枠を4分の3円のゲージ2つで出す（`chatgpt-quota-gauge.tsx`。読み方はIssueDeckのヘッダーと同じで、塗り＝使った割合・目盛り＝時間の経過。残り35%以下で橙・15%以下で赤）。押すと内訳（スマホは下シート、md以上はヘッダーの下の枠）。
+
+- 値はAIDEの `get_service_quotas`（読み取り・scope不要。**ops-dashboardの集約**で数分遅れうる）を `GET /api/hermes/quota`（profileの持ち主だけ）がサーバーで引く（`src/lib/quota/`。成功2分・失敗1分のプロセス内の控え。保存しない）。応答の実例は `test/chatgpt-quota.test.ts`
+- **ChatGPTの枠が取れない・未接続は灰色の輪と「—」**（余裕があるように見せない。#214）。リセット時刻を過ぎた枠も古い値で塗らない
+- 取り直すのは開いたとき・ターンの終わり・アプリへ戻ったとき・5分ごと。Codex CLIから直接読む口は無い（下の「利用枠の残量はCodex CLIからは取れない」）
+
 ### 定期実行（#1363。`docs/hermes-route.md`「定期実行」）
 
 チャットで頼んだ定期実行は、確認カード（提案 `create_schedule`。AIDEは呼ばない）で `HermesSchedule` に登録し、15分ごとの `/api/briefing` からMorrowが新しい会話を始める。Hermes内蔵のcronは使わない。設定の「定期実行」（`/schedules`。profileの持ち主だけ・5件まで）で管理する。
@@ -686,8 +694,9 @@ issue-deckの共有トークンAPIから実行時に取る**（`src/lib/shared-t
   `inputTokens + cacheReadTokens + cacheWriteTokens`
 - **`src/lib/usage.ts` はサーバー専用。** Prismaを引き込むため、クライアントコンポーネントから
   importしない
-- **利用枠の残量は出せない。** `codex exec --json` にも `codex doctor --json` にも消費率は載らず、
-  非対話で取る口が無い（`codex-cli 0.151.0` / `0.152.1` で確認）。**Codex CLIを上げたときはここを見直す**
+- **利用枠の残量はCodex CLIからは取れない。** `codex exec --json` にも `codex doctor --json` にも消費率は載らず、
+  非対話で取る口が無い（`codex-cli 0.151.0` / `0.152.1` で確認）。**Codex CLIを上げたときはここを見直す**。
+  チャット画面のヘッダーでは、AIDEの `get_service_quotas`（ops-dashboardの集約）経由で出している（#1444。上の「ChatGPTサブスクの残り枠」）
 
 ### モデル画面の使用量グラフ（#945）
 
