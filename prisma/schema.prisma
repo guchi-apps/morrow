@@ -680,8 +680,10 @@ model MailArchiveLog {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   /// AIDEのメッセージID（最大320文字）。
-  messageId  String   @db.VarChar(320)
-  archivedAt DateTime @default(now())
+  messageId    String   @db.VarChar(320)
+  archivedAt   DateTime @default(now())
+  /// `Message-ID` ヘッダー（識別子だけ。#1451）。IMAPのアカウントはアーカイブでIDが変わるので、戻すときに探し直す手掛かり。
+  rfcMessageId String?  @db.VarChar(998)
 
   @@unique([userId, messageId])
   @@index([userId, archivedAt])

@@ -1,5 +1,5 @@
 import { createActionJobs } from "@/lib/mail/action-jobs";
-import { applyMailAction, type MailOutcome, type MailUser } from "@/lib/mail/aide-client";
+import { applyMailAction, getMailCached, type MailOutcome, type MailUser } from "@/lib/mail/aide-client";
 import { deleteAnalyses } from "@/lib/mail/analysis-store";
 import { forgetArchivedLog, recordArchived } from "@/lib/mail/archive-log";
 import type { MailAction, MailActionResult } from "@/lib/mail/contract";
@@ -38,8 +38,20 @@ async function perform(user: MailUser, input: MailActionInput): Promise<MailActi
       if (!read.ok) return { result: read, markedRead };
       markedRead = true;
     }
-    const result = await applyMailAction(user, { action: input.action, ids, labelId: input.labelId });
-    if (result.ok) await cleanUp(user.id, input.action, ids);
+    // アーカイブでIDが変わるアカウント（IMAP）があるので、送る前に `Message-ID` を控える（#1451）。1通目は事前照合の本文から取る
+    const rfcMessageIds = new Map<string, string | null>();
+    if (input.action === "archive") {
+      await Promise.all(
+        ids.slice(1).map(async (id) => {
+          const mail = await getMailCached(user, id).catch(() => null);
+          rfcMessageIds.set(id, mail?.ok ? mail.value.message.rfcMessageId : null);
+        }),
+      );
+    }
+    const result = await applyMailAction(user, { action: input.action, ids, labelId: input.labelId }, (probe) => {
+      if (ids[0]) rfcMessageIds.set(ids[0], probe.message.rfcMessageId);
+    });
+    if (result.ok) await cleanUp(user.id, input.action, ids, rfcMessageIds);
     return { result, markedRead };
   } catch (error) {
     console.error("[aide-bot] メールの操作に失敗した", error instanceof Error ? error.message : error);
@@ -48,7 +60,7 @@ async function perform(user: MailUser, input: MailActionInput): Promise<MailActi
 }
 
 /** 成功した操作の後始末。失敗しても操作の成功は返す（残りは一覧・定期の掃除が拾う）。 */
-async function cleanUp(userId: string, action: MailAction, ids: string[]) {
+async function cleanUp(userId: string, action: MailAction, ids: string[], rfcMessageIds: ReadonlyMap<string, string | null>) {
   const warn = (label: string) => (error: unknown) =>
     console.warn(`[aide-bot] ${label}に失敗した`, error instanceof Error ? error.message : error);
 
@@ -58,6 +70,6 @@ async function cleanUp(userId: string, action: MailAction, ids: string[]) {
     await deleteAnalyses(userId, ids).catch(warn("メールの分析の削除"));
   }
   // 最近のアーカイブ（#1122）。アーカイブは時刻を控え、受信トレイへ戻す・ゴミ箱へ移すと控えを消す
-  if (action === "archive") await recordArchived(userId, ids).catch(warn("アーカイブの控えの保存"));
+  if (action === "archive") await recordArchived(userId, ids, rfcMessageIds).catch(warn("アーカイブの控えの保存"));
   else if (action === "inbox" || action === "trash") await forgetArchivedLog(userId, ids).catch(warn("アーカイブの控えの削除"));
 }
