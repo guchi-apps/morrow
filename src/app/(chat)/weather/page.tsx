@@ -44,7 +44,7 @@ const temp = (value: number | null) => (value === null ? "—" : `${Math.round(v
 
 /**
  * 天気ページ（#695）。登録した地点（自宅は常に先頭）の一覧と地名検索、地点を選ぶとその日の0〜23時の
- * 気温・天気・降水確率・雨量。ダッシュボードの「時間と場所ごと」の地点名はここの詳細へ飛ぶ。
+ * 気温・天気・降水確率・雨量。
  *
  * 検索（`?q=`）は国土地理院の市町村の候補を並べるだけで、押すと詳細（登録していない地点も開ける）。登録は詳細のボタンから。
  * 日付は `?d=`（今日の前後 `DAY_RANGE` 日）。範囲外・読めない値は今日へ丸める。
@@ -130,7 +130,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
   const nowIndex = DAY_RANGE * 24 + Number(jstTimeLabel(now).slice(0, 2));
   // 日付のラベル。最上段に出す（天気・最高/最低は上部の DaySummaryPanel が出す。#1078）
   const dateBands = detail ? Object.fromEntries([...detail.byDate.keys()].map((day) => [day, dayLabel(day)])) : null;
-  // ダッシュボードの地点名から今日以外の日で開いたときは、その日の0時から見せる
+  // `?d=` で今日以外の日を指定して開いたときは、その日の0時から見せる
   const focusIndex = offset === 0 ? undefined : (days.indexOf(date) as number) * 24;
   const dayName = (day: string) => (day === today ? "今日" : day === addDays(today, 1) ? "明日" : day === addDays(today, -1) ? "昨日" : "");
   const summaries: Record<string, DaySummary> = {};
@@ -234,7 +234,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
               shouldAutoLocate(query) ? (
                 <AutoLocate date={offset === 0 ? undefined : date} />
               ) : (
-                <p className="text-[0.8125rem] text-muted">「登録した地点」から地点を選ぶと、その場所の0〜23時の天気が出ます。右上の🔍から市町村を探すことも、ダッシュボードの「時間と場所ごと」の地点名から開くこともできます。</p>
+                <p className="text-[0.8125rem] text-muted">「登録した地点」から地点を選ぶと、その場所の0〜23時の天気が出ます。右上の🔍から市町村を探すこともできます。</p>
               )
             ) : (
               <>

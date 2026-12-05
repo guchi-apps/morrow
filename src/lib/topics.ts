@@ -19,12 +19,12 @@ import { OTHER_CATEGORY_ID, type TopicCategory } from "@/lib/topic-categories";
  * 話題（#144）。**サーバー専用。**
  *
  * 秘書が雑談の話題として振れるように、ニュースをウェブ検索で仕入れて `Topic` に溜める。
- * ダッシュボードの「話題」にはここから新しい数件を出す。**出すときにモデルは呼ばない**——仕入れたときに一度だけ書かせた文を出す
+ * **出すときにモデルは呼ばない**——仕入れたときに一度だけ書かせた文を出す
  * だけなので、#93・#101の「黙っている間の費用は0円」はそのまま守られる。
  *
  * ## 仕入れの起点は手動ボタンと、定時のお知らせの直前（#362・#660）。専用のcronは足さない
 
-常駐の仕入れは持たない。画面（ダッシュボード・話題）を開いただけでは仕入れない（#660）。
+常駐の仕入れは持たない。画面を開いただけでは仕入れない（#660）。
 走るのは、話題画面の「最近の記事を取得する」ボタン（`refreshTopicsNow()`）と、定時のお知らせ・
 定時のお知らせの直前（`refreshTopicsForSchedule()`）だけ。
 
@@ -50,11 +50,8 @@ export const TOPIC_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
  */
 const TOPIC_RETRY_INTERVAL_MS = 15 * 60 * 1000;
 
-/** ダッシュボードに出す期間。これより古い記事は「最近の話題」ではない。 */
+/** 画面に出す期間。これより古い記事は「最近の話題」ではない。 */
 export const TOPIC_LIFETIME_MS = 24 * 60 * 60 * 1000;
-
-/** ダッシュボードの「話題」に出す件数。 */
-export const TOPIC_BUBBLE_LIMIT = 3;
 
 /**
  * 定時のお知らせ（#362）の前に仕入れるときの最小の間隔。前回の仕入れからこれだけあいていなければ、
@@ -85,17 +82,6 @@ const CODEX_TIMEOUT_MS = 150 * 1000;
  */
 type Attempt = { at: number; failed: boolean; running: boolean };
 const attempts = new Map<string, Attempt>();
-
-/** 吹き出しの輪へ渡す1件。 */
-export type TopicBubble = {
-  id: string;
-  /** 秘書が話題として振る一言。吹き出しに出るのはこれ。 */
-  lead: string;
-  title: string;
-  /** 出典。`safeNoticeUrl()` を通した値だけを載せる（`href` へそのまま入るため）。 */
-  url: string | null;
-  category: string;
-};
 
 /** 「話題」ページに並べる1件。 */
 export type TopicRow = {
@@ -146,8 +132,6 @@ export type TopicBoard = {
   byCategory: Record<string, TopicRow[]>;
   /** 重複としてまとめた記事の数（画面の注記に使う。「すべて」タブの分だけ）。 */
   mergedCount: number;
-  /** 吹き出しへ回している件数の上限。画面の注記に使う。 */
-  bubbleLimit: number;
   /** 期間（時間）。画面の注記に使う。 */
   lifetimeHours: number;
 };
@@ -208,30 +192,6 @@ async function recentTopics(userId: string, now: Date, take: number): Promise<To
   });
 }
 
-/**
- * 吹き出しの輪へ渡す話題。**例外を外へ出さない**（`resolveChatter()` と同じ理由）。
- *
- * 呼び出し元はお知らせを返すRoute Handlerで、話題が引けなかったせいでお知らせまで返らなく
- * なる方が重い。
- */
-export async function topicsForBubble(userId: string, now = new Date()): Promise<TopicBubble[]> {
-  try {
-    // 同じ出来事は1枠にまとめる（#362）。まとめる前に多めに引いてから上限へ切る。
-    const groups = groupDuplicateTopics(await recentTopics(userId, now, TOPIC_MERGE_FETCH)).slice(0, TOPIC_BUBBLE_LIMIT);
-    const topics = groups.map((group) => group.primary);
-    return topics.map((topic) => ({
-      id: topic.id,
-      lead: topic.lead,
-      title: topic.title,
-      url: safeNoticeUrl(topic.url),
-      category: topic.category,
-    }));
-  } catch (error) {
-    console.error("[aide-bot] 話題の取得に失敗した", error);
-    return [];
-  }
-}
-
 /** 「話題」ページに出す一式。 */
 export async function topicBoard(userId: string, now = new Date()): Promise<TopicBoard> {
   const [categories, topics, latest] = await Promise.all([
@@ -262,7 +222,6 @@ export async function topicBoard(userId: string, now = new Date()): Promise<Topi
     topics: groups.map(groupToRow),
     byCategory,
     mergedCount: topics.length - groups.length,
-    bubbleLimit: TOPIC_BUBBLE_LIMIT,
     lifetimeHours: TOPIC_LIFETIME_MS / (60 * 60 * 1000),
   };
 }

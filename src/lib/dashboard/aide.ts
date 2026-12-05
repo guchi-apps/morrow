@@ -4,7 +4,7 @@ import { parseWeatherLocation, type WeatherLocation } from "@/lib/dashboard/pars
 import { callToolJson, connectedServerFor, type ToolJson } from "@/lib/mcp/direct-call";
 
 /**
- * ダッシュボードの天気・予定をAIDEから取る（#573）。**モデルは通さない**（`direct-call.ts`）。
+ * 自宅の地点・予定をAIDEから取る（#573）。**モデルは通さない**（`direct-call.ts`）。
  *
  * - **プロセス内で短くキャッシュする**（成功5分・失敗1分）。自宅の地点は滅多に変わらず、
  *   予定もDaySpanを都度引くので、開くたびに叩き直す理由が薄い。PM2で1プロセスという前提は
@@ -28,17 +28,26 @@ export async function cached<T extends { status: string }>(key: string, load: ()
   const running = inFlight.get(key) as Promise<T> | undefined;
   if (running) return running;
 
-  const promise = load()
+  const promise: Promise<T> = load()
     .then((value) => {
       // 未接続はDBを見るだけで軽く、繋いだ直後に反映したいのでキャッシュしない。
-      if (value.status !== "unconnected") {
+      // 走っている間に `forgetCached()` された回の結果も覚えない
+      if (value.status !== "unconnected" && inFlight.get(key) === promise) {
         cache.set(key, { value, expiresAt: Date.now() + (value.status === "failed" ? FAILED_TTL_MS : OK_TTL_MS) });
       }
       return value;
     })
-    .finally(() => inFlight.delete(key));
+    .finally(() => {
+      if (inFlight.get(key) === promise) inFlight.delete(key);
+    });
   inFlight.set(key, promise);
   return promise;
+}
+
+/** 覚えた値を捨てる（書き込んだ直後に、次の読み出しで取り直させる）。 */
+export function forgetCached(key: string): void {
+  cache.delete(key);
+  inFlight.delete(key);
 }
 
 function failureDetail(error: unknown): string {
@@ -71,7 +80,7 @@ export function homeLocation(userId: string, now = new Date()): Promise<HomeLoca
   });
 }
 
-/** 予定は3日ぶんを1回で取り、今日の予定（`parseSchedule()` は1日目だけ読む）と行き先の雨（#586）で共有する。 */
+/** 予定は3日ぶんを1回で取る（チャットに添える今日の状態が今日・明日を読む。#1149）。 */
 const SCHEDULE_DAYS = 3;
 
 export type ScheduleSource =
@@ -92,7 +101,7 @@ export function scheduleSource(userId: string, now = new Date(), offset = 0): Pr
       const args = offset === 0 ? { days: SCHEDULE_DAYS } : { days: 1, offsetDays: offset };
       return { status: "ok", json: await callToolJson(server, "list_events", args) };
     } catch (error) {
-      console.error("[aide-bot] ダッシュボードの予定を取得できなかった", error);
+      console.error("[aide-bot] 予定を取得できなかった", error);
       return { status: "failed", detail: failureDetail(error) };
     }
   });

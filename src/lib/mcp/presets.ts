@@ -142,6 +142,7 @@ export const MCP_PRESETS: McpPreset[] = [
       "commit_salary",
       // #1211。追跡番号を既存タスクのメモへ書き足す（`TASK_MEMO_WRITE_TOOLS`）。メール画面で押したときだけ。
       "update_task",
+      "complete_task",
       // #1258。買い物リストの追加と購入済み。Hermesがmorrow profileの許可リストで呼ぶだけで、Morrowのサーバーは呼ばない
       // （そのためOAuthのscope `shopping:*` も求めない）。
       "add_shopping_item",

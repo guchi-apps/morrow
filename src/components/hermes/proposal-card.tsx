@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { PENDING_REVIEWED_EVENT } from "@/components/chat/memory-pending-badge";
 import { boxClass, ChoiceSelect, DateInput, NumberInput, RemoteSelect, WeekdayInput } from "@/components/hermes/field-inputs";
 import { RepoSelect } from "@/components/hermes/repo-select";
 import { controlFor, isFoldedField, normalizeNumberInput, optionLabel } from "@/lib/hermes/field-input-core";
@@ -169,6 +170,8 @@ export function ProposalCard({ proposal, onChange }: Props) {
       setError("通信できませんでした。結果が分からないので、画面を開き直して状態を確かめてください。");
     } finally {
       setBusy(false);
+      // 「確認待ち」の件数バッジを取り直す（#1421）
+      window.dispatchEvent(new Event(PENDING_REVIEWED_EVENT));
     }
   }
 

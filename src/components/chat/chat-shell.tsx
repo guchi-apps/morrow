@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { ConversationRail } from "./conversation-rail";
 import { MobileTabBar } from "./mobile-tab-bar";
+import { usePendingCount } from "./use-pending-count";
 import { useSwipeDrawer } from "./use-swipe-drawer";
 import { useVisualViewportFit } from "./use-visual-viewport";
 
@@ -67,6 +68,7 @@ export function ChatShell({
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
   useVisualViewportFit();
+  const pendingCount = usePendingCount();
   const isWide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => false);
   // 右スワイプで開き、左スワイプで閉じる（#1245。干渉する場所は `swipe-drawer-rule.ts` で除く）。触っている間だけ指に追従する開き具合が入る。
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -81,7 +83,7 @@ export function ChatShell({
   const closeRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
 
-  // トップ（`/`）は今日のダッシュボード（#573）。
+  // トップ（`/`）は確認待ち（#1421）。
   const isDashboard = pathname === "/";
   // 一般・モデル・スキル・記憶は「設定」1つにまとめる（#1244）。
   const isSettings = isSettingsPath(pathname);
@@ -90,7 +92,7 @@ export function ChatShell({
   const isWeather = pathname === "/weather";
   const isChat = pathname === "/chat";
   const heading = isDashboard
-    ? "ホーム"
+    ? "確認待ち"
     : isSettings
       ? "設定"
       : isTopics
@@ -147,6 +149,7 @@ export function ChatShell({
           isMailActive={isMail}
           isWeatherActive={isWeather}
           isChatActive={isChat}
+          pendingCount={pendingCount}
           pendingProposalCount={pendingProposalCount}
           topicCount={topicCount}
           userLabel={userLabel}
@@ -190,7 +193,8 @@ export function ChatShell({
           isMailActive={isMail}
           isWeatherActive={isWeather}
           isChatActive={isChat}
-          pendingProposalCount={pendingProposalCount}
+          pendingCount={pendingCount}
+              pendingProposalCount={pendingProposalCount}
               topicCount={topicCount}
               userLabel={userLabel}
               showHermesProfile={showHermesProfile}
@@ -247,6 +251,7 @@ export function ChatShell({
           isChatActive={isChat}
           isMailActive={isMail}
           isTopicsActive={isTopics}
+          pendingCount={pendingCount}
           pendingProposalCount={pendingProposalCount}
           topicCount={topicCount}
           mailBadgeSlot={mailBadgeSlot}

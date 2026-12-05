@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, Mail, MessageSquare, Newspaper, Sun } from "lucide-react";
+import { ListChecks, Mail, MessageSquare, Newspaper, Sun } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
@@ -13,6 +13,8 @@ type Props = {
   isChatActive: boolean;
   isMailActive: boolean;
   isTopicsActive: boolean;
+  /** 「確認待ち」の画面の件数（#1421）。 */
+  pendingCount: number;
   /** Hermesの確認待ちの件数（#794）。 */
   pendingProposalCount: number;
   /** 溜まっているニュースの件数（#144）。 */
@@ -24,7 +26,7 @@ type Props = {
 const BADGE_POSITION = "absolute left-[calc(50%+4px)] top-1";
 
 /**
- * スマホ（lg未満）の下部固定ナビ（#916）。ホーム・天気・チャット・メール・ニュースの5つ。
+ * スマホ（lg未満）の下部固定ナビ（#916）。確認待ち・天気・チャット・メール・ニュースの5つ。
  * 背面がぼけて透けるピル型のバーで、選んでいる項目は丸いハイライトで示す。
  * lg以上は左の帯（`ConversationRail`）があるので出さない。設定（モデルなどを含む）は従来どおりドロワーから。
  *
@@ -37,12 +39,19 @@ export function MobileTabBar({
   isChatActive,
   isMailActive,
   isTopicsActive,
+  pendingCount,
   pendingProposalCount,
   topicCount,
   mailBadgeSlot,
 }: Props) {
   const tabs = [
-    { href: "/", label: "ホーム", Icon: LayoutDashboard, active: isDashboardActive, badge: null },
+    {
+      href: "/",
+      label: "確認待ち",
+      Icon: ListChecks,
+      active: isDashboardActive,
+      badge: <MenuBadge count={pendingCount} label={`確認待ち${pendingCount}件`} className={BADGE_POSITION} />,
+    },
     { href: "/weather", label: "天気", Icon: Sun, active: isWeatherActive, badge: null },
     {
       href: "/chat",
@@ -52,7 +61,7 @@ export function MobileTabBar({
       badge: (
         <MenuBadge
           count={pendingProposalCount}
-          label={`確認待ち${pendingProposalCount}件`}
+          label={`承認待ちの提案${pendingProposalCount}件`}
           className={BADGE_POSITION}
         />
       ),
