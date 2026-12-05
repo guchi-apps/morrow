@@ -6,16 +6,18 @@ import type { ReceiptState } from "@/lib/mail/flow-record-core";
 import type { Suggestion } from "@/lib/mail/suggest-core";
 import { differingInvoiceAmount, registeredSummary } from "@/lib/mail/subscription-match-view";
 import type { SubscriptionMatch } from "@/lib/mail/subscription-match-core";
-import { linkTargetLabel } from "@/lib/mail/link-core";
+import type { MailLinkRef } from "@/lib/mail/flow-group";
+import { LINK_KIND_META, linkTargetLabel } from "@/lib/mail/link-core";
 import { CARRIER_LABELS } from "@/lib/mail/tracking-link";
 import { cn } from "@/lib/utils";
 
 /** 提案の1行（#766）。押すとハーフモーダルが開く。分析と指示の返事（#784）の両方で使う。型だけをimportする。 */
-export function FlowRowButton({ card, recommended, registered, receipt = null, match, onOpen }: { card: Suggestion; recommended: boolean; registered: boolean; receipt?: ReceiptState | null; match?: SubscriptionMatch; onOpen: () => void }) {
+export function FlowRowButton({ card, recommended, registered, receipt = null, match, linked = null, onOpen }: { card: Suggestion; recommended: boolean; registered: boolean; receipt?: ReceiptState | null; match?: SubscriptionMatch; /** この「予定にする」に当たる紐づけ済みの予定・移動（#1411） */ linked?: MailLinkRef | null; onOpen: () => void }) {
   const meta = KIND_META[card.kind];
   const found = match?.status === "matched" ? match.matches : null;
   // Asset Managerに同じ項目（サブスク・家計簿の定期払い。#884・#896）があれば、読み取った値より登録内容を出す
-  const preview = found?.length === 1 ? registeredSummary(found[0]) : cardPreview(card);
+  const preview = linked ? `紐づけ済み: ${linkTargetLabel(linked)}` : found?.length === 1 ? registeredSummary(found[0]) : cardPreview(card);
+  const title = card.kind === "link" ? `既存の${LINK_KIND_META[card.fields.kind].label}に紐づける` : meta.title;
   const invoice = found?.length === 1 ? differingInvoiceAmount(card, found[0]) : null;
   return (
     <button
@@ -32,7 +34,7 @@ export function FlowRowButton({ card, recommended, registered, receipt = null, m
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-1.5 font-bold">
-          {meta.title}
+          {title}
           {recommended && <span className="rounded-full bg-accent px-2 py-0.5 text-[0.625rem] font-bold text-accent-foreground">おすすめ</span>}
           {registered && <span className="rounded-full bg-fair-surface px-2 py-0.5 text-[0.625rem] font-bold text-fair">{card.kind === "link" ? "紐づけ済み" : card.kind === "tracking" ? "タスクに追加済み" : "登録済み"}</span>}
           {found && (

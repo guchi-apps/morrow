@@ -4,7 +4,9 @@ import type { ConnectedServer } from "@/lib/mcp/connections";
 import { MISSING_SCOPE_REASON } from "@/lib/mcp/tool-error";
 
 import {
+  CANDIDATE_WINDOW,
   parseEventCandidates,
+  parseTravelCandidates,
   findScheduleTarget,
   findTaskTarget,
   mergeTaskCandidates,
@@ -91,7 +93,7 @@ export async function eventCandidates(userId: string): Promise<CandidateResult> 
   const server = await connectedServerFor(userId, "aide");
   if (!server) return { ok: false, kind: "unconfigured", message: "AIDEが接続されていません。設定の接続から繋いでください。" };
   try {
-    const json = await callToolJson(server, "list_events", { offsetDays: -7, days: 14 });
+    const json = await callToolJson(server, "list_events", { ...CANDIDATE_WINDOW });
     if (json.configured === false || json.complete === false) {
       return { ok: false, kind: "failed", message: "予定を取得できませんでした（一部が読めません）。時間をおいて試してください。" };
     }
@@ -99,6 +101,23 @@ export async function eventCandidates(userId: string): Promise<CandidateResult> 
   } catch (error) {
     console.error("[aide-bot] 紐づけ候補（予定）の取得に失敗した", error instanceof Error ? error.message : error);
     return { ok: false, kind: "failed", message: failureMessage(error, "予定を取得できませんでした。時間をおいて試してください。") };
+  }
+}
+
+/**
+ * AIの分析に渡す予定・移動の候補（#1411）。`date` を省くと既定の期間、渡すとその1日。
+ * 取れなかった・一部しか読めない回は null（「無い」と混ぜない）。
+ */
+export async function scheduleCandidates(userId: string, date?: string): Promise<LinkCandidate[] | null> {
+  const server = await connectedServerFor(userId, "aide");
+  if (!server) return null;
+  try {
+    const json = await callToolJson(server, "list_events", date ? { date, days: 1 } : { ...CANDIDATE_WINDOW });
+    if (json.configured === false || json.complete === false) return null;
+    return [...parseTravelCandidates(json), ...parseEventCandidates(json)];
+  } catch (error) {
+    console.error("[aide-bot] 紐づけ候補（予定・移動）の取得に失敗した", error instanceof Error ? error.message : error);
+    return null;
   }
 }
 

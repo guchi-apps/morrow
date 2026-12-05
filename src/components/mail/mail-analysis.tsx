@@ -7,7 +7,7 @@ import { MailChat } from "@/components/mail/mail-chat";
 import { useTypewriter } from "@/components/mail/typewriter";
 import { useFlowCards, type FlowRow } from "@/components/mail/use-flow-cards";
 import { ANALYZE_RETRY_MS, shouldRetryAnalysis } from "@/lib/mail/analyze-retry";
-import { isRegisteredByRecord, recommendedIndex } from "@/lib/mail/flow-group";
+import { isRegisteredByRecord, linkedScheduleFor, recommendedIndex, type MailLinkRef } from "@/lib/mail/flow-group";
 import { TYPEWRITER_MAX_MS, elapsedLabel, splitVisible } from "@/lib/mail/typewriter-core";
 import type { ReceiptState } from "@/lib/mail/flow-record-core";
 import type { AnalyzedMail as Analysis } from "@/lib/mail/analyze-core";
@@ -29,7 +29,7 @@ export function MailAnalysis({
   registeredKinds,
   registeredKeys = [],
   receiptState = null,
-  linkedKeys = [],
+  links = [],
   chatEnabled = false,
   header,
 }: {
@@ -37,7 +37,8 @@ export function MailAnalysis({
   registeredKinds: string[];
   registeredKeys?: string[];
   receiptState?: ReceiptState | null;
-  linkedKeys?: string[];
+  /** このメールに紐づけ済みの予定・移動・タスク（#1029・#1411） */
+  links?: MailLinkRef[];
   /** Hermesのチャットで頼む入口を出すか（profileの持ち主だけ。#1284） */
   chatEnabled?: boolean;
   /** チャットへ移る間に出す添付カードの中身（#1356） */
@@ -50,6 +51,8 @@ export function MailAnalysis({
   /** 新しく作られた結果だけ文字送りする（記憶から返った結果は即表示。#838）。`runId` は結果ごとの鍵。 */
   const [animate, setAnimate] = useState(false);
   const [runId, setRunId] = useState(0);
+  /** 保存した分析を出しているか（あとから作った予定・移動が候補に入っていないことを案内する。#1411） */
+  const [stored, setStored] = useState(false);
   const [rowIds, setRowIds] = useState<string[]>([]);
   const [balance, setBalance] = useState<BalanceCheck | null>(null);
   const [balanceBusy, setBalanceBusy] = useState(false);
@@ -60,7 +63,7 @@ export function MailAnalysis({
   const [cardError, setCardError] = useState<string | null>(null);
   /** 電気・ガスの請求のクラシオへの反映の状態（#1100） */
   const [utilityBill, setUtilityBill] = useState<UtilityBillState | null>(null);
-  const flow = useFlowCards(id);
+  const flow = useFlowCards(id, links);
   // 同じ種類の行が複数あるかで、登録済みの見分け方を変える（#1051。`isRegisteredByRecord()`）
   const cards = rowIds.flatMap((rowId) => (flow.rows[rowId] ? [flow.rows[rowId].card] : []));
   const { replace } = flow;
@@ -122,6 +125,7 @@ export function MailAnalysis({
       setResult({ summary, suggest, withdrawal, utilityBill: billBody, links });
       setUtilityBill(billState ?? null);
       setAnimate(!outcome.value.cached);
+      setStored(outcome.value.cached);
       setRunId((n) => n + 1);
       showBalance(check);
       setCard(cardCheck ?? null);
@@ -170,6 +174,17 @@ export function MailAnalysis({
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [start]);
 
+  const reanalyze = () => {
+    setLoading(true);
+    setError(null);
+    start(true);
+  };
+  const registeredOf = (card: FlowRow["card"]) =>
+    card.kind === "link"
+      ? links.some((l) => l.kind === card.fields.kind && l.targetId === card.fields.targetId)
+      : linkedScheduleFor(card, cards, links) !== null || isRegisteredByRecord(card, cards, registeredKinds, registeredKeys);
+  const staleEvent = stored && cards.some((card) => card.kind === "event" && !registeredOf(card));
+
   return (
     <section aria-label="AIの分析" aria-busy={loading} className="flat-sec flex flex-col gap-2 text-xs leading-relaxed">
       <div className="flex items-center justify-between gap-2">
@@ -186,11 +201,7 @@ export function MailAnalysis({
         {!loading && (
           <button
             type="button"
-            onClick={() => {
-              setLoading(true);
-              setError(null);
-              start(true);
-            }}
+            onClick={reanalyze}
             className="shrink-0 rounded-[9px] border border-border bg-background px-2.5 py-1 text-[0.6875rem] font-bold transition-colors hover:bg-rail-active"
           >
             ↻ 分析し直す
@@ -247,6 +258,14 @@ export function MailAnalysis({
 
           <div className={`border-t border-border pt-2 ${animate ? "analysis-reveal" : ""}`} style={animate ? ({ "--reveal-delay": `${TYPEWRITER_MAX_MS}ms` } as React.CSSProperties) : undefined}>
             <p className="mb-1.5 text-[0.6875rem] text-muted">おすすめの処理</p>
+            {staleEvent && (
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border px-2.5 py-2 text-[0.6875rem] text-muted">
+                <span>保存した分析です。あとから作った予定・移動は、分析し直すと紐づけの候補に出ます。</span>
+                <button type="button" onClick={reanalyze} className="shrink-0 rounded-[9px] border border-border bg-background px-2.5 py-1 font-bold text-foreground transition-colors hover:bg-rail-active">
+                  ↻ 分析し直す
+                </button>
+              </div>
+            )}
             {rowIds.length === 0 ? (
               <p className="text-muted">このメールには、とくに必要な処理は見つかりませんでした。</p>
             ) : (
@@ -254,11 +273,7 @@ export function MailAnalysis({
                 key={runId}
                 rowIds={rowIds}
                 flow={flow}
-                registeredOf={(row) =>
-                  row.card.kind === "link"
-                    ? linkedKeys.includes(`${row.card.fields.kind}:${row.card.fields.targetId}`)
-                    : isRegisteredByRecord(row.card, cards, registeredKinds, registeredKeys)
-                }
+                registeredOf={(row) => registeredOf(row.card)}
                 receiptOf={(row) => (row.card.kind === "payment" ? receiptState : null)}
               />
             )}

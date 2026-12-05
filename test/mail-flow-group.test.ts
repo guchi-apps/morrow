@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { bulkResultText, groupHeading, isBulkKind, isRegisteredByRecord, recommendedIndex } from "@/lib/mail/flow-group";
+import { bulkResultText, groupHeading, isBulkKind, isRegisteredByRecord, linkedScheduleFor, recommendedIndex } from "@/lib/mail/flow-group";
 import { registeredKeyOf, summarizeSuggestion } from "@/lib/mail/flow-summary";
 import { normalizeSuggestion, type Suggestion } from "@/lib/mail/suggest-core";
 
@@ -46,5 +46,26 @@ describe("提案をまとめて出す（#1051）", () => {
     assert.deepEqual(bulkResultText([{ kind: "task", ok: true }, { kind: "task", ok: true }, { kind: "event", ok: true }]), { text: "3件を登録しました（タスク2・予定1）。", error: false });
     assert.deepEqual(bulkResultText([{ kind: "task", ok: true }, { kind: "event", ok: false }]), { text: "2件中1件を登録しました（タスク1）。1件は登録できませんでした。", error: true });
     assert.equal(bulkResultText([{ kind: "task", ok: false }]).error, true);
+  });
+});
+
+describe("紐づけ済みの予定・移動と「予定にする」（#1411）", () => {
+  const event = (title: string, date: string | null) => normalizeSuggestion("event", { title, date })!;
+  const travel = { kind: "travel" as const, targetId: "tr1", title: "高槻駅 → 東京駅", dateText: "2026-12-15" };
+
+  it("同じ日の紐づけ済みに当てる（タスクと別の日は当てない）", () => {
+    const card = event("新幹線 京都→東京", "2026-12-15");
+    assert.equal(linkedScheduleFor(card, [card], [travel]), travel);
+    assert.equal(linkedScheduleFor(card, [card], [{ ...travel, kind: "task" }]), null);
+    assert.equal(linkedScheduleFor(event("x", "2026-12-16"), [card], [travel]), null);
+    assert.equal(linkedScheduleFor(event("x", null), [card], [travel]), null);
+  });
+
+  it("同じ日の「予定にする」が複数なら題名が一致するものだけ", () => {
+    const a = event("開場", "2026-12-15");
+    const b = event("懇親会", "2026-12-15");
+    const link = { ...travel, kind: "event" as const, title: "懇親会" };
+    assert.equal(linkedScheduleFor(a, [a, b], [link]), null);
+    assert.equal(linkedScheduleFor(b, [a, b], [link]), link);
   });
 });

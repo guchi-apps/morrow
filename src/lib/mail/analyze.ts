@@ -8,9 +8,9 @@ import { acquireMailCodex, currentMailCodex, someoneWaitsForMailCodex } from "@/
 import { analysisCacheKey, buildAnalyzePrompt, freshValue, parseAnalyzeReply, putCache, sanitizeImportantLinks, sanitizeLinkSuggestions, type AnalyzedMail, type CacheEntry, type MailAnalysis } from "@/lib/mail/analyze-core";
 import { mailLinkCandidates, resolveLinkPicks } from "@/lib/mail/body-links";
 import type { MailDetail, MailFailureKind } from "@/lib/mail/contract";
-import { eventCandidates, linksForMessage, taskCandidates } from "@/lib/mail/link";
-import { linkKey, type LinkCandidate } from "@/lib/mail/link-core";
-import { plainBody, withReceivedDate } from "@/lib/mail/suggest-core";
+import { linksForMessage, scheduleCandidates, taskCandidates } from "@/lib/mail/link";
+import { linkKey, mailDatesOf, type LinkCandidate } from "@/lib/mail/link-core";
+import { BODY_LIMIT, plainBody, withReceivedDate } from "@/lib/mail/suggest-core";
 import { syncUtilityBill } from "@/lib/mail/utility-bill";
 import { checkCardWithdrawal, checkWithdrawal, confirmCardWithdrawal, type CardConfirmOutcome } from "@/lib/mail/withdrawal";
 import type { BalanceCheck, CardCheck } from "@/lib/mail/withdrawal-core";
@@ -78,14 +78,23 @@ function present(analysis: MailAnalysis, message: MailDetail): AnalyzedMail {
 }
 
 /**
- * 紐づけの候補（#1029）: 未完了のタスクと前後の予定（紐づけ画面の候補と同じ取り方）のうち、このメールにまだ紐づけていないもの。
- * 取れなかった・未接続のときは空（分析は従来どおり進める）。
+ * 紐づけの候補（#1029・#1411）: 本文に書かれた日の予定・移動、未完了のタスク、前後の予定・移動のうち、このメールにまだ紐づけていないもの。
+ * 本文の日の分を先に並べる（プロンプトに載せる件数の上限で落とさないため）。取れなかった・未接続の分は空（分析は従来どおり進める）。
  */
-async function linkCandidatesFor(userId: string, messageId: string): Promise<LinkCandidate[]> {
+async function linkCandidatesFor(userId: string, messageId: string, dates: string[], fresh: boolean): Promise<LinkCandidate[]> {
   try {
-    const [all, links] = await Promise.all([sharedCandidates(userId), linksForMessage(userId, messageId)]);
-    const linked = new Set(links.map((l) => linkKey(l.kind, l.targetId)));
-    return all.filter((c) => !linked.has(linkKey(c.kind, c.targetId)));
+    const [dated, shared, links] = await Promise.all([
+      Promise.all(dates.map((date) => scheduleCandidates(userId, date))),
+      sharedCandidates(userId, fresh),
+      linksForMessage(userId, messageId),
+    ]);
+    const seen = new Set(links.map((l) => linkKey(l.kind, l.targetId)));
+    return [...dated.flatMap((items) => items ?? []), ...shared].filter((c) => {
+      const key = linkKey(c.kind, c.targetId);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   } catch {
     return [];
   }
@@ -95,12 +104,13 @@ async function linkCandidatesFor(userId: string, messageId: string): Promise<Lin
 const CANDIDATE_TTL_MS = 30_000;
 const candidateCache = new Map<string, { at: number; promise: Promise<{ items: LinkCandidate[]; complete: boolean }> }>();
 
-async function sharedCandidates(userId: string): Promise<LinkCandidate[]> {
+/** `fresh`（分析し直し）は覚えた候補を使わない（作ったばかりの予定を拾うため）。 */
+async function sharedCandidates(userId: string, fresh: boolean): Promise<LinkCandidate[]> {
   const now = Date.now();
   let entry = candidateCache.get(userId);
-  if (!entry || now - entry.at >= CANDIDATE_TTL_MS) {
-    const promise = Promise.all([taskCandidates(userId), eventCandidates(userId)])
-      .then(([tasks, events]) => ({ items: [...(tasks.ok ? tasks.items : []), ...(events.ok ? events.items : [])], complete: tasks.ok && events.ok }))
+  if (fresh || !entry || now - entry.at >= CANDIDATE_TTL_MS) {
+    const promise = Promise.all([taskCandidates(userId), scheduleCandidates(userId)])
+      .then(([tasks, schedule]) => ({ items: [...(tasks.ok ? tasks.items : []), ...(schedule ?? [])], complete: tasks.ok && schedule !== null }))
       .catch(() => ({ items: [] as LinkCandidate[], complete: false }));
     entry = { at: now, promise };
     candidateCache.set(userId, entry);
@@ -131,7 +141,9 @@ async function run(user: MailUser, messageId: string, key: string, refresh: bool
     const { message } = mail.value;
     const now = new Date();
     const startedAt = now.getTime();
-    const candidates = await linkCandidatesFor(user.id, messageId);
+    const body = plainBody(message.text, message.html);
+    const dates = mailDatesOf(`${message.subject}\n${body.slice(0, BODY_LIMIT)}`, jstDayKey(now));
+    const candidates = await linkCandidatesFor(user.id, messageId, dates, refresh);
     const links = mailLinkCandidates(message.html, message.text);
     const result = await runLlmRecorded({
       userId: user.id,
@@ -141,7 +153,7 @@ async function run(user: MailUser, messageId: string, key: string, refresh: bool
       prompt: buildAnalyzePrompt({
         from: message.from,
         subject: message.subject,
-        body: plainBody(message.text, message.html),
+        body,
         receivedDate: message.receivedAt ? jstDayKey(new Date(message.receivedAt)) : null,
         today: jstDayKey(now),
         candidates,

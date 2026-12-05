@@ -46,6 +46,7 @@ export function FlowRowList({
       registered={registered}
       receipt={outcome?.receipt ?? receiptOf?.(row) ?? null}
       match={flow.matches[rowId]}
+      linked={flow.linkedOf(rowId)}
       onOpen={() => flow.setOpen(rowId)}
     />
   );
