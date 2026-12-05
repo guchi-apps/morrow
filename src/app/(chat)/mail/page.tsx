@@ -13,9 +13,10 @@ import { MailSearch } from "@/components/mail/mail-search";
 import { MAIL_LIST_STICKY_CLASS } from "@/components/mail/mail-skeleton";
 import { getCurrentUser } from "@/lib/auth-user";
 import { jstDayKey, jstTimeLabel } from "@/lib/day-key";
-import { getMail, listMailForPage, prefetchMailBodies } from "@/lib/mail/aide-client";
-import { recentArchived } from "@/lib/mail/archive-log";
-import { groupArchiveByDay } from "@/lib/mail/archive-log-core";
+import { getMail, getMailCached, listMailForPage, prefetchMailBodies } from "@/lib/mail/aide-client";
+import { forgetArchivedLog, recentArchived } from "@/lib/mail/archive-log";
+import { groupArchiveByDay, resolveArchivedRow } from "@/lib/mail/archive-log-core";
+import { rekeyMessageId } from "@/lib/mail/rekey";
 import {
   MAIL_FAILURE_MESSAGES,
   MAIL_PAGE_VIEWS,
@@ -245,15 +246,29 @@ export default async function MailPage({ searchParams }: Props) {
 
 const archivedTime = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" });
 
-/** 最近のアーカイブ（#1122）の行を作る。控えは新しい順で、件名・差出人は1通ずつAIDEから取る（取れなかった行は件名なしで残す）。 */
+/**
+ * 最近のアーカイブ（#1122）の行を作る。控えは新しい順で、件名・差出人は1通ずつAIDEから取る（取れなかった行は件名なしで残す）。
+ * 本文は短期キャッシュ（`getMailCached()`。持ち主は返すたびに照合）から取る——戻すたびの取り直しで30通を引き直さない（#1451）。
+ * IMAPのアカウントはアーカイブでIDが変わるので、IDで引けなければ控えた `Message-ID` で探し直し、控えを今のIDへ付け替える。
+ * もう受信トレイにあるメールは出さず、控えを消す。
+ */
 async function archivedGroupsFor(user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>, now: Date): Promise<ArchivedGroup[]> {
   const entries = await recentArchived(user.id, now).catch(() => []);
   const loaded = await Promise.all(
     entries.map(async (entry) => {
-      const mail = await getMail(user, entry.messageId).catch(() => null);
+      let mail = await getMailCached(user, entry.messageId).catch(() => null);
+      if (mail && !mail.ok && mail.kind === "not_found" && entry.rfcMessageId) {
+        mail = await getMail(user, entry.messageId, { rfcMessageId: entry.rfcMessageId }).catch(() => null);
+      }
       const summary = mail && mail.ok ? mail.value.message : null;
+      const resolved = resolveArchivedRow(entry, summary ? { id: summary.id, labelIds: summary.labelIds } : null);
+      if (resolved.kind === "back") {
+        after(() => forgetArchivedLog(user.id, [entry.messageId]).catch(() => undefined));
+        return null;
+      }
+      if (resolved.movedFrom) await rekeyMessageId(user.id, resolved.movedFrom, resolved.id);
       return {
-        id: entry.messageId,
+        id: resolved.id,
         archivedAt: entry.archivedAt,
         timeLabel: archivedTime.format(new Date(entry.archivedAt)),
         from: summary?.from ?? null,
@@ -261,5 +276,8 @@ async function archivedGroupsFor(user: NonNullable<Awaited<ReturnType<typeof get
       };
     }),
   );
-  return groupArchiveByDay(loaded, now);
+  return groupArchiveByDay(
+    loaded.filter((row) => row !== null),
+    now,
+  );
 }

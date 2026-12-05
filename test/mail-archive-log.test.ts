@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { ARCHIVE_LOG_DAYS, archiveCutoff, archiveDayLabel, groupArchiveByDay } from "../src/lib/mail/archive-log-core.ts";
+import { ARCHIVE_LOG_DAYS, archiveCutoff, archiveDayLabel, groupArchiveByDay, resolveArchivedRow } from "../src/lib/mail/archive-log-core.ts";
 
 // 日本時間 2026-11-23 15:00（= UTC 06:00）
 const NOW = new Date("2026-11-23T06:00:00Z");
@@ -52,5 +52,27 @@ describe("最近のアーカイブ（#1122）", () => {
 
   it("空でも落ちない", () => {
     assert.deepEqual(groupArchiveByDay([], NOW), []);
+  });
+});
+
+describe("控えの行の扱い（#1451）", () => {
+  it("引けなかった行は控えのIDのまま出す（戻すボタンは残す）", () => {
+    assert.deepEqual(resolveArchivedRow({ messageId: "sub~a.1.5" }, null), { kind: "row", id: "sub~a.1.5", movedFrom: null });
+  });
+
+  it("受信トレイにあるメールは出さない（Gmailで直接戻した・戻した直後）", () => {
+    assert.deepEqual(resolveArchivedRow({ messageId: "main~x" }, { id: "main~x", labelIds: ["INBOX", "UNREAD"] }), { kind: "back" });
+  });
+
+  it("アーカイブ済みでIDが同じ（Gmail）ならそのまま", () => {
+    assert.deepEqual(resolveArchivedRow({ messageId: "main~x" }, { id: "main~x", labelIds: [] }), { kind: "row", id: "main~x", movedFrom: null });
+  });
+
+  it("IMAPでフォルダを移してIDが変わったら、今のIDで出して古いIDを付け替える", () => {
+    assert.deepEqual(resolveArchivedRow({ messageId: "sub~SU5CT1g.1.5" }, { id: "sub~QWxs.9.42", labelIds: [] }), {
+      kind: "row",
+      id: "sub~QWxs.9.42",
+      movedFrom: "sub~SU5CT1g.1.5",
+    });
   });
 });
