@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { activeWarnings, findMunicipalArea } from "../src/lib/weather/warning-core.ts";
+
+// 形は2026-12-05の気象庁の実物（area.json・warning/data/r8/270000.json）から写した。氾濫の行は発表が無く、画面のコードから読んだ形。
+const area = {
+  class20s: {
+    "2720700": { name: "高槻市", parent: "270011" },
+    "0120601": { name: "釧路市釧路", parent: "014011" },
+    "0120602": { name: "釧路市阿寒", parent: "014011" },
+    "1410011": { name: "横浜市北部", parent: "140011" },
+    "1410012": { name: "横浜市南部", parent: "140011" },
+  },
+  class15s: { "270011": { parent: "270000" }, "014011": { parent: "014020" }, "140011": { parent: "140010" } },
+  class10s: { "270000": { parent: "270000" }, "014020": { parent: "014100" }, "140010": { parent: "140000" } },
+};
+const report = (reportDatetime: string, class20Items: unknown[]) => ({ reportDatetime, warning: { class10Items: [], class20Items } });
+const item = (areaCode: string, ...kinds: { code?: string; status: string }[]) => ({ areaCode, kinds });
+const takatsuki = [{ code: "2720700", suffix: "" }];
+
+test("市町村を区域と府県予報区へ当てる", () => {
+  assert.deepEqual(findMunicipalArea(area, { code: "27207", name: "高槻市" }), { name: "高槻市", officeCode: "270000", areas: takatsuki });
+  // 先頭が0のコードと、市内が分かれる市町村
+  assert.deepEqual(findMunicipalArea(area, { code: "01206", name: "釧路市" }), {
+    name: "釧路市",
+    officeCode: "014100",
+    areas: [{ code: "0120601", suffix: "釧路" }, { code: "0120602", suffix: "阿寒" }],
+  });
+  // 政令指定都市の区は市の区域
+  const ward = findMunicipalArea(area, { code: "14101", name: "横浜市鶴見区" });
+  assert.equal(ward?.name, "横浜市");
+  assert.deepEqual(ward?.areas.map((a) => a.suffix), ["北部", "南部"]);
+  assert.equal(findMunicipalArea(area, { code: "99999", name: "どこか町" }), null);
+  assert.equal(findMunicipalArea(null, { code: "27207", name: "高槻市" }), null);
+});
+
+test("発表中だけを重い順にまとめ、解除と対象外の区域は出さない", () => {
+  const weather = [
+    report("2026-12-05T19:46:00+09:00", [item("2720700", { code: "14", status: "発表" }), item("2710000", { code: "05", status: "発表" })]),
+    report("2026-12-05T20:10:00+09:00", [item("2720700", { code: "43", status: "継続" }, { code: "15", status: "解除" })]),
+  ];
+  const result = activeWarnings(weather, [], takatsuki);
+  assert.deepEqual(result.warnings.map((w) => [w.name, w.level, w.partial]), [
+    ["レベル4 大雨危険警報", 4, null],
+    ["雷注意報", 2, null],
+  ]);
+  assert.equal(result.reportedAt, "2026-12-05T20:10:00+09:00");
+  assert.equal(result.floodFailed, false);
+});
+
+test("市内の一部だけの発表には区域名を添える", () => {
+  const areas = [{ code: "1410011", suffix: "北部" }, { code: "1410012", suffix: "南部" }];
+  const weather = [
+    report("2026-12-05T19:46:00+09:00", [
+      item("1410011", { code: "03", status: "発表" }, { code: "14", status: "発表" }),
+      item("1410012", { code: "14", status: "発表" }),
+    ]),
+  ];
+  assert.deepEqual(activeWarnings(weather, [], areas).warnings.map((w) => [w.name, w.partial]), [
+    ["レベル3 大雨警報", "北部"],
+    ["雷注意報", null],
+  ]);
+});
+
+test("発表なしと、形が違う・区域が無い回を混ぜない", () => {
+  const none = [report("2026-12-05T19:46:00+09:00", [item("2720700", { status: "発表警報・注意報はなし" })])];
+  assert.deepEqual(activeWarnings(none, [], takatsuki), { warnings: [], reportedAt: null, floodFailed: false });
+  assert.throws(() => activeWarnings({}, [], takatsuki));
+  assert.throws(() => activeWarnings([], [], takatsuki));
+  assert.throws(() => activeWarnings([report("2026-12-05T19:46:00+09:00", [])], [], takatsuki));
+});
+
+test("氾濫の情報を足し、読めなければ気象の分を残して印を付ける", () => {
+  const weather = [report("2026-12-05T19:46:00+09:00", [item("2720700", { code: "21", status: "発表" })])];
+  const flood = [{ reportDatetime: "2026-12-05T21:00:00+09:00", item: { code: "40", status: "発表" }, class10Codes: ["270000"], class20Codes: ["2720700"] }];
+  // 同じコードでも、気象（21＝乾燥）と氾濫（体系が別）は取り違えない
+  assert.deepEqual(activeWarnings(weather, flood, takatsuki).warnings.map((w) => w.name), ["レベル4 氾濫危険警報", "乾燥注意報"]);
+  for (const broken of [null, {}, [{}]]) {
+    const result = activeWarnings(weather, broken, takatsuki);
+    assert.equal(result.floodFailed, true);
+    assert.deepEqual(result.warnings.map((w) => w.name), ["乾燥注意報"]);
+  }
+});
