@@ -181,13 +181,22 @@ describe("地図の移動と拡大縮小（#872）", () => {
     assert.equal(clampZoom(14), 12);
     assert.equal(clampZoom(Number.NaN), 10);
     assert.deepEqual(splitZoom(10), { tileZoom: 10, scale: 1 });
-    assert.deepEqual(splitZoom(9), { tileZoom: 9, scale: 1 });
+    // 気象庁のタイルは偶数ズームにしか中身が無いので、奇数ズームは読まない（#1457）
+    assert.deepEqual(splitZoom(9), { tileZoom: 10, scale: 0.5 });
+    assert.equal(splitZoom(8.9).tileZoom, 8);
+    assert.deepEqual(splitZoom(7), { tileZoom: 8, scale: 0.5 });
+    assert.deepEqual(splitZoom(6), { tileZoom: 6, scale: 1 });
     // 10kmまでの拡大は、タイルをズーム10のまま拡大率で補う（#1073）
     assert.deepEqual(splitZoom(12), { tileZoom: 10, scale: 4 });
     assert.deepEqual(splitZoom(11), { tileZoom: 10, scale: 2 });
     const half = splitZoom(9.5);
-    assert.ok(half.tileZoom === 9 || half.tileZoom === 10);
+    assert.equal(half.tileZoom, 10);
     assert.ok(Math.abs(half.scale * 2 ** half.tileZoom - 2 ** 9.5) < 1e-9);
+    for (let zoom = 6; zoom <= 12; zoom += 0.05) {
+      const split = splitZoom(zoom);
+      assert.equal(split.tileZoom % 2, 0, `ズーム${zoom}で奇数のタイルズーム${split.tileZoom}を読んだ`);
+      assert.ok(Math.abs(split.scale * 2 ** split.tileZoom - 2 ** zoom) < 1e-6);
+    }
   });
 
   it("0pxの移動では中心が変わらず、右へドラッグすると中心は西へ寄る", () => {
