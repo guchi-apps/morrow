@@ -48,7 +48,7 @@ jobs:
     # **共有ワークフローはバージョンbumpのために依存関係をインストールしない**ので、
     # `version` lifecycleスクリプトを足すときはNode標準モジュールだけで書き、
     # `preversion`にテストを置かないこと。
-    # 採用タグ: workflows/v57（v52以降が持つ candidate-request・finalize-request の入力と
+    # 採用タグ: workflows/v58（v52以降が持つ candidate-request・finalize-request の入力と
     # issue-deck#4604・#4641・#4650 の修正を含む。タグを上げるときは入力の実在と
     # 必要修正の包含を確かめる。版番号だけで最新対応とみなさない）。
     with:

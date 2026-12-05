@@ -2,6 +2,7 @@
 
 import { Check, Loader2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { PENDING_REVIEWED_EVENT } from "@/components/chat/memory-pending-badge";
@@ -35,6 +36,15 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
   const latestMain = useRef(0);
   const latestReviews = useRef(0);
+  const router = useRouter();
+
+  function changeProposal(next: ProposalView) {
+    // 処理の前に始まった取り直しが、古い状態を後から書き戻さないようにする
+    latestMain.current += 1;
+    setProposals((current) => current && { ...current, items: current.items.map((p) => (p.id === next.id ? next : p)) });
+    // 「チャット」のバッジはレイアウトがサーバーで数えるので、描き直して揃える（#1433）
+    router.refresh();
+  }
 
   const loadMain = useCallback(async () => {
     const request = ++latestMain.current;
@@ -112,7 +122,8 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
   const loading = tasks === null || proposals === null || reviews === null;
 
   return (
-    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface">
+    // `data-snapshot-pending` の間は、iOSの殻がオフライン用の控えを保存しない（`WebViewModel.swift`。#1433）
+    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface" data-snapshot-pending={loading ? "" : undefined}>
       <div className={cn("mx-auto grid w-full grid-cols-1 items-start", showTasks && showApprovalSection ? "max-w-[1180px] lg:grid-cols-2" : "max-w-[640px]")}>
         {showTasks && (
           <section aria-labelledby="pending-tasks" className={cn("min-w-0 border-b border-border pb-3", showApprovalSection && "lg:border-r")}>
@@ -146,11 +157,7 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
             {reviews?.failed && <Failed onRetry={reload}>記憶・スキルの案を取得できませんでした。{reviews.error}</Failed>}
             <div className="flex flex-col gap-3 px-4 py-1 md:px-7">
               {proposalItems.map((proposal) => (
-                <ProposalCard
-                  key={proposal.id}
-                  proposal={proposal}
-                  onChange={(next) => setProposals((current) => current && { ...current, items: current.items.map((p) => (p.id === next.id ? next : p)) })}
-                />
+                <ProposalCard key={proposal.id} proposal={proposal} onChange={changeProposal} back="/" />
               ))}
               {reviewItems.map((review) => {
                 const chat = {

@@ -194,7 +194,7 @@ final class WebViewModel: NSObject, ObservableObject {
         else { return }
         Task { @MainActor in
             let value = try? await webView.evaluateJavaScript(Self.snapshotScript)
-            // 中身が空に近い（読み込み途中・エラー画面）ものは残さない
+            // 中身が空に近い（読み込み途中・エラー画面）もの、Webが取得中と示した画面は残さない
             guard let html = value as? String, html.count > 1000 else { return }
             PageCache.save(html: html, for: url)
         }
@@ -203,6 +203,7 @@ final class WebViewModel: NSObject, ObservableObject {
     /// スクリプトを除き、読み込んだCSSを1つの `<style>` にまとめた読み取り専用のHTMLを作る
     private static let snapshotScript = """
     (() => {
+      if (document.querySelector('[data-snapshot-pending]')) return null;
       const css = [];
       for (const sheet of document.styleSheets) {
         try { for (const rule of sheet.cssRules) css.push(rule.cssText); } catch (e) {}

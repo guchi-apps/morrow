@@ -123,19 +123,26 @@ function FieldControlView({ field, tool, edit, disabled, onChange }: ControlProp
 }
 
 /** 元メールは直せない識別子なので、idの代わりにメールへのリンクを出す。 */
-function MailSource({ id }: { id: string }) {
+function MailSource({ id, back }: { id: string; back: string }) {
   if (!id) return <span className="text-xs text-amber-700">特定できません</span>;
   return (
-    <a href={`/mail/${encodeURIComponent(id)}?back=/chat`} className="text-accent underline">
+    <a href={`/mail/${encodeURIComponent(id)}?back=${back}`} className="text-accent underline">
       メールを開く
     </a>
   );
 }
 
-type Props = { proposal: ProposalView; onChange?: (next: ProposalView) => void };
+/** `back` はメールを開いたときの戻り先（`safeMailBack()` が受け付ける値）。 */
+type Props = { proposal: ProposalView; onChange?: (next: ProposalView) => void; back?: "/chat" | "/" };
 
-export function ProposalCard({ proposal, onChange }: Props) {
+export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
   const [view, setView] = useState(proposal);
+  // 一覧を取り直した画面から新しい内容が来たら、カードも差し替える（直しかけの値は残す。#1433）
+  const [source, setSource] = useState(proposal);
+  if (source !== proposal) {
+    setSource(proposal);
+    setView(proposal);
+  }
   const [edits, setEdits] = useState<Record<string, FieldValue>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -206,7 +213,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
                   ) : null}
                 </>
               ) : f.key === "gmailMessageId" ? (
-                <MailSource id={show(f)} />
+                <MailSource id={show(f)} back={back} />
               ) : (
                 <span className="break-all">{optionLabel(show(f))}</span>
               )}
@@ -257,7 +264,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
         <ul className="mt-2 flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
           {view.mails.map((mail) => (
             <li key={mail.id} className="px-2.5 py-1.5">
-              <a href={`/mail/${encodeURIComponent(mail.id)}?back=/chat`} className="block truncate underline-offset-2 hover:underline">
+              <a href={`/mail/${encodeURIComponent(mail.id)}?back=${back}`} className="block truncate underline-offset-2 hover:underline">
                 {mail.subject ?? "件名を取得できませんでした"}
               </a>
               {mail.from ? <span className="block truncate text-xs text-muted">{mail.from}</span> : null}

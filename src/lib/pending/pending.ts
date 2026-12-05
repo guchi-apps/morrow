@@ -4,6 +4,7 @@ import { fetchOpenTaskResponses } from "@/lib/mail/link";
 import { parseTaskSnapshot, type TaskSnapshot } from "@/lib/mail/tracking-task";
 import { callTaskCompleteToolJson, callToolJson, connectedServerFor, type ToolJson } from "@/lib/mcp/direct-call";
 import type { ConnectedServer } from "@/lib/mcp/connections";
+import { createTtlCache } from "@/lib/ttl-cache";
 
 import { completeTaskKey, todayTasks, type TodayTasksView } from "./pending-core";
 
@@ -12,16 +13,16 @@ import { completeTaskKey, todayTasks, type TodayTasksView } from "./pending-core
  * 画面は開くたびに取り直し、件数バッジだけが60秒の控えを使う（完了させたら捨てる）。
  */
 
-const COUNT_TTL_MS = 60_000;
-const countCache = new Map<string, { count: number; expiresAt: number }>();
+const countCache = createTtlCache<number>(60_000);
 
 export async function loadTodayTasks(userId: string, now = new Date()): Promise<TodayTasksView> {
   try {
     const server = await connectedServerFor(userId, "aide");
     if (!server) return { status: "unconnected" };
     const day = jstDayKey(now);
+    const remember = countCache.begin(`${userId}:${day}`);
     const tasks = todayTasks(await fetchOpenTaskResponses(server), day);
-    countCache.set(`${userId}:${day}`, { count: tasks.length, expiresAt: Date.now() + COUNT_TTL_MS });
+    remember(tasks.length);
     return { status: "ok", tasks };
   } catch (error) {
     console.error("[aide-bot] 今日やるタスクを取得できなかった", error instanceof Error ? error.message : error);
@@ -32,7 +33,7 @@ export async function loadTodayTasks(userId: string, now = new Date()): Promise<
 /** バッジ用の件数。未接続は0（出すものが無い）、取れなかった回は `null`。 */
 export async function countTodayTasks(userId: string, now = new Date()): Promise<number | null> {
   const hit = countCache.get(`${userId}:${jstDayKey(now)}`);
-  if (hit && hit.expiresAt > Date.now()) return hit.count;
+  if (hit !== undefined) return hit;
   const view = await loadTodayTasks(userId, now);
   if (view.status === "unconnected") return 0;
   return view.status === "ok" ? view.tasks.length : null;
@@ -51,7 +52,7 @@ async function readTask(server: ConnectedServer, taskId: string): Promise<TaskSn
 
 function forget(userId: string): void {
   const day = jstDayKey(new Date());
-  countCache.delete(`${userId}:${day}`);
+  countCache.forget(`${userId}:${day}`);
   // チャットに添える今日の状態（#1149）が、完了したタスクを5分間「未完了」と言わないようにする
   forgetCached(`today-tasks:${userId}:${day}`);
 }
