@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { rekeyMailDismissal } from "@/lib/pending/dismissal";
 
 /**
  * フォルダを移してIDが変わったメールの控えを、今のIDへ付け替える（#1417）。**サーバー専用。**
@@ -35,6 +36,7 @@ export async function rekeyMessageId(userId: string, from: string, to: string): 
   try {
     const tables = [db.mailFlowRecord, db.mailSubscriptionLink, db.mailFeedback, db.mailTriage, db.mailArchiveLog] as unknown as Movable[];
     for (const table of tables) await moveRows(table, userId, from, to);
+    await rekeyMailDismissal(userId, from, to);
     await db.hermesSession.updateMany({ where: { userId, mailMessageId: from }, data: { mailMessageId: to } });
     // 紐づけは最後。途中で失敗しても古いIDが残り、次の問い合わせで続きから付け替える
     await moveRows(db.mailLink as unknown as Movable, userId, from, to);

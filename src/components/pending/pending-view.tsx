@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2 } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -12,12 +12,13 @@ import { PendingCard as SkillReviewCard } from "@/components/hermes/skill-card";
 import type { ProposalView } from "@/lib/hermes/proposal-core";
 import { mergeReviews, resolveReview, type ChatReview, type ReviewFetch } from "@/lib/hermes/review-list";
 import { FLOW_APP_LINKS } from "@/lib/mail/app-links";
-import { isOpenProposal, type TodayTask, type TodayTasksView } from "@/lib/pending/pending-core";
+import { isOpenProposal, type PendingFailure, type PendingMail, type PendingMailView, type TodayTask, type TodayTasksView } from "@/lib/pending/pending-core";
 import { cn } from "@/lib/utils";
 
 /**
  * 確認待ちの画面（#1421。トップ `/`）。いま自分が動く必要があるものだけを出す——「今日やる」タスクと、「承認する」
- * 提案・記憶・スキルの案。何も無い区分は出さず、取れなかった区分は「無い」と分けて出す。
+ * 提案・記憶・スキルの案、「メールで対応する」メールと「うまくいかなかった」操作（#1422）。何も無い区分は出さず、
+ * 取れなかった区分は「無い」と分けて出す。メールは受信トレイを引くので別の口から後で出す。
  * 予定やタスクの一覧全体は載せない（台帳の写しを作らない）。
  */
 
@@ -25,6 +26,7 @@ type TaskState = TodayTasksView | null;
 /** `null` は取得中。`failed` は取れなかった種類（空と混ぜない）。 */
 type Proposals = { items: ProposalView[]; failed: boolean } | null;
 type Reviews = { items: ChatReview[]; failed: boolean; error: string | null } | null;
+type Failures = { items: PendingFailure[]; failed: boolean } | null;
 
 const linkClass = "text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -32,6 +34,8 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
   const [tasks, setTasks] = useState<TaskState>(null);
   const [proposals, setProposals] = useState<Proposals>(showApprovals ? null : { items: [], failed: false });
   const [reviews, setReviews] = useState<Reviews>(showApprovals ? null : { items: [], failed: false, error: null });
+  const [mails, setMails] = useState<PendingMailView | null>(null);
+  const [failures, setFailures] = useState<Failures>(showApprovals ? null : { items: [], failed: false });
   /** この画面で完了させたタスク。取り直しで一覧から消えるまで、打ち消し線で残す。 */
   const [done, setDone] = useState<ReadonlySet<string>>(new Set());
   const latestMain = useRef(0);
@@ -45,10 +49,11 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
     // 「チャット」のバッジはレイアウトがサーバーで数えるので、描き直して揃える（#1433）
     router.refresh();
   }
+  const latestMails = useRef(0);
 
   const loadMain = useCallback(async () => {
     const request = ++latestMain.current;
-    let data: { tasks: TodayTasksView; proposals: ProposalView[] | null } | null = null;
+    let data: { tasks: TodayTasksView; proposals: ProposalView[] | null; failures: PendingFailure[] | null } | null = null;
     try {
       const response = await fetch("/api/pending", { cache: "no-store" });
       if (response.ok) data = await response.json();
@@ -58,6 +63,8 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
     if (request !== latestMain.current) return;
     setTasks(data?.tasks ?? { status: "failed" });
     if (!showApprovals) return;
+    const failed = data?.failures ?? null;
+    setFailures((current) => (failed ? { items: failed, failed: false } : { items: current?.items ?? [], failed: true }));
     const fetched = data?.proposals ?? null;
     setProposals((current) => {
       if (!fetched) return { items: current?.items ?? [], failed: true };
@@ -92,10 +99,24 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
     }));
   }, [showApprovals]);
 
+  const loadMails = useCallback(async () => {
+    const request = ++latestMails.current;
+    let data: PendingMailView = { status: "failed" };
+    try {
+      const response = await fetch("/api/pending/mail", { cache: "no-store" });
+      if (response.ok) data = await response.json();
+    } catch {
+      // 「取得できませんでした」にする
+    }
+    if (request !== latestMails.current) return;
+    setMails(data);
+  }, []);
+
   const reload = useCallback(() => {
     void loadMain();
     void loadReviews();
-  }, [loadMain, loadReviews]);
+    void loadMails();
+  }, [loadMain, loadReviews, loadMails]);
 
   useEffect(() => {
     const timer = window.setTimeout(reload, 0);
@@ -119,14 +140,36 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
   const showApprovalSection = proposalItems.length > 0 || reviewItems.length > 0 || proposals?.failed === true || reviews?.failed === true;
   const approvalCount = proposalItems.filter((p) => isOpenProposal(p.status)).length + reviewItems.filter((r) => r.resolved === null).length;
 
-  const loading = tasks === null || proposals === null || reviews === null;
+  const mailItems = mails?.status === "ok" ? mails.mails : [];
+  const showMails = mails !== null && (mails.status === "failed" || mailItems.length > 0);
+  const failureItems = failures?.items ?? [];
+  const showFailures = failureItems.length > 0 || failures?.failed === true;
+
+  // 印を付けた行は一覧から外す（バッジは行が `PENDING_REVIEWED_EVENT` で取り直させる）
+  const dismissMail = (key: string) => setMails((current) => (current?.status === "ok" ? { ...current, mails: current.mails.filter((m) => m.key !== key) } : current));
+  const dismissFailure = (key: string) => setFailures((current) => current && { ...current, items: current.items.filter((f) => f.key !== key) });
+
+  const loading = tasks === null || proposals === null || reviews === null || mails === null || failures === null;
+  const shown = (
+    [
+      ["tasks", showTasks],
+      ["approvals", showApprovalSection],
+      ["mails", showMails],
+      ["failures", showFailures],
+    ] as const
+  )
+    .filter(([, visible]) => visible)
+    .map(([name]) => name);
+  const twoColumns = shown.length > 1;
+  /** 2列（lg以上）のとき、左の列の区分に右の境界線を引く。 */
+  const leftColumn = (name: (typeof shown)[number]) => twoColumns && shown.indexOf(name) % 2 === 0 && "lg:border-r";
 
   return (
     // `data-snapshot-pending` の間は、iOSの殻がオフライン用の控えを保存しない（`WebViewModel.swift`。#1433）
     <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface" data-snapshot-pending={loading ? "" : undefined}>
-      <div className={cn("mx-auto grid w-full grid-cols-1 items-start", showTasks && showApprovalSection ? "max-w-[1180px] lg:grid-cols-2" : "max-w-[640px]")}>
+      <div className={cn("mx-auto grid w-full grid-cols-1 items-start", twoColumns ? "max-w-[1180px] lg:grid-cols-2" : "max-w-[640px]")}>
         {showTasks && (
-          <section aria-labelledby="pending-tasks" className={cn("min-w-0 border-b border-border pb-3", showApprovalSection && "lg:border-r")}>
+          <section aria-labelledby="pending-tasks" className={cn("min-w-0 border-b border-border pb-3", leftColumn("tasks"))}>
             <SectionHead id="pending-tasks" title="今日やる" count={tasks.status === "ok" ? taskItems.filter((t) => !done.has(t.id)).length : null}>
               <a href={FLOW_APP_LINKS.task.url} target="_blank" rel="noopener noreferrer" className={cn("ml-auto text-xs", linkClass)}>
                 YoteiFlow ↗
@@ -151,7 +194,7 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
         )}
 
         {showApprovalSection && (
-          <section aria-labelledby="pending-approvals" className="min-w-0 pb-3">
+          <section aria-labelledby="pending-approvals" className={cn("min-w-0 border-b border-border pb-3", leftColumn("approvals"))}>
             <SectionHead id="pending-approvals" title="承認する" count={approvalCount === 0 && (proposals?.failed || reviews?.failed) ? null : approvalCount} />
             {proposals?.failed && <Failed onRetry={reload}>チャットの提案を取得できませんでした。</Failed>}
             {reviews?.failed && <Failed onRetry={reload}>記憶・スキルの案を取得できませんでした。{reviews.error}</Failed>}
@@ -185,6 +228,35 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
             </p>
           </section>
         )}
+
+        {showMails && (
+          <section aria-labelledby="pending-mails" className={cn("min-w-0 border-b border-border pb-3", leftColumn("mails"))}>
+            <SectionHead id="pending-mails" title="メールで対応する" count={mails.status === "ok" ? mailItems.length : null}>
+              <Link href="/mail" className={cn("ml-auto text-xs", linkClass)}>
+                メールを開く
+              </Link>
+            </SectionHead>
+            {mails.status === "failed" && <Failed onRetry={reload}>メールを取得できませんでした。</Failed>}
+            {mails.status === "ok" && mails.partial && <p className="px-4 pb-1 text-xs text-danger md:px-7">一部のアカウントのメールを読めませんでした。</p>}
+            <ul>
+              {mailItems.map((mail) => (
+                <MailRow key={mail.key} mail={mail} onDismissed={() => dismissMail(mail.key)} />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {showFailures && (
+          <section aria-labelledby="pending-failures" className={cn("min-w-0 border-b border-border pb-3", leftColumn("failures"))}>
+            <SectionHead id="pending-failures" title="うまくいかなかった" count={failures?.failed && failureItems.length === 0 ? null : failureItems.length} />
+            {failures?.failed && <Failed onRetry={reload}>うまくいかなかった操作を取得できませんでした。</Failed>}
+            <ul>
+              {failureItems.map((failure) => (
+                <FailureRow key={failure.key} failure={failure} onDismissed={() => dismissFailure(failure.key)} />
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
 
       {loading && (
@@ -193,7 +265,7 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
           取得しています…
         </p>
       )}
-      {!loading && !showTasks && !showApprovalSection && <p className="px-4 py-24 text-center text-sm text-muted">いまやることはありません</p>}
+      {!loading && shown.length === 0 && <p className="px-4 py-24 text-center text-sm text-muted">いまやることはありません</p>}
     </div>
   );
 }
@@ -271,6 +343,91 @@ function TaskRow({ task, done, onDone }: { task: TodayTask; done: boolean; onDon
           </p>
         )}
       </div>
+    </li>
+  );
+}
+
+const shortDate = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric" });
+const shortDateTime = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** 「対応しない」「確認した」。押したら印を残し、行を外してバッジを取り直す。 */
+function useDismiss(key: string, onDismissed: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function dismiss() {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/pending/dismiss", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key }) });
+      if (response.ok) {
+        onDismissed();
+        window.dispatchEvent(new Event(PENDING_REVIEWED_EVENT));
+        return;
+      }
+      const data = (await response.json().catch(() => null)) as { error?: string } | null;
+      setError(data?.error ?? "保存できませんでした。");
+    } catch {
+      setError("通信できませんでした。");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, error, dismiss };
+}
+
+const rowButtonClass =
+  "min-h-11 shrink-0 rounded-full border border-border px-3 text-xs disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+function MailRow({ mail, onDismissed }: { mail: PendingMail; onDismissed: () => void }) {
+  const { busy, error, dismiss } = useDismiss(mail.key, onDismissed);
+  return (
+    <li className="flex items-center gap-3 border-b border-border py-2 pl-4 pr-4 last:border-b-0 md:pl-7 md:pr-7">
+      <Mail className="size-4 shrink-0 text-muted" aria-hidden="true" />
+      <Link href={`/mail/${encodeURIComponent(mail.id)}?back=/`} className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <p className="break-words text-sm">{mail.subject || "（件名なし）"}</p>
+        <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
+          {mail.labels.map((label) => (
+            <span key={label} className="rounded-full bg-background px-2 py-px">
+              {label}
+            </span>
+          ))}
+          {mail.receivedAt !== null && <span>{shortDate.format(new Date(mail.receivedAt))} 受信</span>}
+        </p>
+        {error && (
+          <p role="alert" className="text-xs text-danger">
+            {error}
+          </p>
+        )}
+      </Link>
+      <button type="button" onClick={() => void dismiss()} disabled={busy} className={rowButtonClass} aria-label={`「${mail.subject}」は対応しない`}>
+        {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : "対応しない"}
+      </button>
+    </li>
+  );
+}
+
+function FailureRow({ failure, onDismissed }: { failure: PendingFailure; onDismissed: () => void }) {
+  const { busy, error, dismiss } = useDismiss(failure.key, onDismissed);
+  return (
+    <li className="flex items-center gap-3 border-b border-border py-2 pl-4 pr-4 last:border-b-0 md:pl-7 md:pr-7">
+      <AlertTriangle className="size-4 shrink-0 text-danger" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-sm">{failure.title}</p>
+        <p className="text-xs font-semibold text-danger">
+          {failure.note}・{shortDateTime.format(new Date(failure.at))}
+        </p>
+        <Link href={failure.href} className={cn("text-xs", linkClass)}>
+          {failure.linkLabel}
+        </Link>
+        {error && (
+          <p role="alert" className="text-xs text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+      <button type="button" onClick={() => void dismiss()} disabled={busy} className={rowButtonClass} aria-label={`「${failure.title}」を確認した`}>
+        {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : "確認した"}
+      </button>
     </li>
   );
 }

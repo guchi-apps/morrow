@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { completeTaskKey, isOpenProposal, pendingTotal, todayTasks } from "../src/lib/pending/pending-core.ts";
+import { completeTaskKey, dismissalKeys, isDismissalKey, isOpenProposal, pendingMailAction, pendingTotal, proposalFailureNote, todayTasks } from "../src/lib/pending/pending-core.ts";
 import { parseTaskSnapshot } from "../src/lib/mail/tracking-task.ts";
 
 const TODAY = "2026-12-05";
@@ -59,5 +59,60 @@ describe("件数と完了", () => {
 
   it("`complete_task` の失敗の応答は完了済みと読まない（isError は立たない）", () => {
     assert.equal(parseTaskSnapshot({ ok: false, kind: "conflict", reason: "version mismatch" }), null);
+  });
+});
+
+describe("メールで対応する（#1422）", () => {
+  const analysis = (recommended: string | null, suggestions: { kind: string; fields?: unknown }[], withdrawal: { amount: number; date: string | null } | null = null) => ({
+    suggest: { recommended, suggestions: suggestions.map((s) => ({ kind: s.kind, fields: s.fields ?? {} })) },
+    withdrawal,
+  });
+
+  it("サブスク・追跡だけのメールは載せない", () => {
+    assert.equal(pendingMailAction(analysis("tracking", [{ kind: "tracking" }, { kind: "subscription" }]), TODAY), null);
+    assert.equal(pendingMailAction(analysis(null, []), TODAY), null);
+  });
+
+  it("タスク・予定・家計簿・紐づけを、おすすめを先頭に重ねず並べる", () => {
+    const action = pendingMailAction(analysis("payment", [{ kind: "task" }, { kind: "task" }, { kind: "tracking" }, { kind: "payment" }, { kind: "link" }]), TODAY);
+    assert.deepEqual(action?.labels, ["家計簿へ取り込む", "タスクにする", "予定・タスクに紐づける"]);
+  });
+
+  it("日が過ぎた予定は数えない（タスクは期限を過ぎても残す）", () => {
+    assert.equal(pendingMailAction(analysis("event", [{ kind: "event", fields: { date: "2026-12-04" } }]), TODAY), null);
+    assert.deepEqual(pendingMailAction(analysis("event", [{ kind: "event", fields: { date: TODAY } }]), TODAY)?.labels, ["予定にする"]);
+    assert.deepEqual(pendingMailAction(analysis("task", [{ kind: "task", fields: { due: "2026-12-01" } }]), TODAY)?.labels, ["タスクにする"]);
+  });
+
+  it("引き落としは日が過ぎるまで出す", () => {
+    assert.deepEqual(pendingMailAction(analysis(null, [], { amount: 5000, date: "2026-12-10" }), TODAY)?.labels, ["引き落とし 12/10"]);
+    assert.deepEqual(pendingMailAction(analysis(null, [], { amount: 5000, date: null }), TODAY)?.labels, ["引き落とし前の確認"]);
+    assert.equal(pendingMailAction(analysis(null, [], { amount: 5000, date: "2026-12-04" }), TODAY), null);
+  });
+});
+
+describe("確認待ちの印（#1422）", () => {
+  it("決まった種類の鍵だけを受け付ける", () => {
+    assert.equal(isDismissalKey(dismissalKeys.mail("18c2a~acct2")), true);
+    assert.equal(isDismissalKey(dismissalKeys.schedule("s1", new Date("2026-12-05T00:00:00Z"))), true);
+    assert.equal(isDismissalKey(dismissalKeys.proposal("p1")), true);
+    assert.equal(isDismissalKey(dismissalKeys.action("a1")), true);
+    for (const value of ["mail:", "other:x", "mail:a b", "mail:\n", `mail:${"a".repeat(400)}`, 1, null]) {
+      assert.equal(isDismissalKey(value), false, String(value));
+    }
+  });
+
+  it("定期実行の鍵は最後の実行ごとに変わる（確認した後の次の失敗を隠さない）", () => {
+    assert.notEqual(dismissalKeys.schedule("s1", new Date(1)), dismissalKeys.schedule("s1", new Date(2)));
+  });
+});
+
+describe("うまくいかなかった（#1422）", () => {
+  it("失敗と、結果不明のままの期限切れだけを出す", () => {
+    assert.equal(proposalFailureNote("failed", "error"), "失敗しました");
+    assert.equal(proposalFailureNote("expired", "unknown_expired"), "結果が分からないまま期限が切れました");
+    assert.equal(proposalFailureNote("expired", null), null);
+    assert.equal(proposalFailureNote("done", "imported"), null);
+    assert.equal(proposalFailureNote("unknown", "unknown"), null);
   });
 });
