@@ -1642,6 +1642,22 @@ VPS上で `pnpm exec prisma migrate resolve --rolled-back <マイグレーショ
 - worktreeは本体リポジトリの外（`~/apps/aide-bot-worktrees/<ブランチ名>/`）に作成する。
   本体 `~/apps/aide-bot` は `develop` の最新チェックアウトとして空けておく
 
+## 公開（develop → main）の方式（#1397）
+
+公開の方式は2つあり、**どちらを使うかはIssueDeckの公開画面でリポジトリごとに切り替える**（このリポジトリの
+ファイルでは決まらない）。
+
+- **新方式**: 「公開する」の1回で、`release/<番号>` ブランチとmain向けPRの作成→点検→自動修正→版上げ
+  （`release-flow-version.yml`）→最終確認→本番反映（`deploy.yml` の成功と稼働版の照合）→developへの同期まで進む。
+  版上げは版ファイル（`package.json`）・iOSの版番号・`.github/release-notes.md` だけの1コミットで、
+  `npm version` が呼ぶ `scripts.version`（`ios/scripts/sync-version.mjs`）は**Node標準モジュールだけで書く**
+  （依存はインストールされない）。この3つ以外が版上げで変わると、点検からやり直しになる
+- **旧方式**: `release-develop-to-main.yml`（バンプPR→develop→mainのPR）。ファイルは残してあり、切り戻せる
+- **切り替えは `release-flow-version.yml` がdevelopにあり、参照先の `workflows/v57` 以上が発行・配布された後に行う。**
+  `v56` には版上げの本体も、`release/<番号>` の公開PRの進捗更新も無い
+- 「前の版へ戻す」は対象外（`deploy.yml` が戻し先の入力を持たない）。公開に失敗したときは自動で直して再公開する
+- 仕組みの正はissue-deckの `docs/multi-agent/release.md`「新方式の公開フロー」・`docs/publish-flow-rollout.md`
+
 ## Issueの進捗
 
 **進捗はGitHub ProjectsのStatusで管理する。唯一の正はStatusで、進捗ラベルは存在しない。**
@@ -1755,6 +1771,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 | `sync-secrets.yml` | 1Password（正）からこのリポジトリのsecret / variableへ同期（画面のボタンから起動） |
 | `release-develop-to-main.yml` | バージョンbump PR・develop→mainのリリースPR作成 |
 | `version-tag-check.yml` | main宛PRでのリリースタグ重複・デプロイ設定漏れの検査 |
+| `release-flow-version.yml` | 新方式の公開の版上げ（issue-deckが起動。ファイル名・`run-name`・入力はサーバーとの対応なので変えない。#1397） |
 
 **参照しているタグは正ではない。** 上げたらこの表も直すが、実態は `.github/workflows/` の
 `uses:` を見るのが確実。**`uses:` のタグと `prompts-ref` は必ず同じ値にする**
