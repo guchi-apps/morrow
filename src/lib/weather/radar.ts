@@ -16,7 +16,8 @@ export const RADAR_LONG_TIMES_URL = `${JMA_RASRF}/targetTimes.json`;
 
 /** 地図のズームの範囲（#872）。初期は従来の「周辺」（約45km四方）。タイルは整数ズームで読み、間はCSSの拡大率でつなぐ。 */
 export const RADAR_ZOOM_MIN = 6;
-/** 約10km四方まで拡大できる（#1073）。気象庁の雨雲タイルはズーム10までなので、それより先はCSSの拡大率で補う。 */
+/** 約10km四方まで拡大できる（#1073）。気象庁の雨雲タイルはズーム10までなので、それより先はCSSの拡大率で補う。
+ * 最小・最大のタイルズームは偶数にしておく（`splitZoom()`。#1457）。 */
 export const RADAR_ZOOM_MAX = 12;
 export const RADAR_TILE_ZOOM_MAX = 10;
 export const RADAR_ZOOM_DEFAULT = 10;
@@ -28,10 +29,17 @@ export function clampZoom(zoom: number): number {
   return Math.min(RADAR_ZOOM_MAX, Math.max(RADAR_ZOOM_MIN, zoom));
 }
 
-/** 小数のズームを、読むタイルの整数ズームと、CSSで掛ける拡大率に分ける。 */
+/**
+ * 小数のズームを、読むタイルの整数ズームと、CSSで掛ける拡大率に分ける。
+ *
+ * **気象庁の雨雲タイルは偶数ズーム（4・6・8・10）にしか中身が無い**（#1457。ナウキャスト・降水短時間予報とも、
+ * 奇数ズームはHTTP 200で334バイトの透明PNGを返す。2026-12-05に実測）。200なので取得失敗にもならず、
+ * 奇数ズームで読むと雨雲だけが黙って消える。読むズームは一番近い偶数にし、差は拡大率（0.5〜2倍）で埋める。
+ */
 export function splitZoom(zoom: number): { tileZoom: number; scale: number } {
   const clamped = clampZoom(zoom);
-  const tileZoom = Math.min(RADAR_TILE_ZOOM_MAX, Math.max(RADAR_ZOOM_MIN, Math.round(clamped)));
+  const even = Math.round(clamped / 2) * 2;
+  const tileZoom = Math.min(RADAR_TILE_ZOOM_MAX, Math.max(RADAR_ZOOM_MIN, even));
   return { tileZoom, scale: 2 ** (clamped - tileZoom) };
 }
 

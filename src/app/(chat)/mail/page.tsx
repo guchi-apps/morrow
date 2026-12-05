@@ -15,7 +15,13 @@ import { getCurrentUser } from "@/lib/auth-user";
 import { jstDayKey, jstTimeLabel } from "@/lib/day-key";
 import { getMail, getMailCached, listMailForPage, prefetchMailBodies } from "@/lib/mail/aide-client";
 import { forgetArchivedLog, recentArchived } from "@/lib/mail/archive-log";
-import { groupArchiveByDay, resolveArchivedRow } from "@/lib/mail/archive-log-core";
+import {
+  ARCHIVE_FETCH_CONCURRENCY,
+  archivePreview,
+  groupArchiveByDay,
+  mapWithLimit,
+  resolveArchivedRow,
+} from "@/lib/mail/archive-log-core";
 import { rekeyMessageId } from "@/lib/mail/rekey";
 import {
   MAIL_FAILURE_MESSAGES,
@@ -88,7 +94,7 @@ export default async function MailPage({ searchParams }: Props) {
   const result = view === "archived"
     ? ({ ok: true, value: emptyPage } as const)
     : await listMailForPage(user, { view, labelId: null, filter, q: "", pageToken: null });
-  const archivedGroups: ArchivedGroup[] = archivedView ? await archivedGroupsFor(user, now) : [];
+  const archived = archivedView ? await archivedGroupsFor(user, now) : { groups: [], failed: 0 };
   // 受信トレイでは、INBOXラベルの無い（アーカイブ済みの）メールを出さない（#795）
   const inboxView = view === "inbox";
   // INBOXの無いメール（アーカイブ・ゴミ箱）の要約は消す（#851。Gmail側の直接操作の取りこぼしを拾う）
@@ -212,12 +218,12 @@ export default async function MailPage({ searchParams }: Props) {
               </p>
             )}
             {archivedView ? (
-              archivedGroups.length === 0 ? (
+              archived.groups.length === 0 && archived.failed === 0 ? (
                 <p className="flat-sec text-xs leading-relaxed text-muted">
                   最近（7日以内）にMorrowでアーカイブしたメールはありません。アーカイブすると、ここからアーカイブした順に見返して受信トレイへ戻せます。
                 </p>
               ) : (
-                <ArchivedList groups={archivedGroups} back={back} />
+                <ArchivedList groups={archived.groups} failed={archived.failed} back={back} />
               )
             ) : rows.length === 0 && !result.value.nextPageToken ? (
               <p className="flat-sec text-xs text-muted">
@@ -247,37 +253,47 @@ export default async function MailPage({ searchParams }: Props) {
 const archivedTime = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit" });
 
 /**
- * 最近のアーカイブ（#1122）の行を作る。控えは新しい順で、件名・差出人は1通ずつAIDEから取る（取れなかった行は件名なしで残す）。
+ * 最近のアーカイブ（#1122）の行を作る。控えは新しい順で、件名・差出人・本文の冒頭は1通ずつAIDEから取る。
+ * 取れなかったメールは行にせず、通信などの失敗だけ件数を返す（#1458）。
  * 本文は短期キャッシュ（`getMailCached()`。持ち主は返すたびに照合）から取る——戻すたびの取り直しで30通を引き直さない（#1451）。
  * IMAPのアカウントはアーカイブでIDが変わるので、IDで引けなければ控えた `Message-ID` で探し直し、控えを今のIDへ付け替える。
  * もう受信トレイにあるメールは出さず、控えを消す。
  */
-async function archivedGroupsFor(user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>, now: Date): Promise<ArchivedGroup[]> {
+async function archivedGroupsFor(
+  user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>,
+  now: Date,
+): Promise<{ groups: ArchivedGroup[]; failed: number }> {
   const entries = await recentArchived(user.id, now).catch(() => []);
-  const loaded = await Promise.all(
-    entries.map(async (entry) => {
-      let mail = await getMailCached(user, entry.messageId).catch(() => null);
-      if (mail && !mail.ok && mail.kind === "not_found" && entry.rfcMessageId) {
-        mail = await getMail(user, entry.messageId, { rfcMessageId: entry.rfcMessageId }).catch(() => null);
-      }
-      const summary = mail && mail.ok ? mail.value.message : null;
-      const resolved = resolveArchivedRow(entry, summary ? { id: summary.id, labelIds: summary.labelIds } : null);
-      if (resolved.kind === "back") {
-        after(() => forgetArchivedLog(user.id, [entry.messageId]).catch(() => undefined));
-        return null;
-      }
-      if (resolved.movedFrom) await rekeyMessageId(user.id, resolved.movedFrom, resolved.id);
-      return {
-        id: resolved.id,
-        archivedAt: entry.archivedAt,
-        timeLabel: archivedTime.format(new Date(entry.archivedAt)),
-        from: summary?.from ?? null,
-        subject: summary ? summary.subject || "（件名なし）" : null,
-      };
-    }),
-  );
-  return groupArchiveByDay(
+  let failed = 0;
+  const loaded = await mapWithLimit(entries, ARCHIVE_FETCH_CONCURRENCY, async (entry) => {
+    let mail = await getMailCached(user, entry.messageId).catch(() => null);
+    if (mail && !mail.ok && mail.kind === "not_found" && entry.rfcMessageId) {
+      mail = await getMail(user, entry.messageId, { rfcMessageId: entry.rfcMessageId }).catch(() => null);
+    }
+    const message = mail?.ok ? mail.value.message : null;
+    const resolved = resolveArchivedRow(
+      entry,
+      message ? { ok: true, id: message.id, labelIds: message.labelIds } : { ok: false, kind: mail && !mail.ok ? mail.kind : "failed" },
+    );
+    if (resolved.kind === "back") {
+      after(() => forgetArchivedLog(user.id, [entry.messageId]).catch(() => undefined));
+      return null;
+    }
+    if (resolved.kind === "failed") failed++;
+    if (resolved.kind !== "row" || !message) return null;
+    if (resolved.movedFrom) await rekeyMessageId(user.id, resolved.movedFrom, resolved.id);
+    return {
+      id: resolved.id,
+      archivedAt: entry.archivedAt,
+      timeLabel: archivedTime.format(new Date(entry.archivedAt)),
+      from: message.from,
+      subject: message.subject || "（件名なし）",
+      preview: archivePreview(message),
+    };
+  });
+  const groups = groupArchiveByDay(
     loaded.filter((row) => row !== null),
     now,
   );
+  return { groups, failed };
 }

@@ -91,6 +91,7 @@ export function MailArchivedSkeleton() {
             <div className="grid min-w-0 flex-1 gap-1.5">
               <Bar className="h-3.5 w-[46%] max-w-[220px]" />
               <Bar className={`h-3 ${width}`} />
+              <Bar className="h-3 w-[80%]" />
             </div>
             <Bar className="h-8 w-16 shrink-0 rounded-lg" />
           </li>
