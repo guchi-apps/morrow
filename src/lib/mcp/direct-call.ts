@@ -215,6 +215,24 @@ export async function callTaskCompleteToolJson(
 }
 
 /**
+ * チャットの活動記録カード（#1466）の開始・終了の許可リスト。利用者がカードのボタンを押したときだけ呼ぶ。
+ * 記録の修正（`update_*`）はここへ足さない。
+ */
+export const ACTIVITY_WRITE_TOOLS = ["start_activity", "stop_activity"] as const;
+export type ActivityWriteTool = (typeof ACTIVITY_WRITE_TOOLS)[number];
+
+export async function callActivityWriteToolJson(
+  server: ConnectedServer,
+  tool: ActivityWriteTool,
+  args: Record<string, unknown>,
+): Promise<ToolJson> {
+  if (!(ACTIVITY_WRITE_TOOLS as readonly string[]).includes(tool)) {
+    throw new McpCallError(`${tool} は許可していない書き込みの道具です`);
+  }
+  return callTool(server, tool, args, WRITE_CALL_TIMEOUT_MS);
+}
+
+/**
  * 給与明細PDFの取り込み（#1170）の許可リスト。メール画面で利用者が押したときだけ、Morrowのサーバーが呼ぶ。
  * 解析（preview）はAsset Managerに承認待ちの記録を作るので書き込み扱い。保存（commit）は本人がAsset Managerの画面で
  * 承認した後だけ（AIDE・Asset Managerの両方が承認状態を確かめる）。PDFの解析が重いので待ち時間を長めにとる。

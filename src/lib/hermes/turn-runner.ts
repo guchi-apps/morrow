@@ -1,3 +1,4 @@
+import { parseActivityCardEvent } from "@/lib/activity/core";
 import { autoRegisterAfterTurn } from "@/lib/hermes/auto-approve";
 import { hermesClient } from "@/lib/hermes/client";
 import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
@@ -83,6 +84,12 @@ export async function pumpTurn(options: {
           if (isProposeTool(event.data.name)) continue;
         }
         if (isProposeTool(event.data.name)) {
+          // 活動記録カード（#1466）は提案ではない。保存・通知・確認待ちの件数に入れず、画面へ呼び出しだけを渡す
+          const card = parseActivityCardEvent(event.data.name, event.data.args);
+          if (card) {
+            log.push({ type: "activity_card", data: card });
+            continue;
+          }
           // 提案は確認カードにして流す。生の呼び出し（引数）はブラウザへ渡さない
           if (parseProposalEvent(event.data.name, event.data.args)) {
             try {

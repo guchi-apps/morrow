@@ -4,6 +4,7 @@ import { Check, CircleAlert, Mail, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { ActivityCard } from "@/components/hermes/activity-card";
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
 import { ProposalCard } from "@/components/hermes/proposal-card";
 import { DateInput, NumberInput } from "@/components/hermes/field-inputs";
@@ -132,6 +133,9 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 
     case "proposal":
       return <ProposalCard proposal={item.proposal} onChange={onProposalChange} />;
+
+    case "activity_card":
+      return <ActivityCard request={item.request} />;
 
     case "approval":
       return <ApprovalCard item={item} turnId={turnId} onApproval={onApproval} />;
