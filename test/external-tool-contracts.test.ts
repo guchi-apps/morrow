@@ -114,6 +114,13 @@ const SCHEMAS: Record<string, Schema> = {
     required: ["dataBase64", "mimeType"],
   },
   get_mail: { props: { ids: { type: "array", minItems: 1, maxItems: 5 } }, required: ["ids"] },
+  // #1435。2026-12-05にguchi-apps/aideのdevelop（`src/mcp/tools/notes.ts`。aide#975）のソースで確認（本番反映前で実物は未呼び出し）
+  get_travel: { props: { travelId: { type: "string", maxLength: 200 } }, required: ["travelId"] },
+  get_event_note: { props: { eventId: { type: "string" }, calendarId: { type: "string" } }, required: ["eventId", "calendarId"] },
+  append_travel_note: { props: { travelId: { type: "string", maxLength: 200 }, text: { type: "string", minLength: 1, maxLength: 2000 }, dryRun: { type: "boolean" } }, required: ["travelId", "text"] },
+  replace_travel_note: { props: { travelId: { type: "string", maxLength: 200 }, text: { type: "string", maxLength: 2000 }, dryRun: { type: "boolean" } }, required: ["travelId", "text"] },
+  append_event_note: { props: { eventId: { type: "string" }, calendarId: { type: "string" }, text: { type: "string", minLength: 1, maxLength: 8000 }, dryRun: { type: "boolean" } }, required: ["eventId", "calendarId", "text"] },
+  replace_event_note: { props: { eventId: { type: "string" }, calendarId: { type: "string" }, text: { type: "string", maxLength: 8000 }, dryRun: { type: "boolean" } }, required: ["eventId", "calendarId", "text"] },
   list_events: {
     props: {
       date: { type: "string" },
@@ -359,6 +366,26 @@ const SOURCE_MAIL_SCHEMA: Schema = {
   },
   required: ["messageId"],
 };
+
+describe("移動・予定のメモの呼び出し（#1435）", () => {
+  it("確認カードから渡す引数が契約に収まる", () => {
+    for (const [tool, values] of [
+      ["replace_travel_note", { travelId: "t1", text: "13号車\n2番A席" }],
+      ["replace_event_note", { eventId: "e1", calendarId: "c@example.com", text: "持ち物" }],
+    ] as const) {
+      const built = buildToolArgs(tool, values);
+      assert.ok(built.ok);
+      assertValid(tool, built.args);
+    }
+  });
+
+  it("メール画面が渡す引数が契約に収まる", () => {
+    assertValid("get_travel", { travelId: "t1" });
+    assertValid("get_event_note", { eventId: "e1", calendarId: "c1" });
+    assertValid("append_travel_note", { travelId: "t1", text: "13号車" });
+    assertValid("append_event_note", { eventId: "e1", calendarId: "c1", text: "13号車" });
+  });
+});
 
 describe("契約の検証関数そのもの", () => {
   it("範囲外・未知の項目・必須の欠けを検出する", () => {

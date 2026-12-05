@@ -179,6 +179,24 @@ export async function callTaskMemoWriteToolJson(
 }
 
 /**
+ * メールの提案「メモに残す」（#1435）で移動・予定のメモを書く許可リスト。利用者がシートで押したときだけ呼ぶ。
+ * **引数は対象のidと本文だけ。**
+ */
+export const NOTE_WRITE_TOOLS = ["append_travel_note", "replace_travel_note", "append_event_note", "replace_event_note"] as const;
+export type NoteWriteTool = (typeof NOTE_WRITE_TOOLS)[number];
+
+export async function callNoteWriteToolJson(
+  server: ConnectedServer,
+  tool: NoteWriteTool,
+  args: { travelId: string; text: string } | { eventId: string; calendarId: string; text: string },
+): Promise<ToolJson> {
+  if (!(NOTE_WRITE_TOOLS as readonly string[]).includes(tool)) {
+    throw new McpCallError(`${tool} は許可していない書き込みの道具です`);
+  }
+  return callTool(server, tool, { ...args }, WRITE_CALL_TIMEOUT_MS);
+}
+
+/**
  * 確認待ちの画面（#1421）でタスクを完了にする書き込みの許可リスト。利用者が行の「完了」を押したときだけ呼ぶ。
  * **引数は `taskId`・`version`・`idempotencyKey` に固定する。**
  */
@@ -241,6 +259,9 @@ export const HERMES_WRITE_TOOLS = [
   "update_subscription",
   "record_subscription_cancellation",
   "create_issue",
+  // #1435。行が消えうるメモの置き換え。追記（`append_*_note`）はHermesが直接呼ぶ
+  "replace_travel_note",
+  "replace_event_note",
 ] as const;
 export type HermesWriteTool = (typeof HERMES_WRITE_TOOLS)[number];
 

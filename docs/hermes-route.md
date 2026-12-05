@@ -497,6 +497,22 @@ AIDEの道具名を接頭辞の無い「動作_対象」へ改名した（例: `
 Morrowは改名前の名前が残りうる入力（承認待ちの提案の行・古い `SOUL.md` からの提案・過去の会話の道具名）だけを
 `src/lib/hermes/legacy-tool-names.ts` で読み替える。呼び出しには使わない。
 
+## 移動・予定のメモ（#1435・aide#974）
+
+チャットは `get_travel`・`get_event_note` で読み、`append_travel_note`・`append_event_note` で追記する。置き換えは提案
+（`replace_travel_note`・`replace_event_note`）で、**profileの許可リストに `replace_*` を足さない**。ブリッジは道具名を扱わないので更新は要らない。
+分類は `docs/hermes-actions.md`、契約は `docs/external-tool-contracts.md`。
+
+### 手作業（人の作業。本番は YoteiFlow → AIDE → Morrow の順に出した後、この順で）
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | Morrowの設定の接続でAIDEを繋ぎ直す（`travel:read`・`travel:write` が付く） | 移動のメールの「移動のメモに残す」で今のメモが読める |
+| 2 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ `get_event_note`・`append_travel_note`・`append_event_note` を足す（`get_travel` が無ければ足す。`replace_*` は足さない） | `grep -cE -- '- (get_event_note\|append_travel_note\|append_event_note\|get_travel)$' ~/.hermes/profiles/morrow/config.yaml` が4 |
+| 3 | `hermes -p morrow mcp login aide` で繋ぎ直す | `mcp-tokens/aide.json` の `scope` に `travel:read`・`travel:write`（値そのものは見ない） |
+| 4 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に「移動・予定のメモ」がある |
+| 5 | チャットで「移動のメモに記録して」→「その行は消して」 | 追記は結果カードが出て、削除は確認カードが出る |
+
 ## 買い物リスト（#1258・aide#926）
 
 AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。MorrowのAIDE接続（`presets.ts`）にscopeは足さない（Morrowのサーバーは呼ばない。HermesはAIDEの `scopes_supported` を全部求める）。

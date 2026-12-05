@@ -6,11 +6,12 @@ import type { MailLinkRef } from "@/lib/mail/flow-group";
 import { LINK_KIND_META, linkTargetLabel, type CalendarChoice } from "@/lib/mail/link-core";
 import { FLOW_APP_LINKS, linkAppUrl, taskOpenUrl, taskOpensInApp } from "@/lib/mail/app-links";
 import { RECEIVED_DATE_NOTE, itemsTotal, paymentBlocker } from "@/lib/mail/payment-receipt";
-import type { PaymentFields, Suggestion, SuggestKind } from "@/lib/mail/suggest-core";
+import type { NoteFields, PaymentFields, Suggestion, SuggestKind } from "@/lib/mail/suggest-core";
 import { ASSET_MANAGER_SUBSCRIPTIONS_URL, subscriptionLink } from "@/lib/mail/subscription-link";
 import type { RegisteredSubscription, SubscriptionMatch } from "@/lib/mail/subscription-match-core";
 import { differingInvoiceAmount, registeredDetails, registeredSummary } from "@/lib/mail/subscription-match-view";
 import { CARRIERS, CARRIER_LABELS, trackingBlocker, trackingUrl, type TrackingFields } from "@/lib/mail/tracking-link";
+import { NoteSection } from "@/components/mail/note-section";
 import { TrackingTaskSection, type TrackingTaskTarget } from "@/components/mail/tracking-task-section";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,7 @@ export const KIND_META: Record<SuggestKind, { icon: string; title: string; run: 
   event: { icon: "📅", title: "予定にする", run: "予定を登録する" },
   tracking: { icon: "📦", title: "発送状況を追跡する", run: "追跡ページを開く ↗" },
   link: { icon: "🔗", title: "既存の予定・移動・タスクに紐づける", run: "紐づける" },
+  note: { icon: "📝", title: "移動・予定のメモに残す", run: "メモに追記する" },
 };
 
 /** `href` は家計簿だけ: 作った（取り込み済みの）レシートの編集画面。自動で開けなかったときのリンクにする（#781）。 */
@@ -59,6 +61,8 @@ type Props = {
   sameDay?: MailLinkRef | null;
   running: boolean;
   onEdit: (kind: SuggestKind, key: string, value: string) => void;
+  /** メモの提案（#1435）の書き込み先・内容の変更。 */
+  onPatchNote: (fields: Partial<NoteFields>) => void;
   onRun: (card: Suggestion) => void;
   onOpenSubscription: (card: Suggestion) => void;
   onClose: () => void;
@@ -159,7 +163,7 @@ function OptionalDateTime({ label, dateKey, timeKey, fields, onEdit }: { label: 
   );
 }
 
-export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, onAppendTracking, onCreateTrackingTask, recommended, outcome, match, onChangeLink, calendars, linked = null, sameDay = null, running, onEdit, onRun, onOpenSubscription, onClose }: Props) {
+export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, onAppendTracking, onCreateTrackingTask, recommended, outcome, match, onChangeLink, calendars, linked = null, sameDay = null, running, onEdit, onPatchNote, onRun, onOpenSubscription, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -175,7 +179,12 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
 
   const f = (card?.fields ?? {}) as Record<string, string | number | null>;
   const meta = card ? KIND_META[card.kind] : null;
-  const title = card?.kind === "link" ? `既存の${LINK_KIND_META[card.fields.kind].label}に紐づける` : meta?.title;
+  const title =
+    card?.kind === "link"
+      ? `既存の${LINK_KIND_META[card.fields.kind].label}に紐づける`
+      : card?.kind === "note"
+        ? `${LINK_KIND_META[card.fields.kind].label}のメモに残す`
+        : meta?.title;
   const app = card ? FLOW_APP_LINKS[card.kind] : null;
   // Asset Managerに同じ項目があるとき（#884）は登録内容を出し、読み取った値の入力欄は参考へ畳む
   // 家計簿の提案も、定期払いに登録があれば登録内容を出す（#896。取り込みのボタン・読み取った値はそのまま）
@@ -217,7 +226,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
               ? "AIが本文から読み取った値です。Asset Managerの画面で直してから確定してください。"
               : card.kind === "link"
               ? `AIが、すでにある${LINK_KIND_META[card.fields.kind].label}とこのメールの関連を見つけました。外れることがあるので、確かめてから紐づけてください。`
-              : `AIが本文から読み取った値です。外れることがあるので、確かめてから${card.kind === "subscription" || card.kind === "tracking" ? "開いてください" : "登録してください"}。`}
+              : `AIが本文から読み取った値です。外れることがあるので、確かめてから${card.kind === "subscription" || card.kind === "tracking" ? "開いてください" : card.kind === "note" ? "保存してください" : "登録してください"}。`}
             {card.reason && <>　理由: {card.reason}</>}
           </p>
 
@@ -245,7 +254,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
           )}
           {card.kind === "subscription" && match?.status === "error" && <p className="text-[0.6875rem] text-muted">Asset Managerとの照合はできませんでした（定期払いに登録があるかは未確認）。</p>}
 
-          <div className={cn("grid grid-cols-2 gap-2.5", (card.kind === "payment" || card.kind === "link" || found || alreadyLinked) && "hidden")}>
+          <div className={cn("grid grid-cols-2 gap-2.5", (card.kind === "payment" || card.kind === "link" || card.kind === "note" || found || alreadyLinked) && "hidden")}>
             {card.kind === "subscription" && (
               <>
                 <Field label="名称" className="col-span-2">
@@ -380,6 +389,8 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
               <TrackingActions card={card} />
               <TrackingTaskSection mailId={mailId} tracking={card.fields} outcome={outcome} running={running} onAppend={onAppendTracking} onCreate={onCreateTrackingTask} />
             </>
+          ) : card.kind === "note" ? (
+            <NoteSection card={card} outcome={outcome} running={running} onPatch={onPatchNote} onRun={onRun} />
           ) : card.kind === "link" ? (
             <>
               <button type="button" disabled={running || outcome?.done === true} onClick={() => onRun(card)} className={primary}>

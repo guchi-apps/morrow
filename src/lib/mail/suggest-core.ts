@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { parseSchedule } from "@/lib/dashboard/parse";
 import { jstDayKey } from "@/lib/day-key";
 import { normalizeLinkTarget, type LinkTarget } from "@/lib/mail/link-core";
+import { cleanNote, NOTE_LIMITS, type NoteKind, type NoteMode } from "@/lib/note/core";
 import { itemsTotal, paymentBlocker, type PaymentItem } from "@/lib/mail/payment-receipt";
 import type { SubscriptionFields } from "@/lib/mail/subscription-link";
 import { guessCarrier, isCarrier, normalizeTrackingNumber, type TrackingFields } from "@/lib/mail/tracking-link";
@@ -17,7 +18,7 @@ import { flattenText } from "@/lib/mail/triage-core";
  * 新着確認（`triage-core.ts`）と違い、**本文全体を渡す**——利用者が開いたメールだけで、上限 `BODY_LIMIT`。プロンプトは要約と1回にまとめて `analyze-core.ts` が組み立てる（#766）。
  */
 
-export const SUGGEST_KINDS = ["payment", "subscription", "task", "event", "tracking", "link"] as const;
+export const SUGGEST_KINDS = ["payment", "subscription", "task", "event", "tracking", "link", "note"] as const;
 export type SuggestKind = (typeof SUGGEST_KINDS)[number];
 
 export const SUGGEST_KIND_LABELS: Record<SuggestKind, string> = {
@@ -27,6 +28,7 @@ export const SUGGEST_KIND_LABELS: Record<SuggestKind, string> = {
   event: "予定にする",
   tracking: "発送状況を追跡する",
   link: "既存の予定・移動・タスクに紐づける",
+  note: "移動・予定のメモに残す",
 };
 
 /** Codexへ渡す本文の上限（文字）。 */
@@ -91,12 +93,28 @@ export type EventFields = {
   memo: string;
 };
 
+/** 移動・予定のメモに残す（#1435）。書き込み先は分析のときに渡した候補か、画面で選んだ予定・移動。 */
+export type NoteFields = {
+  kind: NoteKind;
+  targetId: string;
+  calendarId: string | null;
+  title: string;
+  dateText: string | null;
+  /** 追記する内容。置き換えのときは置き換えた後の全文。 */
+  text: string;
+  /** 既定は追記。置き換えは利用者が画面で選んだときだけ。 */
+  mode: NoteMode;
+  /** 置き換えのときに画面で見せた今のメモ。保存の直前に違っていれば置き換えない。モデルの返答には無い。 */
+  baseNote?: string;
+};
+
 export type Suggestion =
   | { kind: "payment"; reason: string; confidence: number; fields: PaymentFields }
   | { kind: "subscription"; reason: string; confidence: number; fields: SubscriptionFields }
   | { kind: "task"; reason: string; confidence: number; fields: TaskFields }
   | { kind: "event"; reason: string; confidence: number; fields: EventFields }
   | { kind: "tracking"; reason: string; confidence: number; fields: TrackingFields }
+  | { kind: "note"; reason: string; confidence: number; fields: NoteFields }
   /** 既存の予定・タスクへの紐づけ（#1029）。紐づけ先は分析のときに渡した候補の中のものだけ（`analyze-core.ts` が検証する）。 */
   | { kind: "link"; reason: string; confidence: number; fields: LinkTarget };
 
@@ -175,6 +193,19 @@ export const SUGGEST_LINK_RULES: readonly string[] = [
   "link を出したときは、同じ用件の task・event（新しく作る提案）は出さない。その用件がいちばん先にやることなら recommended は link にする。tracking など別の用件の提案は従来どおり出す",
   "tracking を出すとき、一覧に同じ荷物（品名・注文が合う）の受け取りのタスクがあれば、その targetId を tracking の fields.taskId に入れる。確かでなければ入れない",
 ];
+
+/** 移動・予定のメモに残す提案の決まりごと（#1435。プロンプト用）。紐づけと同じ候補を渡す分析だけが使う。 */
+export const SUGGEST_NOTE_RULES: readonly string[] = [
+  "note: 移動・予定のメモに残す。座席・列車や便の名前と時刻・予約番号やお預かり番号・持ち物など、当日に見返す情報が本文にあり、「既存の予定・移動・タスク」の一覧に同じ用件の travel か event があるときだけ出す。kind は travel か event、targetId・calendarId は一覧の値をそのまま写す。text は残す内容を短い行に分けて（改行は \\n）、本文に書かれた値だけを入れる。挨拶・案内文・URL・支払いの情報は入れない。すでに紐づけ済み（linked: true）の予定・移動にも出してよい",
+];
+
+/** メモの出力の見本（プロンプト用）。 */
+export const SUGGEST_NOTE_EXAMPLE = {
+  kind: "note",
+  reason: "理由",
+  confidence: 0.8,
+  fields: { kind: "travel", targetId: "一覧のid", calendarId: null, title: "一覧の題名", dateText: "2026-11-17", text: "列車名 06:47発\n13号車 2番A席" },
+};
 
 /** 紐づけの出力の見本（プロンプト用）。 */
 export const SUGGEST_LINK_EXAMPLE = {
@@ -362,6 +393,22 @@ function trackingFields(raw: Record<string, unknown>): TrackingFields | null {
   return { carrier, number, ...(taskId ? { taskId } : {}) };
 }
 
+function noteFields(raw: Record<string, unknown>): NoteFields | null {
+  const target = normalizeLinkTarget(raw);
+  if (!target || target.kind === "task") return null;
+  const limit = NOTE_LIMITS[target.kind];
+  const mode: NoteMode = raw.mode === "replace" ? "replace" : "append";
+  const baseNote = typeof raw.baseNote === "string" ? cleanNote(raw.baseNote) : null;
+  return {
+    ...target,
+    kind: target.kind,
+    // 長すぎる内容はシートで直せるように残し、保存の直前に断る
+    text: cleanNote(raw.text).slice(0, limit),
+    mode,
+    ...(mode === "replace" && baseNote !== null ? { baseNote } : {}),
+  };
+}
+
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
@@ -393,6 +440,10 @@ export function normalizeSuggestion(kind: unknown, rawFields: unknown, reason = 
   }
   if (kind === "tracking") {
     const fields = trackingFields(raw);
+    return fields ? { kind, ...base, fields } : null;
+  }
+  if (kind === "note") {
+    const fields = noteFields(raw);
     return fields ? { kind, ...base, fields } : null;
   }
   if (kind === "link") {
@@ -488,6 +539,8 @@ export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: strin
   if (suggestion.kind === "tracking") return { ok: false, reason: "発送状況の追跡は配送会社のページを開くだけです。" };
   // 紐づけはMorrowの控えに保存するだけで、AIDEの道具は呼ばない（`applyFlow()` が先に扱う。#1029）
   if (suggestion.kind === "link") return { ok: false, reason: "紐づけはAIDEの道具を呼びません。" };
+  // メモは対象を読み直してから書く（`applyFlow()` が先に扱う。#1435）
+  if (suggestion.kind === "note") return { ok: false, reason: "メモは専用の手順で保存します。" };
   if (suggestion.kind === "task") {
     const { title, due, dueTime, planned, plannedTime, memo, tracking } = suggestion.fields;
     // 時刻があれば、タイムゾーン付きの日時（+09:00）で送る（aide#857。タイムゾーン無しはAIDEが断る）。#907のメモへの回避は撤去した

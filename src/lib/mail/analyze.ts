@@ -78,7 +78,8 @@ function present(analysis: MailAnalysis, message: MailDetail): AnalyzedMail {
 }
 
 /**
- * 紐づけの候補（#1029・#1411）: 本文に書かれた日の予定・移動、未完了のタスク、前後の予定・移動のうち、このメールにまだ紐づけていないもの。
+ * 紐づけの候補（#1029・#1411）: 本文に書かれた日の予定・移動、未完了のタスク、前後の予定・移動。このメールに紐づけ済みのものは
+ * `linked` の印を付けて残す（紐づけは提案させないが、メモを残す先にはなる。#1435）。
  * 本文の日の分を先に並べる（プロンプトに載せる件数の上限で落とさないため）。取れなかった・未接続の分は空（分析は従来どおり進める）。
  */
 async function linkCandidatesFor(userId: string, messageId: string, dates: string[], fresh: boolean): Promise<LinkCandidate[]> {
@@ -88,13 +89,14 @@ async function linkCandidatesFor(userId: string, messageId: string, dates: strin
       sharedCandidates(userId, fresh),
       linksForMessage(userId, messageId),
     ]);
-    const seen = new Set(links.map((l) => linkKey(l.kind, l.targetId)));
+    const linked = new Set(links.map((l) => linkKey(l.kind, l.targetId)));
+    const seen = new Set<string>();
     return [...dated.flatMap((items) => items ?? []), ...orderCandidatesForPrompt(shared, jstDayKey(new Date()))].filter((c) => {
       const key = linkKey(c.kind, c.targetId);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    });
+    }).map((c) => (linked.has(linkKey(c.kind, c.targetId)) ? { ...c, linked: true } : c));
   } catch {
     return [];
   }

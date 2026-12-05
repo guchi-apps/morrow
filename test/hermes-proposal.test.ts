@@ -120,8 +120,8 @@ describe("重複防止と結果", () => {
     assert.equal(RETRY_SAFE.import_payment, true);
   });
 
-  it("表は7本で、冪等キーは提案idから作る", () => {
-    assert.equal(HERMES_PROPOSAL_TOOLS.length, 7);
+  it("表は9本で、冪等キーは提案idから作る", () => {
+    assert.equal(HERMES_PROPOSAL_TOOLS.length, 9);
     assert.equal(idempotencyKeyFor("abc"), "morrow-hermes-abc");
   });
 
