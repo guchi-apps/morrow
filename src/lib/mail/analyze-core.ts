@@ -72,7 +72,8 @@ export function buildAnalyzePrompt(input: { from: string; subject: string; body:
 /**
  * モデルの返答のうち `link` の提案を、渡した候補で検証して書き直す（#1029）。候補に無いid・種類の提案は落とし、残ったものの
  * 題名・日付・calendarId は**候補の値で置き換える**（モデルの書いた題名は信じない）。`recommended` が落とした `link` だったときは外す。
- * 予定・移動への紐づけが残り、同じ日の「予定にする」が1件だけなら、その `event` は落として紐づけをおすすめにする（#1411。二重に作らせない）。
+ * 予定・移動への紐づけが残り、同じ日の「予定にする」が1件だけで題名か開始時刻も合うなら、その `event` は落として紐づけをおすすめにする
+ * （#1411・#1429。二重に作らせない。日付しか合わないものは別の用件かもしれないので残す）。
  * 保存する返答はこの結果にする（読み直すときは候補が無いので、保存の時点で検証済みにしておく）。JSONとして読めなければそのまま返す。
  */
 export function sanitizeLinkSuggestions(reply: string, candidates: LinkCandidate[]): string {
@@ -112,7 +113,7 @@ export function sanitizeLinkSuggestions(reply: string, candidates: LinkCandidate
     linkLeft = true;
     suggestions.push({ ...entry, fields: { kind: hit.kind, targetId: hit.targetId, calendarId: hit.calendarId, title: hit.title, dateText: hit.dateText } });
   }
-  const kept = dropLinkedEvents(suggestions);
+  const kept = dropLinkedEvents(suggestions, byKey);
   const eventDropped = kept.length < suggestions.length && !kept.some((s) => fieldsOf(s, "event"));
   const recommended = top.recommended === "link" && !linkLeft ? null : top.recommended === "event" && eventDropped ? "link" : top.recommended;
   return JSON.stringify({ ...top, suggestions: kept, recommended });
@@ -125,18 +126,36 @@ function fieldsOf(item: unknown, kind: "link" | "event"): Record<string, unknown
   return entry.fields && typeof entry.fields === "object" && !Array.isArray(entry.fields) ? (entry.fields as Record<string, unknown>) : null;
 }
 
-/** 紐づけ先の予定・移動と同じ日の「予定にする」を落とす。同じ日に2件以上あるときは、どれが同じ用件か決められないので残す。 */
-function dropLinkedEvents(suggestions: unknown[]): unknown[] {
-  const linkedDates = new Set(
-    suggestions.flatMap((s) => {
-      const fields = fieldsOf(s, "link");
-      return fields && fields.kind !== "task" && typeof fields.dateText === "string" ? [fields.dateText] : [];
-    }),
-  );
+/** 開始時刻の差がこの分以内なら同じ用件とみなす。 */
+const SAME_TIME_MINUTES = 30;
+
+function minutesOf(value: unknown): number | null {
+  const match = typeof value === "string" ? /^(\d{1,2}):(\d{2})$/.exec(value) : null;
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** 紐づけ先と「予定にする」が同じ用件と言えるか。日付が同じうえで、題名の一致か開始時刻の近さが要る。 */
+function sameMatter(event: Record<string, unknown>, target: LinkCandidate): boolean {
+  if (event.date !== target.dateText) return false;
+  const norm = (v: unknown) => (typeof v === "string" ? v.normalize("NFKC").replace(/\s+/g, " ").trim() : "");
+  if (norm(event.title) === norm(target.title)) return true;
+  const a = minutesOf(event.startTime);
+  const b = minutesOf(target.time);
+  return a !== null && b !== null && Math.abs(a - b) <= SAME_TIME_MINUTES;
+}
+
+/** 紐づけ先の予定・移動と同じ用件の「予定にする」を落とす。同じ日に2件以上あるときは、どれが同じ用件か決められないので残す。 */
+function dropLinkedEvents(suggestions: unknown[], byKey: ReadonlyMap<string, LinkCandidate>): unknown[] {
+  const linked = suggestions.flatMap((s) => {
+    const fields = fieldsOf(s, "link");
+    if (!fields || (fields.kind !== "event" && fields.kind !== "travel") || typeof fields.targetId !== "string") return [];
+    const target = byKey.get(linkKey(fields.kind, fields.targetId));
+    return target ? [target] : [];
+  });
   return suggestions.filter((s) => {
-    const date = fieldsOf(s, "event")?.date;
-    if (typeof date !== "string" || !linkedDates.has(date)) return true;
-    return suggestions.filter((other) => fieldsOf(other, "event")?.date === date).length > 1;
+    const event = fieldsOf(s, "event");
+    if (!event || !linked.some((target) => sameMatter(event, target))) return true;
+    return suggestions.filter((other) => fieldsOf(other, "event")?.date === event.date).length > 1;
   });
 }
 

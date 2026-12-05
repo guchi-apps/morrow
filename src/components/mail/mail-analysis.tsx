@@ -182,7 +182,7 @@ export function MailAnalysis({
   const registeredOf = (card: FlowRow["card"]) =>
     card.kind === "link"
       ? links.some((l) => l.kind === card.fields.kind && l.targetId === card.fields.targetId)
-      : linkedScheduleFor(card, cards, links) !== null || isRegisteredByRecord(card, cards, registeredKinds, registeredKeys);
+      : linkedScheduleFor(card, links) !== null || isRegisteredByRecord(card, cards, registeredKinds, registeredKeys);
   const staleEvent = stored && cards.some((card) => card.kind === "event" && !registeredOf(card));
 
   return (

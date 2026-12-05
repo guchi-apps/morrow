@@ -1,5 +1,5 @@
 /**
- * ダッシュボードで表示する日（#606）。`/?d=YYYY-MM-DD` で前後の日へめくる。
+ * 日付の鍵の足し引きと、天気で前後にめくれる幅（#606）。
  *
  * 純粋なモジュール（クライアントからもimportする。`test/day-offset.test.ts`）。日付の鍵は日本時間の
  * `jstDayKey()` と同じ形で、ここでは暦の足し引きだけをUTCで行う（タイムゾーンに依らない）。
@@ -47,31 +47,4 @@ export function resolveDayOffset(todayKey: string, raw: string | string[] | unde
 /** ずれ `offset` の日を開くパス。今日は `/`（通知の遷移先と同じ形に揃える）。 */
 export function dayHref(todayKey: string, offset: number): string {
   return offset === 0 ? "/" : `/?d=${addDays(todayKey, offset)}`;
-}
-
-/** 見出しに添える相対の呼び方。近い日だけ名前があり、それ以外はnull。 */
-export function relativeDayName(offset: number): string | null {
-  switch (offset) {
-    case -2:
-      return "おととい";
-    case -1:
-      return "きのう";
-    case 0:
-      return "今日";
-    case 1:
-      return "明日";
-    case 2:
-      return "明後日";
-    default:
-      return null;
-  }
-}
-
-/** カードの見出しに入れる日の呼び方（「今日の天気」「明日の予定」「10月25日の天気」）。 */
-export function cardDayName(dayKey: string, offset: number): string {
-  if (offset === 0) return "今日";
-  if (offset === 1) return "明日";
-  if (offset === -1) return "きのう";
-  const [, month, day] = dayKey.split("-");
-  return `${Number(month)}月${Number(day)}日`;
 }

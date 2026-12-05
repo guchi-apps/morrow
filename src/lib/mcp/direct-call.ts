@@ -179,6 +179,24 @@ export async function callTaskMemoWriteToolJson(
 }
 
 /**
+ * 確認待ちの画面（#1421）でタスクを完了にする書き込みの許可リスト。利用者が行の「完了」を押したときだけ呼ぶ。
+ * **引数は `taskId`・`version`・`idempotencyKey` に固定する。**
+ */
+export const TASK_COMPLETE_WRITE_TOOLS = ["complete_task"] as const;
+export type TaskCompleteWriteTool = (typeof TASK_COMPLETE_WRITE_TOOLS)[number];
+
+export async function callTaskCompleteToolJson(
+  server: ConnectedServer,
+  tool: TaskCompleteWriteTool,
+  args: { taskId: string; version: string; idempotencyKey: string },
+): Promise<ToolJson> {
+  if (!(TASK_COMPLETE_WRITE_TOOLS as readonly string[]).includes(tool)) {
+    throw new McpCallError(`${tool} は許可していない書き込みの道具です`);
+  }
+  return callTool(server, tool, { taskId: args.taskId, version: args.version, idempotencyKey: args.idempotencyKey }, WRITE_CALL_TIMEOUT_MS);
+}
+
+/**
  * 給与明細PDFの取り込み（#1170）の許可リスト。メール画面で利用者が押したときだけ、Morrowのサーバーが呼ぶ。
  * 解析（preview）はAsset Managerに承認待ちの記録を作るので書き込み扱い。保存（commit）は本人がAsset Managerの画面で
  * 承認した後だけ（AIDE・Asset Managerの両方が承認状態を確かめる）。PDFの解析が重いので待ち時間を長めにとる。

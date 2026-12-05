@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, Mail, MessageSquare, Newspaper, Settings, Sun } from "lucide-react";
+import { ListChecks, Mail, MessageSquare, Newspaper, Settings, Sun } from "lucide-react";
 import Link from "next/link";
 
 import { AppLogo } from "@/components/brand/app-icon";
@@ -12,7 +12,7 @@ import { MemoryPendingBadge } from "./memory-pending-badge";
 import { MenuBadge } from "./menu-badge";
 
 type Props = {
-  /** 今日のダッシュボード（`/`。#573）を開いているか。 */
+  /** 確認待ち（`/`。#1421）を開いているか。 */
   isDashboardActive: boolean;
   /** 設定の画面（一般・モデル・スキル・記憶。#46・#1244）のどれかを開いているか。 */
   isSettingsActive: boolean;
@@ -23,6 +23,8 @@ type Props = {
   isWeatherActive: boolean;
   /** チャットの画面を開いているか（#794）。 */
   isChatActive: boolean;
+  /** 「確認待ち」の画面の件数（#1421）。 */
+  pendingCount: number;
   /** Hermesの確認待ちの件数（#794）。0のときはバッジを出さない。 */
   pendingProposalCount: number;
   /** 溜まっているニュースの件数（#144）。0のときは数字を出さない。 */
@@ -50,6 +52,7 @@ export function ConversationRail({
   isMailActive,
   isWeatherActive,
   isChatActive,
+  pendingCount,
   pendingProposalCount,
   topicCount,
   userLabel,
@@ -67,18 +70,21 @@ export function ConversationRail({
       </div>
 
       <nav aria-label="画面" className="shrink-0 border-b border-border pb-2">
-        {/* ホーム（旧・今日。#719）。画面へのリンク列の先頭に置く。 */}
+        {/* 確認待ち（#1421）。画面へのリンク列の先頭に置く。 */}
         <Link
           href="/"
           onClick={onNavigate}
           aria-current={isDashboardActive ? "page" : undefined}
           className={cn(
-            "mx-2.5 mt-1 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            "mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
             isDashboardActive && "bg-rail-active",
           )}
         >
-          <LayoutDashboard className="size-3.5 text-muted" aria-hidden="true" />
-          ホーム
+          <span className="flex items-center gap-1.5">
+            <ListChecks className="size-3.5 text-muted" aria-hidden="true" />
+            確認待ち
+          </span>
+          <MenuBadge count={pendingCount} label={`確認待ち${pendingCount}件`} />
         </Link>
 
         {/* チャット（#794）。Hermes Agentへ指示する窓口。確認待ちがあれば件数を出す。 */}
@@ -95,7 +101,7 @@ export function ConversationRail({
             <MessageSquare className="size-3.5 text-muted" aria-hidden="true" />
             チャット
           </span>
-          <MenuBadge count={pendingProposalCount} label={`確認待ち${pendingProposalCount}件`} />
+          <MenuBadge count={pendingProposalCount} label={`承認待ちの提案${pendingProposalCount}件`} />
         </Link>
 
         {/* 天気（#695）。登録した地点の1日の予報。 */}

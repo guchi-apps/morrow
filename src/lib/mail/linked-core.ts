@@ -18,7 +18,8 @@ export function parseLinkedQuery(params: URLSearchParams): LinkedQuery | null {
   const targetId = params.get("targetId") ?? "";
   if (!owner || owner.length > 320) return null;
   if (kind !== "event" && kind !== "travel") return null;
-  if (!/^[\x21-\x7e]{1,120}$/.test(targetId)) return null;
+  // YoteiFlowが送る長さ（200文字まで）は断らない。保存できない長さは呼び出し側が空で返す（400は「取得できなかった」になる）
+  if (!/^[\x21-\x7e]{1,1024}$/.test(targetId)) return null;
   return { owner, kind, targetId };
 }
 

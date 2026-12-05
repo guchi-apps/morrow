@@ -27,8 +27,9 @@ export function FlowRowList({
   receiptOf?: (row: FlowRow) => ReceiptState | null;
   label?: string;
 }) {
-  /** チェックを外した行（既定は全部選ぶ）。 */
-  const [unchecked, setUnchecked] = useState<Set<string>>(() => new Set());
+  /** 利用者が切り替えた行。既定は全部選ぶが、同じ日の紐づけがある予定（#1429）は外しておく。 */
+  const [toggled, setToggled] = useState<Map<string, boolean>>(() => new Map());
+  const isChecked = (rowId: string) => toggled.get(rowId) ?? flow.sameDayOf(rowId) === null;
   const [result, setResult] = useState<{ text: string; error: boolean } | null>(null);
 
   const items = rowIds.flatMap((rowId) => {
@@ -47,6 +48,7 @@ export function FlowRowList({
       receipt={outcome?.receipt ?? receiptOf?.(row) ?? null}
       match={flow.matches[rowId]}
       linked={flow.linkedOf(rowId)}
+      sameDay={registered ? null : flow.sameDayOf(rowId)}
       onOpen={() => flow.setOpen(rowId)}
     />
   );
@@ -62,7 +64,7 @@ export function FlowRowList({
   }
 
   const eligible = items.filter((item) => isBulkKind(item.row.card.kind) && !item.registered);
-  const selected = eligible.filter((item) => !unchecked.has(item.rowId));
+  const selected = eligible.filter((item) => isChecked(item.rowId));
   const busy = flow.bulkRunning || flow.running !== null;
 
   async function runSelected() {
@@ -73,12 +75,8 @@ export function FlowRowList({
   }
 
   function toggle(rowId: string) {
-    setUnchecked((current) => {
-      const next = new Set(current);
-      if (next.has(rowId)) next.delete(rowId);
-      else next.add(rowId);
-      return next;
-    });
+    const next = !isChecked(rowId);
+    setToggled((current) => new Map(current).set(rowId, next));
   }
 
   return (
@@ -90,7 +88,7 @@ export function FlowRowList({
       <ul aria-label={label} className="flex flex-col gap-1.5 p-1.5">
         {items.map((item) => {
           const bulk = isBulkKind(item.row.card.kind) && !item.registered;
-          const checked = bulk && !unchecked.has(item.rowId);
+          const checked = bulk && isChecked(item.rowId);
           const outcome = item.outcome;
           return (
             <li key={item.rowId} className="flex flex-col gap-1">
