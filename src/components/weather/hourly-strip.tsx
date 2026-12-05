@@ -16,7 +16,7 @@ import { ScrollToNow } from "@/components/dashboard/scroll-to-now";
 import type { HourCell } from "@/lib/dashboard/places";
 import { diffLevel, type DiffLevel } from "@/lib/dashboard/temperature-diff";
 import { describeWeatherCode, RAIN_POP, windArrowRotation, windDirectionName } from "@/lib/weather/rain-check";
-import { STRIP_COLUMN_W, stripBands } from "@/lib/weather/strip-layout";
+import { STRIP_COLUMN_W, STRIP_LABEL_W, stripBands } from "@/lib/weather/strip-layout";
 import { cn } from "@/lib/utils";
 
 /**
@@ -143,14 +143,26 @@ export function HourlyStrip({
   const todayDate = nowIndex >= 0 ? cells[nowIndex]?.date : undefined;
 
   return (
-    <ScrollToNow className="-mx-0.5 overflow-x-auto overscroll-x-contain px-0.5 pb-1 [scrollbar-width:thin]" resetKey={resetKey}>
-      <ol style={{ gridAutoColumns: `${STRIP_COLUMN_W}px` }}
+    <ScrollToNow className="overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:thin]" resetKey={resetKey}>
+      <ol style={{ gridTemplateColumns: `${STRIP_LABEL_W}px`, gridAutoColumns: `${STRIP_COLUMN_W}px` }}
         className="relative grid w-max grid-flow-col gap-y-1" aria-label="1時間ごとの天気">
+        {/* 項目名の列（#1456）。横スクロールしても左に残る。読み上げは各時間の aria-label が項目名を言う。 */}
+        <li
+          aria-hidden="true"
+          style={{ gridColumn: 1, gridRow: "1 / span 6" }}
+          className="sticky left-0 z-10 grid grid-rows-subgrid border-r border-border bg-surface text-center text-[0.625rem] font-bold leading-none text-muted"
+        >
+          <span className="row-start-2 self-center">天気</span>
+          <span className="row-start-3 self-center">気温</span>
+          <span className="row-start-4 self-center">降水<br />確率</span>
+          <span className="row-start-5 self-center">雨量</span>
+          <span className="row-start-6 flex items-center justify-center border-t border-border">風</span>
+        </li>
         {bands.map((band) => (
           <li
             key={`band-${band.start}`}
             aria-hidden="true"
-            style={{ gridColumn: `${band.start + 1} / span ${band.span}`, gridRow: 1 }}
+            style={{ gridColumn: `${band.start + 2} / span ${band.span}`, gridRow: 1 }}
             className={cn(
               "mr-0.5 rounded-md px-1.5 py-0.5 text-[0.65625rem] font-bold whitespace-nowrap",
               dateBands ? (band.cell.date === todayDate ? BAND_CLASS.away : BAND_CLASS.home) : BAND_CLASS[band.cell.placeKind],
@@ -159,7 +171,7 @@ export function HourlyStrip({
             title={dateBands ? (dateBands[band.cell.date] ?? band.cell.date) : band.cell.placeLabel}
           >
             {/* li に overflow を持たせると sticky の基準が li になり追従しないので、切り詰めはここで行う（#685） */}
-            <span className="sticky left-1 inline-block max-w-full truncate align-top">{dateBands ? (dateBands[band.cell.date] ?? band.cell.date) : band.cell.placeLabel}</span>
+            <span style={{ left: STRIP_LABEL_W + 4 }} className="sticky inline-block max-w-full truncate align-top">{dateBands ? (dateBands[band.cell.date] ?? band.cell.date) : band.cell.placeLabel}</span>
           </li>
         ))}
         {cells.map((cell, index) => {
@@ -173,7 +185,7 @@ export function HourlyStrip({
               data-now={isNow ? "" : undefined}
               data-focus={index === focusIndex ? "" : undefined}
               data-hour=""
-              style={{ gridColumn: index + 1, gridRow: 2 }}
+              style={{ gridColumn: index + 2, gridRow: 2 }}
               className={cn("flex flex-col items-center gap-[3px] rounded-lg pt-1 tabular-nums", isNow && "bg-topic-surface", isPast && "opacity-50 grayscale")}
               aria-label={
                 known
@@ -195,7 +207,7 @@ export function HourlyStrip({
             <li
               key={`temp-${cell.date}-${cell.hour}`}
               aria-hidden="true"
-              style={{ gridColumn: index + 1, gridRow: 3 }}
+              style={{ gridColumn: index + 2, gridRow: 3 }}
               className={cn(
                 "flex flex-col items-center gap-px text-center text-xs font-bold tabular-nums",
                 index === nowIndex && "bg-topic-surface",
@@ -215,10 +227,10 @@ export function HourlyStrip({
             <li
               key={`pop-${cell.date}-${cell.hour}`}
               aria-hidden="true"
-              style={{ gridColumn: index + 1, gridRow: 4 }}
+              style={{ gridColumn: index + 2, gridRow: 4 }}
               className={cn(
-                "rounded-lg py-0.5 text-center text-[0.65625rem] tabular-nums",
-                wet ? "bg-topic-surface font-bold text-topic" : "text-muted",
+                "mx-px rounded-lg py-0.5 text-center text-[0.65625rem] tabular-nums",
+                wet ? "bg-rain font-bold text-rain-foreground" : "text-muted",
                 index === nowIndex && !wet && "bg-topic-surface",
                 index < nowIndex && "opacity-50 grayscale",
               )}
@@ -231,7 +243,7 @@ export function HourlyStrip({
           <li
             key={`mm-${cell.date}-${cell.hour}`}
             aria-hidden="true"
-            style={{ gridColumn: index + 1, gridRow: 5 }}
+            style={{ gridColumn: index + 2, gridRow: 5 }}
             className={cn(
               "whitespace-nowrap text-center text-[0.65625rem] tabular-nums",
               cell.precipitation !== null && cell.precipitation > 0 ? "font-bold text-topic" : "text-muted",
@@ -247,7 +259,7 @@ export function HourlyStrip({
             <li
               key={`wind-${cell.date}-${cell.hour}`}
               aria-hidden="true"
-              style={{ gridColumn: index + 1, gridRow: 6 }}
+              style={{ gridColumn: index + 2, gridRow: 6 }}
               className={cn(
                 "flex flex-col items-center gap-px border-t border-border pt-1 text-[0.6875rem] font-bold tabular-nums",
                 index === nowIndex && "bg-topic-surface",
