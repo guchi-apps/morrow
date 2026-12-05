@@ -5,7 +5,7 @@ import { hourlyPoint, type DailyPoint, type Forecast } from "@/lib/weather/rain-
 import type { WeatherPlaceInput } from "@/lib/weather/place-input";
 
 /**
- * 天気ページ（#695）の、ある地点・ある日の0〜23時。ダッシュボードの帯（`HourCell`）と同じ形にして、
+ * 天気ページ（#695）の、ある地点・ある日の0〜23時。1時間ごとの帯（`HourCell`）と同じ形にして、
  * 気温の折れ線・1時間ごとの帯の部品をそのまま使う。予報は `forecastAt()` の30分キャッシュを使い回す（外への呼び出しは増えない）。
  * 前日の気温（`yesterday`）は、予報の範囲に前日があるときだけ入る。
  */

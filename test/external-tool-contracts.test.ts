@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { completeTaskKey } from "../src/lib/pending/pending-core.ts";
 import { describe, it } from "node:test";
 
 import { issueImageArgs } from "@/lib/hermes/issue-image-core";
@@ -139,6 +140,11 @@ const SCHEMAS: Record<string, Schema> = {
       tags: { type: "array" },
     },
     required: ["taskId", "version"],
+  },
+  // #1421。2026-12-05に `tools/list`（コネクタ）と ~/apps/aide の src/mcp/tools/tasks.ts で確認。3つとも必須
+  complete_task: {
+    props: { taskId: { type: "string" }, version: { type: "string" }, idempotencyKey: { type: "string", maxLength: 191, pattern: /^[!-~]+$/ } },
+    required: ["taskId", "version", "idempotencyKey"],
   },
   get_weather: { props: {} },
   get_balances: { props: {} },
@@ -381,6 +387,16 @@ describe("読み取りの呼び出し（引数は入力の範囲内）", () => {
     assertValid("get_task", { taskId: "t1" });
     assertValid("update_task", { taskId: "t1", version: "2026-11-22T11:23:00.000Z", memo: "追跡番号: 370051273292" });
     assert.ok(violations(SCHEMAS.update_task, { taskId: "t1", version: "v", memo: "m", idempotencyKey: "k" }).length > 0);
+  });
+  it("確認待ちの画面のタスク完了（#1421。直前に読み直した版と、版を含む冪等キー）", () => {
+    for (const status of ["open"]) {
+      for (const dateField of ["due", "planned", "none"]) assertValid("list_tasks", { status, dateField, limit: 100 });
+    }
+    assertValid("get_task", { taskId: "t1" });
+    const version = "2026-12-05T01:00:00.000Z";
+    assertValid("complete_task", { taskId: "t1", version, idempotencyKey: completeTaskKey("t1", version) });
+    assertValid("complete_task", { taskId: "x".repeat(300), version, idempotencyKey: completeTaskKey("x".repeat(300), version) });
+    assert.ok(violations(SCHEMAS.complete_task, { taskId: "t1", version }).length > 0);
   });
   it("チャットに添える今日の状態（#1149。予定は今日から3日ぶん・タスクはメールの紐づけ候補と同じ3通り＋続き。#1212）", () => {
     assertValid("list_events", { days: 3 });
