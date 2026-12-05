@@ -1,6 +1,6 @@
 "use client";
 
-import { Crosshair, LocateFixed, Minus, Pause, Play, Plus } from "lucide-react";
+import { Crosshair, LocateFixed, Maximize2, Minus, Pause, Play, Plus, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { jstTimeLabel } from "@/lib/day-key";
@@ -39,11 +39,14 @@ import {
   drawAreaHighlight,
   drawBasemap,
   findAreaRing,
+  layoutLabels,
   parseBoundaries,
+  worldPx,
 } from "@/lib/weather/radar-basemap";
 
 /**
- * 現在地の雨雲レーダー（#654）。「現在地」を開いたときだけ描かれ、そのときに初めて読み込む。
+ * 雨雲レーダー（#654）。天気ページの末尾に出す。「大きく表示」を押すと同じ中身を `<dialog>` へ移し、市区町村名を重ねる（#1416）。
+ * 位置・拡大率・時刻はこの部品が持つので、開閉しても変わらない。地図の要素は開閉で作り直されるので、要素はstateで持つ
  *
  * - **雨雲タイルはブラウザから気象庁へ直接取りに行く。** 相手に見えるのはIPとタイル番号（約30km単位）で、正確な座標は
  *   渡さず、リファラも送らない。**背景地図（#1068）は同梱の境界データ（`public/radar/japan-boundaries.json`）をCanvasで描く**（外へは取りに行かない）。サーバー経由にしないのは、middlewareがタイル1枚ごとにSupabaseへ往復するため（認証を外せば公開プロキシになる）
@@ -59,6 +62,10 @@ const KEY_PAN_PX = 64;
 /** 選んだ地区の塗りと縁取り（#1073）。雨雲の上に重ねるので半透明。 */
 const AREA_FILL = "rgba(224, 96, 62, 0.22)";
 const AREA_STROKE = "#e0603e";
+/** 市区町村名の文字（大きい表示だけ。#1416）。 */
+const LABEL_FONT = "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
+const LIGHT_LABEL = { text: "#3a4356", selected: "#a63a1f", halo: "rgba(255,255,255,0.92)" };
+const DARK_LABEL = { text: "#d5dae3", selected: "#ffab91", halo: "rgba(20,22,26,0.9)" };
 const GEO_TIMEOUT_MS = 8_000;
 const TIMES_TIMEOUT_MS = 10_000;
 /** 開いている間に一覧を取り直す間隔（実況は5分ごとに増える）。 */
@@ -147,7 +154,15 @@ export function RainRadar({
   const [baseFailed, setBaseFailed] = useState(false);
   const [dark, setDark] = useState(false);
   const [dpr, setDpr] = useState(1);
-  const mapRef = useRef<HTMLDivElement>(null);
+  const [mapNode, setMapNode] = useState<HTMLDivElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  // 開いている間、後ろのページの高さが縮んでスクロール位置がずれないようにする
+  const [heldHeight, setHeldHeight] = useState<number | undefined>(undefined);
+  const inlineRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const expandButtonRef = useRef<HTMLButtonElement>(null);
+  const wasExpanded = useRef(false);
+  const labelCanvasRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const areaCanvasRef = useRef<HTMLCanvasElement>(null);
   // 端末の現在地（#1073）。端末の中だけで使い、保存も送信もしない。null＝未取得
@@ -206,7 +221,7 @@ export function RainRadar({
     };
   }, [retry]);
 
-  // 背景地図の境界データ（同梱。約1.3MB・gzipで約450KB）。開いたときに1回だけ読む
+  // 背景地図の境界データと市区町村名（同梱。約2MB・gzipで約640KB）。開いたときに1回だけ読む
   useEffect(() => {
     let cancelled = false;
     fetch(BOUNDARIES_URL, { signal: AbortSignal.timeout(TIMES_TIMEOUT_MS * 3) })
@@ -248,14 +263,14 @@ export function RainRadar({
 
   // 枠の大きさに掛かるタイルだけを読む。
   useLayoutEffect(() => {
-    const node = mapRef.current;
+    const node = mapNode;
     if (!node) return;
     const measure = () => setSize({ width: node.clientWidth, height: node.clientHeight });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [frames === null]); // eslint-disable-line react-hooks/exhaustive-deps -- 地図の枠は一覧が届いてから現れる
+  }, [mapNode]);
 
   const centerLat = panned?.latitude ?? latitude;
   const centerLon = panned?.longitude ?? longitude;
@@ -278,7 +293,7 @@ export function RainRadar({
     if (!ctx) return;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     drawBasemap(ctx, boundaries, basemapView(centerLat, centerLon, zoom, size.width, size.height), dark ? DARK_PALETTE : LIGHT_PALETTE);
-  }, [boundaries, centerLat, centerLon, zoom, size.width, size.height, dpr, dark, frames === null]); // eslint-disable-line react-hooks/exhaustive-deps -- 地図の枠は一覧が届いてから現れる
+  }, [mapNode, boundaries, centerLat, centerLon, zoom, size.width, size.height, dpr, dark]);
 
   useEffect(() => {
     viewRef.current = { latitude: centerLat, longitude: centerLon, zoom };
@@ -309,7 +324,7 @@ export function RainRadar({
     if (!ctx || !boundaries || !areaRing) return;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     drawAreaHighlight(ctx, boundaries, areaRing, basemapView(centerLat, centerLon, zoom, size.width, size.height), AREA_FILL, AREA_STROKE);
-  }, [boundaries, areaRing, centerLat, centerLon, zoom, size.width, size.height, dpr, frames === null]); // eslint-disable-line react-hooks/exhaustive-deps -- 地図の枠は一覧が届いてから現れる
+  }, [mapNode, boundaries, areaRing, centerLat, centerLon, zoom, size.width, size.height, dpr]);
 
   // 現在地。位置は1回だけ取り、追跡しない。許可済みなら開いたときに点だけ出す（地図は動かさない）
   const locate = (recenter: boolean) => {
@@ -363,6 +378,83 @@ export function RainRadar({
   })();
   const hereVisible = !!hereOffset && Math.abs(hereOffset.x) < size.width / 2 && Math.abs(hereOffset.y) < size.height / 2;
 
+  const moved = panned !== null || zoom !== RADAR_ZOOM_DEFAULT;
+
+  // 市区町村名は大きい表示のときだけ、雨雲と地区の強調の上に重ねる（#1416）
+  useEffect(() => {
+    const canvas = labelCanvasRef.current;
+    if (!expanded || !canvas || !boundaries || size.width === 0 || size.height === 0) return;
+    const ratio = Math.min(dpr, 3);
+    canvas.width = Math.round(size.width * ratio);
+    canvas.height = Math.round(size.height * ratio);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const fontSize = size.width >= 640 ? 14 : 12.5;
+    const fontOf = (selected: boolean) => `${selected ? 700 : 600} ${fontSize}px ${LABEL_FONT}`;
+    const view = basemapView(centerLat, centerLon, zoom, size.width, size.height);
+    // 地図の上のボタンと、地点の点には重ねない
+    const dot = (latitude: number, longitude: number) => {
+      const point = worldPx(latitude, longitude, zoom);
+      const x = point.x - view.left;
+      const y = point.y - view.top;
+      return { left: x - 10, top: y - 10, right: x + 10, bottom: y + 10 };
+    };
+    const avoid = [
+      { left: 0, top: 0, right: 108, bottom: 76 },
+      { left: size.width - 80, top: 0, right: size.width, bottom: 34 },
+      { left: size.width - 60, top: size.height - 108, right: size.width, bottom: size.height },
+      ...(moved ? [{ left: 0, top: size.height - 52, right: 160, bottom: size.height }] : []),
+      ...(here ? [dot(here.latitude, here.longitude)] : []),
+      ...(areaRing ? [] : [dot(latitude, longitude)]),
+    ];
+    const labels = layoutLabels(boundaries, view, {
+      measure: (name, selected) => {
+        ctx.font = fontOf(selected);
+        return ctx.measureText(name).width + 6;
+      },
+      lineHeight: fontSize + 6,
+      selected: areaRing,
+      avoid,
+    });
+    const colors = dark ? DARK_LABEL : LIGHT_LABEL;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = colors.halo;
+    for (const label of labels) {
+      ctx.font = fontOf(label.selected);
+      ctx.fillStyle = label.selected ? colors.selected : colors.text;
+      ctx.strokeText(label.name, label.x, label.y);
+      ctx.fillText(label.name, label.x, label.y);
+    }
+  }, [expanded, mapNode, boundaries, areaRing, centerLat, centerLon, zoom, size.width, size.height, dpr, dark, moved, here, latitude, longitude]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (expanded) {
+      if (dialog && !dialog.open) {
+        dialog.showModal();
+        // 開いた直後に閉じるボタンへ枠が付かないよう、枠全体にフォーカスを置く
+        dialog.focus();
+      }
+    } else if (wasExpanded.current) {
+      // ボタンは作り直されるので、フォーカスは自分で戻す
+      expandButtonRef.current?.focus({ preventScroll: true });
+    }
+    wasExpanded.current = expanded;
+  }, [expanded]);
+
+  // 開閉で枠の大きさが変わるので、移動と同じく読むコマを1つに絞る
+  const changeExpanded = (next: boolean) => {
+    stopForMove();
+    pointers.current.clear();
+    pinchRef.current = null;
+    if (next) setHeldHeight(inlineRef.current?.offsetHeight);
+    setExpanded(next);
+  };
+
   // 動かす・拡大縮小するときは再生を止め、読むコマを表示中の1つへ絞る（全コマ×新しい範囲のタイルを一度に要求しない）
   const stopForMove = () => {
     setPlaying(false);
@@ -382,11 +474,10 @@ export function RainRadar({
     setPanned(null);
     setZoom(RADAR_ZOOM_DEFAULT);
   };
-  const moved = panned !== null || zoom !== RADAR_ZOOM_DEFAULT;
 
   // ホイールで拡大縮小（ページのスクロールを止めるため passive: false で付ける）
   useEffect(() => {
-    const node = mapRef.current;
+    const node = mapNode;
     if (!node) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
@@ -395,7 +486,7 @@ export function RainRadar({
     };
     node.addEventListener("wheel", onWheel, { passive: false });
     return () => node.removeEventListener("wheel", onWheel);
-  }, [frames === null]); // eslint-disable-line react-hooks/exhaustive-deps -- 地図の枠は一覧が届いてから現れる
+  }, [mapNode]);
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button")) return;
@@ -508,118 +599,137 @@ export function RainRadar({
   const layers = frames.filter((frame) => requested.has(frame.validtime));
   const markSettled = (url: string) => setSettled((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
 
-  return (
-    <Section>
+  const map = (
+    <div
+      ref={setMapNode}
+      role="application"
+      data-swipe-drawer-ignore
+      aria-label="雨雲レーダーの地図。ドラッグか矢印キーで動かし、プラスとマイナスで拡大縮小できます"
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onKeyDown={onKeyDown}
+      className={cn(
+        "relative w-full cursor-grab touch-none overflow-hidden bg-border active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-accent",
+        expanded
+          ? "min-h-[12rem] flex-1 border-y border-border focus-visible:-outline-offset-2"
+          : "aspect-[4/3] max-w-[512px] self-center rounded-[10px] border border-border",
+      )}
+    >
+      <canvas ref={canvasRef} aria-hidden className="absolute inset-0 size-full" />
       <div
-        ref={mapRef}
-        role="application"
-        data-swipe-drawer-ignore
-        aria-label="雨雲レーダーの地図。ドラッグか矢印キーで動かし、プラスとマイナスで拡大縮小できます"
-        tabIndex={0}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-        onKeyDown={onKeyDown}
-        className="relative aspect-[4/3] w-full max-w-[512px] cursor-grab touch-none self-center overflow-hidden rounded-[10px] border border-border bg-border active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-accent"
+        className="absolute top-1/2 left-1/2"
+        style={{
+          width: innerWidth,
+          height: innerHeight,
+          transform: `translate(-50%, -50%) scale(${scale})`,
+        }}
       >
-        <canvas ref={canvasRef} aria-hidden className="absolute inset-0 size-full" />
-        <div
-          className="absolute top-1/2 left-1/2"
-          style={{
-            width: innerWidth,
-            height: innerHeight,
-            transform: `translate(-50%, -50%) scale(${scale})`,
-          }}
-        >
-          {layers.map((frame) => (
-            <div
-              key={frame.validtime}
-              className="absolute inset-0 opacity-0 data-[shown=true]:opacity-80"
-              data-shown={frame.validtime === shownTime}
-            >
-              {tiles.map((tile) => {
-                const url = rainTileUrl(frame, tileZoom, tile);
-                return (
-                  <TileImage
-                    key={url}
-                    src={url}
-                    tile={tile}
-                    onDone={() => markSettled(url)}
-                    onFailed={() => setFailed((prev) => new Set(prev).add(url))}
-                  />
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        <canvas ref={areaCanvasRef} aria-hidden className="pointer-events-none absolute inset-0 size-full" />
-        {areaRing && <span className="sr-only">{centerLabel}</span>}
-        {markerVisible && !areaRing && (
-          <span
-            aria-label={centerLabel}
-            className="absolute top-1/2 left-1/2 size-3.5 rounded-full border-[2.5px] border-white bg-accent shadow-[0_0_0_1px_rgba(0,0,0,0.25),0_1px_4px_rgba(0,0,0,0.4)]"
-            style={{ transform: `translate(calc(-50% + ${markerOffset.x}px), calc(-50% + ${markerOffset.y}px))` }}
-          />
-        )}
-        {hereVisible && hereOffset && (
-          <span
-            aria-label="現在地"
-            className="absolute top-1/2 left-1/2 size-3.5 rounded-full border-[2.5px] border-white bg-[#3b82f6] shadow-[0_0_0_5px_rgba(59,130,246,0.25),0_1px_4px_rgba(0,0,0,0.4)]"
-            style={{ transform: `translate(calc(-50% + ${hereOffset.x}px), calc(-50% + ${hereOffset.y}px))` }}
-          />
-        )}
+        {layers.map((frame) => (
+          <div
+            key={frame.validtime}
+            className="absolute inset-0 opacity-0 data-[shown=true]:opacity-80"
+            data-shown={frame.validtime === shownTime}
+          >
+            {tiles.map((tile) => {
+              const url = rainTileUrl(frame, tileZoom, tile);
+              return (
+                <TileImage
+                  key={url}
+                  src={url}
+                  tile={tile}
+                  onDone={() => markSettled(url)}
+                  onFailed={() => setFailed((prev) => new Set(prev).add(url))}
+                />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <canvas ref={areaCanvasRef} aria-hidden className="pointer-events-none absolute inset-0 size-full" />
+      {expanded && <canvas ref={labelCanvasRef} aria-hidden className="pointer-events-none absolute inset-0 size-full" />}
+      {areaRing && <span className="sr-only">{centerLabel}</span>}
+      {markerVisible && !areaRing && (
         <span
-          className={cn(
-            "absolute top-2 left-2 rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums text-white",
-            current.kind === "forecast" ? "bg-[#c8503c]/90" : "bg-slate-900/80",
-          )}
+          aria-label={centerLabel}
+          className="absolute top-1/2 left-1/2 size-3.5 rounded-full border-[2.5px] border-white bg-accent shadow-[0_0_0_1px_rgba(0,0,0,0.25),0_1px_4px_rgba(0,0,0,0.4)]"
+          style={{ transform: `translate(calc(-50% + ${markerOffset.x}px), calc(-50% + ${markerOffset.y}px))` }}
+        />
+      )}
+      {hereVisible && hereOffset && (
+        <span
+          aria-label="現在地"
+          className="absolute top-1/2 left-1/2 size-3.5 rounded-full border-[2.5px] border-white bg-[#3b82f6] shadow-[0_0_0_5px_rgba(59,130,246,0.25),0_1px_4px_rgba(0,0,0,0.4)]"
+          style={{ transform: `translate(calc(-50% + ${hereOffset.x}px), calc(-50% + ${hereOffset.y}px))` }}
+        />
+      )}
+      <span
+        className={cn(
+          "absolute top-2 left-2 rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums text-white",
+          current.kind === "forecast" ? "bg-[#c8503c]/90" : "bg-slate-900/80",
+        )}
+      >
+        {frameLabel(current)}
+      </span>
+      <span className="absolute top-2 right-2 rounded-lg bg-slate-900/80 px-2 py-0.5 text-xs tabular-nums text-white">
+        {scaleLabel(viewWidthKm(centerLat, zoom, size.width))}
+      </span>
+      <button
+        type="button"
+        onClick={() => locate(true)}
+        disabled={locating}
+        className="absolute top-10 left-2 inline-flex h-8 items-center gap-1 rounded-[10px] bg-white/95 px-2.5 text-xs font-semibold text-slate-700 shadow-[0_1px_3px_rgba(0,0,0,0.25)] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <LocateFixed className="size-3.5" aria-hidden="true" />
+        {locating ? "取得中…" : "現在地"}
+      </button>
+      {!expanded && (
+        <button
+          ref={expandButtonRef}
+          type="button"
+          onClick={() => changeExpanded(true)}
+          aria-haspopup="dialog"
+          className="absolute top-10 right-2 inline-flex h-8 items-center gap-1 rounded-[10px] bg-white/95 px-2.5 text-xs font-semibold text-slate-700 shadow-[0_1px_3px_rgba(0,0,0,0.25)] focus-visible:outline-2 focus-visible:outline-accent"
         >
-          {frameLabel(current)}
-        </span>
-        <span className="absolute top-2 right-2 rounded-lg bg-slate-900/80 px-2 py-0.5 text-xs tabular-nums text-white">
-          {scaleLabel(viewWidthKm(centerLat, zoom, size.width))}
-        </span>
+          <Maximize2 className="size-3.5" aria-hidden="true" />
+          大きく表示
+        </button>
+      )}
+      {moved && (
         <button
           type="button"
-          onClick={() => locate(true)}
-          disabled={locating}
-          className="absolute top-10 left-2 inline-flex h-8 items-center gap-1 rounded-[10px] bg-white/95 px-2.5 text-xs font-semibold text-slate-700 shadow-[0_1px_3px_rgba(0,0,0,0.25)] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
+          onClick={resetView}
+          className="absolute bottom-2 left-2 inline-flex h-9 items-center gap-1 rounded-[10px] bg-white/95 px-3 text-[0.8125rem] font-semibold text-slate-700 shadow-[0_1px_3px_rgba(0,0,0,0.25)] focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <LocateFixed className="size-3.5" aria-hidden="true" />
-          {locating ? "取得中…" : "現在地"}
+          <Crosshair className="size-3.5" aria-hidden="true" />
+          選択地点へ戻す
         </button>
-        {moved && (
+      )}
+      <div className="absolute right-2 bottom-2 flex flex-col gap-1.5">
+        {(
+          [
+            [0.5, "拡大", Plus, zoom >= RADAR_ZOOM_MAX],
+            [-0.5, "縮小", Minus, zoom <= RADAR_ZOOM_MIN],
+          ] as const
+        ).map(([delta, label, Icon, disabled]) => (
           <button
+            key={label}
             type="button"
-            onClick={resetView}
-            className="absolute bottom-2 left-2 inline-flex h-9 items-center gap-1 rounded-[10px] bg-white/95 px-3 text-[0.8125rem] font-semibold text-slate-700 shadow-[0_1px_3px_rgba(0,0,0,0.25)] focus-visible:outline-2 focus-visible:outline-accent"
+            aria-label={label}
+            disabled={disabled}
+            onClick={() => zoomBy(delta)}
+            className="grid size-11 place-items-center rounded-[10px] bg-white/95 text-slate-700 shadow-[0_1px_3px_rgba(0,0,0,0.25)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <Crosshair className="size-3.5" aria-hidden="true" />
-            選択地点へ戻す
+            <Icon className="size-5" aria-hidden="true" />
           </button>
-        )}
-        <div className="absolute right-2 bottom-2 flex flex-col gap-1.5">
-          {(
-            [
-              [0.5, "拡大", Plus, zoom >= RADAR_ZOOM_MAX],
-              [-0.5, "縮小", Minus, zoom <= RADAR_ZOOM_MIN],
-            ] as const
-          ).map(([delta, label, Icon, disabled]) => (
-            <button
-              key={label}
-              type="button"
-              aria-label={label}
-              disabled={disabled}
-              onClick={() => zoomBy(delta)}
-              className="grid size-11 place-items-center rounded-[10px] bg-white/95 text-slate-700 shadow-[0_1px_3px_rgba(0,0,0,0.25)] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <Icon className="size-5" aria-hidden="true" />
-            </button>
-          ))}
-        </div>
+        ))}
       </div>
-
+    </div>
+  );
+  const controls = (
+    <>
       {locateError && (
         <p role="status" className="text-xs text-danger">
           {locateError}
@@ -690,6 +800,48 @@ export function RainRadar({
         ))}
       </div>
       <p className="text-[0.6875rem] text-muted">雨雲: 気象庁 高解像度降水ナウキャスト・降水短時間予報（1時間より先）／地図: 国土交通省 国土数値情報（行政区域）を加工して作成</p>
+    </>
+  );
+
+  return (
+    <Section>
+      {expanded ? (
+        <>
+          <div style={{ height: heldHeight }} />
+          <dialog
+            ref={dialogRef}
+            aria-label={`雨雲レーダー（${centerLabel}）`}
+            data-swipe-drawer-ignore
+            tabIndex={-1}
+            onClose={() => changeExpanded(false)}
+            className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-surface p-0 text-foreground outline-none backdrop:bg-black/55 md:m-auto md:h-[min(860px,calc(100dvh-3rem))] md:w-[min(1120px,calc(100vw-3rem))] md:rounded-[18px] md:border md:border-border"
+          >
+            <div className="flex h-full flex-col overflow-y-auto">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-transparent px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 md:pt-2">
+                <div className="flex min-w-0 items-baseline gap-2">
+                  <h2 className="shrink-0 text-[0.9375rem] font-bold">雨雲レーダー</h2>
+                  <span className="truncate text-xs text-muted">{centerLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => dialogRef.current?.close()}
+                  aria-label="閉じる"
+                  className="grid size-11 shrink-0 place-items-center rounded-xl border border-border hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <X className="size-5" aria-hidden="true" />
+                </button>
+              </div>
+              {map}
+              <div className="flex shrink-0 flex-col gap-[7px] px-4 pt-2.5 pb-[calc(0.75rem+var(--app-bottom-inset))]">{controls}</div>
+            </div>
+          </dialog>
+        </>
+      ) : (
+        <div ref={inlineRef} className="flex flex-col gap-[7px]">
+          {map}
+          {controls}
+        </div>
+      )}
     </Section>
   );
 }
