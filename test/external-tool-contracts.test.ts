@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 
 import { issueImageArgs } from "@/lib/hermes/issue-image-core";
 import { buildToolArgs, normalizeProposal, readHermesOutcome } from "@/lib/hermes/proposal-core";
+import { MAIL_VIEWS } from "@/lib/mail/contract";
+import { applyMailListOp, type MailListOp } from "@/lib/mail/list-ops";
 import { normalizeSuggestion, toolCallFor } from "@/lib/mail/suggest-core";
 import { importArgs, normalizeUtilityBill } from "@/lib/mail/utility-bill-core";
 import { salaryCommitArgs, salaryPreviewArgs } from "@/lib/mail/salary-core";
@@ -600,5 +602,28 @@ describe("Issueの作成（#1281。承認後にMorrowのサーバーが呼ぶ）
     const ok = { ok: true, repo: "guchi-apps/morrow", number: 1, url: "https://github.com/guchi-apps/morrow/issues/1", labels: [], droppedLabels: [] };
     assert.equal(readHermesOutcome("create_issue", ok).targetId, ok.url);
     assert.equal(readHermesOutcome("create_issue", { ok: false, reason: "title が空です" }).kind, "failed");
+  });
+});
+
+// AIDEの `src/api/mail.ts` の `MAIL_VIEWS`（main の 4c0955d。2026-12-05にソースで確認）。ラベルはAND条件
+const AIDE_MAIL_VIEW_LABELS: Record<string, string[]> = {
+  inbox: ["INBOX"],
+  unread: ["INBOX", "UNREAD"],
+  all: [],
+  trash: ["TRASH"],
+};
+
+describe("AIDEのメール一覧の表示（#1412）", () => {
+  it("Morrowが渡す view はAIDEにある", () => {
+    assert.deepEqual(MAIL_VIEWS.map((view) => view.key).sort(), Object.keys(AIDE_MAIL_VIEW_LABELS).sort());
+  });
+
+  it("未読ビューに残す行は、操作後もAIDEの条件を満たすものと一致する", () => {
+    const row = { id: "a", unread: true, labelIds: ["INBOX", "UNREAD"] };
+    const after: Record<MailListOp, string[]> = { read: ["INBOX"], unread: ["INBOX", "UNREAD"], archive: ["UNREAD"] };
+    for (const [op, labels] of Object.entries(after) as [MailListOp, string[]][]) {
+      const matches = AIDE_MAIL_VIEW_LABELS["unread"]!.every((label) => labels.includes(label));
+      assert.equal(applyMailListOp([row], "unread", op, new Set(["a"])).length, matches ? 1 : 0, op);
+    }
   });
 });

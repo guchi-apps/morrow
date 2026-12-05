@@ -16,7 +16,11 @@ function isRow(value: unknown): value is Row {
   return typeof row === "object" && row !== null && typeof row.id === "string" && Array.isArray(row.labelIds);
 }
 
-/** 行は作り直す（元の行は他の呼び出し側と共有している）。未読ビュー（受信トレイの未読）は、既読・アーカイブした行を外す。 */
+/**
+ * 行は作り直す（元の行は他の呼び出し側と共有している）。未読ビューは、既読・アーカイブした行を外す。
+ * AIDEの未読ビューは `INBOX` かつ `UNREAD`（受信トレイの未読）なので、どちらが外れても行は出ない
+ * （根拠は `docs/external-tool-contracts.md`「AIDEのメールAPIの一覧の表示」）。
+ */
 export function applyMailListOp<T>(rows: T[], view: string, op: MailListOp, ids: ReadonlySet<string>): T[] {
   return rows.flatMap((item) => {
     if (!isRow(item) || !ids.has(item.id)) return [item];

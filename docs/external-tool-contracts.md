@@ -96,6 +96,19 @@ Hermesの提案を利用者が「イシューを作成する」で承認した�
 - `GET /api/mail/messages/<id>/attachments/<attachmentId>` → `{ ok, owner, source, filename, mimeType, size, data（base64） }`。25MB超は413 `too_large`。`owner` はMorrowが照合する
 - aide#867がマージされたら、実際の応答（Gmail・IMAP）で上の形を確かめ、ここに確認日を書く
 
+### AIDEのメールAPIの一覧の表示（`view`。#1412）
+
+`GET /api/mail/messages?view=` の各表示は、次のラベルをすべて持つメール（AND条件）を返す。2026-12-05に `guchi-apps/aide` の `main`（`4c0955d`）の `src/api/mail.ts`（`MAIL_VIEWS`）で確認した（ソースの確認で、実呼び出しではない）。IMAPの追加アカウントも `unread` は受信トレイの未読だけを返す（`src/core/connectors/imap-inbox/client.ts` の `targetFor()`）。
+
+| `view` | ラベル |
+|---|---|
+| `inbox` | `INBOX` |
+| `unread` | `INBOX`・`UNREAD`（受信トレイの未読。アーカイブ済みの未読は含まない） |
+| `all` | なし |
+| `trash` | `TRASH` |
+
+AIDEには `starred` もあるが、Morrowは使わない。`src/lib/mail/list-ops.ts` が未読ビューから既読・アーカイブした行を外すのはこの定義が根拠で、`test/external-tool-contracts.test.ts`「AIDEのメール一覧の表示」が固定する。
+
 ### 未固定のもの（わかっている範囲）
 
 - **サブスクの書き込み4本の入力定義**: 引数はHermesの提案から来る。入力の写しをこの表へまだ足していない。足すときは `SCHEMAS` とHermesの提案の検証（`proposal-core.ts`）を揃える（別Issue）
