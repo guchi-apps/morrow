@@ -26,7 +26,7 @@ export const SUGGEST_KIND_LABELS: Record<SuggestKind, string> = {
   task: "タスクにする",
   event: "予定にする",
   tracking: "発送状況を追跡する",
-  link: "既存の予定・タスクに紐づける",
+  link: "既存の予定・移動・タスクに紐づける",
 };
 
 /** Codexへ渡す本文の上限（文字）。 */
@@ -171,8 +171,8 @@ export const SUGGEST_RULES: readonly string[] = [
  * メールへの指示（#784）は候補を渡さないので、`SUGGEST_KIND_RULES` には入れない。
  */
 export const SUGGEST_LINK_RULES: readonly string[] = [
-  "link: 既存の予定・タスクに紐づける。「既存の予定・タスク」の一覧に、このメールの内容と同じ用件のものがあるときだけ出す（例: 再配達の通知と「荷物受け取り」のタスク）。kind は task か event、targetId・calendarId は一覧の値をそのまま写す（一覧に無いものは出さない・推測しない）",
-  "link を出したときは、同じ用件の task・event（新しく作る提案）は出さない。link を recommended にしてよい。tracking など別の用件の提案は従来どおり出す",
+  "link: 既存の予定・移動・タスクに紐づける。「既存の予定・移動・タスク」の一覧に、このメールの内容と同じ用件のものがあるときだけ出す（例: 再配達の通知と「荷物受け取り」のタスク、新幹線・飛行機の予約と同じ日の同じ行き先の移動 travel。乗車駅の書き方が違っても、日付・行き先・時刻が合えば同じ用件）。kind は task・event・travel のどれかで、kind・targetId・calendarId は一覧の値をそのまま写す（一覧に無いものは出さない・推測しない）",
+  "link を出したときは、同じ用件の task・event（新しく作る提案）は出さない。その用件がいちばん先にやることなら recommended は link にする。tracking など別の用件の提案は従来どおり出す",
   "tracking を出すとき、一覧に同じ荷物（品名・注文が合う）の受け取りのタスクがあれば、その targetId を tracking の fields.taskId に入れる。確かでなければ入れない",
 ];
 

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { linkTargetLabel, type CalendarChoice } from "@/lib/mail/link-core";
+import type { MailLinkRef } from "@/lib/mail/flow-group";
+import { LINK_KIND_META, linkTargetLabel, type CalendarChoice } from "@/lib/mail/link-core";
 import { FLOW_APP_LINKS, linkAppUrl, taskOpenUrl, taskOpensInApp } from "@/lib/mail/app-links";
 import { RECEIVED_DATE_NOTE, itemsTotal, paymentBlocker } from "@/lib/mail/payment-receipt";
 import type { PaymentFields, Suggestion, SuggestKind } from "@/lib/mail/suggest-core";
@@ -28,7 +29,7 @@ export const KIND_META: Record<SuggestKind, { icon: string; title: string; run: 
   task: { icon: "📌", title: "タスクにする", run: "タスクを作る" },
   event: { icon: "📅", title: "予定にする", run: "予定を登録する" },
   tracking: { icon: "📦", title: "発送状況を追跡する", run: "追跡ページを開く ↗" },
-  link: { icon: "🔗", title: "既存の予定・タスクに紐づける", run: "紐づける" },
+  link: { icon: "🔗", title: "既存の予定・移動・タスクに紐づける", run: "紐づける" },
 };
 
 /** `href` は家計簿だけ: 作った（取り込み済みの）レシートの編集画面。自動で開けなかったときのリンクにする（#781）。 */
@@ -52,6 +53,8 @@ type Props = {
   onChangeLink?: (subscriptionId: number | null | "auto") => Promise<string | null>;
   /** 予定の保存先の候補（#908）。null は未取得・取得できなかった。 */
   calendars?: CalendarChoice[] | null;
+  /** 「予定にする」に当たる紐づけ済みの予定・移動（#1411）。あるときは作成の入力を出さない。 */
+  linked?: MailLinkRef | null;
   running: boolean;
   onEdit: (kind: SuggestKind, key: string, value: string) => void;
   onRun: (card: Suggestion) => void;
@@ -154,7 +157,7 @@ function OptionalDateTime({ label, dateKey, timeKey, fields, onEdit }: { label: 
   );
 }
 
-export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, onAppendTracking, onCreateTrackingTask, recommended, outcome, match, onChangeLink, calendars, running, onEdit, onRun, onOpenSubscription, onClose }: Props) {
+export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, onAppendTracking, onCreateTrackingTask, recommended, outcome, match, onChangeLink, calendars, linked = null, running, onEdit, onRun, onOpenSubscription, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -164,8 +167,13 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
     if (!card && dialog.open) dialog.close();
   }, [card]);
 
+  /** 紐づけ済みでも、別の予定として登録する（日付だけの突き合わせが外れたときの逃げ道。閉じたら戻す） */
+  const [createAnyway, setCreateAnyway] = useState(false);
+  const alreadyLinked = card?.kind === "event" && !createAnyway ? linked : null;
+
   const f = (card?.fields ?? {}) as Record<string, string | number | null>;
   const meta = card ? KIND_META[card.kind] : null;
+  const title = card?.kind === "link" ? `既存の${LINK_KIND_META[card.fields.kind].label}に紐づける` : meta?.title;
   const app = card ? FLOW_APP_LINKS[card.kind] : null;
   // Asset Managerに同じ項目があるとき（#884）は登録内容を出し、読み取った値の入力欄は参考へ畳む
   // 家計簿の提案も、定期払いに登録があれば登録内容を出す（#896。取り込みのボタン・読み取った値はそのまま）
@@ -175,8 +183,11 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
   return (
     <dialog
       ref={ref}
-      aria-label={meta?.title ?? "提案"}
-      onClose={onClose}
+      aria-label={title ?? "提案"}
+      onClose={() => {
+        setCreateAnyway(false);
+        onClose();
+      }}
       // 背景（::backdrop）を押したら閉じる。中身の上の操作はdialog自身が対象にならない
       onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
       className="flow-sheet fixed inset-x-0 bottom-[var(--keyboard-inset)] top-auto m-0 mx-auto max-h-[min(85dvh,calc(var(--app-height)-1rem))] w-full max-w-[560px] overflow-y-auto rounded-t-[18px] border border-border bg-surface p-0 text-foreground backdrop:bg-black/55"
@@ -186,7 +197,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
           <div aria-hidden className="mx-auto h-[5px] w-10 rounded-full bg-border" />
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex flex-wrap items-center gap-2 text-[0.9375rem] font-bold">
-              {meta.icon} {meta.title}
+              {meta.icon} {title}
               {recommended && <span className="rounded-full bg-accent px-2 py-0.5 text-[0.6875rem] font-bold text-accent-foreground">おすすめ</span>}
             </h2>
             <button type="button" onClick={() => ref.current?.close()} aria-label="閉じる" className="rounded-md px-2 py-1 text-lg leading-none text-muted hover:bg-rail-active">
@@ -203,7 +214,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
               : card.kind === "payment"
               ? "AIが本文から読み取った値です。Asset Managerの画面で直してから確定してください。"
               : card.kind === "link"
-              ? "AIが、すでにある予定・タスクとこのメールの関連を見つけました。外れることがあるので、確かめてから紐づけてください。"
+              ? `AIが、すでにある${LINK_KIND_META[card.fields.kind].label}とこのメールの関連を見つけました。外れることがあるので、確かめてから紐づけてください。`
               : `AIが本文から読み取った値です。外れることがあるので、確かめてから${card.kind === "subscription" || card.kind === "tracking" ? "開いてください" : "登録してください"}。`}
             {card.reason && <>　理由: {card.reason}</>}
           </p>
@@ -221,7 +232,9 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
           {card.kind === "link" && (
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-[10px] border border-border px-3 py-2.5 text-[0.8125rem]">
               <dt className="text-xs text-muted">種類</dt>
-              <dd>{card.fields.kind === "task" ? "✅ タスク" : "📅 予定"}</dd>
+              <dd>
+                {LINK_KIND_META[card.fields.kind].icon} {LINK_KIND_META[card.fields.kind].label}
+              </dd>
               <dt className="text-xs text-muted">題名</dt>
               <dd className="min-w-0 break-words font-semibold">{card.fields.title}</dd>
               <dt className="text-xs text-muted">{card.fields.kind === "task" ? "期限・予定日" : "日付"}</dt>
@@ -230,7 +243,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
           )}
           {card.kind === "subscription" && match?.status === "error" && <p className="text-[0.6875rem] text-muted">Asset Managerとの照合はできませんでした（定期払いに登録があるかは未確認）。</p>}
 
-          <div className={cn("grid grid-cols-2 gap-2.5", (card.kind === "payment" || card.kind === "link" || found) && "hidden")}>
+          <div className={cn("grid grid-cols-2 gap-2.5", (card.kind === "payment" || card.kind === "link" || found || alreadyLinked) && "hidden")}>
             {card.kind === "subscription" && (
               <>
                 <Field label="名称" className="col-span-2">
@@ -339,7 +352,20 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
             )}
           </div>
 
-          {card.kind === "payment" ? (
+          {alreadyLinked ? (
+            <>
+              <p className="rounded-[10px] border border-fair/40 bg-fair-surface px-3 py-2.5 text-[0.8125rem]">
+                このメールは次の{LINK_KIND_META[alreadyLinked.kind].label}に紐づけ済みです。
+                <b className="mt-0.5 block break-words">{linkTargetLabel(alreadyLinked)}</b>
+              </p>
+              <a href={linkAppUrl(alreadyLinked.kind, alreadyLinked.dateText)} target="_blank" rel="noopener noreferrer" className="rounded-[10px] bg-accent px-3 py-2.5 text-center text-sm font-bold text-accent-foreground">
+                紐づけた{LINK_KIND_META[alreadyLinked.kind].label}を開く ↗
+              </a>
+              <button type="button" onClick={() => setCreateAnyway(true)} className="py-1 text-center text-xs text-accent hover:underline">
+                別の予定として新しく登録する
+              </button>
+            </>
+          ) : card.kind === "payment" ? (
             <PaymentActions card={card} outcome={outcome} running={running} onRun={onRun} fallback={app} />
           ) : card.kind === "tracking" ? (
             <>
@@ -349,7 +375,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
           ) : card.kind === "link" ? (
             <>
               <button type="button" disabled={running || outcome?.done === true} onClick={() => onRun(card)} className={primary}>
-                {running ? "紐づけています…" : outcome?.done ? "紐づけ済み" : `この${card.fields.kind === "task" ? "タスク" : "予定"}に紐づける`}
+                {running ? "紐づけています…" : outcome?.done ? "紐づけ済み" : `この${LINK_KIND_META[card.fields.kind].label}に紐づける`}
               </button>
               {outcome?.done && (
                 <a href={linkAppUrl(card.fields.kind, card.fields.dateText)} target="_blank" rel="noopener noreferrer" className="text-center text-xs text-accent hover:underline">

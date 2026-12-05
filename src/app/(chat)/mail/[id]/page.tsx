@@ -102,8 +102,8 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
                     registeredKeys={flowStates.registeredKeys}
                     // 家計簿の確認待ち・取り込み済みは、確定したか分からない。「登録済み」にしない（#821）
                     receiptState={flowStates.receiptState}
-                    // 紐づけ済みの対象（`kind:targetId`）。紐づけの提案の行を「紐づけ済み」にする（#1029）
-                    linkedKeys={mailLinks.map((l) => `${l.kind}:${l.targetId}`)}
+                    // 紐づけ済みの対象。紐づけの提案を「紐づけ済み」（#1029）、同じ日の「予定にする」を「登録済み」にする（#1411）
+                    links={mailLinks.map(({ kind, targetId, title, dateText }) => ({ kind, targetId, title, dateText }))}
                     // このメールについてHermesのチャットで頼む入口（#1284）。共有profileの持ち主だけ（#1181）
                     chatEnabled={isHermesProfileOwner(user)}
                     // チャットへ移る間も添付カードを出せるように（#1356）

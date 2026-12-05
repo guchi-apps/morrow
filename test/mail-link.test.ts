@@ -14,6 +14,8 @@ import {
   parseLinkKind,
   parseCalendarChoices,
   parseEventCandidates,
+  parseTravelCandidates,
+  mailDatesOf,
   parseTaskCandidates,
 } from "@/lib/mail/link-core";
 
@@ -205,5 +207,36 @@ describe("findTaskTarget", () => {
     assert.equal(mergeTaskCandidates([{ tasks }]).length, CANDIDATE_MAX);
     assert.equal(findTaskTarget([{ tasks: [] }, { tasks }], "t79")?.title, "タスク79");
     assert.equal(findTaskTarget([{ tasks }], "t80"), null);
+  });
+});
+
+describe("移動の候補と本文の日付（#1411）", () => {
+  it("移動はidのあるものだけ候補にする（2026-12-05に実物の list_events で確認した形）", () => {
+    const json = {
+      configured: true,
+      days: [
+        {
+          date: "2026-12-15",
+          events: [],
+          travels: [
+            { id: "cmx8mszpz001dk1id1b2dbp4y", title: "高槻駅 → 東京駅", origin: "高槻駅", destination: "東京駅", mode: "PUBLIC_TRANSIT", startTime: "06:12", endTime: "08:57", estimated: true },
+            { id: null, title: "idなし", startTime: "10:00" },
+          ],
+        },
+      ],
+    };
+    assert.deepEqual(parseTravelCandidates(json), [{ kind: "travel", targetId: "cmx8mszpz001dk1id1b2dbp4y", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" }]);
+    assert.equal(normalizeLinkTarget({ kind: "travel", targetId: "t1", title: "移動", dateText: "2026-12-15" })?.kind, "travel");
+  });
+
+  it("既定の期間（今日の-7〜+6日）の外の日付だけを、今日以降を先に拾う", () => {
+    assert.deepEqual(mailDatesOf("乗車日 12月15日（火） 06:34", "2026-12-05"), ["2026-12-15"]);
+    assert.deepEqual(mailDatesOf("申込 2026/12/05、利用日 2026-12-20、前回 11/10、出発 1/8", "2026-12-05"), ["2026-12-20", "2027-01-08", "2026-11-10"]);
+    assert.deepEqual(mailDatesOf("２０２７年２月３日 と 2027.02.04", "2026-12-05"), ["2027-02-03", "2027-02-04"]);
+    assert.deepEqual(mailDatesOf("1/2/3 13月40日 2020年1月1日 https://example.com/12/31/x", "2026-12-05"), []);
+  });
+
+  it("上限は6日", () => {
+    assert.equal(mailDatesOf(["12/20", "12/21", "12/22", "12/23", "12/24", "12/25", "12/26"].join(" "), "2026-12-05").length, 6);
   });
 });

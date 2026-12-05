@@ -7,10 +7,10 @@ import { flattenText } from "@/lib/mail/triage-core";
  * クライアントからもimportするので、Prismaを持ち込まない。
  */
 
-/** `travel` はDaySpan/YoteiFlowの移動（#1388。チャットの提案からだけ紐づける。メール画面の候補は予定とタスク）。 */
+/** `travel` はDaySpan/YoteiFlowの移動（#1388・#1411。チャットの提案とAIの分析から紐づける。手で選ぶ画面の候補は予定とタスク）。 */
 export const LINK_KINDS = ["event", "task", "travel"] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
-/** 作成の控え・メール画面の候補・AIの分析が扱う種類（移動を含まない）。 */
+/** 作成の控え・手で選ぶ画面の候補が扱う種類（移動を含まない）。 */
 export type PickerLinkKind = Exclude<LinkKind, "travel">;
 export type LinkSource = "created" | "manual" | "chat";
 
@@ -82,7 +82,7 @@ function dateOf(value: unknown): string | null {
 export function normalizeLinkTarget(body: Record<string, unknown> | null): LinkTarget | null {
   if (!body) return null;
   const kind = body.kind;
-  if (kind !== "event" && kind !== "task") return null;
+  if (kind !== "event" && kind !== "task" && kind !== "travel") return null;
   const targetId = idOf(body.targetId);
   if (!targetId) return null;
   const title = text(body.title, TITLE_LIMIT);
@@ -115,6 +115,73 @@ export function parseEventCandidates(json: unknown): LinkCandidate[] {
     }
   }
   return out;
+}
+
+/** `list_events` の応答から、紐づけの候補になる移動を集める（#1411。idの返らない移動は紐づけられないので除く）。 */
+export function parseTravelCandidates(json: unknown): LinkCandidate[] {
+  const out: LinkCandidate[] = [];
+  const root = record(json);
+  if (!root || root.configured === false) return out;
+  for (const day of list(root.days)) {
+    const date = dateOf(day.date);
+    for (const travel of list(day.travels)) {
+      const targetId = idOf(travel.id);
+      const title = text(travel.title, TITLE_LIMIT);
+      if (!targetId || !title) continue;
+      const time = typeof travel.startTime === "string" && /^\d{2}:\d{2}$/.test(travel.startTime) ? travel.startTime : null;
+      out.push({ kind: "travel", targetId, calendarId: null, title, dateText: date, time });
+      if (out.length >= CANDIDATE_MAX) return out;
+    }
+  }
+  return out;
+}
+
+/** 候補を引く既定の期間（今日の何日前から・何日ぶん）。 */
+export const CANDIDATE_WINDOW = { offsetDays: -7, days: 14 } as const;
+/** 本文の日付から追加で引く日の上限。 */
+export const MAIL_DATE_MAX = 6;
+
+function shiftDay(day: string, offset: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+
+function calendarDay(year: number, month: number, day: number): string | null {
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * 件名・本文に書かれた日付のうち、既定の期間（`CANDIDATE_WINDOW`）の外のものを拾う（#1411。1週間より先の予定も紐づけの候補にする）。
+ * どの日を引くかを決めるだけで、同じ用件かどうかはAIが候補を見て判断する。年の無い日付は、今日の31日前以降でいちばん近い日。
+ * 並びは今日以降を先に（書かれた順）、`MAIL_DATE_MAX` 件まで。
+ */
+export function mailDatesOf(source: string, today: string): string[] {
+  const body = source.normalize("NFKC");
+  const first = shiftDay(today, CANDIDATE_WINDOW.offsetDays);
+  const last = shiftDay(first, CANDIDATE_WINDOW.days - 1);
+  const min = shiftDay(today, -31);
+  const max = shiftDay(today, 366);
+  const found = new Set<string>();
+  const pattern = /(?<![\d/.-])(?:(20\d{2})\s*[年/.-]\s*)?(\d{1,2})\s*(月|\/)\s*(\d{1,2})(?![\d/])|(?<!\d)(20\d{2})[.-](\d{1,2})[.-](\d{1,2})(?!\d)/g;
+  for (const match of body.matchAll(pattern)) {
+    const year = match[1] ?? match[5];
+    const month = Number(match[2] ?? match[6]);
+    const day = Number(match[4] ?? match[7]);
+    let date: string | null;
+    if (year) date = calendarDay(Number(year), month, day);
+    else {
+      const thisYear = Number(today.slice(0, 4));
+      date = calendarDay(thisYear, month, day);
+      if (!date || date < min) date = calendarDay(thisYear + 1, month, day);
+    }
+    if (!date || date < min || date > max || (date >= first && date <= last)) continue;
+    found.add(date);
+  }
+  const dates = [...found];
+  return [...dates.filter((d) => d >= today), ...dates.filter((d) => d < today)].slice(0, MAIL_DATE_MAX);
 }
 
 export type ScheduleTargetResult =

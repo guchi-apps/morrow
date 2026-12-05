@@ -1,4 +1,5 @@
 import { registeredKeyOf, summarizeSuggestion } from "@/lib/mail/flow-summary";
+import type { LinkKind } from "@/lib/mail/link-core";
 import type { SuggestKind, Suggestion } from "@/lib/mail/suggest-core";
 
 /**
@@ -47,6 +48,25 @@ export function isRegisteredByRecord(card: Suggestion, cards: readonly Suggestio
   const sameKind = cards.filter((c) => c.kind === card.kind).length;
   if (sameKind <= 1) return registeredKinds.includes(card.kind);
   return registeredKeys.includes(registeredKeyOf(card.kind, summarizeSuggestion(card)));
+}
+
+export type MailLinkRef = { kind: LinkKind; targetId: string; title: string; dateText: string | null };
+
+const normalizeTitle = (value: string) => value.normalize("NFKC").replace(/\s+/g, " ").trim();
+
+/**
+ * 「予定にする」の行に当たる、このメールに紐づけ済みの予定・移動（#1411。手で紐づけた場合を含む）。AIを使わず開始日で突き合わせるので、
+ * 保存済みの分析にも効く。同じ日の「予定にする」が複数あるときは、題名が一致するものだけ。当たらなければnull。
+ */
+export function linkedScheduleFor(card: Suggestion, cards: readonly Suggestion[], links: readonly MailLinkRef[]): MailLinkRef | null {
+  if (card.kind !== "event" || !card.fields.date) return null;
+  const date = card.fields.date;
+  const sameDay = links.filter((link) => link.kind !== "task" && link.dateText === date);
+  if (sameDay.length === 0) return null;
+  const title = normalizeTitle(card.fields.title);
+  const byTitle = sameDay.find((link) => normalizeTitle(link.title) === title);
+  if (byTitle) return byTitle;
+  return cards.filter((c) => c.kind === "event" && c.fields.date === date).length > 1 ? null : sameDay[0]!;
 }
 
 export type BulkItemResult = { kind: SuggestKind; ok: boolean };

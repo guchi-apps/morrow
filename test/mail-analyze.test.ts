@@ -97,9 +97,9 @@ describe("紐づけの提案（#1029）", () => {
     const base = { from: "a", subject: "b", body: "c", receivedDate: null, today: "2026-11-17" };
     assert.ok(!buildAnalyzePrompt(base).includes("既存の予定・タスク"));
     const prompt = buildAnalyzePrompt({ ...base, candidates: [task] });
-    assert.match(prompt, /既存の予定・タスク（1行1件のJSON/);
+    assert.match(prompt, /既存の予定・移動・タスク（1行1件のJSON/);
     assert.match(prompt, /"targetId":"t1"/);
-    assert.match(prompt, /link: 既存の予定・タスクに紐づける/);
+    assert.match(prompt, /link: 既存の予定・移動・タスクに紐づける/);
   });
 
   it("候補にあるidは通し、題名・日付は候補の値で置き換える", () => {
@@ -138,5 +138,25 @@ describe("紐づけの提案（#1029）", () => {
 
   it("読めない返答はそのまま返す", () => {
     assert.equal(sanitizeLinkSuggestions("not json", [task]), "not json");
+  });
+});
+
+describe("予定・移動への紐づけと「予定にする」の重なり（#1411）", () => {
+  const travel = { kind: "travel" as const, targetId: "tr1", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" };
+  const link = { kind: "link", fields: { kind: "travel", targetId: "tr1", calendarId: null, title: "x" } };
+  const event = (title: string, date: string) => ({ kind: "event", fields: { title, date } });
+  const run = (suggestions: unknown[]) => JSON.parse(sanitizeLinkSuggestions(JSON.stringify({ recommended: "event", suggestions }), [travel]));
+
+  it("同じ日の「予定にする」が1件なら落として紐づけをおすすめにする", () => {
+    const result = run([event("新幹線", "2026-12-15"), link]);
+    assert.deepEqual(result.suggestions.map((s: { kind: string }) => s.kind), ["link"]);
+    assert.equal(result.recommended, "link");
+  });
+
+  it("別の日の予定と、同じ日に2件ある予定は残す", () => {
+    assert.equal(run([event("別の日", "2026-12-16"), link]).suggestions.length, 2);
+    const twice = run([event("開場", "2026-12-15"), event("懇親会", "2026-12-15"), link]);
+    assert.equal(twice.suggestions.length, 3);
+    assert.equal(twice.recommended, "event");
   });
 });

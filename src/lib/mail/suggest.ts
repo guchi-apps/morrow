@@ -4,8 +4,8 @@ import { applyMailAction, getMail, listMail, type MailUser } from "@/lib/mail/ai
 import type { MailFailureKind } from "@/lib/mail/contract";
 import { recordStatusOf } from "@/lib/mail/flow-record-core";
 import { saveFlowRecord } from "@/lib/mail/flow-record";
-import { addMailLink, eventCandidates, linksForMessage, taskCandidates } from "@/lib/mail/link";
-import { createdIdFrom, findCreatedEvent, findCreatedTask, linkKey, type LinkTarget } from "@/lib/mail/link-core";
+import { addMailLink, linksForMessage, lookupLinkTarget, taskCandidates } from "@/lib/mail/link";
+import { createdIdFrom, findCreatedEvent, findCreatedTask, LINK_KIND_META, linkKey, type LinkTarget } from "@/lib/mail/link-core";
 import type { ConnectedServer } from "@/lib/mcp/connections";
 import {
   findExistingEvent,
@@ -106,7 +106,7 @@ export async function applyFlow(user: MailUser, messageId: string, suggestion: S
 }
 
 /**
- * 紐づけの提案を実行する（#1029）。提案の値は信じず、紐づけ先が**いまも候補にあるか**を引き直して確かめ、題名・日付も候補の値を使う
+ * 紐づけの提案を実行する（#1029）。提案の値は信じず、紐づけ先が**いまもあるか**を引き直して確かめ、題名・日付も引いた値を使う
  * （完了・削除された予定・タスクや、画面から書き換えられたidへは紐づけない）。同じ紐づけがすでにあれば `duplicate`。
  */
 async function applyLink(userId: string, messageId: string, target: LinkTarget): Promise<ApplyOutcome> {
@@ -114,15 +114,12 @@ async function applyLink(userId: string, messageId: string, target: LinkTarget):
   if (existing.some((l) => linkKey(l.kind, l.targetId) === linkKey(target.kind, target.targetId))) {
     return { ok: true, outcome: { status: "duplicate", message: "すでに紐づけ済みです。" }, labeled: false };
   }
-  const candidates = target.kind === "task" ? await taskCandidates(userId) : await eventCandidates(userId);
-  if (!candidates.ok) return { ok: false, kind: candidates.kind === "unconfigured" ? "unconfigured" : "failed", message: candidates.message };
-  const hit = candidates.items.find((c) => c.targetId === target.targetId && (c.kind === "task" || c.calendarId === target.calendarId));
-  if (!hit) {
-    return { ok: false, kind: "failed", message: `${target.kind === "task" ? "タスク" : "予定"}が見つかりませんでした（完了・削除された可能性があります）。分析し直してください。` };
-  }
-  const saved = await addMailLink(userId, messageId, { kind: hit.kind, targetId: hit.targetId, calendarId: hit.calendarId, title: hit.title, dateText: hit.dateText }, "manual");
+  // 予定・移動は紐づけ先の日を引き直す（#1411。前後1週間より先の予定や移動もある）
+  const found = await lookupLinkTarget(userId, { kind: target.kind, targetId: target.targetId, calendarId: target.calendarId, date: target.dateText });
+  if (!found.ok) return { ok: false, kind: "failed", message: `${found.message}分析し直してください。` };
+  const saved = await addMailLink(userId, messageId, found.target, "manual");
   if (!saved) return { ok: false, kind: "failed", message: "紐づけを保存できませんでした。時間をおいて試してください。" };
-  return { ok: true, outcome: { status: "done", message: `${target.kind === "task" ? "タスク" : "予定"}に紐づけました。` }, labeled: false };
+  return { ok: true, outcome: { status: "done", message: `${LINK_KIND_META[target.kind].label}に紐づけました。` }, labeled: false };
 }
 
 /**

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { FlowSheet, type CardResult } from "@/components/mail/flow-sheet";
+import { linkedScheduleFor, type MailLinkRef } from "@/lib/mail/flow-group";
 import type { CalendarChoice } from "@/lib/mail/link-core";
 import type { TrackingTaskTarget } from "@/components/mail/tracking-task-section";
 import { linkAppUrl, taskOpenUrl } from "@/lib/mail/app-links";
@@ -32,7 +33,7 @@ function attachableTracking(rows: Record<string, FlowRow>, rowId: string): Track
   return null;
 }
 
-export function useFlowCards(mailId: string) {
+export function useFlowCards(mailId: string, links: readonly MailLinkRef[] = []) {
   const router = useRouter();
   const [rows, setRows] = useState<Record<string, FlowRow>>({});
   const [outcomes, setOutcomes] = useState<Record<string, CardResult>>({});
@@ -290,6 +291,12 @@ export function useFlowCards(mailId: string) {
     }
   }
 
+  /** 「予定にする」の行に当たる、紐づけ済みの予定・移動（#1411）。 */
+  function linkedOf(rowId: string): MailLinkRef | null {
+    const card = rows[rowId]?.card;
+    return card ? linkedScheduleFor(card, Object.values(rows).map((row) => row.card), links) : null;
+  }
+
   const openRow = open ? rows[open] : undefined;
   const sheet = (
     <FlowSheet
@@ -305,6 +312,7 @@ export function useFlowCards(mailId: string) {
       match={open ? matches[open] : undefined}
       onChangeLink={(subscriptionId) => (open ? changeLink(open, subscriptionId) : Promise.resolve(null))}
       calendars={calendars}
+      linked={open ? linkedOf(open) : null}
       running={open !== null && (running === open || bulkRunning)}
       onEdit={(_kind, key, value) => open && edit(open, key, value)}
       onRun={(card) => open && void run(open, card)}
@@ -313,7 +321,7 @@ export function useFlowCards(mailId: string) {
     />
   );
 
-  return { rows, outcomes, matches, running, bulkRunning, runMany, replace, setOpen, sheet };
+  return { rows, outcomes, matches, running, bulkRunning, runMany, replace, setOpen, linkedOf, sheet };
 }
 
 export type FlowCards = ReturnType<typeof useFlowCards>;
