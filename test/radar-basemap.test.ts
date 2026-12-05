@@ -12,6 +12,7 @@ import {
   drawAreaHighlight,
   drawBasemap,
   findAreaRing,
+  layoutLabels,
   parseBoundaries,
   worldPx,
 } from "../src/lib/weather/radar-basemap.ts";
@@ -116,5 +117,48 @@ describe("選んだ地区の強調（#1073）", () => {
     assert.ok(!calls.includes("fillRect"));
     assert.ok(calls.includes("fill:undefined"));
     assert.deepEqual(strokes.map((s) => s.color), ["#e0603e"]);
+  });
+});
+
+describe("市区町村名（#1416）", () => {
+  const measure = (name: string) => name.length * 13 + 6;
+  const layout = (latitude: number, longitude: number, zoom: number, width = 393, height = 560, avoid: Parameters<typeof layoutLabels>[2]["avoid"] = []) => {
+    assert.ok(data);
+    return layoutLabels(data, basemapView(latitude, longitude, zoom, width, height), {
+      measure,
+      lineHeight: 19,
+      selected: findAreaRing(data, latitude, longitude),
+      avoid,
+    });
+  };
+
+  it("政令市の区は市名つき、再編された浜松市の区は今の名前にする", () => {
+    assert.ok(data);
+    const names = new Set(data.labels.map((label) => label.name));
+    for (const name of ["栗東市", "京都市北区", "浜松市中央区", "浜松市浜名区", "浜松市天竜区", "浜松市"]) assert.ok(names.has(name), name);
+    for (const name of ["浜松市中区", "浜松市北区", "浜松市浜北区"]) assert.ok(!names.has(name), name);
+  });
+
+  it("選んだ地区を最初に置き、周りの名前も重ならずに出す", () => {
+    const labels = layout(35.03, 135.99, 11);
+    assert.deepEqual([labels[0].name, labels[0].selected], ["栗東市", true]);
+    for (const name of ["草津市", "守山市", "野洲市"]) assert.ok(labels.some((label) => label.name === name), name);
+    for (const a of labels) {
+      for (const b of labels) {
+        if (a !== b) assert.ok(Math.abs(a.x - b.x) >= (measure(a.name) + measure(b.name)) / 2 || Math.abs(a.y - b.y) >= 19);
+      }
+      assert.ok(a.x - measure(a.name) / 2 >= 0 && a.x + measure(a.name) / 2 <= 393 && a.y > 0 && a.y < 560);
+    }
+  });
+
+  it("最大まで拡大して代表点が枠の外でも、見えている面に名前を置く", () => {
+    // 代表点（栗東市の中央付近）が外れるほど南へずらした枠
+    const labels = layout(34.975, 136.02, 12, 361, 271);
+    assert.ok(labels.some((label) => label.name === "栗東市"));
+  });
+
+  it("避ける場所には置かず、遠い拡大では出さない", () => {
+    assert.deepEqual(layout(35.03, 135.99, 11, 393, 560, [{ left: 0, top: 0, right: 393, bottom: 560 }]), []);
+    assert.deepEqual(layout(35.03, 135.99, MUNI_MIN_ZOOM - 1), []);
   });
 });

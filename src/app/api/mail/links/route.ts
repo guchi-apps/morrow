@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: mail.message ?? "メールを読めませんでした。" }, { status });
   }
 
-  if (!(await addMailLink(user.id, body.id, target, "manual"))) {
+  if (!(await addMailLink(user, body.id, target, "manual", mail.value.message.rfcMessageId))) {
     return NextResponse.json({ error: "紐づけを保存できませんでした。時間をおいて試してください。" }, { status: 500 });
   }
   return NextResponse.json({ ok: true, links: await linksForMessage(user.id, body.id) });

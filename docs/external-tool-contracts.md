@@ -23,7 +23,7 @@ MorrowはAIDEのMCPの道具を呼ぶ。道具の実装は別リポジトリ（`
 
 | 道具 | 呼び出し元 | 引数 | 入力の制約 | 応答の例を置いているテスト（目安。足りない道具は追加する） |
 |---|---|---|---|---|
-| `list_events`（読み） | `dashboard/aide.ts`・`mail/link.ts`・`mail/suggest.ts`・`mail/link.ts` の `lookupLinkTarget()`（#1388。Hermesの紐づけの提案） | `{days:3}`／`{days:1,offsetDays}`／`{offsetDays:-7,days:14}`／`{date,days:1}` | `days` 1〜14・`offsetDays` -31〜90・`date`はYYYY-MM-DD。**`travels[]` の `id` は、2026-12-04の実物では返っていない**（DaySpanの応答にはあり、AIDEの `summarizeTravel` が落とす。guchi-apps/aideのdevelopのソースで確認）。返るようになるまで移動は紐づけない | `dashboard-parse`・`mail-link`・`mail-suggest` |
+| `list_events`（読み） | `dashboard/aide.ts`・`mail/link.ts`・`mail/suggest.ts`・`mail/link.ts` の `lookupLinkTarget()`（#1388。Hermesの紐づけの提案と分析の紐づけの実行）・`scheduleCandidates()`（#1411。分析の候補） | `{days:3}`／`{days:1,offsetDays}`／`{offsetDays:-7,days:14}`／`{date,days:1}` | `days` 1〜14・`offsetDays` -31〜90・`date`はYYYY-MM-DD。`travels[]` は `{id, title, origin, destination, mode, startTime, endTime, estimated}`。`id` はaide#962から返る（2026-12-05に実物を呼んで確認）。`id` の無い移動は紐づけない | `dashboard-parse`・`mail-link`・`mail-suggest` |
 | `get_weather`（読み） | `dashboard/aide.ts` | なし | 引数なし | `dashboard-parse` |
 | `list_tasks`（読み） | `mail/link.ts`・`hermes/today-context.ts` | `{status:"open",dateField:due/planned/none,limit:100,cursor?}`（link・today。#1212で揃えた） | `status` open/completed/skipped・`limit` 1〜100・`cursor`・`dateField` due/planned/none・`from`・`to`。**`dateField` を省くと `due`（期限のあるタスクだけ）**で、絞り込みは1ページ取得後なので0件でも `hasMore` がある（2026-11-27にYoteiFlowの `api/internal/tasks/route.ts` と実呼び出しで確認。#1211） | `mail-link`「list_tasks の契約」（#853）・`mail-tracking-task` |
 | `get_task`（読み） | `mail/tracking-task-server.ts`（#1211） | `{taskId}` | `taskId` 必須。scopeは `tasks:read`。応答 `{task:{id,title,status,due,planned,memo,version,…}}`（2026-11-27に実呼び出しで確認） | `mail-tracking-task` |
@@ -96,6 +96,19 @@ Hermesの提案を利用者が「イシューを作成する」で承認した�
 - `GET /api/mail/messages/<id>/attachments/<attachmentId>` → `{ ok, owner, source, filename, mimeType, size, data（base64） }`。25MB超は413 `too_large`。`owner` はMorrowが照合する
 - aide#867がマージされたら、実際の応答（Gmail・IMAP）で上の形を確かめ、ここに確認日を書く
 
+### AIDEのメールAPIの一覧の表示（`view`。#1412）
+
+`GET /api/mail/messages?view=` の各表示は、次のラベルをすべて持つメール（AND条件）を返す。2026-12-05に `guchi-apps/aide` の `main`（`4c0955d`）の `src/api/mail.ts`（`MAIL_VIEWS`）で確認した（ソースの確認で、実呼び出しではない）。IMAPの追加アカウントも `unread` は受信トレイの未読だけを返す（`src/core/connectors/imap-inbox/client.ts` の `targetFor()`）。
+
+| `view` | ラベル |
+|---|---|
+| `inbox` | `INBOX` |
+| `unread` | `INBOX`・`UNREAD`（受信トレイの未読。アーカイブ済みの未読は含まない） |
+| `all` | なし |
+| `trash` | `TRASH` |
+
+AIDEには `starred` もあるが、Morrowは使わない。`src/lib/mail/list-ops.ts` が未読ビューから既読・アーカイブした行を外すのはこの定義が根拠で、`test/external-tool-contracts.test.ts`「AIDEのメール一覧の表示」が固定する。
+
 ### 未固定のもの（わかっている範囲）
 
 - **サブスクの書き込み4本の入力定義**: 引数はHermesの提案から来る。入力の写しをこの表へまだ足していない。足すときは `SCHEMAS` とHermesの提案の検証（`proposal-core.ts`）を揃える（別Issue）
@@ -112,3 +125,20 @@ CIから実AIDEを呼ぶにはトークンが要るので、自動化はしな�
 ## レビュー側（issue-deck）
 
 未確認範囲を「要確認」ではなく注記にとどめる／外部契約を固定して渡す、というレビューの仕様は `guchi-apps/issue-deck` の領分。Morrow側ではこのファイルとテストで根拠を置くところまでを担う。
+
+### AIDEのメールAPIの `Message-ID`（`rfcMessageId`。#1417・aide#967）
+
+**2026-12-05時点で aide#967 は未マージ**。実装中の差分（`src/api/mail.ts`・`gmail-inbox/message.ts`・`imap-inbox/client.ts`）を読んで確認した（実呼び出しではない）。`test/mail-linked.test.ts`「rfcMessageId の契約」が読み方を固定する。
+
+- `GET /api/mail/messages/<id>` の `message.rfcMessageId`: `Message-ID` ヘッダー（`<` `>` を含む。印字できるASCIIの998字以内）。無ければ `null`
+- 任意のクエリ `?rfcMessageId=<値>`: `<id>` で引けないとき同じアカウントのフォルダを探し直し、`message.id` に今のIDを返す。見つからなければ404 `not_found`。形の違う値は指定なしと同じ
+- 値はログに出さない。AIDEが未対応の間は応答に無く、クエリも無視されるので、Morrowは従来の取得として動く
+- aide#967がマージされたら、移したIMAPのメールを実際に引けることを確かめ、ここに確認日を書く
+
+## MorrowがYoteiFlowへ出す口（`GET /api/mail/linked`。#1417・yoteiflow#1843）
+
+`?owner=<利用者のメール>&kind=event|travel&targetId=<id>`・`Authorization: Bearer <共有トークン YOTEIFLOW_MAIL_LINKS_TOKEN>`。
+
+- 200: `{ ok: true, mails: [{ messageId（今のID）, status: "ok" | "not_found" | "error", subject, from, receivedAt（ISO8601） }] }`。`ok` 以外の行は `subject`・`from`・`receivedAt` が `null`。該当する利用者・紐づけが無ければ `mails: []`
+- 失敗: 400（指定が不正）・401（トークン不一致）・500・503（トークン未設定、または利用の許可を確かめられない）
+- 新しい順に最大10件を並列で取り、全体を15秒で打ち切る。1件の失敗はその行だけ `error`

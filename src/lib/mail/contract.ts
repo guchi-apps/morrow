@@ -79,6 +79,11 @@ export function isMailMessageId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_.~-]{1,320}$/.test(value);
 }
 
+/** AIDEの `isRfcMessageId()` と同じ形（印字できるASCIIの998字以内）。外から来た値はこれを通してから保存・送信する。 */
+export function isRfcMessageId(value: unknown): value is string {
+  return typeof value === "string" && /^[\x20-\x7e]{1,998}$/.test(value);
+}
+
 /** AIDEの `isLabelId()` と同じ形。 */
 export function isMailLabelId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_~-]{1,220}$/.test(value);
@@ -197,6 +202,8 @@ export type MailDetail = MailSummary & {
   html: string | null;
   text: string | null;
   attachments: MailAttachment[];
+  /** `Message-ID` ヘッダー（`<` `>` を含む。aide#967）。フォルダを移しても変わらない。無い・古いAIDEは null。 */
+  rfcMessageId: string | null;
 };
 
 export type MailListPage = {
@@ -368,6 +375,7 @@ export function parseMailMessageResponse(json: unknown): MailMessageResult | nul
       html: typeof raw.html === "string" ? raw.html : null,
       text: typeof raw.text === "string" ? raw.text : null,
       attachments,
+      rfcMessageId: isRfcMessageId(raw.rfcMessageId) ? raw.rfcMessageId : null,
     },
   };
 }

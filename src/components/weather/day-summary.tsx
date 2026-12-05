@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { WeatherIcon } from "@/components/weather/hourly-strip";
 import { STRIP_COLUMN_W } from "@/lib/weather/strip-layout";
 import { dayAtColumn, splitCondition, type DaySummary } from "@/lib/weather/day-summary";
+import { cn } from "@/lib/utils";
 
 const COLUMN_W = STRIP_COLUMN_W;
 /** 「今」の位置からこれ以上離れたら「今の時間に戻る」を出す（px）。 */
@@ -34,9 +35,30 @@ function Condition({ text }: { text: string }) {
   );
 }
 
+/** 右端の翌日の天気（#1108）。`hidden` は場所だけを取る。 */
+function NextDay({ day, hidden }: { day: DaySummary; hidden: boolean }) {
+  return (
+    <div
+      className={cn("flex w-[7rem] shrink-0 flex-col items-center gap-0.5 border-l border-border pl-3 text-center", hidden && "invisible")}
+      aria-label={hidden ? undefined : `翌日 ${day.label}`}
+    >
+      <span className="whitespace-nowrap text-[0.6875rem] text-muted">{day.label}</span>
+      <WeatherIcon code={day.code} className="size-8 text-topic" />
+      <span className="whitespace-nowrap text-[0.8125rem] font-bold">
+        <Condition text={day.condition} />
+      </span>
+      <span className="whitespace-nowrap text-[0.8125rem] tabular-nums">
+        <b className="text-accent">{temp(day.max)}</b>
+        <span className="mx-1 text-muted">/</span>
+        <b className="text-topic">{temp(day.min)}</b>
+      </span>
+    </div>
+  );
+}
+
 /**
  * 天気ページ上部の「表示中の日」の天気（#1078）。子の1時間ごとの帯（`data-strip-scroll`）を左右にスクロールすると、
- * 帯の表示幅の中央にある列の日へ切り替わる。「今」から離れたときだけ「今の時間に戻る」を出す。
+ * 帯の表示幅の中央にある列の日へ切り替わる。「今」から離れたときだけ「今の時間に戻る」を出す（場所は常に取る）。
  */
 export function DaySummaryPanel({
   summaries,
@@ -91,15 +113,17 @@ export function DaySummaryPanel({
         <div className="flex flex-col gap-1.5" aria-live="polite">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted">{summary.label}</span>
-            {away && (
-              <button
-                type="button"
-                onClick={backToNow}
-                className="rounded-full border border-border bg-background px-3 py-1 text-xs font-bold text-foreground hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                今の時間に戻る
-              </button>
-            )}
+            {/* 出ていないときも場所を空け、行の高さを変えない（#1415）。invisible はフォーカス・読み上げの対象外 */}
+            <button
+              type="button"
+              onClick={backToNow}
+              className={cn(
+                "shrink-0 rounded-full border border-border bg-background px-3 py-1 text-xs font-bold text-foreground hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                !away && "invisible",
+              )}
+            >
+              今の時間に戻る
+            </button>
           </div>
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1.5">
@@ -120,20 +144,8 @@ export function DaySummaryPanel({
                 <Diff diff={summary.minDiff} />
               </p>
             </div>
-            {next && (
-              <div className="flex shrink-0 flex-col items-center gap-0.5 border-l border-border pl-3 text-center" aria-label={`翌日 ${next.label}`}>
-                <span className="text-[0.6875rem] text-muted">{next.label}</span>
-                <WeatherIcon code={next.code} className="size-8 text-topic" />
-                <span className="whitespace-nowrap text-[0.8125rem] font-bold">
-                  <Condition text={next.condition} />
-                </span>
-                <span className="whitespace-nowrap text-[0.8125rem] tabular-nums">
-                  <b className="text-accent">{temp(next.max)}</b>
-                  <span className="mx-1 text-muted">/</span>
-                  <b className="text-topic">{temp(next.min)}</b>
-                </span>
-              </div>
-            )}
+            {/* 幅は固定し、翌日が無い日（予報の最終日）も場所を残す。日を切り替えても区切り線と高さが動かない（#1415） */}
+            <NextDay day={next ?? summary} hidden={!next} />
           </div>
         </div>
       )}

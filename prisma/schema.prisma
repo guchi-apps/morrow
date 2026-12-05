@@ -571,6 +571,9 @@ model MailLink {
   dateText   String? @db.VarChar(10)
   /// created（メールから作成した）/ manual（あとから紐づけた）/ chat（メールについてのHermesのチャットで作成した。#1284）。
   source     String  @db.VarChar(10)
+  /// メールの `Message-ID` ヘッダー（識別子だけ。#1417）。フォルダを移してIDが変わったメールを探し直すのに使う。
+  /// ヘッダーの無いメール・対応前の紐づけ・保存時に読めなかった回はnull。
+  rfcMessageId String? @db.VarChar(998)
 
   createdAt DateTime @default(now())
 

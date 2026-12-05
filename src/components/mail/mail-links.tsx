@@ -20,7 +20,7 @@ const md = (date: string | null) => {
   return m ? `${Number(m[1])}/${Number(m[2])}` : null;
 };
 
-export function MailLinks({ id, links }: { id: string; links: LinkView[] }) {
+export function MailLinks({ id, links, canAdd = true }: { id: string; links: LinkView[]; /** 本文を引けないメールは解除だけ（#1417） */ canAdd?: boolean }) {
   const router = useRouter();
   const [rows, setRows] = useState(links);
   const [open, setOpen] = useState(false);
@@ -80,13 +80,15 @@ export function MailLinks({ id, links }: { id: string; links: LinkView[] }) {
           {error}
         </p>
       )}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mt-2 rounded-[10px] border border-border bg-background px-3 py-1.5 text-xs font-bold text-accent transition-colors hover:bg-rail-active"
-      >
-        ＋ 既存の予定・タスクに紐づける
-      </button>
+      {canAdd && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="mt-2 rounded-[10px] border border-border bg-background px-3 py-1.5 text-xs font-bold text-accent transition-colors hover:bg-rail-active"
+        >
+          ＋ 既存の予定・タスクに紐づける
+        </button>
+      )}
       <p className="mt-1 text-[0.6875rem] text-muted">紐づけはMorrowの控えです。予定・タスクそのものは変わりません。</p>
       {open && (
         <PickerSheet

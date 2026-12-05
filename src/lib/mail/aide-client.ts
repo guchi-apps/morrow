@@ -174,8 +174,15 @@ export async function listMailForPage(
 
 export { invalidateMailList };
 
-export async function getMail(user: MailUser, id: string): Promise<MailOutcome<MailMessageResult>> {
-  const result = await call(`/api/mail/messages/${encodeURIComponent(id)}`);
+export type GetMailOptions = {
+  /** `id` で引けない（フォルダを移した）ときに、AIDEがこの `Message-ID` で探し直す（aide#967。古いAIDEは無視する）。 */
+  rfcMessageId?: string | null;
+  signal?: AbortSignal;
+};
+
+export async function getMail(user: MailUser, id: string, options: GetMailOptions = {}): Promise<MailOutcome<MailMessageResult>> {
+  const query = options.rfcMessageId ? `?${new URLSearchParams({ rfcMessageId: options.rfcMessageId })}` : "";
+  const result = await call(`/api/mail/messages/${encodeURIComponent(id)}${query}`, options.signal ? { signal: options.signal } : {});
   if ("ok" in result) return result;
   if (result.status !== 200) return failureOf(result.status, result.json, "本文の取得");
 

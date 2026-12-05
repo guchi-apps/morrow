@@ -4,8 +4,8 @@ import { applyMailAction, getMail, listMail, type MailUser } from "@/lib/mail/ai
 import type { MailFailureKind } from "@/lib/mail/contract";
 import { recordStatusOf } from "@/lib/mail/flow-record-core";
 import { saveFlowRecord } from "@/lib/mail/flow-record";
-import { addMailLink, eventCandidates, linksForMessage, taskCandidates } from "@/lib/mail/link";
-import { createdIdFrom, findCreatedEvent, findCreatedTask, linkKey, type LinkTarget } from "@/lib/mail/link-core";
+import { addMailLink, linksForMessage, lookupLinkTarget, taskCandidates } from "@/lib/mail/link";
+import { createdIdFrom, findCreatedEvent, findCreatedTask, LINK_KIND_META, linkKey, type LinkTarget } from "@/lib/mail/link-core";
 import type { ConnectedServer } from "@/lib/mcp/connections";
 import {
   findExistingEvent,
@@ -40,7 +40,7 @@ export async function applyFlow(user: MailUser, messageId: string, suggestion: S
   const { message } = mail.value;
 
   // 既存の予定・タスクへの紐づけ（#1029）。台帳は変えず、Morrowの控え（`MailLink`）に保存するだけ
-  if (suggestion.kind === "link") return applyLink(user.id, messageId, suggestion.fields);
+  if (suggestion.kind === "link") return applyLink(user, messageId, suggestion.fields, mail.value.message.rfcMessageId);
 
   const call = toolCallFor(suggestion, { messageId, subject: message.subject, from: message.from, receivedAt: message.receivedAt }, user.id);
   if (!call.ok) return { ok: false, kind: "invalid", message: call.reason };
@@ -99,30 +99,28 @@ export async function applyFlow(user: MailUser, messageId: string, suggestion: S
 
   // 作ったものを、このメールに紐づける（#834）。見つからない・保存できないときは黙って控えだけにする
   if ((suggestion.kind === "task" || suggestion.kind === "event") && (outcome.status === "done" || outcome.status === "duplicate")) {
-    await linkCreated(user.id, messageId, server, suggestion, call.args, createJson, scheduleJson);
+    await linkCreated(user, messageId, mail.value.message.rfcMessageId, server, suggestion, call.args, createJson, scheduleJson);
   }
 
   return { ok: true, outcome, labeled: await markDone(user, messageId, message.labelIds) };
 }
 
 /**
- * 紐づけの提案を実行する（#1029）。提案の値は信じず、紐づけ先が**いまも候補にあるか**を引き直して確かめ、題名・日付も候補の値を使う
+ * 紐づけの提案を実行する（#1029）。提案の値は信じず、紐づけ先が**いまもあるか**を引き直して確かめ、題名・日付も引いた値を使う
  * （完了・削除された予定・タスクや、画面から書き換えられたidへは紐づけない）。同じ紐づけがすでにあれば `duplicate`。
  */
-async function applyLink(userId: string, messageId: string, target: LinkTarget): Promise<ApplyOutcome> {
+async function applyLink(user: MailUser, messageId: string, target: LinkTarget, rfcMessageId: string | null): Promise<ApplyOutcome> {
+  const userId = user.id;
   const existing = await linksForMessage(userId, messageId);
   if (existing.some((l) => linkKey(l.kind, l.targetId) === linkKey(target.kind, target.targetId))) {
     return { ok: true, outcome: { status: "duplicate", message: "すでに紐づけ済みです。" }, labeled: false };
   }
-  const candidates = target.kind === "task" ? await taskCandidates(userId) : await eventCandidates(userId);
-  if (!candidates.ok) return { ok: false, kind: candidates.kind === "unconfigured" ? "unconfigured" : "failed", message: candidates.message };
-  const hit = candidates.items.find((c) => c.targetId === target.targetId && (c.kind === "task" || c.calendarId === target.calendarId));
-  if (!hit) {
-    return { ok: false, kind: "failed", message: `${target.kind === "task" ? "タスク" : "予定"}が見つかりませんでした（完了・削除された可能性があります）。分析し直してください。` };
-  }
-  const saved = await addMailLink(userId, messageId, { kind: hit.kind, targetId: hit.targetId, calendarId: hit.calendarId, title: hit.title, dateText: hit.dateText }, "manual");
+  // 予定・移動は紐づけ先の日を引き直す（#1411。前後1週間より先の予定や移動もある）
+  const found = await lookupLinkTarget(userId, { kind: target.kind, targetId: target.targetId, calendarId: target.calendarId, date: target.dateText });
+  if (!found.ok) return { ok: false, kind: "failed", message: `${found.message}分析し直してください。` };
+  const saved = await addMailLink(user, messageId, found.target, "manual", rfcMessageId);
   if (!saved) return { ok: false, kind: "failed", message: "紐づけを保存できませんでした。時間をおいて試してください。" };
-  return { ok: true, outcome: { status: "done", message: `${target.kind === "task" ? "タスク" : "予定"}に紐づけました。` }, labeled: false };
+  return { ok: true, outcome: { status: "done", message: `${LINK_KIND_META[target.kind].label}に紐づけました。` }, labeled: false };
 }
 
 /**
@@ -130,14 +128,16 @@ async function applyLink(userId: string, messageId: string, target: LinkTarget):
  * 作成の応答にidがあればそれを使い、無ければ作成後に一覧を引いて題名・時刻が一致する1件だけを採る。決められなければ紐づけない。
  */
 async function linkCreated(
-  userId: string,
+  user: MailUser,
   messageId: string,
+  rfcMessageId: string | null,
   server: ConnectedServer,
   suggestion: Suggestion,
   args: Record<string, unknown>,
   createJson: Record<string, unknown> | null,
   scheduleJson: Record<string, unknown> | null,
 ): Promise<void> {
+  const userId = user.id;
   try {
     let target: LinkTarget | null = null;
     if (suggestion.kind === "event") {
@@ -156,7 +156,7 @@ async function linkCreated(
       }
       if (found) target = { kind: "task", targetId: found.targetId, calendarId: null, title: fields.title, dateText: fields.due };
     }
-    if (target) await addMailLink(userId, messageId, target, "created");
+    if (target) await addMailLink(user, messageId, target, "created", rfcMessageId);
     else console.error("[aide-bot] 作った予定・タスクのidを特定できず、紐づけを保存しなかった");
   } catch (error) {
     console.error("[aide-bot] 作成した予定・タスクの紐づけに失敗した", error instanceof Error ? error.message : error);

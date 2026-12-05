@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { MailAccountChip } from "@/components/mail/mail-account-chip";
 import { MailFeedback } from "@/components/mail/mail-feedback";
@@ -21,7 +22,7 @@ import { listedAttachments } from "@/lib/mail/body-images";
 import { MAIL_FAILURE_MESSAGES, isMailMessageId, mailAccountKeyOf } from "@/lib/mail/contract";
 import { flowRowStates } from "@/lib/mail/flow-record-core";
 import { flowRecordsFor } from "@/lib/mail/flow-record";
-import { linksForMessage } from "@/lib/mail/link";
+import { fillRfcMessageId, linksForMessage } from "@/lib/mail/link";
 import { mailTriageFor } from "@/lib/mail/triage";
 import { db } from "@/lib/db";
 
@@ -67,6 +68,11 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
     linksForMessage(user.id, id),
   ]);
   const flowStates = flowRowStates(flowRecords);
+  // `Message-ID` の控えが無い古い紐づけを埋める（#1417）
+  if (result.ok && mailLinks.length > 0) {
+    const { rfcMessageId } = result.value.message;
+    after(() => fillRfcMessageId(user.id, id, rfcMessageId));
+  }
 
   return (
     <div className="mail-detail relative flex min-h-0 flex-1 flex-col">
@@ -85,9 +91,13 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
         )}
         <div className="mx-auto flex w-full max-w-[900px] flex-col">
           {!result.ok ? (
-            <p role="alert" className="border-b border-danger/30 bg-danger-surface px-4 py-2.5 text-xs leading-relaxed text-danger md:px-7">
-              {MAIL_FAILURE_MESSAGES[result.kind]}
-            </p>
+            <>
+              <p role="alert" className="border-b border-danger/30 bg-danger-surface px-4 py-2.5 text-xs leading-relaxed text-danger md:px-7">
+                {MAIL_FAILURE_MESSAGES[result.kind]}
+              </p>
+              {/* 本文を引けないメールでも紐づけは解除できる（#1417。本人の行だけ） */}
+              {mailLinks.length > 0 && <MailLinks key={mailLinks.map((l) => l.id).join(",")} id={id} links={mailLinks} canAdd={false} />}
+            </>
           ) : (
             (() => {
               const { message } = result.value;
@@ -102,8 +112,8 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
                     registeredKeys={flowStates.registeredKeys}
                     // 家計簿の確認待ち・取り込み済みは、確定したか分からない。「登録済み」にしない（#821）
                     receiptState={flowStates.receiptState}
-                    // 紐づけ済みの対象（`kind:targetId`）。紐づけの提案の行を「紐づけ済み」にする（#1029）
-                    linkedKeys={mailLinks.map((l) => `${l.kind}:${l.targetId}`)}
+                    // 紐づけ済みの対象。紐づけの提案を「紐づけ済み」（#1029）、同じ日の「予定にする」を「登録済み」にする（#1411）
+                    links={mailLinks.map(({ kind, targetId, title, dateText }) => ({ kind, targetId, title, dateText }))}
                     // このメールについてHermesのチャットで頼む入口（#1284）。共有profileの持ち主だけ（#1181）
                     chatEnabled={isHermesProfileOwner(user)}
                     // チャットへ移る間も添付カードを出せるように（#1356）

@@ -110,7 +110,7 @@ export async function pumpTurn(options: {
         if (isProposeTool(event.data.name)) continue;
         if (options.mailId && isCreateTool(event.data.name)) {
           const target = createdLinkTarget(event.data.name, createArgs.shift(), event.data.result);
-          if (target) await linkCreatedToMail(user.id, options.mailId, target);
+          if (target) await linkCreatedToMail({ id: user.id, email: options.userEmail }, options.mailId, target);
         }
         if (isAutoWriteTool(event.data.name) && event.data.name) {
           await recordAutoAction({
