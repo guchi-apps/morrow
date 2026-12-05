@@ -16,9 +16,9 @@ import { hereHref } from "@/lib/weather/place-input";
 type State = "locating" | "denied" | "failed" | "unsupported";
 
 const MESSAGES: Record<Exclude<State, "locating">, string> = {
-  denied: "位置情報が許可されていないため、現在地の天気は出せません。許可すると、開いたときに現在地の天気が出ます（アプリは設定アプリの位置情報、ブラウザはサイトの設定）。下の一覧から地点を選べます。",
-  failed: "現在地を取得できませんでした。下の一覧から地点を選ぶか、開き直してください。",
-  unsupported: "この環境では現在地を取得できません。下の一覧から地点を選んでください。",
+  denied: "位置情報が許可されていないため、現在地の天気は出せません。許可すると、開いたときに現在地の天気が出ます（アプリは設定アプリの位置情報、ブラウザはサイトの設定）。「登録した地点」から地点を選べます。",
+  failed: "現在地を取得できませんでした。「登録した地点」から地点を選ぶか、開き直してください。",
+  unsupported: "この環境では現在地を取得できません。「登録した地点」から地点を選んでください。",
 };
 
 export function AutoLocate({ date }: { date?: string }) {

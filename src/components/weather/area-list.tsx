@@ -17,57 +17,13 @@ import {
 } from "@/lib/weather/area-picker";
 
 /**
- * 天気ページの「エリアから選ぶ」（#1079・#1310）。天気画面を残したままモーダルで エリア → 都道府県 → 市町村 と絞る。
- * 中身は開いている間だけ描くので、開くたびに最新の登録済み表示を取り直し、開閉は閉じた状態から始まる。
+ * 天気ページの「エリアから選ぶ」（#1079・#1310）。エリア → 都道府県 → 市町村 と絞る一覧。
+ * #1418 から独立したボタン・モーダルは持たず、ヘッダーの🔍で開くシート（`weather-header.tsx`）の中に出す。
+ * シートが開いている間だけ描くので、開くたびに最新の登録済み表示を取り直し、開閉は閉じた状態から始まる。
  */
-export function AreaPickerButton() {
-  const ref = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
-        className="rounded-[9px] border border-border bg-surface px-3 py-2 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        エリアから選ぶ
-      </button>
-      <dialog
-        ref={ref}
-        aria-label="エリアから選ぶ"
-        onClose={() => setOpen(false)}
-        onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
-        className="fixed inset-x-0 bottom-[var(--keyboard-inset)] top-auto m-0 mx-auto h-[min(85dvh,calc(var(--app-height)-1rem))] max-h-[min(85dvh,calc(var(--app-height)-1rem))] w-full max-w-[560px] overflow-hidden rounded-t-[18px] border border-border bg-surface p-0 text-foreground backdrop:bg-black/55 md:inset-y-0 md:my-auto md:h-[min(640px,80dvh)] md:rounded-[18px]"
-      >
-        <div className="flex h-full flex-col">
-          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <div className="flex flex-col">
-              <h2 className="text-[0.9375rem] font-bold">エリアから選ぶ</h2>
-              <span className="text-[0.6875rem] text-muted">市町村を押すとその地点の天気を開きます</span>
-            </div>
-            <button type="button" onClick={() => ref.current?.close()} aria-label="閉じる" className="rounded-md px-2 py-1 text-lg leading-none text-muted hover:bg-rail-active">
-              ✕
-            </button>
-          </div>
-          {open && <AreaList onDone={() => setOpen(false)} />}
-        </div>
-      </dialog>
-    </>
-  );
-}
-
 type Data = { entries: MuniEntry[]; registered: RegisteredSpot[] };
 
-function AreaList({ onDone }: { onDone: () => void }) {
+export function AreaList({ onDone }: { onDone: () => void }) {
   const router = useRouter();
   const [data, setData] = useState<Data | "error" | null>(null);
   const [areaId, setAreaId] = useState<string | null>(null);
@@ -141,7 +97,7 @@ function AreaList({ onDone }: { onDone: () => void }) {
     <>
       {failed && (
         <p role="alert" className="mx-4 mt-3 rounded-[10px] bg-danger-surface px-3 py-2 text-[0.8125rem] text-danger">
-          「{failed}」の地点を見つけられませんでした。閉じて、市町村名で検索してください。
+          「{failed}」の地点を見つけられませんでした。「戻る」から市町村名で検索してください。
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1.25rem+var(--app-bottom-inset))]">
