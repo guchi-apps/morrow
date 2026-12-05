@@ -3,11 +3,9 @@ import test from "node:test";
 
 import {
   addDays,
-  cardDayName,
   DAY_RANGE,
   dayDiff,
   dayHref,
-  relativeDayName,
   resolveDayOffset,
 } from "../src/lib/dashboard/day-offset.ts";
 
@@ -43,14 +41,4 @@ test("今日を開くパスは / のまま（通知の遷移先と揃える）",
   assert.equal(dayHref(TODAY, 0), "/");
   assert.equal(dayHref(TODAY, 1), "/?d=2026-10-23");
   assert.equal(dayHref(TODAY, -3), "/?d=2026-10-19");
-});
-
-test("見出しの呼び方", () => {
-  assert.equal(relativeDayName(-1), "きのう");
-  assert.equal(relativeDayName(1), "明日");
-  assert.equal(relativeDayName(3), null);
-  assert.equal(cardDayName("2026-10-22", 0), "今日");
-  assert.equal(cardDayName("2026-10-23", 1), "明日");
-  assert.equal(cardDayName("2026-10-25", 3), "10月25日");
-  assert.equal(cardDayName("2026-10-02", -20), "10月2日");
 });

@@ -31,7 +31,7 @@ type Props = {
  * 仕入れる種類の管理は必要なときだけ開く。
  */
 export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) {
-  const { categories, lastFetchedAt, topics, byCategory, bubbleLimit, lifetimeHours } = board;
+  const { categories, lastFetchedAt, topics, byCategory, lifetimeHours } = board;
 
   const enabledCategories = categories.filter((category) => category.enabled);
 
@@ -94,7 +94,7 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
           <b className="font-medium text-foreground">
             ニュースはお知らせとは別の場所に溜まります。ヘッダーの「取得する時間」に登録した曜日・時刻には、ニュースの取得と見出しの通知（Push）が行われます（24時間より古いものは送らず、届けるニュースが無い日は通知しません）。
           </b>
-          ダッシュボードに出るのは新しい{bubbleLimit}件だけで、{lifetimeHours}時間経つと入れ替わります。要点と一言はモデルが
+          ニュースは{lifetimeHours}時間経つと入れ替わります。要点と一言はモデルが
           記事から書いたもので、細部は出典の記事で確かめてください。画像は出典のサイトから直接読み込みます。
         </p>
       </div>

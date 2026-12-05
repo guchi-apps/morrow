@@ -53,6 +53,11 @@ test("活動記録（#1287）は読み取り2本と書き込み4本に分かれ�
   assert.equal((aide.scopes ?? []).some((scope) => scope.startsWith("activity:")), false);
 });
 
+test("タスクの完了（#1421）は書き込みに入っている", () => {
+  assert.ok(aide.writeTools.includes("complete_task"));
+  assert.equal((aide.readTools ?? []).includes("complete_task"), false);
+});
+
 test("未分類の新しい道具は許可リストに入らない", () => {
   assert.equal((aide.readTools ?? []).includes("aide_new_mutating_tool"), false);
 });

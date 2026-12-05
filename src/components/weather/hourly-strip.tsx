@@ -14,13 +14,13 @@ import {
 
 import { ScrollToNow } from "@/components/dashboard/scroll-to-now";
 import type { HourCell } from "@/lib/dashboard/places";
-import { compareWithYesterday, describeDiff, diffLevel, type DiffLevel } from "@/lib/dashboard/temperature-diff";
+import { diffLevel, type DiffLevel } from "@/lib/dashboard/temperature-diff";
 import { describeWeatherCode, RAIN_POP, windArrowRotation, windDirectionName } from "@/lib/weather/rain-check";
 import { STRIP_COLUMN_W, stripBands } from "@/lib/weather/strip-layout";
 import { cn } from "@/lib/utils";
 
 /**
- * 天気の部品（ダッシュボードと天気ページ（#695）で共有する）。1時間ごとの帯・気温の折れ線・天気アイコン。
+ * 天気ページ（#695）の部品。1時間ごとの帯・気温の折れ線・天気アイコン。
  * サーバーコンポーネントのまま置く（`ScrollToNow` だけがクライアント）。
  */
 
@@ -88,14 +88,6 @@ const BAND_CLASS: Record<HourCell["placeKind"], string> = {
   move: "border border-dashed border-border font-normal text-muted",
 };
 
-/** 昨日との差の一行（#651）。「いま」がある日（今日）だけ出し、昨日の値が無ければ何も出さない。凡例は無い（#1078）。 */
-export function YesterdayNote({ cells, nowIndex }: { cells: HourCell[]; nowIndex: number }) {
-  if (nowIndex < 0) return null;
-  const diff = compareWithYesterday(cells.map((cell, index) => (index === nowIndex ? cell : { ...cell, yesterday: null })), nowIndex);
-  if (!diff) return null;
-  return <div className="text-xs font-bold text-foreground">{describeDiff(diff, true)}</div>;
-}
-
 /** 昨日比の矢印（#1109）。暑い側は暖色、寒い側は寒色、同じくらいは灰色。 */
 const DIFF_ARROW: Record<DiffLevel, { Icon: typeof ArrowUp; label: string; className: string }> = {
   "much-warmer": { Icon: ArrowUp, label: "昨日よりかなり暑い", className: "text-accent" },
@@ -131,8 +123,6 @@ function windLabel({ windSpeed, windDirection }: HourCell): string {
  * 1時間ごとの帯（#594・#609・#1109）。上から、その時間に居る場所（隣と同じなら1本）・時刻と天気・気温（昨日比の矢印つき）・
  * 降水確率（%）・1時間雨量（mm）・風（吹いていく向きの矢印と風速m/s。#1239）。グラフは無い。`nowIndex` より前は過ぎた時間で、灰色に薄くする（-1は全部が先の時間）。
  * 列は固定幅で、カードの幅に収まらないぶんは帯の中だけ横にスクロールする（ページは横に動かさない）。
- * `dayRows` を渡すと（ホーム。#1242）、場所の上に日付の行を足し、日付の変わり目に区切り線を引く。
- * 先頭より後の日の矢印は「前日より」と読む。
  */
 export function HourlyStrip({
   cells,
@@ -140,7 +130,6 @@ export function HourlyStrip({
   resetKey,
   dateBands,
   focusIndex,
-  dayRows,
 }: {
   cells: HourCell[];
   nowIndex: number;
@@ -149,46 +138,19 @@ export function HourlyStrip({
   dateBands?: Record<string, string>;
   /** 開いたとき先頭に出す列（「今」以外の日を指定されたとき）。 */
   focusIndex?: number;
-  /** 日付→日付の行のラベル（「今日 11月28日（土）」）。 */
-  dayRows?: Record<string, string>;
 }) {
   const bands = stripBands(cells, (cell) => (dateBands ? "" : `${cell.placeKind}:${cell.placeLabel}`));
-  const days = dayRows ? stripBands(cells, () => "") : [];
-  // 日付の行があるときは、ほかの行を1段下げる。
-  const top = dayRows ? 1 : 0;
-  const firstDate = cells[0]?.date;
   const todayDate = nowIndex >= 0 ? cells[nowIndex]?.date : undefined;
 
   return (
     <ScrollToNow className="-mx-0.5 overflow-x-auto overscroll-x-contain px-0.5 pb-1 [scrollbar-width:thin]" resetKey={resetKey}>
       <ol style={{ gridAutoColumns: `${STRIP_COLUMN_W}px` }}
         className="relative grid w-max grid-flow-col gap-y-1" aria-label="1時間ごとの天気">
-        {days.map((day) => (
-          <li
-            key={`day-${day.cell.date}`}
-            aria-hidden="true"
-            style={{ gridColumn: `${day.start + 1} / span ${day.span}`, gridRow: 1 }}
-            className={cn(
-              "mr-0.5 border-b-2 pb-0.5 text-[0.6875rem] font-bold whitespace-nowrap",
-              day.cell.date === firstDate ? "border-border text-foreground" : "border-accent text-accent",
-            )}
-          >
-            <span className="sticky left-1">{dayRows?.[day.cell.date] ?? day.cell.date}</span>
-          </li>
-        ))}
-        {days.slice(1).map((day) => (
-          <li
-            key={`edge-${day.cell.date}`}
-            aria-hidden="true"
-            style={{ gridColumn: day.start + 1, gridRow: "2 / span 6" }}
-            className="pointer-events-none relative z-10 border-l border-accent"
-          />
-        ))}
         {bands.map((band) => (
           <li
             key={`band-${band.start}`}
             aria-hidden="true"
-            style={{ gridColumn: `${band.start + 1} / span ${band.span}`, gridRow: 1 + top }}
+            style={{ gridColumn: `${band.start + 1} / span ${band.span}`, gridRow: 1 }}
             className={cn(
               "mr-0.5 rounded-md px-1.5 py-0.5 text-[0.65625rem] font-bold whitespace-nowrap",
               dateBands ? (band.cell.date === todayDate ? BAND_CLASS.away : BAND_CLASS.home) : BAND_CLASS[band.cell.placeKind],
@@ -203,7 +165,6 @@ export function HourlyStrip({
         {cells.map((cell, index) => {
           const isNow = index === nowIndex;
           const isPast = index < nowIndex;
-          const dayName = dayRows && cell.date !== firstDate ? "明日の" : "";
           const time = isNow ? "今" : `${cell.hour}時`;
           const known = cell.code !== null || cell.temperature !== null || cell.pop !== null;
           return (
@@ -212,12 +173,12 @@ export function HourlyStrip({
               data-now={isNow ? "" : undefined}
               data-focus={index === focusIndex ? "" : undefined}
               data-hour=""
-              style={{ gridColumn: index + 1, gridRow: 2 + top }}
+              style={{ gridColumn: index + 1, gridRow: 2 }}
               className={cn("flex flex-col items-center gap-[3px] rounded-lg pt-1 tabular-nums", isNow && "bg-topic-surface", isPast && "opacity-50 grayscale")}
               aria-label={
                 known
-                  ? `${dayName}${cell.hour}時${isPast ? "（過ぎた時間）" : ""} ${cell.placeLabel} ${describeWeatherCode(cell.code)} ${cell.temperature === null ? "—" : Math.round(cell.temperature)}度 降水確率${cell.pop ?? "—"}% 雨量${cell.precipitation === null ? "—" : `${cell.precipitation}ミリ`}${windLabel(cell)}`
-                  : `${dayName}${cell.hour}時 ${cell.placeLabel} 予報なし`
+                  ? `${cell.hour}時${isPast ? "（過ぎた時間）" : ""} ${cell.placeLabel} ${describeWeatherCode(cell.code)} ${cell.temperature === null ? "—" : Math.round(cell.temperature)}度 降水確率${cell.pop ?? "—"}% 雨量${cell.precipitation === null ? "—" : `${cell.precipitation}ミリ`}${windLabel(cell)}`
+                  : `${cell.hour}時 ${cell.placeLabel} 予報なし`
               }
             >
               <span className={cn("text-[0.6875rem]", isNow ? "font-bold text-foreground" : "text-muted")}>
@@ -234,7 +195,7 @@ export function HourlyStrip({
             <li
               key={`temp-${cell.date}-${cell.hour}`}
               aria-hidden="true"
-              style={{ gridColumn: index + 1, gridRow: 3 + top }}
+              style={{ gridColumn: index + 1, gridRow: 3 }}
               className={cn(
                 "flex flex-col items-center gap-px text-center text-xs font-bold tabular-nums",
                 index === nowIndex && "bg-topic-surface",
@@ -244,7 +205,7 @@ export function HourlyStrip({
               <span className="whitespace-nowrap">
                 {cell.temperature === null ? "—" : <>{Math.round(cell.temperature)}<Unit>℃</Unit></>}
               </span>
-              {arrow ? <arrow.Icon className={cn("size-3", arrow.className)} aria-label={dayRows && cell.date !== firstDate ? arrow.label.replace("昨日", "前日") : arrow.label} /> : <span className="h-3" />}
+              {arrow ? <arrow.Icon className={cn("size-3", arrow.className)} aria-label={arrow.label} /> : <span className="h-3" />}
             </li>
           );
         })}
@@ -254,7 +215,7 @@ export function HourlyStrip({
             <li
               key={`pop-${cell.date}-${cell.hour}`}
               aria-hidden="true"
-              style={{ gridColumn: index + 1, gridRow: 4 + top }}
+              style={{ gridColumn: index + 1, gridRow: 4 }}
               className={cn(
                 "rounded-lg py-0.5 text-center text-[0.65625rem] tabular-nums",
                 wet ? "bg-topic-surface font-bold text-topic" : "text-muted",
@@ -270,7 +231,7 @@ export function HourlyStrip({
           <li
             key={`mm-${cell.date}-${cell.hour}`}
             aria-hidden="true"
-            style={{ gridColumn: index + 1, gridRow: 5 + top }}
+            style={{ gridColumn: index + 1, gridRow: 5 }}
             className={cn(
               "whitespace-nowrap text-center text-[0.65625rem] tabular-nums",
               cell.precipitation !== null && cell.precipitation > 0 ? "font-bold text-topic" : "text-muted",
@@ -286,7 +247,7 @@ export function HourlyStrip({
             <li
               key={`wind-${cell.date}-${cell.hour}`}
               aria-hidden="true"
-              style={{ gridColumn: index + 1, gridRow: 6 + top }}
+              style={{ gridColumn: index + 1, gridRow: 6 }}
               className={cn(
                 "flex flex-col items-center gap-px border-t border-border pt-1 text-[0.6875rem] font-bold tabular-nums",
                 index === nowIndex && "bg-topic-surface",
