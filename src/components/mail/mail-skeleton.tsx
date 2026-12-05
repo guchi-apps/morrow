@@ -72,3 +72,30 @@ export function MailRowsSkeleton() {
     </ul>
   );
 }
+
+/** 「最近のアーカイブ」の説明文。本物の一覧と読み込み中の枠で共有する。 */
+export const ARCHIVED_DESCRIPTION =
+  "Morrowでアーカイブしたメールを、アーカイブした順に表示します（直近7日・最大30通）。Gmailなどで直接アーカイブしたものは出ません。";
+
+/** 「最近のアーカイブ」（#1122）へ切り替える間の形（#1450）。説明文は先に出し、行だけを枠にする。 */
+export function MailArchivedSkeleton() {
+  return (
+    <div className="flex flex-col">
+      <p className="flat-sec text-xs leading-relaxed text-muted">{ARCHIVED_DESCRIPTION}</p>
+      <div className="border-b border-border px-4 py-2 md:px-7">
+        <LoadingLabel>アーカイブしたメールを読み込んでいます</LoadingLabel>
+      </div>
+      <ul aria-hidden="true">
+        {ROW_WIDTHS.map((width, index) => (
+          <li key={index} className="flex items-center gap-2.5 border-b border-border px-4 py-3 md:px-7">
+            <div className="grid min-w-0 flex-1 gap-1.5">
+              <Bar className="h-3.5 w-[46%] max-w-[220px]" />
+              <Bar className={`h-3 ${width}`} />
+            </div>
+            <Bar className="h-8 w-16 shrink-0 rounded-lg" />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

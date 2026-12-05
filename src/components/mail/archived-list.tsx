@@ -6,6 +6,7 @@ import Link from "next/link";
 import { senderName } from "@/lib/mail/contract";
 
 import { MailNotice } from "./mail-notice";
+import { ARCHIVED_DESCRIPTION } from "./mail-skeleton";
 import { useMailAction } from "./use-mail-action";
 
 export type ArchivedItem = {
@@ -24,9 +25,7 @@ export function ArchivedList({ groups, back }: { groups: ArchivedGroup[]; back: 
   const action = useMailAction();
   return (
     <div className="flex flex-col">
-      <p className="flat-sec text-xs leading-relaxed text-muted">
-        Morrowでアーカイブしたメールを、アーカイブした順に表示します（直近7日・最大30通）。Gmailなどで直接アーカイブしたものは出ません。
-      </p>
+      <p className="flat-sec text-xs leading-relaxed text-muted">{ARCHIVED_DESCRIPTION}</p>
       <div className="px-4 py-2 empty:hidden md:px-7">
         <MailNotice notice={action.notice} />
       </div>
