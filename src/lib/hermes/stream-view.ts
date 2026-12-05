@@ -530,20 +530,20 @@ export function clarifyText(questions: unknown): string {
 }
 
 /**
- * 実行中のターンが「いま何をしているか」（#1358。実行中の表示）。実行中でなければ null。
- * `since` はその状態になった時刻（分からなければ null）。
+ * 実行中の印（回る更新マーク）をどこに出すか（#1441）。道具のチップがあればいちばん下のそれ、無ければ「考え中」のチップを足す。
+ * 実行中の道具は自分のチップが回るので何も返さない。返答を書いている間・確認や質問への回答待ちの間も出さない。
+ * `since` は最後の表示の変化の時刻（分からなければ null）。
  */
-export function currentActivity(state: ChatState): { label: string; since: number | null } | null {
+export function busyIndicator(state: ChatState): { itemId: number | null; since: number | null } | null {
   if (!state.running) return null;
-  for (let i = state.items.length - 1; i >= 0; i -= 1) {
-    const item = state.items[i];
-    if (item.kind === "tool" && item.status === "running") return { label: `${item.label}中`, since: item.startedAt ?? null };
-  }
+  if (state.items.some((item) => item.kind === "tool" && item.status === "running")) return null;
   const last = state.items.at(-1);
-  if (last?.kind === "approval" && last.status === "waiting") return { label: "実行の確認を待っています", since: null };
-  if (last?.kind === "clarify" && last.status === "waiting") return { label: "質問への回答を待っています", since: null };
-  if (last?.kind === "assistant" && !last.done) return { label: "返答を書いています", since: null };
-  return { label: "考え中", since: state.activityAt ?? null };
+  if (last?.kind === "approval" && last.status === "waiting") return null;
+  if (last?.kind === "clarify" && last.status === "waiting") return null;
+  if (last?.kind === "assistant" && !last.done) return null;
+  // 自動実行の書き込みは完了すると結果カードになる。失敗・結果不明のチップは印を保つ
+  const itemId = last?.kind === "tool" && !last.auto && last.status === "done" ? last.id : null;
+  return { itemId, since: state.activityAt ?? null };
 }
 
 /**

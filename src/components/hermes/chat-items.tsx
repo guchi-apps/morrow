@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleAlert, Loader2, Mail } from "lucide-react";
+import { Check, CircleAlert, Mail, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -31,11 +31,30 @@ type Props = {
   onRetry?: (retry: { text: string; risky: boolean }) => void;
   /** 道具の経過秒の基準になる現在時刻（1秒ごとに更新される。#1158）。 */
   now: number;
+  /** このチップが終わった道具でも、次の動きを待つ間は更新マークを回す（#1441）。`since` はその待ちの始まり。 */
+  waiting?: { since: number | null } | null;
   /** この会話が結ばれたメール（#1346）。最初の自分の発言にだけ渡し、添付風のカードを上に載せる。件名が取れなければ `subject` はnull。 */
   mail?: { id: string; subject: string | null; from: string | null } | null;
 };
 
-export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, mail }: Props) {
+const CHIP_CLASS = "inline-flex max-w-full items-center gap-1 self-start rounded-full border px-2.5 py-0.5 text-xs";
+
+function BusyIcon() {
+  return <RefreshCw className="size-3 shrink-0 animate-spin text-accent" role="img" aria-label="実行中" />;
+}
+
+/** 回すチップが無いときの「考え中」（#1441）。 */
+export function ThinkingChip({ since, now }: { since: number | null; now: number }) {
+  return (
+    <div className={`${CHIP_CLASS} border-border text-muted`}>
+      <BusyIcon />
+      <span>考え中</span>
+      {since ? <span className="shrink-0 tabular-nums">{elapsedText(now - since)}</span> : null}
+    </div>
+  );
+}
+
+export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, waiting, mail }: Props) {
   switch (item.kind) {
     case "user":
       return <UserMessage text={item.text} images={item.images} imageSrcs={item.imageSrcs} mail={mail} />;
@@ -91,11 +110,9 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
         );
       }
       return (
-        <div
-          className={`inline-flex max-w-full items-center gap-1 self-start rounded-full border px-2.5 py-0.5 text-xs ${item.status === "running" ? "border-amber-400 text-amber-800 dark:text-amber-300" : item.status === "failed" ? "border-red-400 text-red-700" : item.status === "unknown" ? "border-amber-400 text-amber-800 dark:text-amber-300" : "border-border text-muted"}`}
-        >
-          {item.status === "running" ? (
-            <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+        <div className={`${CHIP_CLASS} ${item.status === "failed" ? "border-red-400 text-red-700" : item.status === "unknown" ? "border-amber-400 text-amber-800 dark:text-amber-300" : "border-border text-muted"}`}>
+          {item.status === "running" || waiting ? (
+            <BusyIcon />
           ) : item.status === "failed" || item.status === "unknown" ? (
             <CircleAlert className="size-3" aria-hidden="true" />
           ) : (
@@ -105,6 +122,8 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
           {item.hint && <span className="min-w-0 truncate text-muted/70">{item.hint}</span>}
           {item.status === "running" && item.startedAt ? (
             <span className="shrink-0 tabular-nums">{elapsedText(now - item.startedAt)}</span>
+          ) : waiting?.since ? (
+            <span className="shrink-0 tabular-nums">{elapsedText(now - waiting.since)}</span>
           ) : typeof item.durationSeconds === "number" && item.durationSeconds >= 1 ? (
             <span className="shrink-0 tabular-nums text-muted/70">{Math.round(item.durationSeconds)}秒</span>
           ) : null}
