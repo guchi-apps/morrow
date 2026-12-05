@@ -954,7 +954,7 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 
 ### 表示切替は押した瞬間に反映する（#1053）
 
-同じ画面の `?view=` 違いへの遷移では `loading.tsx` が出ず、サーバーの一覧が届くまで旧画面が残る。そのため表示切替のチップ（`mail-view-tabs.tsx`）は、押した時点で `MailSearch` が持つ押下状態（文脈 `MailViewPendingContext`）を立て、押したチップを選択状態＋回転マークにし、一覧部分を `MailRowsSkeleton` へ替える。新しい `view` で `MailSearch` が `key` ごと作り直されると消える。届かない場合のため20秒で戻す。**表示切替を足すときは同じ文脈を通す。**
+同じ画面の `?view=` 違いへの遷移では `loading.tsx` が出ず、サーバーの一覧が届くまで旧画面が残る。そのため表示切替のチップ（`mail-view-tabs.tsx`）は、押した時点で `MailSearch` が持つ押下状態を立て、押したチップを選択状態＋回転マークにし、一覧部分を行き先の形の枠へ替える（`MailRowsSkeleton`。「最近のアーカイブ」は `MailArchivedSkeleton` で、検索欄も隠す。#1450）。新しい `view` で `MailSearch` が `key` ごと作り直されると消える。届かない場合のため20秒で戻す。**表示切替は `MailViewTabs` だけで描く**——#1054とのコンフリクト解消で `mail-search.tsx` にリンクが直書きされ、反映が黙って効かなくなっていた（#1450。`test/mail-view-tabs.test.ts`）。
 
 ### 「すべて」表示の受信トレイの目印（#1033）
 
@@ -996,7 +996,8 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 表示切替「最近のアーカイブ」（`?view=archived`）は、Morrowでアーカイブしたメールをアーカイブした順に日ごとに出し、各行から受信トレイへ戻せる。**Gmail/AIDEにアーカイブの日時は無い**ので、Morrowが押した操作を `MailArchiveLog`（メッセージID・時刻だけ。件名・差出人・本文は持たない）に控える。
 
 - 記録は `/api/mail/actions` のarchive成功時と、新着確認の自動アーカイブ（`triage.ts` の `archiveJudged()`）。`inbox`・`trash` の成功で控えを消し、7日を過ぎた分は `/api/mail/cron` の末尾で掃除する（`archive-log.ts`・純粋部は `archive-log-core.ts`・`test/mail-archive-log.test.ts`）。**控えを持つ経路を足すときは削除の契機も揃える**
-- 画面は最大30件を1通ずつ `getMail()`（持ち主照合込み）で取り、取れなかった行は件名なしで残す。AIDEの一覧は引かない（`MAIL_PAGE_VIEWS` の `archived` はAIDEへ渡さない。`isMailViewKey()` は従来のまま）。検索・アカウント絞り込み・ページ送りは持たない
+- **IMAPのアカウントはアーカイブでフォルダを移すのでIDが変わる**（AIDEのIDはフォルダ＋UID）。古いIDのままでは本文も取れず、戻す操作も事前照合で `not_found` になっていた（#1451）。`runMailAction()` がアーカイブ前に `Message-ID` を引いて `MailArchiveLog.rfcMessageId` に控え、画面はIDで引けなければ `?rfcMessageId=` で探し直して `rekeyMessageId()` で今のIDへ付け替える（判定は `resolveArchivedRow()`）。もう受信トレイにあるメールは出さず控えを消す。#1451より前のIMAPの控えは戻せない
+- 画面は最大30件を1通ずつ `getMailCached()`（持ち主照合込み。戻すたびの取り直しで30通を引き直さない）で取り、取れなかった行は件名なしで残す。「戻す」は押した行だけ処理中にし、成功したら取り直しを待たずに行を消す。AIDEの一覧は引かない（`MAIL_PAGE_VIEWS` の `archived` はAIDEへ渡さない。`isMailViewKey()` は従来のまま）。検索・アカウント絞り込み・ページ送りは持たない
 - Gmailなどで直接アーカイブしたもの・この機能より前のアーカイブは出ない（画面に明記）
 - 同じPRで、確認時刻（「HH:MM確認（15分ごとに確認）」）をタブ行の上の1行へ移し、表示切替のバッジ行は収まらないぶんを横スクロールにした（`mail-search.tsx`）
 

@@ -255,12 +255,15 @@ const IDEMPOTENT_ACTIONS = new Set<MailAction>(["archive", "read", "unread"]);
 export async function applyMailAction(
   user: MailUser,
   input: { action: MailAction; ids: string[]; labelId: string | null },
+  /** 事前照合で引いた1通目の本文を受け取る（アーカイブ前の `Message-ID` の控え。#1451）。 */
+  onProbe?: (message: MailMessageResult) => void,
 ): Promise<MailOutcome<MailActionResult>> {
   // 事前照合: AIDEは変更した後でしか owner を返さないので、送る前に毎回本人であることを確かめる（`getMail()` が照合する）
   const first = input.ids[0];
   if (!first) return { ok: false, kind: "invalid_request", message: null };
   const probe = await getMail(user, first);
   if (!probe.ok) return probe;
+  onProbe?.(probe.value);
 
   const result = await call("/api/mail/actions", {
     method: "POST",
