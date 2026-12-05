@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { PROPOSE_TOOL_NAME } from "../hermes-bridge/propose-mcp.ts";
+import { ACTIVITY_CARD_TOOL } from "@/lib/activity/core";
 import { HERMES_PROPOSAL_TOOLS } from "@/lib/hermes/proposal-core";
 
 /** Hermesの SOUL.md の正本（#1148）。指示文は保証にならないが、道具の表とずれていないことは固定する。 */
@@ -39,6 +40,12 @@ describe("hermes-bridge/profile/SOUL.md", () => {
     assert.ok(soul.includes("実行済み"));
     for (const word of ["シェル", "ファイル", "メール"]) {
       assert.ok(soul.includes(word), `${word} の記載が無い`);
+    }
+  });
+
+  it("生活の区切りの一言は、記録せず活動記録カードを出すと書いている（#1466）", () => {
+    for (const key of ["おやすみ", "睡眠", ACTIVITY_CARD_TOOL, "suggest", "action"]) {
+      assert.ok(soul.includes(key), `${key} がSOULに無い`);
     }
   });
 

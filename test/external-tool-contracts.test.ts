@@ -69,7 +69,17 @@ const SCHEMAS: Record<string, Schema> = {
   get_activity_status: { props: {} },
   list_activity_records: { props: { from: { type: "string" }, to: { type: "string" } } },
   start_activity: {
-    props: { title: { type: "string" }, presetId: { type: "string" }, startedAt: { type: "string" }, dryRun: { type: "boolean" } },
+    // `expectedTitle`・`expectedStartedAt`（記録していなければnull）と `idempotencyKey` は必須（2026-12-05にAIDEのコネクタの inputSchema で確認）
+    props: {
+      title: { type: "string" },
+      presetId: { type: "string" },
+      startedAt: { type: "string" },
+      expectedTitle: { type: "nullable-string" },
+      expectedStartedAt: { type: "nullable-string" },
+      idempotencyKey: { type: "string", pattern: /^\S{8,191}$/ },
+      dryRun: { type: "boolean" },
+    },
+    required: ["expectedTitle", "expectedStartedAt", "idempotencyKey"],
   },
   stop_activity: {
     props: { expectedTitle: { type: "string" }, expectedStartedAt: { type: "string" }, endedAt: { type: "string" }, dryRun: { type: "boolean" } },
@@ -620,7 +630,7 @@ describe("Hermesが呼ぶ活動記録（#1287・aide#939）", () => {
     const expected = { expectedTitle: "読書", expectedStartedAt: "2026-11-29T00:00:00.000Z" };
     assertValid("get_activity_status", {});
     assertValid("list_activity_records", { from: "2026-11-01", to: "2026-11-29" });
-    assertValid("start_activity", { title: "勉強", startedAt: "2026-11-29T09:00" });
+    assertValid("start_activity", { title: "勉強", startedAt: "2026-11-29T09:00", expectedTitle: null, expectedStartedAt: null, idempotencyKey: "start-0001" });
     assertValid("stop_activity", expected);
     assertValid("update_running_activity", { ...expected, startedAt: "2026-11-29T09:00" });
     assertValid("update_activity_record", { recordId: "rec-1", calendarId: "c", expectedTitle: "運動", title: "散歩" });

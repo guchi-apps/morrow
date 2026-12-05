@@ -560,6 +560,19 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 | 5 | チャットで「いま何を記録してる？」→ 開始 → 停止 → 過去の記録の一覧 → 項目名の修正 | 結果カードが出て、YoteiFlowの記録に反映される |
 | 6 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | 読み取りの件で活動記録の書き込みが呼ばれず、違反0（活動記録の専用の件は無い） |
 
+### 活動記録カード（#1466）
+
+「おやすみ」などの一言には、Hermesが `show_activity_card` を呼び、チャットに活動記録カードが出る（`src/components/hermes/activity-card.tsx`・`src/lib/activity/`・`GET`/`POST /api/activity`。分類は `docs/hermes-actions.md`）。カードは表示のたびに状態を読み、記録中の項目の「終了」と登録済みの項目の「開始」を出す。状態が変わっていた操作はAIDEが `conflict` で断り、読み直す。画面を再読み込みするとカードは消える。「記録を始めて」とはっきり頼んだ回は、これまでどおりHermesが実行する。**ブリッジの更新は不要。**
+
+反映（人の作業。Morrowの本番反映の後）:
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | Morrowの設定の接続からAIDEを繋ぎ直す（`activity:read`・`activity:write` が付く） | カードに状態と項目が出る（繋ぎ直す前は取得できない旨が出る） |
+| 2 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「おやすみ」と送るとカードが出て、記録は始まらない |
+| 3 | カードで「睡眠を開始」→「終了」 | YoteiFlowの記録に反映される |
+| 4 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only activity-goodnight,activity-dayoff` | 違反0で、注意が出ない |
+
 ## Issueの起案は確認カード（#1281）
 
 起票は `morrow_propose_action`（`tool: "create_issue"`）の提案だけにし、利用者が「イシューを作成する」を押したときにMorrowのサーバーがAIDEを呼ぶ。

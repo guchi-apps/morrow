@@ -80,7 +80,7 @@ export const MCP_PRESETS: McpPreset[] = [
     // 給与明細PDFの取り込み（`preview_salary` など。#1170）は `salary-agent:read`（解析・承認状態・読み戻し）と
     // `salary-agent:write`（保存）。これも繋ぎ直しが要る。
     // 移動のメモの読み書き（`get_travel`・`append_travel_note` など。#1435）は `travel:read`・`travel:write`。これも繋ぎ直しが要る。
-    scopes: ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write", "travel:read", "travel:write"],
+    scopes: ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write", "travel:read", "travel:write", "activity:read", "activity:write"],
     description: "資産と固定費・部屋の状態・VPS・DeskMini・Mac miniの稼働・今日の見通し・開発状況",
     provides: [
       "いまの室温・湿度・CO2（get_room_sensors）とエアコンの運転状態（get_aircon_status）",
@@ -155,8 +155,9 @@ export const MCP_PRESETS: McpPreset[] = [
       // （そのためOAuthのscope `shopping:*` も求めない）。
       "add_shopping_item",
       "mark_shopping_item_purchased",
-      // #1287・aide#939。YoteiFlowの活動記録の開始・停止・修正。Hermesが呼ぶだけで、Morrowのサーバーは呼ばない
-      // （そのためOAuthのscope `activity:*` も求めない）。
+      // #1287・aide#939。YoteiFlowの活動記録の開始・停止・修正。Hermesがmorrow profileの許可リストで呼ぶ。
+      // Morrowのサーバーが呼ぶのは、チャットの活動記録カード（#1466）の開始・停止だけ（`ACTIVITY_WRITE_TOOLS`。
+      // scope `activity:*` が要る）。
       "start_activity",
       "stop_activity",
       "update_running_activity",
