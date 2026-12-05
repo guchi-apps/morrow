@@ -79,7 +79,8 @@ export const MCP_PRESETS: McpPreset[] = [
     // `kurashio-bills:write`（登録）。足した後は利用者のAIDEの繋ぎ直しが要る。
     // 給与明細PDFの取り込み（`preview_salary` など。#1170）は `salary-agent:read`（解析・承認状態・読み戻し）と
     // `salary-agent:write`（保存）。これも繋ぎ直しが要る。
-    scopes: ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write"],
+    // 移動のメモの読み書き（`get_travel`・`append_travel_note` など。#1435）は `travel:read`・`travel:write`。これも繋ぎ直しが要る。
+    scopes: ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write", "travel:read", "travel:write"],
     description: "資産と固定費・部屋の状態・VPS・DeskMini・Mac miniの稼働・今日の見通し・開発状況",
     provides: [
       "いまの室温・湿度・CO2（get_room_sensors）とエアコンの運転状態（get_aircon_status）",
@@ -96,6 +97,8 @@ export const MCP_PRESETS: McpPreset[] = [
       "予定の登録（create_event）。GoogleカレンダーへDaySpan経由で1件作成する",
       // aide#493・dayspan#805。対象は list_events が返す id・calendarId で名指しする（#372）。
       "予定の変更（update_event）と取り消し（delete_event）。1回分の予定だけ。取り消しは現在のタイトルの一致が要る",
+      // aide#974。予定の説明欄は update_event では書けず、専用の道具を使う（#1435）。
+      "移動・予定のメモの読み取り（get_travel・get_event_note）と、追記・置き換え（append_travel_note・replace_event_note など）",
     ],
     missing: [
       "電車の遅延・乗換（交通のコネクタが未実装。guchi-apps/aide#33）",
@@ -121,6 +124,11 @@ export const MCP_PRESETS: McpPreset[] = [
       // #372。aide#493。取り消しは元に戻せない。
       "update_event",
       "delete_event",
+      // #1435。移動・予定のメモ。追記はHermesとメール画面、置き換えは確認の後だけ（`NOTE_WRITE_TOOLS`）。
+      "append_travel_note",
+      "replace_travel_note",
+      "append_event_note",
+      "replace_event_note",
       // #366。AIDEの登録簿（catalog.ts）にあるのに挙がっていなかった状態変更の道具。
       // dryRunできるものも、書き込みの道具として同じに扱う。
       "press_room_button",
@@ -165,6 +173,9 @@ export const MCP_PRESETS: McpPreset[] = [
       "list_events",
       // メールの紐づけ（#834）の候補。固定タスクDBの読み取りだけ
       "list_tasks",
+      // #1435。移動・予定のメモを書く直前と、置き換えの確認カードで読む
+      "get_travel",
+      "get_event_note",
       // #1211。追記の直前に今のメモと版を読む
       "get_task",
       "get_balances",

@@ -94,7 +94,7 @@ export function normalizeLinkTarget(body: Record<string, unknown> | null): LinkT
   return { kind, targetId, calendarId, title, dateText: dateOf(body.dateText) };
 }
 
-export type LinkCandidate = LinkTarget & { time: string | null };
+export type LinkCandidate = LinkTarget & { time: string | null; /** このメールに紐づけ済み（分析のプロンプト用。#1435） */ linked?: boolean };
 
 /** `list_events` の応答から、紐づけの候補になる予定を集める（複数日。活動記録・中止は除く）。`max` は画面に出す件数の上限。 */
 export function parseEventCandidates(json: unknown, max = CANDIDATE_MAX): LinkCandidate[] {

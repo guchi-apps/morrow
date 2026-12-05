@@ -17,7 +17,12 @@ export function FlowRowButton({ card, recommended, registered, receipt = null, m
   const found = match?.status === "matched" ? match.matches : null;
   // Asset Managerに同じ項目（サブスク・家計簿の定期払い。#884・#896）があれば、読み取った値より登録内容を出す
   const preview = linked ? `紐づけ済み: ${linkTargetLabel(linked)}` : found?.length === 1 ? registeredSummary(found[0]) : cardPreview(card);
-  const title = card.kind === "link" ? `既存の${LINK_KIND_META[card.fields.kind].label}に紐づける` : meta.title;
+  const title =
+    card.kind === "link"
+      ? `既存の${LINK_KIND_META[card.fields.kind].label}に紐づける`
+      : card.kind === "note"
+        ? `${LINK_KIND_META[card.fields.kind].label}のメモに残す`
+        : meta.title;
   const invoice = found?.length === 1 ? differingInvoiceAmount(card, found[0]) : null;
   return (
     <button
@@ -36,7 +41,7 @@ export function FlowRowButton({ card, recommended, registered, receipt = null, m
         <span className="flex flex-wrap items-center gap-1.5 font-bold">
           {title}
           {recommended && <span className="rounded-full bg-accent px-2 py-0.5 text-[0.625rem] font-bold text-accent-foreground">おすすめ</span>}
-          {registered && <span className="rounded-full bg-fair-surface px-2 py-0.5 text-[0.625rem] font-bold text-fair">{card.kind === "link" ? "紐づけ済み" : card.kind === "tracking" ? "タスクに追加済み" : "登録済み"}</span>}
+          {registered && <span className="rounded-full bg-fair-surface px-2 py-0.5 text-[0.625rem] font-bold text-fair">{card.kind === "link" ? "紐づけ済み" : card.kind === "tracking" ? "タスクに追加済み" : card.kind === "note" ? "メモに保存済み" : "登録済み"}</span>}
           {found && (
             <span className="rounded-full bg-fair-surface px-2 py-0.5 text-[0.625rem] font-bold text-fair">
               {found.length === 1 ? "定期払いに登録あり" : `定期払いに候補${found.length}件`}
@@ -84,6 +89,8 @@ function cardPreview(card: Suggestion): string {
             ? [card.fields.carrier ? CARRIER_LABELS[card.fields.carrier] : null, card.fields.number]
             : card.kind === "link"
               ? [linkTargetLabel(card.fields)]
+              : card.kind === "note"
+                ? [linkTargetLabel(card.fields), card.fields.text.replace(/\n+/g, " / ")]
               : [card.fields.title, day(card.fields.date), card.fields.startTime ? `${card.fields.startTime}〜${card.fields.endTime ?? ""}` : null];
   return parts.filter((part): part is string => Boolean(part)).join("・");
 }

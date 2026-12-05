@@ -92,7 +92,7 @@ export function completeTaskKey(taskId: string, version: string): string {
 // ---- メールで対応する（#1422） ----
 
 /** 載せる提案の種類。サブスク一覧を開く・発送状況の追跡だけのメールは載せない（画面が埋まるため）。 */
-export const PENDING_MAIL_KINDS = ["task", "event", "payment", "link"] as const;
+export const PENDING_MAIL_KINDS = ["task", "event", "payment", "link", "note"] as const;
 type PendingMailKind = (typeof PENDING_MAIL_KINDS)[number];
 
 const PENDING_MAIL_LABELS: Record<PendingMailKind, string> = {
@@ -100,6 +100,7 @@ const PENDING_MAIL_LABELS: Record<PendingMailKind, string> = {
   event: "予定にする",
   payment: "家計簿へ取り込む",
   link: "予定・タスクに紐づける",
+  note: "メモに残す",
 };
 
 /** 受信からこの日数以内のメールだけを載せる。 */
@@ -141,8 +142,8 @@ export function pendingMailAction(analysis: PendingAnalysis, today: string): Pen
   const kinds: PendingMailKind[] = [];
   for (const suggestion of analysis.suggest.suggestions) {
     if (!isPendingKind(suggestion.kind) || kinds.includes(suggestion.kind)) continue;
-    if (suggestion.kind === "event") {
-      const date = fieldOf(suggestion.fields, "date");
+    if (suggestion.kind === "event" || suggestion.kind === "note") {
+      const date = fieldOf(suggestion.fields, suggestion.kind === "event" ? "date" : "dateText");
       if (date !== null && date < today) continue;
     }
     kinds.push(suggestion.kind);

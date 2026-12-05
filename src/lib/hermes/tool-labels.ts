@@ -14,6 +14,7 @@ const READ_LABELS: Record<string, string> = {
   list_tasks: "タスクの確認",
   get_task: "タスクの確認",
   get_travel: "移動の確認",
+  get_event_note: "予定のメモの確認",
   get_weather: "天気の確認",
   get_current_location: "現在地の確認",
   get_garbage_collection: "ごみ出しの確認",
@@ -57,6 +58,9 @@ const AUTO_WRITE_LABELS: Record<string, string> = {
   create_travel: "移動を登録",
   create_event: "予定を作成",
   update_event: "予定を更新",
+  // #1435。行が消えない追記だけが自動。置き換えは確認カード
+  append_travel_note: "移動のメモに追記",
+  append_event_note: "予定のメモに追記",
   // #1281から起票は提案（確認カード）。ここは許可リストに残っている間の直接呼び出しと、過去の会話の表示用
   create_issue: "Issueを作成",
   control_aircon: "エアコンを操作",
@@ -367,6 +371,8 @@ export type ResultSummary = {
   number: number | null;
   /** 成功でも結果を読まないと分からないこと（買い物リスト・活動記録の対象と、変えなかった理由）。 */
   note: string | null;
+  /** メモの追記（#1435）の前後。画面で今回の追記を色分けする。それ以外はnull。 */
+  memo?: { before: string; after: string } | null;
 };
 
 const GITHUB_ISSUE_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/(\d+)(?:[#?].*)?$/;
@@ -415,12 +421,19 @@ function activityNote(r: Record<string, unknown>): string | null {
   return r.saved ? `${target}の記録を始め、それまでの記録は保存しました` : `${target}の記録を始めました`;
 }
 
+/** `append_*_note` の応答 `{ok, note, previousNote}`（aide#974）。形が違えば null。 */
+function memoChange(r: Record<string, unknown>): { before: string; after: string } | null {
+  if (r.ok !== true || typeof r.note !== "string" || typeof r.previousNote !== "string") return null;
+  return { before: r.previousNote, after: r.note };
+}
+
 /** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由・買い物リスト・活動記録の対象）。何も取れなければ null。 */
 export function resultSummary(result: unknown): ResultSummary | null {
   let failure: string | null = null;
   let url: string | null = null;
   let number: number | null = null;
   let note: string | null = null;
+  let memo: { before: string; after: string } | null = null;
   const failed = resultFailed(result);
   for (const node of nodesOf(result)) {
     if (typeof node === "string") {
@@ -432,6 +445,7 @@ export function resultSummary(result: unknown): ResultSummary | null {
     }
     const r = node as Record<string, unknown>;
     if (!failed && note === null) note = shoppingNote(r) ?? activityNote(r);
+    if (!failed && memo === null) memo = memoChange(r);
     // 活動記録の4本は `dryRun` を持ち、`{ok, dryRun, wouldSend}` を返す（#1287）
     if (!failed && note === null && r.dryRun === true && "wouldSend" in r) note = "下見だけで、変更していません";
     if (failed && failure === null) {
@@ -446,8 +460,8 @@ export function resultSummary(result: unknown): ResultSummary | null {
   }
   if (url !== null && number === null) number = Number(GITHUB_ISSUE_URL.exec(url)?.[1] ?? "") || null;
   if (failure === null && failed) failure = "理由は分かりません";
-  if (failure === null && url === null && number === null && note === null) return null;
-  return { failure: failed ? failure : null, url: failed ? null : url, number: failed ? null : number, note };
+  if (failure === null && url === null && number === null && note === null && memo === null) return null;
+  return { failure: failed ? failure : null, url: failed ? null : url, number: failed ? null : number, note, ...(memo ? { memo } : {}) };
 }
 
 function clipReason(text: string): string {

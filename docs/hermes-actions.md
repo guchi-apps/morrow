@@ -53,7 +53,7 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 
 ### 読み取り（自動）
 
-`list_events`・`list_tasks`・`get_task`・`get_travel`・`get_weather`・`get_current_location`・`get_garbage_collection`・
+`list_events`・`list_tasks`・`get_task`・`get_travel`・`get_event_note`・`get_weather`・`get_current_location`・`get_garbage_collection`・
 `get_balances`・`get_fixed_costs`・`get_utility_bill_trend`・`get_room_sensors`・`list_room_buttons`・`get_aircon_status`・`get_printer_status`・
 `list_work_reports`・`list_subscriptions`・`get_salary`・`get_utility_bill`・`get_hourly_power_usage`・
 `list_utility_bill_contracts`・`ping`・`get_connection_permissions`・`search_mail`・`get_mail`・`list_shopping_items`・
@@ -75,6 +75,7 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 | `create_travel` | DaySpanの画面で削除 | `idempotencyKey`・`duplicate` |
 | `create_event` | `delete_event`（承認つき）・画面 | **無い**（下の「二重実行」） |
 | `update_event` | もう一度更新（下の注） | **無い** |
+| `append_travel_note`・`append_event_note` | 結果の `previousNote` へ置き換える（承認つき） | **無い**（結果が分からないときは読み直してから。SOUL） |
 | `control_aircon` | 逆の操作 | 状態の指定なので重ねても同じ |
 | `add_shopping_item` | Notionの画面で削除（削除の道具は無い） | 同名の未購入があれば作らない（AIDE側） |
 | `mark_shopping_item_purchased` | `purchased: false` でもう一度呼ぶ | 状態の指定なので重ねても同じ |
@@ -87,11 +88,19 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 
 - **活動記録（#1287・aide#939・yoteiflow#1792）**: 読み取り2本（`get_activity_status`・`list_activity_records`）と上の4本。利用者が会話からの開始・停止・修正を求めており、4本とも会話の道具か削除の提案で元の状態へ直せる（AIDEの区分も `reversible`）ので、確認カードは挟まず自動にする。過去の記録の修正と記録中の開始時刻の修正は、道具の説明文どおりチャットで復唱して返事をもらってから呼ぶ（SOUL。保証ではない）。記録中の項目を保存せずに捨てる道具は無い。結果カードは対象・新しい値と、開始の回は「すでに記録中」「保存して切り替えた」を応答から出す。反映は `docs/hermes-route.md`「活動記録」
 - **予定の更新を「取り消せる」とする根拠**: `update_event` が変えられる項目（タイトル・日付・終了日・時刻・終日・場所・仮/確定）は
-  すべて同じ道具で設定し直せる。更新の前に `list_events` で対象を引く決まり（道具の説明文）なので、前の値はHermesの会話に残る。
+  すべて同じ道具で設定し直せる（説明欄は `update_event` では変えられない。aide#974）。更新の前に `list_events` で対象を引く決まり（道具の説明文）なので、前の値はHermesの会話に残る。
   繰り返しの親（シリーズ全体）はDaySpanが409で断るので、1回分を超えて広がらない。説明文の「変更前に復唱して確認を取る」は、
   チャットの中の復唱と利用者の返事で満たす（Morrowのカードは挟まない）。**DaySpan側で前の値に戻せない項目が増えたら、承認側へ移す**
 - 結果カードには、ストリームの `tool.start` の引数（何をどう変えたか）をその場で出す。Morrowの記録には値を残さない（「実行の記録」）
 - **結果カードの項目（#1142。#1281以降、`create_issue` の自動カードは許可リストに残っている間と過去の会話だけ）**: Issue作成（`create_issue`）は起票先を「リポジトリ（`guchi-apps/<名前>`）」「ラベル」の行で出し、成功なら結果から取れたIssueのリンク、失敗なら短い理由（`HTTP 403` など）を添える（`resultSummary()`。`tool-labels.ts`）。**失敗判定（`resultFailed()`）は結果の形を決め打ちしない**——`{"result":"<JSON文字列>"}`・MCPの `content[].text`・`ok:false`・`error`・`HTTP 4xx/5xx` の文言を入れ子まで読む。以前は包まれた失敗を読めず、GitHubの403でも「自動で実行しました」と出ていた。理由・リンクは画面のstateにだけ持つ（本文・URLをMorrowに残さない）
+
+### 移動・予定のメモ（#1435・aide#974）
+
+読み取りは `get_travel`・`get_event_note`、**追記は自動**（`append_travel_note`・`append_event_note`。行は消えないので）、
+**置き換えは承認**（`replace_travel_note`・`replace_event_note`。行が消えうる）。置き換えの提案は
+`{ tool, args: { travelId, text } }` または `{ tool, args: { eventId, calendarId, text } }` で、`text` は置き換え後の全文。
+Morrowは提案を受けた時点で今のメモを読んでカードに差分を出し、読めなければ実行させない。実行の直前にも読み直し、
+見せたメモと違えば置き換えない。メモは引数と同じく承認待ちの間だけ持つ。追記の結果カードは今回増えた行に色を付ける。
 
 ### Hermes組み込みの道具（#814）
 
@@ -112,6 +121,7 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 
 | 道具 | 取り消せない理由 | 二重実行の防止 |
 |---|---|---|
+| `replace_travel_note`・`replace_event_note` | 前のメモは結果にしか残らない | 実行の直前に読み直し、同じなら何もせず、見せたメモと違えば置き換えない |
 | `delete_event` | この経路から元に戻せない（説明文に明記）。`dryRun: true` で「何を消すか」を引ける | 消えた予定は消せない（`title` 一致が条件） |
 | `import_payment` | 家計簿の登録。この経路から消せない | `gmailMessageId`（同じ値は `duplicate`）。**メール由来の支出だけ**が対象で、メールの画面（#689）と同じ |
 | `create_subscription` | 削除の道具が無い | `duplicateCandidates` を返す |

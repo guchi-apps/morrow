@@ -9,7 +9,7 @@ import type { CalendarChoice } from "@/lib/mail/link-core";
 import type { TrackingTaskTarget } from "@/components/mail/tracking-task-section";
 import { linkAppUrl, taskOpenUrl } from "@/lib/mail/app-links";
 import { receiptUrl } from "@/lib/mail/payment-receipt";
-import type { Suggestion } from "@/lib/mail/suggest-core";
+import type { NoteFields, Suggestion } from "@/lib/mail/suggest-core";
 import { matchQueryOf, type SubscriptionMatch } from "@/lib/mail/subscription-match-core";
 import type { TrackingFields } from "@/lib/mail/tracking-link";
 import { isAttachableTracking } from "@/lib/mail/tracking-task";
@@ -132,6 +132,16 @@ export function useFlowCards(mailId: string, links: readonly MailLinkRef[] = [])
       }
       return { ...current, [rowId]: { ...row, card: { ...card, fields } as Suggestion } };
     });
+  }
+
+  /** メモの提案（#1435）の書き込み先・内容を変える。前の保存結果は消す（別の内容として保存できるように）。 */
+  function patchNote(rowId: string, patch: Partial<NoteFields>) {
+    setRows((current) => {
+      const row = current[rowId];
+      if (row?.card.kind !== "note") return current;
+      return { ...current, [rowId]: { ...row, card: { ...row.card, fields: { ...row.card.fields, ...patch } } } };
+    });
+    setOutcomes((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== rowId)));
   }
 
   /** サブスク一覧を開いたことを控えに残す（#750）。登録できたかは分からないので「開いた」として残る。失敗しても開くのは止めない。 */
@@ -323,6 +333,7 @@ export function useFlowCards(mailId: string, links: readonly MailLinkRef[] = [])
       sameDay={open ? sameDayOf(open) : null}
       running={open !== null && (running === open || bulkRunning)}
       onEdit={(_kind, key, value) => open && edit(open, key, value)}
+      onPatchNote={(patch) => open && patchNote(open, patch)}
       onRun={(card) => open && void run(open, card)}
       onOpenSubscription={recordOpened}
       onClose={() => setOpen(null)}

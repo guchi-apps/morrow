@@ -21,6 +21,7 @@ const SHORT_LABELS: Record<SuggestKind, string> = {
   event: "予定",
   tracking: "追跡",
   link: "紐づけ",
+  note: "メモ",
 };
 
 /** 「候補 3件（タスク2・予定1）」。種類は最初に出た順。 */

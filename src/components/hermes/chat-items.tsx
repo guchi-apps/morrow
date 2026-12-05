@@ -15,6 +15,7 @@ import { isRepoQuestion } from "@/lib/hermes/issue-repos-core";
 import { splitLinks } from "@/lib/hermes/linkify";
 import type { ProposalView } from "@/lib/hermes/proposal-core";
 import type { ChatItem } from "@/lib/hermes/stream-view";
+import { cleanNote, diffNoteLines } from "@/lib/note/core";
 
 /** チャットの並びの1要素（#794）。吹き出し・道具のチップ・結果カード・確認カード・Hermesの承認・質問・お知らせ。 */
 
@@ -68,6 +69,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
               <p className="mt-1.5 text-xs text-red-700 dark:text-red-300">理由: {item.result.failure}。実行されていない可能性が高いです。</p>
             )}
             {item.status === "done" && item.result?.note && <p className="mt-1.5 break-all text-xs">{item.result.note}</p>}
+            {item.status === "done" && item.result?.memo && <MemoChange before={item.result.memo.before} after={item.result.memo.after} />}
             {item.status === "done" && item.result?.url && (
               <p className="mt-1.5 text-xs">
                 <a href={item.result.url} target="_blank" rel="noopener noreferrer" className="text-accent underline">
@@ -470,5 +472,22 @@ function ClarifyCard({
       )}
       {item.status === "closed" && <p className="mt-2 text-xs text-muted">答える時間（5分）を過ぎたか、会話が止まりました。続きは入力欄から伝えてください。</p>}
     </section>
+  );
+}
+
+/** メモの追記の結果（#1435）。今回増えた行に色を付ける。 */
+function MemoChange({ before, after }: { before: string; after: string }) {
+  const lines = diffNoteLines(cleanNote(before), cleanNote(after));
+  return (
+    <>
+      <div className="mt-1.5 max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-background px-2.5 py-2">
+        {lines.map((line, index) => (
+          <div key={index} className={line.type === "add" ? "bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200" : line.type === "del" ? "text-muted line-through" : undefined}>
+            {line.text || "\u00a0"}
+          </div>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-muted">緑の部分が今回の追記です。「戻して」と頼むと元のメモに戻せます。</p>
+    </>
   );
 }

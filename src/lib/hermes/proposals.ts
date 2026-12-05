@@ -4,14 +4,19 @@ import { db } from "@/lib/db";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { createScheduleFromProposal } from "@/lib/hermes/schedule-store";
 import { callHermesWriteToolJson, connectedServerFor, McpCallError, previewDeleteEvent } from "@/lib/mcp/direct-call";
+import type { ConnectedServer } from "@/lib/mcp/connections";
+import { parseNoteWrite } from "@/lib/note/core";
+import { readScheduleNote } from "@/lib/note/server";
 
 import {
   applyEdits,
   buildToolArgs,
   hermesNote,
   idempotencyKeyFor,
+  isNoteTool,
   mailIdsOf,
   mailLinkQueryOf,
+  noteRefOf,
   parseDeletePreview,
   parseProposalEvent,
   PROPOSAL_TTL_MS,
@@ -24,6 +29,7 @@ import {
   UNKNOWN_KEEP_MS,
   withSessionMail,
   type ProposalArgs,
+  type ProposalNoteTarget,
   type ProposalView,
   type ToolOutcome,
 } from "@/lib/hermes/proposal-core";
@@ -41,6 +47,8 @@ import { markMailHandled } from "@/lib/pending/dismissal";
  * - 引数（値）は承認待ち・実行中・結果不明の間だけ持つ。成功・取り下げ・期限切れ・確定した失敗で消す
  * - メールのアーカイブ（#1320）だけはAIDEの道具ではなく、メール画面と同じ `runMailAction()` で実行する。
  *   件名・差出人は保存せず、`withMails()` が表示のたびに持ち主を照合して引く
+ * - 移動・予定のメモの置き換え（#1435）は、取り込み時に今のメモを読んでカードに出し、実行の直前にも読み直して
+ *   見せたものと違えば置き換えない。メモは引数と同じく承認待ちの間だけ持つ
  * - 定期実行の登録（#1363）もAIDEを呼ばず、Morrow自身のDBへ書く（`schedule-store.ts`）
  * - メールの紐づけ（#1388）もAIDEへは書かない。相手は取り込み時と承認時の2回AIDEから引き直し、`MailLink` へ保存する
  */
@@ -101,6 +109,15 @@ export async function ingestStreamToolStart(input: {
     } else {
       args.linkError = found?.message ?? "紐づけ先を確認できませんでした。";
     }
+  }
+
+  // メモの置き換えは、今のメモを読んでカードに出す。読めなければ実行させない（#1435）
+  if (isNoteTool(parsed.tool) && parsed.missing.length === 0) {
+    const ref = noteRefOf(parsed.tool, args.values);
+    const server = await connectedServerFor(input.userId, "aide").catch(() => null);
+    const read = ref && server ? await readScheduleNote(server, ref) : null;
+    if (read?.ok) args.noteTarget = { title: read.title, note: read.note };
+    else args.noteError = read?.reason ?? "今のメモを確認できませんでした。";
   }
 
   try {
@@ -192,6 +209,27 @@ async function linkMail(user: MailUser, values: ProposalArgs["values"]): Promise
   return { kind: "done", code: "mailLinked", targetId, reason: null };
 }
 
+// ---- メモの置き換え ----
+
+/** 読み直してから置き換える。結果が分からなければnull。 */
+async function replaceNote(
+  server: ConnectedServer,
+  tool: "replace_travel_note" | "replace_event_note",
+  args: Record<string, unknown>,
+  shown: ProposalNoteTarget,
+): Promise<ToolOutcome | null> {
+  const outcome = (kind: ToolOutcome["kind"], code: string, reason: string | null = null): ToolOutcome => ({ kind, code, targetId: null, reason });
+  const ref = noteRefOf(tool, args as ProposalArgs["values"]);
+  if (!ref || typeof args.text !== "string") return outcome("failed", "noteRejected");
+  const current = await readScheduleNote(server, ref);
+  if (!current.ok) return outcome("failed", "noteUnreadable", current.reason);
+  if (current.note === args.text) return outcome("duplicate", "noteAlready");
+  if (current.note !== shown.note) return outcome("failed", "noteChanged");
+  const written = parseNoteWrite(await callHermesWriteToolJson(server, tool, args));
+  if (written.status === "unknown") return null;
+  return written.status === "done" ? outcome("done", "noteReplaced") : outcome("failed", "noteRejected", written.reason);
+}
+
 // ---- 一覧 ----
 
 export async function listProposals(userId: string, now = new Date()): Promise<ProposalView[]> {
@@ -250,6 +288,10 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
     return { ok: false, status: 409, message: "紐づけ先を確認できていないため実行できません。頼み直してください。" };
   }
 
+  if (isNoteTool(tool) && !stored.noteTarget) {
+    return { ok: false, status: 409, message: "今のメモを確認できていないため実行できません。頼み直してください。" };
+  }
+
   // アーカイブ（メールAPI）・紐づけと定期実行（MorrowのDB）はAIDEへ書かないので、ここでは接続を要らない
   const local = tool === "archive_mail" || tool === "link_mail" || tool === "create_schedule";
   if (tool === "create_schedule" && !isHermesProfileOwner(user)) return { ok: false, status: 403, message: "定期実行はHermesのprofileの持ち主だけが登録できます。" };
@@ -285,10 +327,18 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
       console.error("[aide-bot] 定期実行を登録できなかった", error instanceof Error ? error.message : error);
     }
   }
+  if (isNoteTool(tool) && server && stored.noteTarget) {
+    try {
+      outcome = await replaceNote(server, tool, built.args, stored.noteTarget);
+    } catch (error) {
+      console.error(`[aide-bot] メモを置き換えられなかった（${tool}）`, error instanceof Error ? error.name : error);
+      if (error instanceof McpCallError && error.reason !== null) outcome = { kind: "failed", code: "noteRejected", targetId: null, reason: error.reason };
+    }
+  }
   const attempts = RETRY_SAFE[tool] ? 2 : 1;
   for (let attempt = 0; attempt < attempts && outcome === null; attempt += 1) {
-    // アーカイブ・紐づけ・定期実行は上で1回だけ実行した（結果が分からなければ利用者の「もう一度実行」に任せる）
-    if (tool === "archive_mail" || tool === "link_mail" || tool === "create_schedule" || !server) break;
+    // アーカイブ・紐づけ・定期実行・メモの置き換えは上で1回だけ実行した（結果が分からなければ利用者の「もう一度実行」に任せる）
+    if (tool === "archive_mail" || tool === "link_mail" || tool === "create_schedule" || isNoteTool(tool) || !server) break;
     try {
       outcome = readHermesOutcome(tool, await callHermesWriteToolJson(server, tool, built.args));
     } catch (error) {

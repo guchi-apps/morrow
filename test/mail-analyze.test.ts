@@ -166,3 +166,26 @@ describe("予定・移動への紐づけと「予定にする」の重なり（#
     assert.equal(twice.recommended, "event");
   });
 });
+
+describe("移動・予定のメモの提案（#1435）", () => {
+  const travel = { kind: "travel" as const, targetId: "t1", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15", time: "06:20", linked: true };
+  const reply = (suggestions: unknown[], recommended = "note") => JSON.stringify({ summary: "要約", points: [], recommended, suggestions });
+  const note = (fields: Record<string, unknown>) => ({ kind: "note", reason: "座席の情報", confidence: 0.9, fields });
+
+  it("候補の予定・移動だけ残し、題名は候補の値にして、置き換えは引き継がない", () => {
+    const out = JSON.parse(
+      sanitizeLinkSuggestions(reply([note({ kind: "travel", targetId: "t1", title: "でたらめ", text: "13号車\n2番A席", mode: "replace" }), note({ kind: "travel", targetId: "nai", text: "x" })]), [travel]),
+    ) as { suggestions: { fields: Record<string, unknown> }[] };
+    assert.deepEqual(out.suggestions.map((s) => s.fields), [{ kind: "travel", targetId: "t1", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15", text: "13号車\n2番A席" }]);
+    const parsed = parseAnalyzeReply(JSON.stringify({ ...out, summary: "要約", points: [] }));
+    const card = parsed?.suggest.suggestions[0];
+    assert.equal(card?.kind === "note" && card.fields.mode, "append");
+    assert.equal(card?.kind === "note" && card.fields.text, "13号車\n2番A席");
+  });
+
+  it("紐づけ済みの相手には link を出さない", () => {
+    const out = JSON.parse(sanitizeLinkSuggestions(reply([{ kind: "link", fields: { kind: "travel", targetId: "t1", title: "x" } }], "link"), [travel])) as { suggestions: unknown[]; recommended: string | null };
+    assert.deepEqual(out.suggestions, []);
+    assert.equal(out.recommended, null);
+  });
+});
