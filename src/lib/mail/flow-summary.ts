@@ -53,6 +53,11 @@ export function summarizeSuggestion(suggestion: Suggestion): string {
     // 紐づけは `MailLink` が控えを持つので、`MailFlowRecord` へは残さない（#1029）
     case "link":
       return "";
+    // メモの中身は控えに残さない（#1435）。書き込み先の題名と日付だけ
+    case "note": {
+      const f = suggestion.fields;
+      return join([f.title, md(f.dateText), f.mode === "append" ? "メモに追記" : "メモを置き換え"]);
+    }
   }
 }
 
@@ -67,6 +72,7 @@ export const FLOW_KIND_META = {
   subscription: { icon: "🔁", label: "サブスク" },
   task: { icon: "📌", label: "タスク" },
   event: { icon: "📅", label: "予定" },
+  note: { icon: "📝", label: "メモ" },
   /** 一覧を開いただけ。登録済みに見せない（Morrowは登録できず、押したかどうかしか分からない） */
   subscription_opened: { icon: "🔁", label: "サブスク一覧を開いた" },
 } as const;

@@ -1,4 +1,6 @@
-import { callToolJson, callWriteToolJson, connectedServerFor, McpCallError } from "@/lib/mcp/direct-call";
+import { callNoteWriteToolJson, callToolJson, callWriteToolJson, connectedServerFor, McpCallError, type ToolJson } from "@/lib/mcp/direct-call";
+import { appendedNote, cleanNote, containsNote, NOTE_KIND_LABELS, NOTE_LIMITS, parseNoteWrite, type NoteWrite } from "@/lib/note/core";
+import { readScheduleNote } from "@/lib/note/server";
 
 import { applyMailAction, getMail, listMail, type MailUser } from "@/lib/mail/aide-client";
 import type { MailFailureKind } from "@/lib/mail/contract";
@@ -12,13 +14,14 @@ import {
   readToolOutcome,
   toolCallFor,
   type FlowOutcome,
+  type NoteFields,
   type Suggestion,
 } from "@/lib/mail/suggest-core";
 
 /**
  * メールの提案（#689）。**サーバー専用。**
  *
- * `applyFlow()`: 利用者が承認した1件をAIDEのMCP（名指しの3本）で実行する。候補を作るのは `analyze.ts`（#766。要約と1回にまとめた）。
+ * `applyFlow()`: 利用者が承認した1件をAIDEのMCP（名指しの道具だけ）で実行する。候補を作るのは `analyze.ts`（#766。要約と1回にまとめた）。
  *
  * **先に `getMail()` で持ち主を照合する**（#683）。件名・本文・値はログに出さない。
  */
@@ -41,6 +44,18 @@ export async function applyFlow(user: MailUser, messageId: string, suggestion: S
 
   // 既存の予定・タスクへの紐づけ（#1029）。台帳は変えず、Morrowの控え（`MailLink`）に保存するだけ
   if (suggestion.kind === "link") return applyLink(user, messageId, suggestion.fields, mail.value.message.rfcMessageId);
+
+  if (suggestion.kind === "note") {
+    const { target, ...result } = await applyNote(user, messageId, suggestion.fields);
+    if (!result.ok || result.outcome.status === "failed") return result;
+    // 控えには引き直した書き込み先の題名と日付だけを残す（メモの中身は残さない）
+    const recordStatus = recordStatusOf(result.outcome);
+    if (recordStatus) {
+      const fields = { ...suggestion.fields, title: target?.title ?? suggestion.fields.title, dateText: target?.dateText ?? suggestion.fields.dateText };
+      await saveFlowRecord(user.id, messageId, { ...suggestion, fields }, recordStatus);
+    }
+    return { ok: true, outcome: result.outcome, labeled: await markDone(user, messageId, message.labelIds) };
+  }
 
   const call = toolCallFor(suggestion, { messageId, subject: message.subject, from: message.from, receivedAt: message.receivedAt }, user.id);
   if (!call.ok) return { ok: false, kind: "invalid", message: call.reason };
@@ -103,6 +118,59 @@ export async function applyFlow(user: MailUser, messageId: string, suggestion: S
   }
 
   return { ok: true, outcome, labeled: await markDone(user, messageId, message.labelIds) };
+}
+
+/**
+ * 移動・予定のメモに残す（#1435）。書き込み先を引き直して確かめ、今のメモを読んでから書く。
+ * 追記は冪等でないので、同じ内容がすでにあれば足さない。置き換えは、画面で見せたメモと違っていれば行わない。
+ * 結果が分からない回は呼び直さず、読み直して確かめる。メモの中身はログに出さない。
+ */
+async function applyNote(user: MailUser, messageId: string, fields: NoteFields): Promise<ApplyOutcome & { target?: LinkTarget }> {
+  const text = cleanNote(fields.text);
+  if (text === "") return { ok: false, kind: "invalid", message: "残す内容を入力してください。" };
+
+  const found = await lookupLinkTarget(user.id, { kind: fields.kind, targetId: fields.targetId, calendarId: fields.calendarId, date: fields.dateText });
+  if (!found.ok) return { ok: false, kind: found.kind === "not_found" ? "failed" : found.kind, message: found.message };
+  const target = { kind: fields.kind, targetId: found.target.targetId, calendarId: found.target.calendarId };
+  const server = await connectedServerFor(user.id, "aide");
+  if (!server) return { ok: false, kind: "unconfigured", message: "AIDEが接続されていません。設定の接続から繋いでください。" };
+
+  const label = NOTE_KIND_LABELS[fields.kind];
+  const current = await readScheduleNote(server, target);
+  if (!current.ok) {
+    return { ok: false, kind: "failed", message: `今のメモを読めなかったため、保存しませんでした${current.reason ? `（${current.reason}）` : ""}。` };
+  }
+  const duplicate: ApplyOutcome = { ok: true, outcome: { status: "duplicate", message: `${label}のメモには、同じ内容がすでにあります。` }, labeled: false };
+  if (fields.mode === "append" ? containsNote(current.note, text) : current.note === text) return { ...duplicate, target: found.target };
+  if (fields.mode === "replace" && current.note !== cleanNote(fields.baseNote)) {
+    return { ok: false, kind: "invalid", message: "メモがほかで変わったため、置き換えませんでした。開き直して今のメモを確かめてください。" };
+  }
+  const next = fields.mode === "append" ? appendedNote(current.note, text) : text;
+  if (next.length > NOTE_LIMITS[fields.kind]) {
+    return { ok: false, kind: "invalid", message: `${label}のメモは${NOTE_LIMITS[fields.kind]}字までです（今の内容と合わせて${next.length}字）。` };
+  }
+
+  let written: NoteWrite = { status: "unknown" };
+  try {
+    const json: ToolJson =
+      target.kind === "travel"
+        ? await callNoteWriteToolJson(server, `${fields.mode}_travel_note`, { travelId: target.targetId, text })
+        : await callNoteWriteToolJson(server, `${fields.mode}_event_note`, { eventId: target.targetId, calendarId: target.calendarId ?? "", text });
+    written = parseNoteWrite(json);
+  } catch (error) {
+    console.error("[aide-bot] メモの保存に失敗した", error instanceof Error ? error.name : error);
+    if (error instanceof McpCallError && error.reason !== null) written = { status: "failed", reason: error.reason };
+  }
+  if (written.status === "failed") {
+    return { ok: false, kind: "failed", message: `${label}のメモを保存できませんでした${written.reason ? `（${written.reason}）` : ""}。` };
+  }
+  if (written.status === "unknown") {
+    const after = await readScheduleNote(server, target);
+    if (!after.ok || !(fields.mode === "append" ? containsNote(after.note, text) : after.note === text)) {
+      return { ok: false, kind: "failed", message: `保存できたか確認できませんでした。${label}のメモを確かめてから、もう一度押してください。` };
+    }
+  }
+  return { ok: true, outcome: { status: "done", message: fields.mode === "append" ? `${label}のメモに追記しました。` : `${label}のメモを置き換えました。` }, labeled: false, target: found.target };
 }
 
 /**

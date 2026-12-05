@@ -6,9 +6,10 @@ import { PENDING_REVIEWED_EVENT } from "@/components/chat/memory-pending-badge";
 import { boxClass, ChoiceSelect, DateInput, NumberInput, RemoteSelect, WeekdayInput } from "@/components/hermes/field-inputs";
 import { RepoSelect } from "@/components/hermes/repo-select";
 import { controlFor, isFoldedField, normalizeNumberInput, optionLabel } from "@/lib/hermes/field-input-core";
-import { ISSUE_OWNER, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
+import { isNoteTool, ISSUE_OWNER, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
 import { linkTargetLabel } from "@/lib/mail/link-core";
 import { applyArchiveToListSnapshots } from "@/lib/mail/list-snapshot";
+import { cleanNote, diffNoteLines } from "@/lib/note/core";
 
 /**
  * Hermesの提案の確認カード（#748。チャット画面〔#728〕が差し込む）。値を見て、必要なら直して「実行」「やめる」を押す。
@@ -190,7 +191,12 @@ export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
   const issue = view.tool === "create_issue";
   const status = issue && busy && live ? "executing" : view.status;
 
-  const listed = view.fields.filter((f) => !(view.preview && !f.editable));
+  // メモの置き換え（#1435）は差分で見せ、入力欄は「内容を直す」を押したときだけ出す
+  const noteTool = isNoteTool(view.tool);
+  const noteField = noteTool ? view.fields.find((f) => f.key === "text") : undefined;
+  const noteNext = noteField ? cleanNote(String(edits.text ?? noteField.value ?? "")) : "";
+  const noteLines = noteField && view.noteTarget ? diffNoteLines(view.noteTarget.note, noteNext) : [];
+  const listed = view.fields.filter((f) => !(view.preview && !f.editable) && !(noteTool && !showMore && !f.needsCheck));
   // 畳むかは提案の値で決める（入力し始めた欄が移動しないように）
   const shown = listed.filter((f) => !isFoldedField(f, view.tool));
   const folded = listed.filter((f) => isFoldedField(f, view.tool));
@@ -260,6 +266,35 @@ export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
         <p className="mt-2 text-xs text-amber-700">{view.linkError ?? "紐づけ先を確認できませんでした。"}実行できないので、頼み直してください。</p>
       ) : null}
 
+      {view.noteTarget && (live || view.status === "unknown") ? (
+        <>
+          <p className="mt-1 text-xs text-muted">
+            {noteLines.some((line) => line.type === "del") ? "消える行があるので、実行前に確認します" : "今のメモを、次の内容に置き換えます"}
+          </p>
+          <div className="mt-2 rounded-lg border border-border bg-background px-2.5 py-2">
+            {view.noteTarget.title ? <b className="block break-words text-xs text-muted">{view.noteTarget.title}</b> : null}
+            <div className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words">
+              {noteLines.map((line, index) => (
+                <div
+                  key={index}
+                  className={line.type === "del" ? "text-muted line-through" : line.type === "add" ? "bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200" : undefined}
+                >
+                  {line.text || "\u00a0"}
+                </div>
+              ))}
+            </div>
+          </div>
+          {live ? (
+            <button type="button" aria-expanded={showMore} onClick={() => setShowMore((open) => !open)} className="mt-2 text-left text-xs text-muted">
+              {showMore ? "▾" : "▸"} 内容を直す
+            </button>
+          ) : null}
+        </>
+      ) : null}
+      {noteTool && live && !view.noteTarget ? (
+        <p className="mt-2 text-xs text-amber-700">{view.noteError ?? "今のメモを確認できませんでした。"}実行できないので、頼み直してください。</p>
+      ) : null}
+
       {view.mails && (live || view.status === "unknown") ? (
         <ul className="mt-2 flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
           {view.mails.map((mail) => (
@@ -306,11 +341,11 @@ export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
         {live ? (
           <button
             type="button"
-            disabled={busy || blocked || (view.tool === "delete_event" && !view.preview) || (view.tool === "link_mail" && !view.linkTarget) || unseenMail}
+            disabled={busy || blocked || (noteTool && (!view.noteTarget || noteNext === "")) || (view.tool === "delete_event" && !view.preview) || (view.tool === "link_mail" && !view.linkTarget) || unseenMail}
             onClick={() => send("execute")}
             className={`rounded-lg px-4 py-2 text-white disabled:opacity-45 ${view.danger ? "bg-red-600" : "bg-accent"}`}
           >
-            {view.tool === "create_schedule" ? "定期実行を登録する" : view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : view.tool === "link_mail" ? (busy ? "紐づけています…" : "紐づける") : view.mails ? (busy ? "アーカイブしています…" : "アーカイブする") : "実行"}
+            {view.tool === "create_schedule" ? "定期実行を登録する" : view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : view.tool === "link_mail" ? (busy ? "紐づけています…" : "紐づける") : view.mails ? (busy ? "アーカイブしています…" : "アーカイブする") : noteTool ? (busy ? "置き換えています…" : "置き換える") : "実行"}
           </button>
         ) : null}
         {view.canRetry ? (

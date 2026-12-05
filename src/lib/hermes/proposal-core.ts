@@ -9,6 +9,7 @@ import {
 } from "@/lib/hermes/schedule-core";
 import { isMailMessageId } from "@/lib/mail/contract";
 import { LINK_KINDS, type LinkKind } from "@/lib/mail/link-core";
+import { NOTE_LIMITS, type NoteKind } from "@/lib/note/core";
 import { flattenText } from "@/lib/mail/triage-core";
 
 /**
@@ -30,6 +31,9 @@ export const HERMES_PROPOSAL_TOOLS = [
   "record_subscription_cancellation",
   // #1281。起票はcloseできるが、利用者が内容を見てから決める（ボタンを押すまで作らない）
   "create_issue",
+  // #1435。行が消えうるメモの置き換え。追記はHermesが直接呼ぶ
+  "replace_travel_note",
+  "replace_event_note",
 ] as const;
 export type AideProposalTool = (typeof HERMES_PROPOSAL_TOOLS)[number];
 
@@ -73,6 +77,8 @@ export const PROPOSAL_LABELS: Record<HermesProposalTool, string> = {
   update_subscription: "サブスクの契約情報の更新",
   record_subscription_cancellation: "サブスクの解約の記録",
   create_issue: "Issueの作成",
+  replace_travel_note: "移動のメモの置き換え",
+  replace_event_note: "予定のメモの置き換え",
   archive_mail: "メールのアーカイブ",
   link_mail: "メールの紐づけ",
   create_schedule: "定期実行の登録",
@@ -90,6 +96,7 @@ export function idempotencyKeyFor(proposalId: string): string {
  * - メールのアーカイブ: 何度行っても同じ結果
  * - メールの紐づけ: 同じ組は1行（`MailLink` の一意制約）
  * - 定期実行の登録: 同じ提案からは1件しか作れない（`HermesSchedule.proposalId` が一意）
+ * - メモの置き換え: 実行の直前に読み直し、すでに同じなら何もせず、見せたメモと違えば置き換えない
  * 料金改定・契約更新・解約の記録・Issueの作成には防ぐ手段が無いので、自動では再試行せず利用者に確かめさせる。
  */
 export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
@@ -100,6 +107,8 @@ export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
   update_subscription: false,
   record_subscription_cancellation: false,
   create_issue: false,
+  replace_travel_note: true,
+  replace_event_note: true,
   archive_mail: true,
   link_mail: true,
   create_schedule: true,
@@ -114,6 +123,8 @@ export const DANGEROUS: Record<HermesProposalTool, boolean> = {
   update_subscription: false,
   record_subscription_cancellation: false,
   create_issue: false,
+  replace_travel_note: false,
+  replace_event_note: false,
   archive_mail: false,
   link_mail: false,
   create_schedule: false,
@@ -142,6 +153,8 @@ type FieldSpec = {
   max?: number;
   min?: number;
   options?: readonly string[];
+  /** 長すぎる値を切らずに読めない扱いにする（切ると中身が黙って消える欄。#1435）。 */
+  noTruncate?: boolean;
 };
 
 const text = (key: string, label: string, required: boolean, max = 100, editable = true): FieldSpec => ({ key, label, kind: "text", required, editable, max });
@@ -151,6 +164,9 @@ const int = (key: string, label: string, required: boolean, min: number, max: nu
 const num = (key: string, label: string, required: boolean, min = 0): FieldSpec => ({ key, label, kind: "number", required, editable: true, min });
 const choice = (key: string, label: string, required: boolean, options: readonly string[]): FieldSpec => ({ key, label, kind: "enum", required, editable: true, options });
 const flag = (key: string, label: string): FieldSpec => ({ key, label, kind: "bool", required: false, editable: true });
+
+const hiddenId = (key: string, label: string): FieldSpec => ({ ...id(key, label), hidden: true });
+const noteText = (kind: NoteKind): FieldSpec => ({ key: "text", label: "置き換えた後のメモ", kind: "multiline", required: true, editable: true, max: NOTE_LIMITS[kind], noTruncate: true });
 
 const PRICE_FIELDS: FieldSpec[] = [
   num("amount", "1回あたりの請求額", true),
@@ -191,6 +207,8 @@ const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
     { key: "body", label: "内容", kind: "multiline", required: false, editable: true, max: ISSUE_BODY_MAX },
     { key: "labels", label: "ラベル", kind: "labels", required: false, editable: true },
   ],
+  replace_travel_note: [hiddenId("travelId", "移動のid"), noteText("travel")],
+  replace_event_note: [hiddenId("eventId", "予定のid"), hiddenId("calendarId", "カレンダーのid"), noteText("event")],
   delete_event: [id("eventId", "予定のid"), id("calendarId", "カレンダーのid"), id("title", "予定のタイトル")],
   import_payment: [
     id("gmailMessageId", "元メールのid"),
@@ -278,9 +296,9 @@ function coerce(spec: FieldSpec, raw: unknown): FieldValue {
       const cleaned = raw
         .replace(/\r\n?/g, "\n")
         .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
-        .trim()
-        .slice(0, spec.max ?? ISSUE_BODY_MAX);
-      return cleaned === "" ? null : cleaned;
+        .trim();
+      if (spec.noTruncate && cleaned.length > (spec.max ?? ISSUE_BODY_MAX)) return null;
+      return cleaned === "" ? null : cleaned.slice(0, spec.max ?? ISSUE_BODY_MAX);
     }
     case "labels": {
       const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[,、]/) : [];
@@ -411,7 +429,24 @@ export type ProposalArgs = {
   linkTarget?: ProposalLinkTarget | null;
   /** 紐づけの相手を確かめられなかった理由。 */
   linkError?: string | null;
+  /** メモの置き換え（#1435）の前に読んだ、相手の題名と今のメモ。 */
+  noteTarget?: ProposalNoteTarget | null;
+  /** 今のメモを読めなかった理由。 */
+  noteError?: string | null;
 };
+
+export type ProposalNoteTarget = { title: string; note: string };
+
+export function isNoteTool(tool: HermesProposalTool): tool is "replace_travel_note" | "replace_event_note" {
+  return tool === "replace_travel_note" || tool === "replace_event_note";
+}
+
+/** メモの置き換えの値から、読み書きする相手を取り出す。足りなければnull。 */
+export function noteRefOf(tool: HermesProposalTool, values: FieldValues): { kind: NoteKind; targetId: string; calendarId: string | null } | null {
+  if (tool === "replace_travel_note") return typeof values.travelId === "string" ? { kind: "travel", targetId: values.travelId, calendarId: null } : null;
+  if (tool !== "replace_event_note") return null;
+  return typeof values.eventId === "string" && typeof values.calendarId === "string" ? { kind: "event", targetId: values.eventId, calendarId: values.calendarId } : null;
+}
 
 export type ProposalLinkTarget = { kind: LinkKind; title: string; dateText: string | null; time: string | null };
 
@@ -593,6 +628,11 @@ function scheduleDoneText(nextRun: string | null | undefined): string {
 const ISSUE_UNKNOWN_TEXT = "結果を確認できませんでした。GitHubで作られたかを確かめてください（二重作成を避けるため、再実行はできません）。";
 
 const OUTCOME_TEXT: Record<string, string> = {
+  noteReplaced: "メモを置き換えました。",
+  noteAlready: "すでに同じ内容でした。変更はありません。",
+  noteChanged: "メモがほかで変わっていたため、置き換えませんでした。チャットで頼み直してください。",
+  noteUnreadable: "今のメモを読めなかったため、置き換えませんでした。",
+  noteRejected: "置き換えできませんでした。何も変わっていません。",
   mailLinked: "メールを紐づけました。解除はメールの画面からできます。",
   alreadyLinked: "すでに紐づいていました。変更はありません。",
   mailLinkFailed: "紐づけできませんでした。何も変わっていません。",
@@ -623,6 +663,9 @@ export function outcomeMessage(status: ProposalStatus, outcome: string | null, t
   if (tool === "create_issue" && (status === "unknown" || outcome === "unknown_expired")) return ISSUE_UNKNOWN_TEXT;
   if (tool === "archive_mail" && (status === "unknown" || outcome === "unknown_expired")) {
     return "結果を確認できませんでした。メール画面で確かめてください。";
+  }
+  if (tool && isNoteTool(tool) && (status === "unknown" || outcome === "unknown_expired")) {
+    return "結果を確認できませんでした。予定・移動のメモを確かめてください。";
   }
   if (status === "cancelled") return "取り下げました。";
   if (status === "expired") return outcome && OUTCOME_TEXT[outcome] ? OUTCOME_TEXT[outcome]! : "期限（1時間）が過ぎたため押せません。同じことをするなら頼み直してください。";
@@ -665,6 +708,9 @@ export type ProposalView = {
   linkTarget: ProposalLinkTarget | null;
   /** 紐づけの相手を確かめられなかった理由。 */
   linkError: string | null;
+  /** メモの置き換え（#1435）の相手と今のメモ。それ以外・読めないときはnull。 */
+  noteTarget: ProposalNoteTarget | null;
+  noteError: string | null;
   /** 「実行」を押せるか。 */
   canExecute: boolean;
   /** 結果不明のあと「もう一度実行」を出してよいか（二重実行を止められる道具だけ）。 */
@@ -699,6 +745,8 @@ function readArgs(value: unknown): ProposalArgs | null {
     previewFailed: rec.previewFailed === true,
     linkTarget: (asRecord(rec.linkTarget) as ProposalLinkTarget | null) ?? null,
     linkError: typeof rec.linkError === "string" ? rec.linkError : null,
+    noteTarget: (asRecord(rec.noteTarget) as ProposalNoteTarget | null) ?? null,
+    noteError: typeof rec.noteError === "string" ? rec.noteError : null,
   };
 }
 
@@ -742,7 +790,9 @@ export function proposalView(row: ProposalRow): ProposalView | null {
     mails: args && (tool === "archive_mail" || tool === "link_mail") ? proposalMailIds(tool, args.values).map((mailId) => ({ id: mailId, subject: null, from: null })) : null,
     linkTarget: tool === "link_mail" ? (args?.linkTarget ?? null) : null,
     linkError: tool === "link_mail" ? (args?.linkError ?? null) : null,
-    canExecute: live && missing.size === 0 && (!needsPreview || !!args?.preview) && (tool !== "link_mail" || !!args?.linkTarget),
+    noteTarget: isNoteTool(tool) ? (args?.noteTarget ?? null) : null,
+    noteError: isNoteTool(tool) ? (args?.noteError ?? null) : null,
+    canExecute: live && missing.size === 0 && (!isNoteTool(tool) || !!args?.noteTarget) && (!needsPreview || !!args?.preview) && (tool !== "link_mail" || !!args?.linkTarget),
     canRetry: status === "unknown" && RETRY_SAFE[tool] && !!args,
     canCancel: status === "pending" || status === "unknown",
     message: tool === "create_schedule" && status === "done" ? scheduleDoneText(row.targetId) : outcomeMessage(status, row.outcome, tool),

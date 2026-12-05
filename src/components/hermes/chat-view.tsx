@@ -1,19 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { Loader2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { HEADER_ICON_BUTTON, useHeaderSlot, useHeaderStatusSlot } from "@/components/chat/header-actions";
 import { ChatComposer } from "@/components/hermes/chat-composer";
-import { ChatItemView, elapsedText } from "@/components/hermes/chat-items";
+import { ChatItemView, ThinkingChip } from "@/components/hermes/chat-items";
 import { ChatReviews } from "@/components/hermes/chat-reviews";
+import { ChatgptQuotaGauge } from "@/components/hermes/chatgpt-quota-gauge";
 import { useImageAttachments } from "@/components/hermes/image-attach";
 import { MAIL_PREPARING_LABEL, PendingSend, SENDING_LABEL } from "@/components/hermes/pending-send";
 import { ProposalCard } from "@/components/hermes/proposal-card";
-import { RunStatus, shouldShowRunStatus } from "@/components/hermes/run-status";
 import { MailNotice } from "@/components/mail/mail-notice";
 import { useMailAction } from "@/components/mail/use-mail-action";
 import { locateOnce } from "@/lib/geolocation";
@@ -59,6 +59,7 @@ import {
   addNoticeOnce,
   answerApproval,
   attachTurn,
+  busyIndicator,
   canRestoreInto,
   correctTurnTimes,
   refreshProposals,
@@ -158,18 +159,6 @@ async function fetchStatus(): Promise<ChatStatus> {
   } catch {
     return { state: "unreachable", aide: null };
   }
-}
-
-/** 実行中の表示（「◯◯を確認中 N秒」「考え中 N秒」）。本文を流している間・実行中でない間は null。 */
-function progressText(chat: ChatState, now: number): string | null {
-  if (!chat.running) return null;
-  const running = [...chat.items].reverse().find((item) => item.kind === "tool" && item.status === "running");
-  if (running?.kind === "tool") return null; // 道具のチップが自分で経過秒を出す
-  const last = chat.items.at(-1);
-  if (last?.kind === "assistant" && !last.done) return null;
-  if (last?.kind === "approval" && last.status === "waiting") return null;
-  if (!chat.activityAt) return "考え中…";
-  return `考え中 ${elapsedText(now - chat.activityAt)}`;
 }
 
 /** 現在地を1回だけ取る（追跡しない。8秒で諦める。iOSの殻では端末の位置情報。#1087）。拒否・失敗・非対応はnull（サーバーが自宅の天気で代える）。 */
@@ -987,9 +976,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   // 失敗の通知の「もう一度」は、最後の項目で実行中でないときだけ出す（古い失敗から再送させない）
   const lastItem = chat.items.at(-1);
   const retryItemId = !busy && lastItem?.kind === "notice" && lastItem.retry ? lastItem.id : null;
-  // 実行中の道具があればその経過、無ければ最後のイベントからの待ち（本文を流している間は出さない）
-  const showRunStatus = shouldShowRunStatus(chat, now);
-  const progress = showRunStatus ? null : progressText(chat, now);
+  const indicator = busyIndicator(chat);
   const aideDown = connection === "ok" && (aide === "unavailable" || aide === "login_required");
   // つなぎ直したターンの確認カード（#1358）は会話の中に出るので、「前の会話から」と二重に出さない
   const inChat = new Set(chat.items.flatMap((item) => (item.kind === "proposal" ? [item.proposal.id] : [])));
@@ -1010,6 +997,9 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           </span>,
           statusSlot,
         )}
+
+      {/* ChatGPTサブスクの残り枠（#1444）。「新しい会話」の左に並ぶ */}
+      <ChatgptQuotaGauge running={busy} />
 
       {headerSlot &&
         createPortal(
@@ -1103,6 +1093,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 onProposalChange={onProposalChange}
                 onRetry={item.id === retryItemId ? onRetry : undefined}
                 now={now}
+                waiting={item.id === indicator?.itemId ? indicator : null}
                 mail={item.id === firstUserId ? mailBand : null}
               />
             ))}
@@ -1115,13 +1106,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 since={outgoing.since}
               />
             )}
-            {progress && (
-              <p role="status" className="flex items-center gap-1.5 self-start text-xs text-muted">
-                <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-                {progress}
-              </p>
-            )}
-            {showRunStatus && <RunStatus chat={chat} now={now} onStop={() => void stop()} />}
+            {indicator && indicator.itemId === null && <ThinkingChip since={indicator.since} now={now} />}
             {/* 記憶・スキルの確認待ち（#1354） */}
             <ChatReviews running={busy} onLayout={keepLatestVisible} />
             <MailNotice notice={mailNotice} />

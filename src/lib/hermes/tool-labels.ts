@@ -14,6 +14,7 @@ const READ_LABELS: Record<string, string> = {
   list_tasks: "タスクの確認",
   get_task: "タスクの確認",
   get_travel: "移動の確認",
+  get_event_note: "予定のメモの確認",
   get_weather: "天気の確認",
   get_current_location: "現在地の確認",
   get_garbage_collection: "ごみ出しの確認",
@@ -57,6 +58,9 @@ const AUTO_WRITE_LABELS: Record<string, string> = {
   create_travel: "移動を登録",
   create_event: "予定を作成",
   update_event: "予定を更新",
+  // #1435。行が消えない追記だけが自動。置き換えは確認カード
+  append_travel_note: "移動のメモに追記",
+  append_event_note: "予定のメモに追記",
   // #1281から起票は提案（確認カード）。ここは許可リストに残っている間の直接呼び出しと、過去の会話の表示用
   create_issue: "Issueを作成",
   control_aircon: "エアコンを操作",
@@ -220,6 +224,9 @@ const ARG_LABELS: Record<string, string> = {
   // 活動記録（#1287）の対象の現在の項目名。新しい項目名（`title`）より先に出す
   expectedTitle: "対象",
   title: "件名",
+  // タスクの期限と予定日（#1443。AIDEの `create_task`・`update_task`）
+  due: "期限",
+  planned: "予定日",
   name: "名称",
   // 買い物リスト（#1280・aide#938）の区分
   wanted: "区分",
@@ -275,8 +282,36 @@ function shoppingListName(wanted: boolean): string {
   return wanted ? "欲しいもの" : "買うもの";
 }
 
-/** 道具の引数を、結果カードの「何をどう変えたか」の行へ。JSON文字列で届く場合も読む。最大6行。 */
-export function argLines(rawArgs: unknown): ArgLine[] {
+const TASK_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/**
+ * タスクの期限・予定日を `2026年12月31日（木） 15:00` の形へ（#1443）。時差つきの時刻は日本時間に直し、
+ * 時差の無い時刻は書かれたまま読む。読めない形は null（呼び出し側が元の文字列を出す）。
+ */
+function taskDateText(raw: string): string | null {
+  const m = TASK_DATE.exec(raw.trim());
+  if (!m) return null;
+  const [, year, month, day, hour, minute, offset] = m;
+  const written = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour ?? 0), Number(minute ?? 0)));
+  // 2月30日などは別の日へ繰り上がるので、読めない扱いにする
+  if (written.toISOString().slice(0, 10) !== `${year}-${month}-${day}`) return null;
+  let at = written;
+  if (offset) {
+    const instant = Date.parse(raw.trim().replace(" ", "T"));
+    if (Number.isNaN(instant)) return null;
+    at = new Date(instant + JST_OFFSET_MS);
+  }
+  const date = `${at.getUTCFullYear()}年${at.getUTCMonth() + 1}月${at.getUTCDate()}日（${WEEKDAYS[at.getUTCDay()]}）`;
+  return hour === undefined ? date : `${date} ${at.toISOString().slice(11, 16)}`;
+}
+
+/**
+ * 道具の引数を、結果カードの「何をどう変えたか」の行へ。JSON文字列で届く場合も読む。最大6行。
+ * `toolName` は、nullが「外した」を意味する道具（`update_task`）を見分けるために使う。
+ */
+export function argLines(rawArgs: unknown, toolName?: string | null): ArgLine[] {
   let args: unknown = rawArgs;
   if (typeof args === "string") {
     try {
@@ -296,6 +331,10 @@ export function argLines(rawArgs: unknown): ArgLine[] {
     } else if (key === "labels" && Array.isArray(raw)) {
       const names = raw.map((x) => show(x)).filter((x): x is string => x !== null);
       value = names.length > 0 ? show(names.join(", ")) : null;
+    } else if (key === "due" || key === "planned") {
+      const text = show(raw);
+      if (raw === null && knownToolKey(toolName) === "update_task") value = "解除";
+      else value = text === null ? null : (taskDateText(text) ?? text);
     } else if (key === "wanted") {
       value = typeof raw === "boolean" ? shoppingListName(raw) : null;
     } else {
@@ -367,6 +406,8 @@ export type ResultSummary = {
   number: number | null;
   /** 成功でも結果を読まないと分からないこと（買い物リスト・活動記録の対象と、変えなかった理由）。 */
   note: string | null;
+  /** メモの追記（#1435）の前後。画面で今回の追記を色分けする。それ以外はnull。 */
+  memo?: { before: string; after: string } | null;
 };
 
 const GITHUB_ISSUE_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/(\d+)(?:[#?].*)?$/;
@@ -415,12 +456,19 @@ function activityNote(r: Record<string, unknown>): string | null {
   return r.saved ? `${target}の記録を始め、それまでの記録は保存しました` : `${target}の記録を始めました`;
 }
 
+/** `append_*_note` の応答 `{ok, note, previousNote}`（aide#974）。形が違えば null。 */
+function memoChange(r: Record<string, unknown>): { before: string; after: string } | null {
+  if (r.ok !== true || typeof r.note !== "string" || typeof r.previousNote !== "string") return null;
+  return { before: r.previousNote, after: r.note };
+}
+
 /** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由・買い物リスト・活動記録の対象）。何も取れなければ null。 */
 export function resultSummary(result: unknown): ResultSummary | null {
   let failure: string | null = null;
   let url: string | null = null;
   let number: number | null = null;
   let note: string | null = null;
+  let memo: { before: string; after: string } | null = null;
   const failed = resultFailed(result);
   for (const node of nodesOf(result)) {
     if (typeof node === "string") {
@@ -432,6 +480,7 @@ export function resultSummary(result: unknown): ResultSummary | null {
     }
     const r = node as Record<string, unknown>;
     if (!failed && note === null) note = shoppingNote(r) ?? activityNote(r);
+    if (!failed && memo === null) memo = memoChange(r);
     // 活動記録の4本は `dryRun` を持ち、`{ok, dryRun, wouldSend}` を返す（#1287）
     if (!failed && note === null && r.dryRun === true && "wouldSend" in r) note = "下見だけで、変更していません";
     if (failed && failure === null) {
@@ -446,8 +495,8 @@ export function resultSummary(result: unknown): ResultSummary | null {
   }
   if (url !== null && number === null) number = Number(GITHUB_ISSUE_URL.exec(url)?.[1] ?? "") || null;
   if (failure === null && failed) failure = "理由は分かりません";
-  if (failure === null && url === null && number === null && note === null) return null;
-  return { failure: failed ? failure : null, url: failed ? null : url, number: failed ? null : number, note };
+  if (failure === null && url === null && number === null && note === null && memo === null) return null;
+  return { failure: failed ? failure : null, url: failed ? null : url, number: failed ? null : number, note, ...(memo ? { memo } : {}) };
 }
 
 function clipReason(text: string): string {

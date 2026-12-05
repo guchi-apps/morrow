@@ -18,6 +18,7 @@ export const FLOW_APP_LINKS: Record<SuggestKind, { label: string; url: string }>
   tracking: { label: "日本郵便の追跡サービスを開く", url: "https://trackings.post.japanpost.jp/services/srv/search/" },
   // 紐づけ先を開く行き先は `linkAppUrl()`（日付つき）を使う。ここは型を揃えるだけ（#1029）
   link: { label: "DaySpanのカレンダーを開く", url: "https://dayspan.gucchii.com/calendar" },
+  note: { label: "DaySpanのカレンダーを開く", url: "https://dayspan.gucchii.com/calendar" },
 };
 
 /**

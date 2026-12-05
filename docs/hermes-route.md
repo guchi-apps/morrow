@@ -322,7 +322,7 @@ Hermesの `clarify` 道具（1〜5問。選択肢つき・複数選択・自由�
 - **つなぎ直しの端の経路（#1367）。** 表示済みの会話は履歴を取り直さないので、画面遷移で戻った・アプリへ戻った・回線が戻った・同じ会話を選び直したときに
   `GET …/messages?active=1`（実行中のターンだけを返す）で確かめてつなぐ。会話を切り替えたら中断済みの受信の口・時刻補正を捨てる（残すと次の会話でつなぎ直せない）。
   再試行で遅れて届いた履歴は、送り始めた・別の会話になった画面には混ぜない（`canRestoreInto()`。お知らせだけの画面には戻す）
-- 実行中の表示（`run-status.tsx`）: 開始からの経過・いま何をしているか（道具と秒数／考え中／返答中／確認待ち）・最後の動き・「止める」。つなぎ直したターンでは常に、この画面で送ったターンでは15秒を超えたら出す
+- 実行中の表示（#1441。`busyIndicator()`・`chat-items.tsx`）: いちばん下の道具のチップの左で更新マークを回し、待ち秒数を出す。チップが無ければ「考え中」のチップを足す。返答中・確認待ちは出さない。停止は入力欄の停止ボタン。開始からの経過・最後の動きを出すパネル（#1358）は廃止した
 - 同じ会話で実行中とMorrowが分かっていれば、**「Issueに貼る」の画像保存（#1282）とブリッジへの問い合わせより前に409を返す**（消せない保存を増やさない）。送れなかった文・画像は入力欄に残り、同じ案内は積み重ねない（`addNoticeOnce()`）
 - **ブリッジだけが実行中と答えた（Morrowが把握していない）409**は、Morrowの再起動などの後。ブリッジは切断でターンを中断するので、残っているのは中断の処理中のことが多い。
   画面は「止める処理の途中の可能性。少し待って送り直す（長くても30分で解放）」と出す。会話単位の状態・中断をブリッジに足す案は、subpcの更新作業が要るので見送った
@@ -496,6 +496,22 @@ AIDEの道具名を接頭辞の無い「動作_対象」へ改名した（例: `
 
 Morrowは改名前の名前が残りうる入力（承認待ちの提案の行・古い `SOUL.md` からの提案・過去の会話の道具名）だけを
 `src/lib/hermes/legacy-tool-names.ts` で読み替える。呼び出しには使わない。
+
+## 移動・予定のメモ（#1435・aide#974）
+
+チャットは `get_travel`・`get_event_note` で読み、`append_travel_note`・`append_event_note` で追記する。置き換えは提案
+（`replace_travel_note`・`replace_event_note`）で、**profileの許可リストに `replace_*` を足さない**。ブリッジは道具名を扱わないので更新は要らない。
+分類は `docs/hermes-actions.md`、契約は `docs/external-tool-contracts.md`。
+
+### 手作業（人の作業。本番は YoteiFlow → AIDE → Morrow の順に出した後、この順で）
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | Morrowの設定の接続でAIDEを繋ぎ直す（`travel:read`・`travel:write` が付く） | 移動のメールの「移動のメモに残す」で今のメモが読める |
+| 2 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ `get_event_note`・`append_travel_note`・`append_event_note` を足す（`get_travel` が無ければ足す。`replace_*` は足さない） | `grep -cE -- '- (get_event_note\|append_travel_note\|append_event_note\|get_travel)$' ~/.hermes/profiles/morrow/config.yaml` が4 |
+| 3 | `hermes -p morrow mcp login aide` で繋ぎ直す | `mcp-tokens/aide.json` の `scope` に `travel:read`・`travel:write`（値そのものは見ない） |
+| 4 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に「移動・予定のメモ」がある |
+| 5 | チャットで「移動のメモに記録して」→「その行は消して」 | 追記は結果カードが出て、削除は確認カードが出る |
 
 ## 買い物リスト（#1258・aide#926）
 

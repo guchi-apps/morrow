@@ -14,7 +14,7 @@ import {
   attachTurn,
   canRestoreInto,
   correctTurnTimes,
-  currentActivity,
+  busyIndicator,
   refreshProposals,
   clarifyText,
   endTurn,
@@ -222,6 +222,22 @@ describe("道具の表示名", () => {
     assert.deepEqual(argLines('{"title":"a","idempotencyKey":"k","version":2}'), [{ label: "件名", value: "a" }]);
     assert.equal(argLines("not json").length, 0);
     assert.ok(argLines({ memo: "あ".repeat(200) })[0].value.endsWith("…"));
+  });
+
+  it("タスクの期限・予定日（#1443）は件名の次に読める日付で出す", () => {
+    assert.deepEqual(argLines({ memo: "m", planned: "2026-12-08T06:00:00Z", due: "2026-12-31", title: "寄付する" }, "mcp_aide_create_task"), [
+      { label: "件名", value: "寄付する" },
+      { label: "期限", value: "2026年12月31日（木）" },
+      { label: "予定日", value: "2026年12月8日（火） 15:00" },
+      { label: "メモ", value: "m" },
+    ]);
+    // 時差の無い時刻は書かれたまま。読めない値は元の文字列
+    assert.equal(argLines({ due: "2026-12-06T10:00" })[0].value, "2026年12月6日（日） 10:00");
+    assert.equal(argLines({ due: "2026-02-30" })[0].value, "2026-02-30");
+    assert.equal(argLines({ due: "年内" })[0].value, "年内");
+    // null は更新なら「解除」、作成なら指定なし
+    assert.deepEqual(argLines({ due: null }, "mcp_aide_update_task"), [{ label: "期限", value: "解除" }]);
+    assert.deepEqual(argLines({ due: null, planned: null }, "create_task"), []);
   });
 
   it("買い物リスト（#1258）の道具は表示名を持ち、結果カードに項目と変えなかった理由を出す", () => {
@@ -507,16 +523,21 @@ describe("実行中ターンへのつなぎ直しと状況の表示（#1358）",
     assert.equal(ended.turnStartedAt, null);
   });
 
-  it("いま何をしているか: 道具・確認待ち・返答中・考え中", () => {
+  it("実行中の印: 終わったばかりのチップを回し、無ければ「考え中」を足す（#1441）", () => {
     const base = attachTurn(initialChatState, "t1", 0, 0);
-    assert.equal(currentActivity(endTurn(base)), null);
-    assert.deepEqual(currentActivity(applyEventAt(base, { type: "message.delta", data: { text: "は" } }, 5)), { label: "返答を書いています", since: null });
-    const tool = applyEventAt(base, { type: "tool.start", data: { name: "list_tasks", args: {} } }, 7);
-    assert.equal(currentActivity(tool)?.since, 7);
-    assert.match(currentActivity(tool)?.label ?? "", /中$/);
-    const approval = applyEventAt(base, { type: "approval", data: { requestId: "a", choices: ["deny"] } }, 9);
-    assert.equal(currentActivity(approval)?.label, "実行の確認を待っています");
-    assert.deepEqual(currentActivity({ ...base, activityAt: 3 }), { label: "考え中", since: 3 });
+    assert.equal(busyIndicator(endTurn(base)), null);
+    assert.deepEqual(busyIndicator({ ...base, activityAt: 3 }), { itemId: null, since: 3 });
+    // 実行中の道具は自分のチップが回る
+    const running = applyEventAt(base, { type: "tool.start", data: { name: "list_tasks", args: {} } }, 7);
+    assert.equal(busyIndicator(running), null);
+    const done = applyEventAt(running, { type: "tool.complete", data: { name: "list_tasks", result: {} } }, 9);
+    assert.deepEqual(busyIndicator(done), { itemId: done.items.at(-1)?.id, since: 9 });
+    // 自動実行の書き込みは結果カードになるので「考え中」を足す
+    const write = applyEventAt(base, { type: "tool.start", data: { name: "create_task", args: {} } }, 7);
+    const written = applyEventAt(write, { type: "tool.complete", data: { name: "create_task", result: {} } }, 9);
+    assert.deepEqual(busyIndicator(written), { itemId: null, since: 9 });
+    assert.equal(busyIndicator(applyEventAt(base, { type: "message.delta", data: { text: "は" } }, 5)), null);
+    assert.equal(busyIndicator(applyEventAt(base, { type: "approval", data: { requestId: "a", choices: ["deny"] } }, 9)), null);
   });
 
   it("同じ文の通知は積み重ねない", () => {

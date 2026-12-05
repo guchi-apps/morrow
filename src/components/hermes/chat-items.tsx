@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleAlert, Loader2, Mail } from "lucide-react";
+import { Check, CircleAlert, Mail, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -15,6 +15,7 @@ import { isRepoQuestion } from "@/lib/hermes/issue-repos-core";
 import { splitLinks } from "@/lib/hermes/linkify";
 import type { ProposalView } from "@/lib/hermes/proposal-core";
 import type { ChatItem } from "@/lib/hermes/stream-view";
+import { cleanNote, diffNoteLines } from "@/lib/note/core";
 
 /** チャットの並びの1要素（#794）。吹き出し・道具のチップ・結果カード・確認カード・Hermesの承認・質問・お知らせ。 */
 
@@ -30,11 +31,30 @@ type Props = {
   onRetry?: (retry: { text: string; risky: boolean }) => void;
   /** 道具の経過秒の基準になる現在時刻（1秒ごとに更新される。#1158）。 */
   now: number;
+  /** このチップが終わった道具でも、次の動きを待つ間は更新マークを回す（#1441）。`since` はその待ちの始まり。 */
+  waiting?: { since: number | null } | null;
   /** この会話が結ばれたメール（#1346）。最初の自分の発言にだけ渡し、添付風のカードを上に載せる。件名が取れなければ `subject` はnull。 */
   mail?: { id: string; subject: string | null; from: string | null } | null;
 };
 
-export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, mail }: Props) {
+const CHIP_CLASS = "inline-flex max-w-full items-center gap-1 self-start rounded-full border px-2.5 py-0.5 text-xs";
+
+function BusyIcon() {
+  return <RefreshCw className="size-3 shrink-0 animate-spin text-accent" role="img" aria-label="実行中" />;
+}
+
+/** 回すチップが無いときの「考え中」（#1441）。 */
+export function ThinkingChip({ since, now }: { since: number | null; now: number }) {
+  return (
+    <div className={`${CHIP_CLASS} border-border text-muted`}>
+      <BusyIcon />
+      <span>考え中</span>
+      {since ? <span className="shrink-0 tabular-nums">{elapsedText(now - since)}</span> : null}
+    </div>
+  );
+}
+
+export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, waiting, mail }: Props) {
   switch (item.kind) {
     case "user":
       return <UserMessage text={item.text} images={item.images} imageSrcs={item.imageSrcs} mail={mail} />;
@@ -68,6 +88,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
               <p className="mt-1.5 text-xs text-red-700 dark:text-red-300">理由: {item.result.failure}。実行されていない可能性が高いです。</p>
             )}
             {item.status === "done" && item.result?.note && <p className="mt-1.5 break-all text-xs">{item.result.note}</p>}
+            {item.status === "done" && item.result?.memo && <MemoChange before={item.result.memo.before} after={item.result.memo.after} />}
             {item.status === "done" && item.result?.url && (
               <p className="mt-1.5 text-xs">
                 <a href={item.result.url} target="_blank" rel="noopener noreferrer" className="text-accent underline">
@@ -89,11 +110,9 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
         );
       }
       return (
-        <div
-          className={`inline-flex max-w-full items-center gap-1 self-start rounded-full border px-2.5 py-0.5 text-xs ${item.status === "running" ? "border-amber-400 text-amber-800 dark:text-amber-300" : item.status === "failed" ? "border-red-400 text-red-700" : item.status === "unknown" ? "border-amber-400 text-amber-800 dark:text-amber-300" : "border-border text-muted"}`}
-        >
-          {item.status === "running" ? (
-            <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+        <div className={`${CHIP_CLASS} ${item.status === "failed" ? "border-red-400 text-red-700" : item.status === "unknown" ? "border-amber-400 text-amber-800 dark:text-amber-300" : "border-border text-muted"}`}>
+          {item.status === "running" || waiting ? (
+            <BusyIcon />
           ) : item.status === "failed" || item.status === "unknown" ? (
             <CircleAlert className="size-3" aria-hidden="true" />
           ) : (
@@ -103,6 +122,8 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
           {item.hint && <span className="min-w-0 truncate text-muted/70">{item.hint}</span>}
           {item.status === "running" && item.startedAt ? (
             <span className="shrink-0 tabular-nums">{elapsedText(now - item.startedAt)}</span>
+          ) : waiting?.since ? (
+            <span className="shrink-0 tabular-nums">{elapsedText(now - waiting.since)}</span>
           ) : typeof item.durationSeconds === "number" && item.durationSeconds >= 1 ? (
             <span className="shrink-0 tabular-nums text-muted/70">{Math.round(item.durationSeconds)}秒</span>
           ) : null}
@@ -470,5 +491,22 @@ function ClarifyCard({
       )}
       {item.status === "closed" && <p className="mt-2 text-xs text-muted">答える時間（5分）を過ぎたか、会話が止まりました。続きは入力欄から伝えてください。</p>}
     </section>
+  );
+}
+
+/** メモの追記の結果（#1435）。今回増えた行に色を付ける。 */
+function MemoChange({ before, after }: { before: string; after: string }) {
+  const lines = diffNoteLines(cleanNote(before), cleanNote(after));
+  return (
+    <>
+      <div className="mt-1.5 max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-background px-2.5 py-2">
+        {lines.map((line, index) => (
+          <div key={index} className={line.type === "add" ? "bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200" : line.type === "del" ? "text-muted line-through" : undefined}>
+            {line.text || "\u00a0"}
+          </div>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-muted">緑の部分が今回の追記です。「戻して」と頼むと元のメモに戻せます。</p>
+    </>
   );
 }
