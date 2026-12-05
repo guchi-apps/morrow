@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-import { STRIP_COLUMN_W } from "@/lib/weather/strip-layout";
+import { STRIP_COLUMN_W, STRIP_LABEL_W } from "@/lib/weather/strip-layout";
 
 /**
  * 1時間ごとの帯の横スクロール枠（#609）。開いたとき、`data-now` の列（「今」）の少し手前までスクロールして、
@@ -14,7 +14,7 @@ export function ScrollToNow({ className, resetKey, children }: { className?: str
     const box = ref.current;
     const now = box?.querySelector<HTMLElement>("[data-focus]") ?? box?.querySelector<HTMLElement>("[data-now]");
     if (!box) return;
-    box.scrollLeft = now ? Math.max(0, now.offsetLeft - STRIP_COLUMN_W) : 0;
+    box.scrollLeft = now ? Math.max(0, now.offsetLeft - STRIP_LABEL_W - STRIP_COLUMN_W) : 0;
   }, [resetKey]);
   return (
     <div ref={ref} className={className} data-strip-scroll="">

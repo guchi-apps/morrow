@@ -1,5 +1,8 @@
-/** 1時間ごとの帯の1列の幅（px。#1109）。スマホ幅で9時間が収まる幅。帯・要約・「今」へのスクロールが共有する。 */
+/** 1時間ごとの帯の1列の幅（px。#1109）。スマホ幅で項目名の列を除いて9時間が収まる幅。帯・要約・「今」へのスクロールが共有する。 */
 export const STRIP_COLUMN_W = 36;
+
+/** 帯の左端に固定する項目名の列の幅（px。#1456）。スクロール位置の計算ではこのぶんが隠れる。 */
+export const STRIP_LABEL_W = 36;
 
 export type StripBand<T> = { start: number; span: number; cell: T };
 

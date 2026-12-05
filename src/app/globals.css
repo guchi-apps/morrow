@@ -20,6 +20,9 @@
   /* 話題（#144）のチップ。用件（accent）と見分けるための落ち着いた青灰。 */
   --topic: #3b5b7d;
   --topic-surface: #e8eef5;
+  /* 降水確率50%以上のマス（#1456）。薄い地では見分けにくいので塗りと反転文字にする。 */
+  --rain: #1d62c4;
+  --rain-foreground: #ffffff;
   /* 天気の「降らない見込み」（#586）。雨（topic）・降るかも（accent）と見分ける落ち着いた緑。 */
   --fair: #3f7a52;
   --fair-surface: #e7f3eb;
@@ -55,6 +58,8 @@
     --accent-foreground: #3a120a;
     --topic: #9dbbe0;
     --topic-surface: #1b2530;
+    --rain: #6aa9ff;
+    --rain-foreground: #081a33;
     --fair: #8fd1a4;
     --fair-surface: #14241a;
     --account-coral: #ff8262;
@@ -85,6 +90,8 @@
   --color-rail-active: var(--rail-active);
   --color-accent-surface: var(--accent-surface);
   --color-accent-foreground: var(--accent-foreground);
+  --color-rain: var(--rain);
+  --color-rain-foreground: var(--rain-foreground);
   --color-topic: var(--topic);
   --color-topic-surface: var(--topic-surface);
   --color-fair: var(--fair);

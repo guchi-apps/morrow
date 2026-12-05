@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { WeatherIcon } from "@/components/weather/hourly-strip";
-import { STRIP_COLUMN_W } from "@/lib/weather/strip-layout";
+import { STRIP_COLUMN_W, STRIP_LABEL_W } from "@/lib/weather/strip-layout";
 import { dayAtColumn, splitCondition, type DaySummary } from "@/lib/weather/day-summary";
 import { cn } from "@/lib/utils";
 
@@ -82,10 +82,11 @@ export function DaySummaryPanel({
     const box = root.current?.querySelector<HTMLElement>("[data-strip-scroll]");
     const first = box?.querySelector<HTMLElement>("[data-hour]");
     if (!box || !first) return;
-    const center = box.scrollLeft + box.clientWidth / 2 - first.offsetLeft;
+    // 左端は項目名の列に隠れるので、見えている範囲の中央を取る（#1456）
+    const center = box.scrollLeft + (box.clientWidth + STRIP_LABEL_W) / 2 - first.offsetLeft;
     setActive(dayAtColumn(days, Math.floor(center / COLUMN_W)));
     const now = box.querySelector<HTMLElement>("[data-now]");
-    setAway(now ? Math.abs(box.scrollLeft - Math.max(0, now.offsetLeft - COLUMN_W)) > AWAY_PX : false);
+    setAway(now ? Math.abs(box.scrollLeft - Math.max(0, now.offsetLeft - STRIP_LABEL_W - COLUMN_W)) > AWAY_PX : false);
   }, [days]);
 
   useEffect(() => {
@@ -100,7 +101,7 @@ export function DaySummaryPanel({
     const box = root.current?.querySelector<HTMLElement>("[data-strip-scroll]");
     const now = box?.querySelector<HTMLElement>("[data-now]");
     if (!box || !now) return;
-    box.scrollTo({ left: Math.max(0, now.offsetLeft - COLUMN_W), behavior: "smooth" });
+    box.scrollTo({ left: Math.max(0, now.offsetLeft - STRIP_LABEL_W - COLUMN_W), behavior: "smooth" });
   };
 
   const summary = summaries[active] ?? summaries[initialDate];
