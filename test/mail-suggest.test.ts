@@ -275,12 +275,16 @@ describe("payment-receipt（#781）", () => {
 
 describe("予定の基本情報（#908）", () => {
   const ev = (fields: Record<string, unknown>) => normalizeSuggestion("event", { title: "宿泊", date: "2026-11-20", startTime: "15:00", endTime: "10:00", ...fields })!;
-  it("終了日と保存先を道具の引数へ載せ、メモは載せない", () => {
+  it("終了日・保存先・メモを道具の引数へ載せる（メモは description。#1435）", () => {
     const call = toolCallFor(ev({ endDate: "2026-11-21", calendarId: "cal-1", memo: "鍵は受付" }), mail, "u1");
     assert.ok(call.ok);
     assert.equal(call.args.endDate, "2026-11-21");
     assert.equal(call.args.calendarId, "cal-1");
+    assert.equal(call.args.description, "鍵は受付");
     assert.equal("memo" in call.args, false);
+    const empty = toolCallFor(ev({ endDate: "2026-11-21" }), mail, "u1");
+    assert.ok(empty.ok);
+    assert.equal("description" in empty.args, false);
   });
   it("終了日が開始日以前なら持たず、同日で終了が開始以前なら断る", () => {
     const same = ev({ endDate: "2026-11-20" });

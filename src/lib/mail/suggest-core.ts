@@ -87,7 +87,7 @@ export type EventFields = {
   endDate: string | null;
   /** 保存先カレンダーのid（`list_events` の calendarId。null は DaySpan の既定。#908） */
   calendarId: string | null;
-  /** メモ。AIDEの `create_event` に受け口が無いので画面に持つだけで、登録には載せない（#908） */
+  /** メモ。`create_event` の `description`（カレンダーの説明欄）へ渡す（#1435） */
   memo: string;
 };
 
@@ -502,7 +502,7 @@ export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: strin
     return { ok: true, tool: "create_task", args: { title, ...(dueValue ? { due: dueValue } : {}), ...(plannedValue ? { planned: plannedValue } : {}), memo: note, idempotencyKey: `morrow-mail-${key}`, sourceMail: sourceMailOf(mail) } };
   }
   if (suggestion.kind === "event") {
-    const { title, date, startTime, endTime, location, endDate, calendarId } = suggestion.fields;
+    const { title, date, startTime, endTime, location, endDate, calendarId, memo } = suggestion.fields;
     if (!date) return { ok: false, reason: "予定の日付を入力してください。" };
     // 同じ日に終わる時刻予定は、終了が開始より後でないとAIDEが断る
     if (startTime && endTime && !endDate && endTime <= startTime) return { ok: false, reason: "終了時刻は開始時刻より後にしてください（日をまたぐときは終了日を入力）。" };
@@ -516,6 +516,7 @@ export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: strin
         ...(startTime && endTime && endDate ? { endDate } : {}),
         ...(location ? { location } : {}),
         ...(calendarId ? { calendarId } : {}),
+        ...(memo ? { description: memo } : {}),
       },
     };
   }

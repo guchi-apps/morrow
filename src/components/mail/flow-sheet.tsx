@@ -348,7 +348,6 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
                 </Field>
                 <Field label="メモ" className="col-span-2">
                   <textarea rows={2} className={textarea} value={String(f.memo ?? "")} onChange={(e) => onEdit("event", "memo", e.target.value)} />
-                  <span className="text-[0.6875rem] text-muted">メモは現在カレンダーへ登録されません（AIDEの対応待ち）。必要ならDaySpanで追記してください。</span>
                 </Field>
               </>
             )}

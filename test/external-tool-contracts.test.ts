@@ -241,6 +241,8 @@ const SCHEMAS: Record<string, Schema> = {
     props: {
       calendarId: { type: "string" },
       date: { type: "string" },
+      // 2026-12-05に origin/main の AIDE `src/mcp/tools/create-event.ts` で確認（上限8000字。実物は未呼び出し。#1435）
+      description: { type: "string", maxLength: 8000 },
       dryRun: { type: "boolean" },
       endDate: { type: "string" },
       endTime: { type: "string" },
@@ -455,7 +457,7 @@ describe("書き込みの呼び出し（toolCallFor が作る引数は入力の�
   });
   it("予定（時刻あり・終日）", () => {
     for (const fields of [
-      { title: "打ち合わせ", date: "2026-11-12", startTime: "10:00", endTime: "11:00", location: "会議室" },
+      { title: "打ち合わせ", date: "2026-11-12", startTime: "10:00", endTime: "11:00", location: "会議室", memo: "座席は12A" },
       { title: "終日の予定", date: "2026-11-12" },
     ]) {
       const call = build("event", fields);
