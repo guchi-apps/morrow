@@ -387,7 +387,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 - 値はAIDEの `get_service_quotas`（読み取り・scope不要。**ops-dashboardの集約**で数分遅れうる）を `GET /api/hermes/quota`（profileの持ち主だけ）がサーバーで引く（`src/lib/quota/`。成功2分・失敗1分のプロセス内の控え。保存しない）。応答の実例は `test/chatgpt-quota.test.ts`
 - **ChatGPTの枠が取れない・未接続は灰色の輪と「—」**（余裕があるように見せない。#214）。リセット時刻を過ぎた枠も古い値で塗らない
-- 取り直すのは開いたとき・ターンの終わり・アプリへ戻ったとき・5分ごと。Codex CLIから直接読む口は無い（下の「利用枠の残量は出せない」）
+- 取り直すのは開いたとき・ターンの終わり・アプリへ戻ったとき・5分ごと。Codex CLIから直接読む口は無い（下の「利用枠の残量はCodex CLIからは取れない」）
 
 ### 定期実行（#1363。`docs/hermes-route.md`「定期実行」）
 
@@ -694,8 +694,9 @@ issue-deckの共有トークンAPIから実行時に取る**（`src/lib/shared-t
   `inputTokens + cacheReadTokens + cacheWriteTokens`
 - **`src/lib/usage.ts` はサーバー専用。** Prismaを引き込むため、クライアントコンポーネントから
   importしない
-- **利用枠の残量は出せない。** `codex exec --json` にも `codex doctor --json` にも消費率は載らず、
-  非対話で取る口が無い（`codex-cli 0.151.0` / `0.152.1` で確認）。**Codex CLIを上げたときはここを見直す**
+- **利用枠の残量はCodex CLIからは取れない。** `codex exec --json` にも `codex doctor --json` にも消費率は載らず、
+  非対話で取る口が無い（`codex-cli 0.151.0` / `0.152.1` で確認）。**Codex CLIを上げたときはここを見直す**。
+  チャット画面のヘッダーでは、AIDEの `get_service_quotas`（ops-dashboardの集約）経由で出している（#1444。上の「ChatGPTサブスクの残り枠」）
 
 ### モデル画面の使用量グラフ（#945）
 
