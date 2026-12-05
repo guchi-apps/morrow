@@ -68,6 +68,12 @@ export async function municipalityAt(point: Coordinates): Promise<string | null>
   return (await reverseAt(point)).name;
 }
 
+/** 座標の市町村（5桁のコードと名前）。コードは数値で持つと先頭の0が落ちるので桁を揃える（北海道〜神奈川など）。当たらなければnull。 */
+export async function municipalityOf(point: Coordinates): Promise<{ code: string; name: string } | null> {
+  const { name, code } = await reverseAt(point);
+  return name === null || code === null ? null : { code: String(code).padStart(5, "0"), name };
+}
+
 /** 座標の都道府県コード（1〜47）と市町村名。「エリアから選ぶ」の登録済み表示用（#1096）。引けなければnull。 */
 export async function prefectureOfPoint(point: Coordinates): Promise<{ prefCode: number; name: string } | null> {
   const { name, code } = await reverseAt(point);

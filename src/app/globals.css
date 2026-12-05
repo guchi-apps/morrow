@@ -23,6 +23,13 @@
   /* 降水確率50%以上のマス（#1456）。薄い地では見分けにくいので塗りと反転文字にする。 */
   --rain: #1d62c4;
   --rain-foreground: #ffffff;
+  /* 注意報・警報の区分の色（#1464）。気象庁の配色に合わせるので、ダークでも変えない */
+  --warn-advisory: #f2e700;
+  --warn-advisory-foreground: #1f1c00;
+  --warn-warning: #d62a17;
+  --warn-danger: #9b27a8;
+  --warn-emergency: #0c000c;
+  --warn-emergency-border: #d9a8e0;
   /* 天気の「降らない見込み」（#586）。雨（topic）・降るかも（accent）と見分ける落ち着いた緑。 */
   --fair: #3f7a52;
   --fair-surface: #e7f3eb;
@@ -92,6 +99,12 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-rain: var(--rain);
   --color-rain-foreground: var(--rain-foreground);
+  --color-warn-advisory: var(--warn-advisory);
+  --color-warn-advisory-foreground: var(--warn-advisory-foreground);
+  --color-warn-warning: var(--warn-warning);
+  --color-warn-danger: var(--warn-danger);
+  --color-warn-emergency: var(--warn-emergency);
+  --color-warn-emergency-border: var(--warn-emergency-border);
   --color-topic: var(--topic);
   --color-topic-surface: var(--topic-surface);
   --color-fair: var(--fair);
