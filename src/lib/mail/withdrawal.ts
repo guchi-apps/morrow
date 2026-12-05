@@ -1,4 +1,5 @@
 import { callCardWithdrawalWriteToolJson, callToolJson, connectedServerFor, McpCallError } from "@/lib/mcp/direct-call";
+import { markMailHandled } from "@/lib/pending/dismissal";
 
 import {
   cardConfirmArgs,
@@ -74,6 +75,8 @@ export async function confirmCardWithdrawal(userId: string, withdrawal: Withdraw
     const json = await callCardWithdrawalWriteToolJson(server, "confirm_card_withdrawal", cardConfirmArgs(check, messageId));
     const result = json.result === "unchanged" || json.result === "created" ? json.result : "replaced";
     const previous = typeof json.previousAmountJpy === "number" ? json.previousAmountJpy : null;
+    // 確認待ちの「メールで対応する」から外す（#1422。この登録は他の控えを残さない）
+    await markMailHandled(userId, messageId);
     return { ok: true, result, previousAmount: previous, card: { status: "confirmed", cardName: check.cardName, paymentDate: check.paymentDate, amount: withdrawal.amount } };
   } catch (error) {
     console.error("[aide-bot] カード引き落とし見込みの上書きに失敗した", error instanceof Error ? error.message : error);

@@ -71,6 +71,7 @@ model User {
   mailTriages           MailTriage[]
   mailFeedbacks         MailFeedback[]
   mailArchiveLogs       MailArchiveLog[]
+  pendingDismissals     PendingDismissal[]
   mailSubscriptionLinks MailSubscriptionLink[]
   mailFlowRecords       MailFlowRecord[]
   mailLinks             MailLink[]
@@ -648,6 +649,23 @@ model HermesActionLog {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// --- 確認待ちの印（#1422） ---
+// 確認待ちの画面で「対応しない」「確認した」を押した印と、確認待ちの画面の外で対応したメールの印（カード引き落としの確定・
+// チャットの提案からの家計簿の登録）。持つのは利用者と鍵（`mail:<メールID>`・`proposal:<id>`・`schedule:<id>:<最終実行時刻>`・
+// `action:<id>`）と時刻だけで、件名・差出人・本文は持たない。30日で掃除する。
+
+model PendingDismissal {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  key       String   @db.VarChar(400)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, key])
   @@index([createdAt])
 }
 

@@ -43,8 +43,3 @@ export function resolveDayOffset(todayKey: string, raw: string | string[] | unde
   if (diff === null) return 0;
   return Math.max(-DAY_RANGE, Math.min(DAY_RANGE, diff));
 }
-
-/** ずれ `offset` の日を開くパス。今日は `/`（通知の遷移先と同じ形に揃える）。 */
-export function dayHref(todayKey: string, offset: number): string {
-  return offset === 0 ? "/" : `/?d=${addDays(todayKey, offset)}`;
-}

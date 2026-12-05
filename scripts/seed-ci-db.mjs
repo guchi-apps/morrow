@@ -449,9 +449,40 @@ async function main() {
         expiresAt: new Date(Date.now() - 60 * 1000),
         idempotencyKey: "morrow-hermes-seed-3",
       },
+      // 確認待ちの「うまくいかなかった」（#1422）に出る2件: 失敗と、結果不明のままの期限切れ
+      {
+        userId: user.id,
+        sessionId: "seed-session",
+        callId: "seed-call-4",
+        tool: "delete_event",
+        status: "failed",
+        expiresAt: new Date(Date.now() - 60 * 1000),
+        idempotencyKey: "morrow-hermes-seed-4",
+        outcome: "error",
+      },
+      {
+        userId: user.id,
+        sessionId: "seed-session",
+        callId: "seed-call-5",
+        tool: "import_payment",
+        status: "expired",
+        expiresAt: new Date(Date.now() - 60 * 1000),
+        idempotencyKey: "morrow-hermes-seed-5",
+        outcome: "unknown_expired",
+      },
     ],
   });
-  console.log("[aide-bot] Hermesの提案のダミーを3件投入しました");
+  console.log("[aide-bot] Hermesの提案のダミーを5件投入しました");
+
+  // Hermesの自動の書き込みの記録（#1422の「うまくいかなかった」に失敗の1件が出る）。確認待ちの印は空にしておく
+  await db.hermesActionLog.deleteMany({ where: { userId: user.id } });
+  await db.hermesActionLog.createMany({
+    data: [
+      { userId: user.id, sessionId: "seed-session", tool: "mcp_aide_create_task", ok: true },
+      { userId: user.id, sessionId: "seed-session", tool: "mcp_aide_update_event", ok: false },
+    ],
+  });
+  await db.pendingDismissal.deleteMany({ where: { userId: user.id } });
 
   // 定期実行（#1363）のダミー。有効・停止中・失敗を1件ずつ。画面は HERMES_PROFILE_OWNER_EMAIL がダミー利用者のときだけ開ける。
   await db.hermesSchedule.deleteMany({ where: { userId: user.id } });

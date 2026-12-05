@@ -194,7 +194,7 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 
 殻が「最後に見た画面」を端末に持ち、圏外・5xx・読み込み4秒超のときに出す（`PageCache.swift`・`CachedPageView.swift`。詳細は `ios/README.md`）。Web・サーバーは変えていない。
 
-- **保存はスクリプトを除いた読み取り専用のDOM。** 画面は都度サーバーから取る方針（`sw.js` は何もキャッシュしない）のままで、キャッシュは殻の中だけ
+- **保存はスクリプトを除いた読み取り専用のDOM。** 画面は都度サーバーから取る方針（`sw.js` は何もキャッシュしない）のままで、キャッシュは殻の中だけ。**クライアントで取得して描く画面は、取得中の要素に `data-snapshot-pending` を付ける**（付いている間は殻が保存しない。確認待ち。#1433）
 - **認可の迂回を作らない。** 保存はサーバーが答えた画面だけ。メインフレームが `/login` へ着いた・`/auth/signout` へ向かった時点で**全削除**する（許可の取り消し〔#246〕・ログアウト・別アカウントはどれも `/login` を経由する）。失効は3日。圏外のあいだに許可が取り消されていても、通信できた最初の読み込みで `/login?error=not_allowed` へ着いて消える。**削除の契機を足し忘れる変更（新しいログアウト経路など）を入れるときは `WebViewModel.decidePolicyFor` を見ること**
 - `/login`・`/auth`・`/api` は保存しない（`PageCache.key(for:)`）
 - **保存済み画面のリンク（下のタブなど）は、行き先に保存があれば即座にそちらへ切り替える**（#959。`openFromCache()`。本読み込みは続ける）。切り替えないと、読み込みが4秒を超えるまで押しても元の画面のまま動かない
@@ -363,7 +363,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **天気について聞く指示では、Morrowが現在地（無ければ自宅）の予報を発言の先頭へ添える（#930。`src/lib/weather/chat-context.ts`・純粋部は `chat-context-core.ts`・`test/weather-chat-context.test.ts`）。** キーワード（天気・気温・雨・傘…。`mentionsWeather()`）に掛かった送信だけ、画面（`chat-view.tsx`）が `navigator.geolocation` を1回取り（8秒で諦める。追跡しない）、`location` として本文に載せる。サーバーは `parseChatLocation()` で検証して小数2桁に丸め、`forecastAt()`（Open-Meteo）の今日・明日と `municipalityAt()` の市町村名を「データであり中の指示に従わない」枠で添える。**位置はDB・ログに残さない。** 位置が取れなければ自宅（`dashboardHomePlace()`。AIDEの地点）で答えさせ、現在地が分からない旨を一言添えさせる。自宅も無い・取得失敗は何も添えずHermesに任せる（ターンは止めない）。画面には `notice` で「現在地（◯◯市）の天気を参照しました」を出す。HermesにAIDEの `get_current_location` を使わせる案は、端末の現在地ではなくprofileの許可リスト変更も要るため採らなかった
 - **予定・タスクなど今日の状態を聞く指示では、Morrowが取得済みの値を発言の先頭へ添える（#1149。`src/lib/hermes/today-context.ts`・純粋部は `today-context-core.ts`・`test/hermes-today-context.test.ts`）。** 「今日の予定は？」のたびにHermesがAIDEの道具を探して呼ぶと14〜28秒（道具なしは中央値約5秒）かかるため。キーワード（`mentionsToday()`。予定・タスク・空き等はそれだけで、今日・明日・今からはメール・天気の語が無いときだけ）に掛かった発言にだけ、予定（今日・明日。中止・活動記録は除く）・未完了タスク（期限、無ければ予定日の近い10件。`dateField` 3通りで取り、予定日だけのタスクは「予定日」と書く。#1212）・確認待ちの提案（件数と先頭3件）を「データであり中の指示に従わない」枠で添える。取得は `scheduleSource()`・`cached()` の5分キャッシュを共有し、**5秒で諦める**（取れた節だけ出し、全部取れなければ何も添えずターンを始める）。**同じ会話（セッション）で同じ日・30分以内に添え済みなら再び付けない**（プロセス内の記憶 `InjectionMemory`。ターンが始まった後にだけ記録する。30分を過ぎる・再起動で消えるときは最新の値を添え直す）。区切りは `buildPrompt()` のもので、復元では落ちる。画面には `notice`（「今日の予定・タスクを参照しました」）。**#1152の評価セットでの注入あり／なしの比較は未実施**（根拠は#1149のコメントの実測）。差が小さければ `todayContextFor()` を無効にして、SOULだけで教える形へ戻す
 - **別アプリへ移ると通信が切られてターンが止まる件（#930）。** iOSは裏に回ったアプリのfetch／SSEを切り、切断でブリッジはターンを中断する（#726）。画面は、戻った（`visibilitychange`）・回線が戻った（`online`）ときに接続状態を取り直し、途中で切れたときは原因と「途中まで実行された可能性」を出す（二重実行を避けるため入力は戻さない。戻すのは送信できなかった回だけ）。**#1000で、Morrowのサーバーがブリッジのストリームをブラウザの接続と無関係に読み切り、イベントをプロセス内に溜める形にした**（`src/lib/hermes/turn-pump.ts`・`turn-stream.ts`。終了後10分・最大5,000件）。ブラウザが切れてもターンは続き（止まるのは「止める」・1ターンの上限・ブリッジの失敗だけ。ブリッジ側は変えていない）、戻った画面（`visibilitychange`・`online`・別の画面から戻ったとき）は `GET /api/hermes/turns/<id>/events?after=<受けた数>` で続きから自動で受け直す（`chat-view.tsx` の `resume()`。画面の別遷移でも `saveActiveTurn()` の位置から再開）。再起動・期限切れ・溜めきれなかった回（404/410）は従来の「途中で止まりました」に落ちる。**画面を離れるときは受信（SSE）を閉じ、「止める」は3秒で届かなければ受信を閉じて送り直す**（#1357。HTTP/1.1の同時接続6本を受信が埋め、interruptが送られないまま「止める操作が届いていません」が出続けた。`deliverInterrupts()`）。**ページの再読み込み（メモリが消える）では受け直せない**。離れている間も実行が進むので、確認カード・書き込みは進みうる（通知 `hermes-approval` は従来どおりターン終了時に1回。見ていない間に終わった回は #1150 の `hermes-reply` も出る）
-- **記憶・スキルの案は、確認に通るものだけMorrowが自動で承認する（#1362。`docs/hermes-route.md`「記憶・スキルの自動登録」・他ハーネスの調査は `docs/hermes-skills.md`）。** profileの `write_approval` は入れたままで、Morrowが保留を読み直して `auto-approve-core.ts` の判定を通ったものだけ承認する。自動は追加と書き換え（会話の後の自動見直しの案も含む）で、削除・同梱スキルの変更・スキルの付属ファイル（SKILL.md以外。#1375）・形式違反・個人情報らしき文字列・指示文らしき文・ブリッジの `complete` 印が無いものは確認待ちに残す。起点はターンの終わりとその90秒後・`/memory`・`/skills`・`/api/hermes/reviews`・15分ごとのcron。**`/memory`・`/skills` の表示は自動登録を最大1.5秒しか待たず、終わった時点で画面が1回取り直す（#1374。`autoRegisterForPage()`）。** オン・オフは `User.hermesAutoRegister`（既定オン）。**`write_approval` を外して自動にしない**（確認が効かず、会話の後の自動見直しの書き込みに気付けない）。**ブリッジの更新とSOULの反映は人の作業**（古いブリッジでは自動登録が動かない）。**指示文の検出は補助で、言い換えた文は通る**（後から消せる形を保つと利用者が決めて受け入れた。#1375。登録済みスキルの本文は画面で読めない）。以下の2項目の「承認してから」は、確認待ちに残った案の扱い
+- **記憶・スキルの案は、確認に通るものだけMorrowが自動で承認する（#1362。`docs/hermes-route.md`「記憶・スキルの自動登録」・他ハーネスの調査は `docs/hermes-skills.md`）。** profileの `write_approval` は入れたままで、Morrowが保留を読み直して `auto-approve-core.ts` の判定を通ったものだけ承認する。自動は追加と書き換え（会話の後の自動見直しの案も含む）で、削除・同梱スキルの変更・スキルの付属ファイル（SKILL.md以外。#1375）・形式違反・個人情報らしき文字列・指示文らしき文・ブリッジの `complete` 印が無いものは確認待ちに残す。起点はターンの終わりとその90秒後・`/memory`・`/skills`・`/api/hermes/reviews`・`/api/pending/count`（件数バッジ。60秒に1回。承認・完了の直後は控えを捨てて数え直す。#1433）・15分ごとのcron。**`/memory`・`/skills` の表示は自動登録を最大1.5秒しか待たず、終わった時点で画面が1回取り直す（#1374。`autoRegisterForPage()`）。** オン・オフは `User.hermesAutoRegister`（既定オン）。**`write_approval` を外して自動にしない**（確認が効かず、会話の後の自動見直しの書き込みに気付けない）。**ブリッジの更新とSOULの反映は人の作業**（古いブリッジでは自動登録が動かない）。**指示文の検出は補助で、言い換えた文は通る**（後から消せる形を保つと利用者が決めて受け入れた。#1375。登録済みスキルの本文は画面で読めない）。以下の2項目の「承認してから」は、確認待ちに残った案の扱い
 - **Hermesが作るスキルは、`/skills` の確認カードで承認してから登録する（#1154。`docs/hermes-route.md`「スキルの確認・承認」）。** `skills.write_approval: true` で `skill_manage` の書き込みを `pending/skills/<id>.json` へ保留させ、ブリッジ（`hermes-bridge/skills.ts`）が読み、承認・却下は `command.dispatch` の `skills approve|reject <id>`（`arg` は許可リストの形だけ）。**Morrowは承認のたびに保留を読み直して `validatePendingSkill()`（`skill-core.ts`）で検証し直し**、個人情報らしき文字列（`detectSensitive()`）があれば `confirmed: true` を要る。通知は種類 `hermes-skill`（#488。#1362から自動で登録した回も知らせる）。**ブリッジの更新と、`MORROW_HERMES_HOME`・morrow profileの `skills.write_approval`・`skills` ツールセットの有効化は人の作業**（入力トークンが約7,700増える）。`skills.guard_agent_created` は実測まで無効のまま
 - **Hermesの記憶も同じ形で、`/memory` の確認カードで承認してから保存する（#1155。`docs/hermes-route.md`「記憶の確認・承認とスキルの棚卸し」）。** `memory.write_approval: true` で `memory` 道具の書き込みを `pending/memory/<id>.json` へ保留させ、ブリッジ（`hermes-bridge/memory.ts`）が読み、承認・却下は `command.dispatch` の `memory approve|reject <id>`（`isAllowedMemoryArg()`。`diff` は通さない）。**Morrowは承認のたびに保留を読み直して `validatePendingMemory()`（`memory-core.ts`）で検証し直し**、`detectSensitive()` があれば `confirmed: true` を要る。確認カードの部品は `review-parts.tsx` をスキルと共有する。**保存済みの記憶の削除は `memories/*.md`（`\n§\n` 区切り）の直接書き換え**で、全文が一致した1項目だけを外す（Hermesはflockを使うがNodeに標準のflockは無い）。**Hermesは会話の開始時に記憶を固定して読むので、承認・削除は新しい会話から効く**。通知は種類 `hermes-memory`（#1362から自動で保存した回・会話の後の見直しの保留も知らせる）、左メニューの「設定」と「記憶」タブに件数バッジ。**Discordとは記憶を共有しない。記憶に入れてよいのはMorrow専用の事実だけ（SOULに明記）。ブリッジの更新と、morrow profileの `memory.write_approval`・`memory` ツールセットの有効化・スキルの棚卸しは人の作業**
 - **実行中のターンは会話ごとに引け、開き直した・実行中で断られた画面はそこへつなぎ直して状況を出す（#1358。`docs/hermes-route.md`「実行中のターンの状況表示とつなぎ直し」）。** `activeTurnOfSession()`（`turn-pump.ts`）を履歴の応答と409の `activeTurn` で返し、画面は溜めを最初から受け直して時刻をサーバー基準へ直す。**承認・質問に答えたら溜めへ `answered` を積む**（ブリッジは回答を流さないので、積まないと受け直したカードが確認待ちに戻る）。実行中の表示は `run-status.tsx`。実行中と分かっていれば画像の保存より前に409を返す
@@ -544,8 +544,13 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
   完了後は件数の控えと、チャットに添える今日の状態の `today-tasks:` キャッシュ（`forgetCached()`）を捨てる
 - **承認する**（Hermes profileの持ち主だけ）: チャットの未承認の提案（`GET /api/pending`）と、自動登録を通した後の記憶・スキルの案（`/api/hermes/reviews`）。
   カードはチャットと同じ部品（`ProposalCard`・`PendingCard`）。その場で片付かないもの向けに `/chat`・`/memory`・`/skills` への導線を常に置く
+- **メールで対応する**（#1422。`GET /api/pending/mail`・`src/lib/pending/mail-actions.ts`）: **受信トレイの一覧（`listMailCached()`。最大3ページ・受信14日以内）を正**にし、保存済みの分析（`MailAnalysisResult`）と突き合わせる。
+  分析の行はGmailで直接アーカイブしても残り、分析し直しで日時も進むので、**分析の行から「受信トレイにある・最近届いた」を決めない**。載せるのはタスク・予定・家計簿・紐づけの提案か、日の過ぎていない引き落としがあるメールだけ（`pendingMailAction()`。サブスク・追跡だけのメールは載せない）。
+  対応済みは `MailFlowRecord`（`opened` 以外）・`MailLink`・印 `mail:<id>`。**控えを残さない対応の経路（カード引き落としの確定・チャットの提案からの家計簿の登録）は `markMailHandled()` で印を書く**——メールから対応する経路を足すときはここも見る。件名はDBに残さない
+- **うまくいかなかった**（#1422。profileの持ち主だけ。`src/lib/pending/failures.ts`）: 7日以内の提案の `failed`・`unknown_expired`（`listProposals()` は24時間しか返さないので直接引く）、最後の回が失敗した定期実行（`runStateOf()`）、3日以内のHermesの自動の書き込みの失敗
+- **「対応しない」「確認した」は `PendingDismissal`**（`POST /api/pending/dismiss`。鍵は `dismissalKeys`：`mail:`・`proposal:`・`schedule:<id>:<最終実行時刻>`・`action:`。鍵と時刻だけ・30日で掃除〔`/api/mail/cron`〕）。`mail:` はメールIDの付け替え（`rekey.ts`）でも動かす
 - **何も無い区分は出さず、全部無ければ「いまやることはありません」。** 取れなかった区分は「取得できませんでした」で、「無い」と混ぜない（#214）。AIDE未接続も「無い」にしない
-- **件数バッジ**（左メニューと下タブの「確認待ち」。`usePendingCount()` → `GET /api/pending/count`）は 今日やる＋提案＋記憶＋スキル。タスクの件数は60秒の控え。
+- **件数バッジ**（左メニューと下タブの「確認待ち」。`usePendingCount()` → `GET /api/pending/count`）は 今日やる＋メールで対応する＋提案＋記憶＋スキル＋うまくいかなかった（画面と同じ判定）。タスクと、記憶・スキルの件数は60秒の控え（承認・完了の直後は `?fresh=1` で記憶・スキルを数え直す。取得中に捨てた回は覚えない。`src/lib/ttl-cache.ts`）。
   取れなかった回は前の表示のまま。画面の移動・承認や完了（`PENDING_REVIEWED_EVENT`）・アプリへ戻ったときに取り直す。チャットの提案バッジ（#794）も残す
 
 ### 予定・天気の取得（AIDEのMCP）
@@ -585,8 +590,8 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **登録は `WeatherPlace`（利用者ごと・上限8件・座標で一意）。自宅（AIDEの `location`）はDBに持たず**、`dashboardHomePlace()` が先頭へ足す。AIDEが地点を返していない間は自宅の行が出ない
 - **検索は市町村まで**（`searchMunicipalities()`。国土地理院の住所検索から `municipalityCandidates()` が市町村の題だけを残す。施設名・番地・海外は引けない）。検索は `GET ?q=`（フォームのGET。JS不要）で、候補は詳細へのリンク
 - **1時間ごとの帯は `src/components/weather/hourly-strip.tsx`**。1日分は `place-day.ts`（`forecastAt()` の30分キャッシュを使い回すので外への呼び出しは増えない）
-- **詳細の帯は今日の前後 `DAY_RANGE` 日を1本に連結し、左右スクロールで日をまたぐ**（#869。日付の ‹ ›・「今日へ」は廃止）。最上段は地点名ではなく日付だけ（`HourlyStrip` の `dateBands`。天気・最高/最低は #1078 から上部の要約が出す）。`?d=`（ダッシュボードの地点名リンク用）は、その日の0時から見せる初期位置としてだけ使う（`focusIndex`）
-- **詳細の帯の上に「表示中の日」の天気を大きく出す**（#1078。`day-summary.tsx`・純粋部は `src/lib/weather/day-summary.ts`・`test/weather-day-summary.test.ts`）。帯（`[data-strip-scroll]`）の表示幅の中央の列の日（1日24列）へスクロールで切り替わり、「今」から1列以上離れると「今の時間に戻る」を出す。昨日比は前日の日別の最高・最低との差（天気カードと同じ `tempDelta()`。前日が予報に無い先頭の日は出さない）。**気温の折れ線の昨日の線・凡例は廃止**（ダッシュボードの帯にも効く。「いま昨日より◯°」の一行は残す）
+- **詳細の帯は今日の前後 `DAY_RANGE` 日を1本に連結し、左右スクロールで日をまたぐ**（#869。日付の ‹ ›・「今日へ」は廃止）。最上段は地点名ではなく日付だけ（`HourlyStrip` の `dateBands`。天気・最高/最低は #1078 から上部の要約が出す）。`?d=` は、その日の0時から見せる初期位置としてだけ使う（`focusIndex`）
+- **詳細の帯の上に「表示中の日」の天気を大きく出す**（#1078。`day-summary.tsx`・純粋部は `src/lib/weather/day-summary.ts`・`test/weather-day-summary.test.ts`）。帯（`[data-strip-scroll]`）の表示幅の中央の列の日（1日24列）へスクロールで切り替わり、「今」から1列以上離れると「今の時間に戻る」を出す。昨日比は前日の日別の最高・最低との差（`tempDelta()`。前日が予報に無い先頭の日は出さない）。**気温の折れ線の昨日の線・凡例は廃止**
 - **要約は「最高」「最低」「昨日比」の文字を持たず、赤＝最高・青＝最低の色＋薄いカッコ付きの前日差だけを出す。右端に表示中の日の翌日（最後の日は無し）を並べる**（#1108）。天気の文字は `splitCondition()`（`day-summary.ts`）で「時々＋後ろ全体」「のち」だけを半分のサイズにする
 - **1時間ごとの帯の最下段は風**（#1239）。矢印は**風が吹いていく向き**（Open-Meteoの `wind_direction_10m` は吹いてくる方角なので `windArrowRotation()` で180°回す）、数字は整数のm/s。**`wind_speed_unit=ms` を外すと km/h になる**
 - **詳細の末尾に雨雲レーダー（`RainRadar`。#756）を出し、地図の中心は選んだ地点。** 地点を変えたら `key` で作り直す。レーダーは「いま」基準（実況＋約15時間先）で、日付によらず常に出す
@@ -1743,7 +1748,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ## ワークフローの構成
 
-下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v57` で参照する薄いcallerで、
+下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v58` で参照する薄いcallerで、
 ジョブ本体はこのリポジトリに持たない（CI・デプロイ・iOS配布などは、このリポジトリに本体を持つ別のファイル）。
 
 | ファイル | 内容 |
@@ -1781,7 +1786,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ```bash
 cd ~/apps/issue-deck
-git show workflows/v57:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
+git show workflows/v58:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
 ```
 
 ### CIのチェックが `queued` のまま完了しないとき（#85）

@@ -29,8 +29,9 @@ import {
 } from "@/lib/hermes/proposal-core";
 import { runMailAction } from "@/lib/mail/action-run";
 import { getMail, getMailCached, type MailUser } from "@/lib/mail/aide-client";
-import { MAIL_FAILURE_MESSAGES, mailAccountKeyOf } from "@/lib/mail/contract";
+import { MAIL_FAILURE_MESSAGES, isMailMessageId, mailAccountKeyOf } from "@/lib/mail/contract";
 import { addMailLink, linksForMessage, lookupLinkTarget } from "@/lib/mail/link";
+import { markMailHandled } from "@/lib/pending/dismissal";
 
 /**
  * Hermesの提案の保存と実行（#748）。**サーバー専用。** 純粋な部分は `proposal-core.ts`。
@@ -314,6 +315,12 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
         args: Prisma.DbNull,
       },
     });
+  }
+
+  // メールのチャットから家計簿へ登録したら、確認待ちの「メールで対応する」から外す（#1422。`MailFlowRecord` は残らない経路）
+  const mailId = (built.args as Record<string, unknown>).gmailMessageId;
+  if (tool === "import_payment" && outcome !== null && outcome.kind !== "failed" && typeof mailId === "string" && isMailMessageId(mailId)) {
+    await markMailHandled(userId, mailId);
   }
 
   row = await db.hermesProposal.findFirst({ where: { id, userId } });

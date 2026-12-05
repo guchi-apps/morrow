@@ -88,3 +88,113 @@ export function pendingTotal(counts: (number | null)[]): number | null {
 export function completeTaskKey(taskId: string, version: string): string {
   return `morrow-complete:${taskId}:${version}`.replace(/[^!-~]/g, "").slice(0, 191);
 }
+
+// ---- メールで対応する（#1422） ----
+
+/** 載せる提案の種類。サブスク一覧を開く・発送状況の追跡だけのメールは載せない（画面が埋まるため）。 */
+export const PENDING_MAIL_KINDS = ["task", "event", "payment", "link"] as const;
+type PendingMailKind = (typeof PENDING_MAIL_KINDS)[number];
+
+const PENDING_MAIL_LABELS: Record<PendingMailKind, string> = {
+  task: "タスクにする",
+  event: "予定にする",
+  payment: "家計簿へ取り込む",
+  link: "予定・タスクに紐づける",
+};
+
+/** 受信からこの日数以内のメールだけを載せる。 */
+export const PENDING_MAIL_DAYS = 14;
+/** 受信トレイの一覧を最大何ページ引くか（1ページ25通）。 */
+export const PENDING_MAIL_PAGES = 3;
+/** 画面に出す最大件数（除外した後に掛ける）。 */
+export const PENDING_MAIL_MAX = 20;
+
+/** 分析から読む部分だけ（`MailAnalysis` の一部）。 */
+export type PendingAnalysis = {
+  suggest: { recommended: string | null; suggestions: { kind: string; fields: unknown }[] };
+  withdrawal: { amount: number; date: string | null } | null;
+};
+
+export type PendingMailAction = { labels: string[] };
+
+/** 画面へ返す1通。件名・差出人は応答にだけ載せ、Morrowには残さない（#732）。 */
+export type PendingMail = { id: string; subject: string; from: string; receivedAt: number | null; labels: string[]; key: string };
+
+export type PendingMailView =
+  | { status: "ok"; mails: PendingMail[]; partial: boolean }
+  | { status: "failed" };
+
+function fieldOf(fields: unknown, key: string): string | null {
+  const value = fields && typeof fields === "object" ? (fields as Record<string, unknown>)[key] : null;
+  return typeof value === "string" ? value : null;
+}
+
+function isPendingKind(kind: string): kind is PendingMailKind {
+  return (PENDING_MAIL_KINDS as readonly string[]).includes(kind);
+}
+
+/**
+ * このメールで利用者が動く必要のある処理の名前（おすすめを先頭に）。無ければ null。
+ * 予定の日・引き落とし日が過ぎたものは数えない（タスクは期限を過ぎても残す——まだやっていないため）。
+ */
+export function pendingMailAction(analysis: PendingAnalysis, today: string): PendingMailAction | null {
+  const kinds: PendingMailKind[] = [];
+  for (const suggestion of analysis.suggest.suggestions) {
+    if (!isPendingKind(suggestion.kind) || kinds.includes(suggestion.kind)) continue;
+    if (suggestion.kind === "event") {
+      const date = fieldOf(suggestion.fields, "date");
+      if (date !== null && date < today) continue;
+    }
+    kinds.push(suggestion.kind);
+  }
+  const recommended = analysis.suggest.recommended;
+  kinds.sort((a, b) => Number(b === recommended) - Number(a === recommended));
+  const labels = kinds.map((kind) => PENDING_MAIL_LABELS[kind]);
+  const withdrawal = analysis.withdrawal;
+  if (withdrawal && (withdrawal.date === null || withdrawal.date >= today)) {
+    labels.unshift(withdrawal.date ? `引き落とし ${Number(withdrawal.date.slice(5, 7))}/${Number(withdrawal.date.slice(8, 10))}` : "引き落とし前の確認");
+  }
+  return labels.length > 0 ? { labels } : null;
+}
+
+// ---- 印の鍵（#1422） ----
+
+export const DISMISSAL_RETENTION_DAYS = 30;
+
+export const dismissalKeys = {
+  mail: (messageId: string) => `mail:${messageId}`,
+  proposal: (id: string) => `proposal:${id}`,
+  /** 最後の実行の時刻を含める。「確認した」の後の次の失敗は別の印になる。 */
+  schedule: (id: string, lastRunAt: Date) => `schedule:${id}:${lastRunAt.getTime()}`,
+  action: (id: string) => `action:${id}`,
+};
+
+const KEY_PATTERN = /^(mail|proposal|schedule|action):[!-~]{1,395}$/;
+
+/** 画面から送られた鍵の形。種類の外・制御文字・長すぎる値は受け付けない。 */
+export function isDismissalKey(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 400 && KEY_PATTERN.test(value);
+}
+
+// ---- うまくいかなかった（#1422） ----
+
+/** 提案・定期実行の失敗を出す期間。 */
+export const FAILURE_DAYS = 7;
+/** Hermesの自動の書き込みの失敗を出す期間（チャットで知らされている分、短く）。 */
+export const AUTO_ACTION_FAILURE_DAYS = 3;
+
+export type PendingFailure = {
+  key: string;
+  title: string;
+  note: string;
+  at: string;
+  href: string;
+  linkLabel: string;
+};
+
+/** 提案の結果を「うまくいかなかった」として読む。対象外は null。 */
+export function proposalFailureNote(status: string, outcome: string | null): string | null {
+  if (status === "failed") return "失敗しました";
+  if (status === "expired" && outcome === "unknown_expired") return "結果が分からないまま期限が切れました";
+  return null;
+}
