@@ -12,7 +12,6 @@ import {
   findTaskTarget,
   mergeTaskCandidates,
   nextTaskCursor,
-  linkKey,
   parseLinkKind,
   parseLinkSource,
   type LinkCandidate,
@@ -147,7 +146,8 @@ export async function scheduleCandidates(userId: string, date?: string): Promise
   try {
     const json = await callToolJson(server, "list_events", date ? { date, days: 1 } : { ...CANDIDATE_WINDOW });
     if (json.configured === false || json.complete === false) return null;
-    return [...parseTravelCandidates(json), ...parseEventCandidates(json)];
+    // 手で選ぶ画面の件数の上限は掛けない（日付順で切ると先の日が落ちる。#1429）。載せる件数はプロンプト側で絞る
+    return [...parseTravelCandidates(json, Infinity), ...parseEventCandidates(json, Infinity)];
   } catch (error) {
     console.error("[aide-bot] 紐づけ候補（予定・移動）の取得に失敗した", error instanceof Error ? error.message : error);
     return null;
@@ -202,7 +202,10 @@ export async function taskCandidates(userId: string): Promise<CandidateResult> {
   return open.ok ? { ok: true, items: mergeTaskCandidates(open.responses) } : open;
 }
 
-export type LookupResult = { ok: true; target: LinkTarget; time: string | null } | { ok: false; message: string };
+/** `not_found` は紐づけ先が消えた・変わった回だけ（分析し直すと直る）。取得の失敗・未接続は分ける。 */
+export type LookupResult =
+  | { ok: true; target: LinkTarget; time: string | null }
+  | { ok: false; kind: "not_found" | "unconfigured" | "failed"; message: string };
 
 const NOT_FOUND = "紐づけ先が見つかりませんでした（削除・変更された可能性があります）。";
 
@@ -216,27 +219,27 @@ export async function lookupLinkTarget(
 ): Promise<LookupResult> {
   if (query.kind === "task") {
     const open = await openTaskResponsesFor(userId);
-    if (!open.ok) return { ok: false, message: open.message };
+    if (!open.ok) return open;
     // 画面の候補（日付順の60件）ではなく、取れた全件から探す
     const hit = findTaskTarget(open.responses, query.targetId);
-    if (!hit) return { ok: false, message: NOT_FOUND };
+    if (!hit) return { ok: false, kind: "not_found", message: NOT_FOUND };
     const { time, ...target } = hit;
     return { ok: true, target, time };
   }
-  if (!query.date) return { ok: false, message: "紐づけ先の日付が分かりませんでした。" };
+  if (!query.date) return { ok: false, kind: "not_found", message: "紐づけ先の日付が分かりませんでした。" };
   const server = await connectedServerFor(userId, "aide");
-  if (!server) return { ok: false, message: "AIDEが接続されていません。設定の接続から繋いでください。" };
+  if (!server) return { ok: false, kind: "unconfigured", message: "AIDEが接続されていません。設定の接続から繋いでください。" };
   try {
     const json = await callToolJson(server, "list_events", { date: query.date, days: 1 });
     const found = findScheduleTarget(json, { kind: query.kind, targetId: query.targetId, calendarId: query.calendarId, date: query.date });
     if (found.ok) return found;
     // 取れなかった回を「無い」と混ぜない
-    if (json.configured === false || json.complete === false) return { ok: false, message: "予定を取得できませんでした。時間をおいて試してください。" };
-    if (found.reason === "no_travel_id") return { ok: false, message: "移動のidがまだ返らないため紐づけできません（AIDEの更新が必要です）。" };
-    if (found.reason === "ambiguous") return { ok: false, message: "同じ予定が複数のカレンダーにあるため、決められませんでした。カレンダーを指定して頼み直してください。" };
-    return { ok: false, message: NOT_FOUND };
+    if (json.configured === false || json.complete === false) return { ok: false, kind: "failed", message: "予定を取得できませんでした。時間をおいて試してください。" };
+    if (found.reason === "no_travel_id") return { ok: false, kind: "failed", message: "移動のidがまだ返らないため紐づけできません（AIDEの更新が必要です）。" };
+    if (found.reason === "ambiguous") return { ok: false, kind: "failed", message: "同じ予定が複数のカレンダーにあるため、決められませんでした。カレンダーを指定して頼み直してください。" };
+    return { ok: false, kind: "not_found", message: NOT_FOUND };
   } catch (error) {
     console.error("[aide-bot] 紐づけ先の取得に失敗した", error instanceof Error ? error.message : error);
-    return { ok: false, message: failureMessage(error, "予定を取得できませんでした。時間をおいて試してください。") };
+    return { ok: false, kind: "failed", message: failureMessage(error, "予定を取得できませんでした。時間をおいて試してください。") };
   }
 }

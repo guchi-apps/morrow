@@ -54,19 +54,32 @@ export type MailLinkRef = { kind: LinkKind; targetId: string; title: string; dat
 
 const normalizeTitle = (value: string) => value.normalize("NFKC").replace(/\s+/g, " ").trim();
 
-/**
- * 「予定にする」の行に当たる、このメールに紐づけ済みの予定・移動（#1411。手で紐づけた場合を含む）。AIを使わず開始日で突き合わせるので、
- * 保存済みの分析にも効く。同じ日の「予定にする」が複数あるときは、題名が一致するものだけ。当たらなければnull。
- */
-export function linkedScheduleFor(card: Suggestion, cards: readonly Suggestion[], links: readonly MailLinkRef[]): MailLinkRef | null {
-  if (card.kind !== "event" || !card.fields.date) return null;
+/** 「予定にする」の行と開始日が同じ、このメールに紐づけ済みの予定・移動（手で紐づけた場合を含む）。 */
+function sameDayLinks(card: Suggestion, links: readonly MailLinkRef[]): MailLinkRef[] {
+  if (card.kind !== "event" || !card.fields.date) return [];
   const date = card.fields.date;
-  const sameDay = links.filter((link) => link.kind !== "task" && link.dateText === date);
-  if (sameDay.length === 0) return null;
+  return links.filter((link) => link.kind !== "task" && link.dateText === date);
+}
+
+/**
+ * 「予定にする」の行を登録済みとみなす紐づけ（#1411・#1429）。開始日と題名がどちらも一致するものだけ。
+ * AIを使わないので保存済みの分析にも効く。当たらなければnull。
+ */
+export function linkedScheduleFor(card: Suggestion, links: readonly MailLinkRef[]): MailLinkRef | null {
+  if (card.kind !== "event") return null;
   const title = normalizeTitle(card.fields.title);
-  const byTitle = sameDay.find((link) => normalizeTitle(link.title) === title);
-  if (byTitle) return byTitle;
-  return cards.filter((c) => c.kind === "event" && c.fields.date === date).length > 1 ? null : sameDay[0]!;
+  return sameDayLinks(card, links).find((link) => normalizeTitle(link.title) === title) ?? null;
+}
+
+/**
+ * 日付だけが合う紐づけ（#1429）。同じ用件かは決められない（移動と予定は題名が合わないことが多い）ので、登録済みにはせず
+ * 注記して、まとめて登録の初期チェックだけ外す。同じ日の「予定にする」が複数あるときはどれのことか決められないので出さない。
+ */
+export function sameDayLinkFor(card: Suggestion, cards: readonly Suggestion[], links: readonly MailLinkRef[]): MailLinkRef | null {
+  if (card.kind !== "event" || linkedScheduleFor(card, links)) return null;
+  const hit = sameDayLinks(card, links)[0];
+  if (!hit) return null;
+  return cards.filter((c) => c.kind === "event" && c.fields.date === card.fields.date).length > 1 ? null : hit;
 }
 
 export type BulkItemResult = { kind: SuggestKind; ok: boolean };

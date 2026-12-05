@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { bulkResultText, groupHeading, isBulkKind, isRegisteredByRecord, linkedScheduleFor, recommendedIndex } from "@/lib/mail/flow-group";
+import { bulkResultText, groupHeading, isBulkKind, isRegisteredByRecord, linkedScheduleFor, recommendedIndex, sameDayLinkFor } from "@/lib/mail/flow-group";
 import { registeredKeyOf, summarizeSuggestion } from "@/lib/mail/flow-summary";
 import { normalizeSuggestion, type Suggestion } from "@/lib/mail/suggest-core";
 
@@ -53,19 +53,26 @@ describe("紐づけ済みの予定・移動と「予定にする」（#1411）",
   const event = (title: string, date: string | null) => normalizeSuggestion("event", { title, date })!;
   const travel = { kind: "travel" as const, targetId: "tr1", title: "高槻駅 → 東京駅", dateText: "2026-12-15" };
 
-  it("同じ日の紐づけ済みに当てる（タスクと別の日は当てない）", () => {
-    const card = event("新幹線 京都→東京", "2026-12-15");
-    assert.equal(linkedScheduleFor(card, [card], [travel]), travel);
-    assert.equal(linkedScheduleFor(card, [card], [{ ...travel, kind: "task" }]), null);
-    assert.equal(linkedScheduleFor(event("x", "2026-12-16"), [card], [travel]), null);
-    assert.equal(linkedScheduleFor(event("x", null), [card], [travel]), null);
+  it("日付と題名が合えば登録済み（タスクと別の日は当てない）", () => {
+    const card = event("高槻駅 → 東京駅", "2026-12-15");
+    assert.equal(linkedScheduleFor(card, [travel]), travel);
+    assert.equal(linkedScheduleFor(card, [{ ...travel, kind: "task" }]), null);
+    assert.equal(linkedScheduleFor(event("高槻駅 → 東京駅", "2026-12-16"), [travel]), null);
   });
 
-  it("同じ日の「予定にする」が複数なら題名が一致するものだけ", () => {
+  it("日付しか合わなければ登録済みにせず、同じ日の紐づけとして注記する（#1429）", () => {
+    const card = event("懇親会", "2026-12-15");
+    assert.equal(linkedScheduleFor(card, [travel]), null);
+    assert.equal(sameDayLinkFor(card, [card], [travel]), travel);
+    assert.equal(sameDayLinkFor(event("x", null), [card], [travel]), null);
+  });
+
+  it("同じ日の「予定にする」が複数なら題名が一致するものだけ当てる", () => {
     const a = event("開場", "2026-12-15");
     const b = event("懇親会", "2026-12-15");
     const link = { ...travel, kind: "event" as const, title: "懇親会" };
-    assert.equal(linkedScheduleFor(a, [a, b], [link]), null);
-    assert.equal(linkedScheduleFor(b, [a, b], [link]), link);
+    assert.equal(linkedScheduleFor(a, [link]), null);
+    assert.equal(sameDayLinkFor(a, [a, b], [link]), null);
+    assert.equal(linkedScheduleFor(b, [link]), link);
   });
 });

@@ -55,6 +55,8 @@ type Props = {
   calendars?: CalendarChoice[] | null;
   /** 「予定にする」に当たる紐づけ済みの予定・移動（#1411）。あるときは作成の入力を出さない。 */
   linked?: MailLinkRef | null;
+  /** 日付だけが合う紐づけ（#1429）。登録はそのままでき、注記だけ出す。 */
+  sameDay?: MailLinkRef | null;
   running: boolean;
   onEdit: (kind: SuggestKind, key: string, value: string) => void;
   onRun: (card: Suggestion) => void;
@@ -157,7 +159,7 @@ function OptionalDateTime({ label, dateKey, timeKey, fields, onEdit }: { label: 
   );
 }
 
-export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, onAppendTracking, onCreateTrackingTask, recommended, outcome, match, onChangeLink, calendars, linked = null, running, onEdit, onRun, onOpenSubscription, onClose }: Props) {
+export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, onAppendTracking, onCreateTrackingTask, recommended, outcome, match, onChangeLink, calendars, linked = null, sameDay = null, running, onEdit, onRun, onOpenSubscription, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -167,7 +169,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
     if (!card && dialog.open) dialog.close();
   }, [card]);
 
-  /** 紐づけ済みでも、別の予定として登録する（日付だけの突き合わせが外れたときの逃げ道。閉じたら戻す） */
+  /** 紐づけ済みでも、別の予定として登録する（突き合わせが外れたときの逃げ道。閉じたら戻す） */
   const [createAnyway, setCreateAnyway] = useState(false);
   const alreadyLinked = card?.kind === "event" && !createAnyway ? linked : null;
 
@@ -351,6 +353,13 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
               </>
             )}
           </div>
+
+          {!linked && sameDay && (
+            <p className="rounded-[10px] border border-dashed border-border bg-background px-3 py-2.5 text-xs text-muted">
+              このメールは同じ日の{LINK_KIND_META[sameDay.kind].label}に紐づけ済みです。同じ用件なら登録は要りません。
+              <b className="mt-0.5 block break-words text-foreground">{linkTargetLabel(sameDay)}</b>
+            </p>
+          )}
 
           {alreadyLinked ? (
             <>

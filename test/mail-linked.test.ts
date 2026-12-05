@@ -17,6 +17,10 @@ describe("parseLinkedQuery", () => {
     assert.equal(params("owner=a%40example.com&kind=event&targetId="), null);
     assert.equal(params("owner=a%40example.com&kind=event&targetId=a%20b"), null);
   });
+  it("保存できる長さを超えるidも400にせず読む（呼び出し側が空で返す。#1429）", () => {
+    assert.equal(params(`owner=a%40example.com&kind=event&targetId=${"e".repeat(200)}`)?.targetId.length, 200);
+    assert.equal(params(`owner=a%40example.com&kind=event&targetId=${"e".repeat(1025)}`), null);
+  });
 });
 
 describe("collectLinkedMails", () => {

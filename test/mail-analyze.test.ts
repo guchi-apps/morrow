@@ -144,11 +144,17 @@ describe("紐づけの提案（#1029）", () => {
 describe("予定・移動への紐づけと「予定にする」の重なり（#1411）", () => {
   const travel = { kind: "travel" as const, targetId: "tr1", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" };
   const link = { kind: "link", fields: { kind: "travel", targetId: "tr1", calendarId: null, title: "x" } };
-  const event = (title: string, date: string) => ({ kind: "event", fields: { title, date } });
+  const event = (title: string, date: string, startTime: string | null = null) => ({ kind: "event", fields: { title, date, startTime } });
   const run = (suggestions: unknown[]) => JSON.parse(sanitizeLinkSuggestions(JSON.stringify({ recommended: "event", suggestions }), [travel]));
 
-  it("同じ日の「予定にする」が1件なら落として紐づけをおすすめにする", () => {
-    const result = run([event("新幹線", "2026-12-15"), link]);
+  it("日付しか合わない「予定にする」は別の用件かもしれないので残す（#1429）", () => {
+    assert.equal(run([event("懇親会", "2026-12-15", "18:00"), link]).suggestions.length, 2);
+    assert.equal(run([event("健診", "2026-12-15"), link]).suggestions.length, 2);
+    assert.deepEqual(run([event("高槻駅 → 東京駅", "2026-12-15"), link]).suggestions.map((s: { kind: string }) => s.kind), ["link"]);
+  });
+
+  it("同じ日で開始時刻も近い「予定にする」が1件なら落として紐づけをおすすめにする", () => {
+    const result = run([event("新幹線", "2026-12-15", "06:12"), link]);
     assert.deepEqual(result.suggestions.map((s: { kind: string }) => s.kind), ["link"]);
     assert.equal(result.recommended, "link");
   });

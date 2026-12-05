@@ -117,7 +117,11 @@ async function applyLink(user: MailUser, messageId: string, target: LinkTarget, 
   }
   // 予定・移動は紐づけ先の日を引き直す（#1411。前後1週間より先の予定や移動もある）
   const found = await lookupLinkTarget(userId, { kind: target.kind, targetId: target.targetId, calendarId: target.calendarId, date: target.dateText });
-  if (!found.ok) return { ok: false, kind: "failed", message: `${found.message}分析し直してください。` };
+  if (!found.ok) {
+    // 分析し直して直るのは紐づけ先が消えた・変わった回だけ。取得の失敗・未接続には付けない
+    if (found.kind === "not_found") return { ok: false, kind: "failed", message: `${found.message}分析し直してください。` };
+    return { ok: false, kind: found.kind, message: found.message };
+  }
   const saved = await addMailLink(user, messageId, found.target, "manual", rfcMessageId);
   if (!saved) return { ok: false, kind: "failed", message: "紐づけを保存できませんでした。時間をおいて試してください。" };
   return { ok: true, outcome: { status: "done", message: `${LINK_KIND_META[target.kind].label}に紐づけました。` }, labeled: false };
