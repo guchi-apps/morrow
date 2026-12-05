@@ -1,11 +1,12 @@
-import { Check, MapPin, Search } from "lucide-react";
+import { Check, MapPin } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { RainRadar } from "@/components/dashboard/rain-radar";
-import { AreaPickerButton } from "@/components/weather/area-picker-dialog";
 import { AutoLocate } from "@/components/weather/auto-locate";
 import { PlaceActions } from "@/components/weather/place-actions";
+import { PlacesAccordion } from "@/components/weather/places-accordion";
+import { WeatherHeader } from "@/components/weather/weather-header";
 import { DaySummaryPanel } from "@/components/weather/day-summary";
 import { HourlyStrip, WeatherIcon } from "@/components/weather/hourly-strip";
 import { getCurrentUser } from "@/lib/auth-user";
@@ -103,6 +104,21 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
   const registeredPlace = selected && !isHome && !isHere ? findRegisteredPlace(selected, stored) : null;
   const registered = registeredPlace !== null;
 
+  // 狭い画面で閉じたアコーディオンに出す選択中の地点（#1418）
+  const selectedEntry = selected ? entries.find((entry) => (entry.here ? isHere : entry.home ? !isHere && sameSpot(selected, entry.place) : registeredPlace?.id === entry.id)) : undefined;
+  const currentPlace = selectedEntry?.place ?? selected;
+  const currentDaily = currentPlace ? (forecasts.get(keyOf(currentPlace))?.daily.find((day) => day.date === date) ?? null) : null;
+  const currentLabel = currentPlace ? (
+    <>
+      <WeatherIcon code={currentDaily?.code ?? null} className="size-3.5 shrink-0 font-normal text-topic" />
+      {(isHere || selectedEntry?.here) && <HerePin className="shrink-0" />}
+      {!(isHere && currentPlace.name === HERE_NAME) && <span className="truncate">{currentPlace.name}</span>}
+      {currentDaily && <span className="shrink-0 text-xs font-normal tabular-nums text-muted">{`${temp(currentDaily.max)} / ${temp(currentDaily.min)}`}</span>}
+    </>
+  ) : (
+    <span className="font-normal text-muted">{entries.length === 0 ? "まだありません" : "未選択"}</span>
+  );
+
   // 今日の前後 DAY_RANGE 日を1本の帯に連結する（#869。日付をまたいで左右スクロールで続けて見られる）
   const days = Array.from({ length: DAY_RANGE * 2 + 1 }, (_, i) => addDays(today, i - DAY_RANGE));
   let detail: { cells: PlaceDay["cells"]; byDate: Map<string, PlaceDay> } | null = null;
@@ -132,32 +148,8 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
   return (
     <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface">
       <div className="mx-auto flex w-full max-w-[1000px] flex-col">
-        <div className="flex items-baseline justify-between gap-3 px-4 pt-4 md:px-7">
-          <h2 className="text-base font-bold tracking-tight">天気</h2>
-          <span className="text-[0.6875rem] text-muted">{jstTimeLabel(now)} 時点・地点は{MAX_WEATHER_PLACES}件まで登録できます</span>
-        </div>
-
-        <form action="/weather" method="get" role="search" className="flat-sec flex items-center gap-2">
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[9px] border border-border bg-surface px-2.5">
-            <Search className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-            <input
-              type="search"
-              name="q"
-              defaultValue={q}
-              maxLength={40}
-              placeholder="市町村名で地点を探す"
-              aria-label="地名で検索"
-              className="min-w-0 flex-1 bg-transparent py-2 text-[0.8125rem] outline-none placeholder:text-muted"
-            />
-          </span>
-          <button
-            type="submit"
-            className="rounded-[9px] bg-foreground px-3.5 py-2 text-xs font-bold text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            検索
-          </button>
-          <AreaPickerButton />
-        </form>
+        {/* 取得時刻と🔍（検索・エリアから選ぶ）はヘッダーへ出す（#1418） */}
+        <WeatherHeader time={jstTimeLabel(now)} q={q} />
 
         {search && (
           <section aria-label="検索結果" className="flat-sec flex flex-col gap-1">
@@ -187,10 +179,16 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
         )}
 
         <div className="grid lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-          <section aria-label="登録した地点" className="flat-sec flex min-w-0 flex-col gap-1 lg:border-r lg:!px-4">
-            <h3 className="px-1 pb-1 text-xs font-bold tracking-[0.06em] text-muted">登録した地点</h3>
+          <PlacesAccordion
+            // 選択中の地点が変わったら閉じた状態で作り直す（クエリだけの遷移では開閉の状態が残るため。#1418）
+            key={selected ? `${isHere ? "here:" : ""}${keyOf(selected)}` : "none"}
+            current={currentLabel}
+            registeredCount={stored.length}
+            max={MAX_WEATHER_PLACES}
+            defaultOpen={entries.length === 0 || (!selected && !shouldAutoLocate(query))}
+          >
             {entries.length === 0 && (
-              <p className="px-1 text-[0.8125rem] text-muted">まだありません。上の検索から市町村を探して、登録してください。</p>
+              <p className="px-1 text-[0.8125rem] text-muted">まだありません。右上の🔍から市町村を探して、登録してください。</p>
             )}
             <ul className="flex flex-col">
               {entries.map(({ place, home: isHomeEntry, id, here: isHereEntry }) => {
@@ -229,14 +227,14 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
             {!home && (
               <p className="px-1 pt-1 text-[0.6875rem] text-muted">自宅の地点はAIDEから届くと、ここの先頭に出ます。</p>
             )}
-          </section>
+          </PlacesAccordion>
 
           <section aria-label="1日の天気" className="flat-sec flex min-w-0 flex-col gap-2.5 max-lg:border-t-8 max-lg:border-t-background">
             {!selected ? (
               shouldAutoLocate(query) ? (
                 <AutoLocate date={offset === 0 ? undefined : date} />
               ) : (
-                <p className="text-[0.8125rem] text-muted">左の地点を選ぶと、その場所の0〜23時の天気が出ます。ダッシュボードの「時間と場所ごと」の地点名からも開けます。</p>
+                <p className="text-[0.8125rem] text-muted">「登録した地点」から地点を選ぶと、その場所の0〜23時の天気が出ます。右上の🔍から市町村を探すことも、ダッシュボードの「時間と場所ごと」の地点名から開くこともできます。</p>
               )
             ) : (
               <>
