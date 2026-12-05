@@ -16,6 +16,7 @@ import {
   issueLinkOf,
   readHermesOutcome,
   RETRY_SAFE,
+  withSessionMail,
 } from "@/lib/hermes/proposal-core";
 
 /** Hermesの提案（#748）のうち、DB・ネットワークに触れない部分。 */
@@ -296,5 +297,42 @@ describe("Issueの作成（#1281）", () => {
     ]) {
       assert.equal(issueLinkOf(bad), null, String(bad));
     }
+  });
+});
+
+describe("link_mail（#1388）", () => {
+  const args = { messageId: "m-1", kind: "travel", targetId: "tr1", date: "2026-12-15" };
+  const parse = (value: unknown) => parseProposalEvent("morrow_propose_action", { tool: "link_mail", args: value });
+  const row = (stored: unknown, status = "pending") => ({ id: "p1", tool: "link_mail", status, expiresAt: new Date(0), outcome: null, targetId: "m-1", args: stored });
+
+  it("予定・移動は日付が要り、タスクは要らない", () => {
+    assert.deepEqual(parse(args)?.missing, []);
+    assert.deepEqual(parse({ ...args, date: undefined })?.missing, ["date"]);
+    assert.deepEqual(parse({ ...args, kind: "task", date: undefined })?.missing, []);
+    assert.deepEqual(parse({ ...args, kind: "mail" })?.missing, ["kind"]);
+  });
+
+  it("読めないメールid・複数のメールは断る", () => {
+    assert.deepEqual(parse({ ...args, messageId: "a b" })?.missing, ["messageId"]);
+    assert.deepEqual(parse({ ...args, messageId: ["m-1", "m-2"] })?.missing, ["messageId"]);
+  });
+
+  it("メールの会話では、書かれていないメールidを会話のメールで埋める", () => {
+    const filled = withSessionMail(parse({ ...args, messageId: undefined })!, "m-9");
+    assert.equal(filled.args.values.messageId, "m-9");
+    assert.deepEqual(filled.missing, []);
+  });
+
+  it("紐づけ先を確かめられないうちは押せない", () => {
+    const proposal = parse(args)!;
+    assert.equal(proposalView(row(proposal.args))?.canExecute, false);
+    const view = proposalView(row({ ...proposal.args, linkTarget: { kind: "travel", title: "高槻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" } }));
+    assert.equal(view?.canExecute, true);
+    assert.deepEqual(view?.mails?.map((m) => m.id), ["m-1"]);
+    assert.ok(view?.fields.length === 0);
+  });
+
+  it("実行後はメールへのリンクを出す", () => {
+    assert.equal(proposalView(row(null, "done"))?.link?.url, "/mail/m-1?back=/chat");
   });
 });

@@ -40,13 +40,15 @@ type Props = {
   listQuery: { view: string; acct: string | null; q: string };
   /** AI検索（#998）の行ごとの印。関連度のバッジと、理由・見つかった条件の1行。 */
   annotations?: Record<string, MailRowAnnotation>;
+  /** 取得を待つ間の直前の一覧（#1389）。取り直し・スワイプの操作はしない。 */
+  preview?: boolean;
 };
 
 export type MailRowAnnotation = { badge?: { label: string; strong: boolean }; note?: string };
 
 
 /** 一覧の行（#683）。整理の操作は右→左スワイプのアーカイブだけ（複数選択とまとめての操作は#1319で廃止）。 */
-export function MailRows({ messages: listed, inTrash, nowMs, back, inboxView, initialNextToken, listQuery, annotations }: Props) {
+export function MailRows({ messages: listed, inTrash, nowMs, back, inboxView, initialNextToken, listQuery, annotations, preview = false }: Props) {
   // アーカイブに成功したメールは、取り直した一覧が古くても受信トレイへ戻さない（#795）。保存はブラウザなので描画後に読む
   const [archived, setArchived] = useState<ArchivedMap>({});
   useEffect(() => {
@@ -63,7 +65,7 @@ export function MailRows({ messages: listed, inTrash, nowMs, back, inboxView, in
   // 要約待ちの行があるあいだ、一覧を数回だけ取り直す（#851）
   const router = useRouter();
   const [polls, setPolls] = useState(0);
-  const waiting = inboxView && polls < SUMMARY_POLL_MAX && (base.some((m) => m.summary === null) || extra.some((m) => m.summary === null));
+  const waiting = !preview && inboxView && polls < SUMMARY_POLL_MAX && (base.some((m) => m.summary === null) || extra.some((m) => m.summary === null));
   useEffect(() => {
     if (!waiting) return;
     const timer = window.setTimeout(() => {
@@ -104,7 +106,7 @@ export function MailRows({ messages: listed, inTrash, nowMs, back, inboxView, in
           return (
             <SwipeArchiveRow
               key={message.id}
-              enabled={!inTrash && message.labelIds.includes("INBOX")}
+              enabled={!preview && !inTrash && message.labelIds.includes("INBOX")}
               onArchive={async () => {
                 const ok = await archiveRow(message.id, message.unread);
                 // 足した続きの行は `router.refresh()` では取り直されないので、失敗・期限切れの回はここで取り直す（#1382）

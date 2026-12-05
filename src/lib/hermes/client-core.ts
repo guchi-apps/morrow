@@ -230,6 +230,14 @@ export function createHermesClient(config: HermesClientConfig) {
     }
   }
 
+  async function fetchPendingSkills(diff: string, signal?: AbortSignal): Promise<PendingSkill[]> {
+    const response = await request(`/skills/pending?diff=${diff}`, { method: "GET", signal });
+    if (!response.ok) throw await failureOf(response);
+    const parsed = parsePendingSkillsBody(await response.json().catch(() => null));
+    if (!parsed) throw new HermesError("bad_response", "ブリッジのスキル一覧の形が不正");
+    return parsed.pending;
+  }
+
   return {
     async health(signal?: AbortSignal): Promise<HealthBody> {
       // AIDEの状態を確かめる回は、ブリッジが実際にAIDEへ繋いでから答える（#1240。実測0.6秒・上限はブリッジ側で15秒）
@@ -339,14 +347,19 @@ export function createHermesClient(config: HermesClientConfig) {
 
     /**
      * 承認待ちのスキル（#1154）。古い順。ブリッジが期限切れ（7日）を消してから返す。
-     * `withDiff: false` は差分を取らせない（保留ごとにHermesのセッションを作らせない。自動登録〔#1362〕用。古いブリッジは無視して差分を付ける）。
+     * 差分は取らせない（保留ごとにHermesのセッションを作らせない。#1362・#1368。古いブリッジは無視して差分を付ける）。
      */
-    async pendingSkills(signal?: AbortSignal, options: { withDiff?: boolean } = {}): Promise<PendingSkill[]> {
-      const response = await request(options.withDiff === false ? "/skills/pending?diff=0" : "/skills/pending", { method: "GET", signal });
-      if (!response.ok) throw await failureOf(response);
-      const parsed = parsePendingSkillsBody(await response.json().catch(() => null));
-      if (!parsed) throw new HermesError("bad_response", "ブリッジのスキル一覧の形が不正");
-      return parsed.pending;
+    async pendingSkills(signal?: AbortSignal): Promise<PendingSkill[]> {
+      return fetchPendingSkills("0", signal);
+    },
+
+    /**
+     * 承認待ち1件を差分つきで読む（#1368。カードで差分を開いたときだけ）。保留が無ければ null。
+     * 古いブリッジは全件の差分を取るが、応答の形は同じ。
+     */
+    async pendingSkill(id: string, signal?: AbortSignal): Promise<PendingSkill | null> {
+      if (!PENDING_ID_PATTERN.test(id)) throw new HermesError("bad_request", "保留のidの形が正しくない");
+      return (await fetchPendingSkills(id, signal)).find((skill) => skill.id === id) ?? null;
     },
 
     /** 承認（Hermesが保留を実際のスキルとして書く）。`skill_not_found`＝保留が無い、`skill_rejected`＝適用されなかった。 */

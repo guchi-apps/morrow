@@ -1,3 +1,4 @@
+import type { LinkKind } from "@/lib/mail/link-core";
 import { ASSET_MANAGER_ORIGIN } from "@/lib/mail/payment-receipt";
 import type { SuggestKind } from "@/lib/mail/suggest-core";
 import { ASSET_MANAGER_SUBSCRIPTIONS_URL } from "@/lib/mail/subscription-link";
@@ -26,10 +27,11 @@ export const FLOW_APP_LINKS: Record<SuggestKind, { label: string; url: string }>
  * カレンダーはタスクも出すので、日付（期限・予定日）があるタスクは予定と同じく `/calendar?date=` でアプリへ渡す。
  * 日付の無いタスクは `/tasks` のまま（アプリ側のAASAへ `/tasks` が入るまでSafariで開く）。
  */
-export function linkAppUrl(kind: "task" | "event", dateText: string | null): string {
+export function linkAppUrl(kind: LinkKind, dateText: string | null): string {
   const validDate = dateText !== null && /^\d{4}-\d{2}-\d{2}$/.test(dateText);
   if (validDate) return `${FLOW_APP_LINKS.event.url}?date=${dateText}`;
-  return FLOW_APP_LINKS[kind].url;
+  // 移動（#1388）もカレンダーに出るので、日付が無ければ予定と同じ画面
+  return FLOW_APP_LINKS[kind === "task" ? "task" : "event"].url;
 }
 
 /**

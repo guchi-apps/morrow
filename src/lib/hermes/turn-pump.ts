@@ -118,18 +118,29 @@ export type ActiveTurnInfo = {
   lastActivityAgoMs: number;
   tool: { name: string; agoMs: number } | null;
   events: number;
+  /**
+   * このターンで利用者が送った文（#1372。画面が、履歴にすでに出ているこのターンの分を受け直しと重ねないための目印）。
+   * 溜めきれなかった回は受け直せないので null（画面の表示を消さない）。溜めと同じくメモリにだけ持つ。
+   */
+  userText: string | null;
 };
 
-type Entry = { userId: string; log: TurnLog<unknown>; sessionId: string | null; activity: TurnActivity | null };
+type Entry = { userId: string; log: TurnLog<unknown>; sessionId: string | null; activity: TurnActivity | null; userText: string | null };
 const entries = new Map<string, Entry>();
 
 export function registerTurnLog(
   turnId: string,
   userId: string,
   log: TurnLog<unknown>,
-  options: { sessionId?: string | null; activity?: TurnActivity | null } = {},
+  options: { sessionId?: string | null; activity?: TurnActivity | null; userText?: string | null } = {},
 ): void {
-  entries.set(turnId, { userId, log, sessionId: options.sessionId ?? null, activity: options.activity ?? null });
+  entries.set(turnId, {
+    userId,
+    log,
+    sessionId: options.sessionId ?? null,
+    activity: options.activity ?? null,
+    userText: options.userText ?? null,
+  });
 }
 
 /** その利用者・会話で実行中のターン（#1358）。終わった溜め・他の利用者のもの・会話の分からないものは返さない。 */
@@ -143,6 +154,7 @@ export function activeTurnOfSession(userId: string, sessionId: string, now: numb
       lastActivityAgoMs: Math.max(0, now - activity.lastActivityAt),
       tool: activity.tool ? { name: activity.tool.name, agoMs: Math.max(0, now - activity.tool.startedAt) } : null,
       events: entry.log.length,
+      userText: entry.log.truncated ? null : entry.userText,
     };
   }
   return null;

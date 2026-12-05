@@ -290,6 +290,8 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 - **メールから作成したとき（`applyFlow()`）は自動で紐づく**。作成の応答にidがあればそれ、無ければ作成後に一覧を引いて**題名・時刻が一致する1件だけ**採る（複数なら決められないので紐づけない。失敗は本筋を止めずログのみ）
 - AIDE（予定の説明欄）・YoteiFlow（タスクの構造化リンク）側にメール参照を持たせる案は別リポジトリの変更になるため見送った
 
+**移動（`kind: "travel"`）への紐づけはチャットからだけ**（#1388）。Hermesが `link_mail` を提案し、Morrowが相手を引き直して確認カードで保存する（`lookupLinkTarget()`・`docs/hermes-actions.md`「メールの紐づけ」）。メール画面の候補は予定とタスクのまま。移動のidはAIDEの `list_events` の `travels[].id`（返るまで移動は紐づけられない）。
+
 ### メールから登録した内容の控え（#750）
 
 メールの提案（ハーフモーダル。#766）で流した内容を、あとからメール詳細・一覧で見返すために `MailFlowRecord` へ**登録時点の要約**（支払先・題名・金額・日付の1行。`flow-record-core.ts`）を残す。
@@ -401,6 +403,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - 重複防止は道具ごと。**冪等キー1本を前提にしない**。手段の無い道具は結果不明のとき自動再試行しない
 - **Issueの起案は確認カードの「イシューを作成する」を押したときだけ起票する**（#1281。`create_issue`）。件名・本文・リポジトリ・ラベルはカードで直せ、成功ならリンクを出す（`targetId` にはGitHubのURLを残し、表示はIssueDeckの `/issues/<owner>/<repo>/<番号>`〔issue-deck#5733。IDへの解決と未同期の見え方はIssueDeck側〕へ組み立てる。#1312の `issueLinkOf()`）。冪等キーが無いので結果不明は再実行させない。AIDEは失敗も `isError` にせず `{ok:false, reason}` で返す。保証はmorrow profileの許可リストから `create_issue` を外すこと（`docs/hermes-route.md`「Issueの起案は確認カード」）
 - `dryRun` は確認用の `previewDeleteEvent()` だけが持つ。実行用は `dryRun` を断る
+- **メールの紐づけ（`link_mail`。#1388）も提案と確認カードで受ける。** AIDEへは書かず `MailLink` へ保存するので、上の2つの表には入れない。
 - **メールのアーカイブ（`archive_mail`。#1320）も提案と確認カードで受ける。** AIDEの道具ではなくMorrowがメール画面と同じ `runMailAction()` で実行するので、上の2つの表には入れない。件名・差出人はDBに持たず表示のたびに引き（`withMails()`）、引けないあいだは押せない。詳細は `docs/hermes-actions.md`「メールのアーカイブ」
 - 通知の種類 `hermes-approval`・チャット画面への組み込みは #794 で実装済み
 
@@ -932,6 +935,12 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 - **持ち主の照合は返すたびに行う**（保持するのは `owner` つきの応答）。**整理操作の事前照合（`applyMailAction()`）・分析・添付は `getMail()`（毎回AIDEから取得）のまま**——キャッシュ経由にしない。`test/mail-body-cache.test.ts` が固定する
 - 整理操作の成功時（`forgetMailBodies()`）と「いま確認」・更新（`forgetAllMailBodies()`）で破棄する。Gmail側の直接操作は10分以内なら反映されない
 - 受信トレイの**初回ページだけ**、先頭の未読5通を `after()` で先読みする（`prefetchMailBodies()`。利用者ごとに1本。続きのページ `/api/mail/list` では先読みしない）
+
+### 一覧へ戻る待ちを減らす（#1389）
+
+- **既読・未読・アーカイブは一覧キャッシュ（#823）を捨てず、`patchMailList()` で行へ反映して「古い」扱いにする**（以前は成功のたびに全部捨て、未読を開くと自動既読になるので毎回AIDEの取得を待っていた）。反映は2分覚えて取り直しの結果にも当てる（Gmailの反映遅れ対策）。ゴミ箱・受信トレイへ戻す・ラベル・スター・「いま確認」・引っ張って更新は従来どおり破棄。反映の形は `list-ops.ts`（画面の控えと共有）
+- **古い値を返した回は `stale` が付き、画面（`MailListFreshness`）が `POST /api/mail/revalidate`（取り直しの完了を待つ）→ `router.refresh()` する。** これが無いと、古い値を返す経路は最新が次の表示まで届かない
+- **戻った瞬間は直前の一覧を出す**（`mail/loading.tsx` → `mail-list-preview.tsx`。控えは `list-snapshot.ts`）。**ブラウザのメモリだけ**で、端末にもDBにも保存しない。`/mail` で検索語なし・表示とアカウントが一致するときだけ。1ページ目だけで、検索結果・「最近のアーカイブ」・欠落（`partial`）の回は控えない
 
 ### アーカイブはアプリを閉じても進む（#1192）
 
@@ -1616,12 +1625,14 @@ VPS上で `pnpm exec prisma migrate resolve --rolled-back <マイグレーショ
 
 # Issueごとの複数Claude Codeエージェント運用
 
-`@claude` コメントを起点に、計画提示〜実装〜develop向けPR作成〜レビュー〜マージまでをGitHub Actions上で
-無人実行する運用を導入している。仕組みの本体は `guchi-apps/issue-deck` にあり、aide-botはその
-再利用可能ワークフロー（`workflows/v27` タグ）を参照する側として構成している。
+**計画・実装・develop向けPRの作成は、IssueDeckから起動するホスト上のセッションで行う。** GitHub Actions上で
+無人実行するのは、PRのレビュー・自動マージ、CI失敗・コンフリクト・レビュー指摘の修復と、進捗の報告・リリースだけ。
+`@claude` コメントを起点にした実装（`claude-issue-dispatch.yml`）は、issue-deck側で呼び先が廃止されたため撤去した
+（#1398・issue-deck#4680。**`@claude` とコメントしても何も起動しない**）。仕組みの本体は `guchi-apps/issue-deck` にあり、
+aide-botはその再利用可能ワークフローを参照する側として構成している。
 
-設計の詳細・各モードの判定ロジックは issue-deck の `docs/multi-agent-workflow.md`・`docs/multi-agent/` を
-一次情報源とする。ここにはaide-bot側の運用に必要な事項のみを置く。
+設計の詳細は issue-deck の `docs/multi-agent-workflow.md`・`docs/multi-agent/` を一次情報源とする。
+ここにはaide-bot側の運用に必要な事項のみを置く。
 
 ## ブランチ運用
 
@@ -1632,6 +1643,22 @@ VPS上で `pnpm exec prisma migrate resolve --rolled-back <マイグレーショ
   従わないブランチはすべて対象外になる
 - worktreeは本体リポジトリの外（`~/apps/aide-bot-worktrees/<ブランチ名>/`）に作成する。
   本体 `~/apps/aide-bot` は `develop` の最新チェックアウトとして空けておく
+
+## 公開（develop → main）の方式（#1397）
+
+公開の方式は2つあり、**どちらを使うかはIssueDeckの公開画面でリポジトリごとに切り替える**（このリポジトリの
+ファイルでは決まらない）。
+
+- **新方式**: 「公開する」の1回で、`release/<番号>` ブランチとmain向けPRの作成→点検→自動修正→版上げ
+  （`release-flow-version.yml`）→最終確認→本番反映（`deploy.yml` の成功と稼働版の照合）→developへの同期まで進む。
+  版上げは版ファイル（`package.json`）・iOSの版番号・`.github/release-notes.md` だけの1コミットで、
+  `npm version` が呼ぶ `scripts.version`（`ios/scripts/sync-version.mjs`）は**Node標準モジュールだけで書く**
+  （依存はインストールされない）。この3つ以外が版上げで変わると、点検からやり直しになる
+- **旧方式**: `release-develop-to-main.yml`（バンプPR→develop→mainのPR）。ファイルは残してあり、切り戻せる
+- **切り替えは `release-flow-version.yml` がdevelopにあり、参照先の `workflows/v57` 以上が発行・配布された後に行う。**
+  `v56` には版上げの本体も、`release/<番号>` の公開PRの進捗更新も無い
+- 「前の版へ戻す」は対象外（`deploy.yml` が戻し先の入力を持たない）。公開に失敗したときは自動で直して再公開する
+- 仕組みの正はissue-deckの `docs/multi-agent/release.md`「新方式の公開フロー」・`docs/publish-flow-rollout.md`
 
 ## Issueの進捗
 
@@ -1661,9 +1688,9 @@ VPS上で `pnpm exec prisma migrate resolve --rolled-back <マイグレーショ
 | `21.plan-required` | 実装前に計画を提示し、承認を得てから実装に入る |
 | `22.merge-confirm-required` | 内容によらず、developへのマージ前に必ず `00.check-user` を付ける |
 | `23.preview-required` | PR作成前に開発サーバーの画面で確認し、承認を得る |
-| `24.screenshot-required` | PR作成前にスクリーンショットで確認し、承認を得る。**無人実行ではまだ使えない**（開発用ログイン（Cookieバイパス）は#25で入ったが、スクリーンショットを撮るPlaywright依存とワークフロー側の手当てが無いため） |
+| `24.screenshot-required` | PR作成前にスクリーンショットで確認し、承認を得る。**まだ使えない**（開発用ログイン（Cookieバイパス）は#25で入ったが、スクリーンショットを撮るPlaywright依存が無いため） |
 | `25.artifact-required` | 実装着手前に見た目のアーティファクトを公開し、承認を得る（ローカル実行専用） |
-| `11.local` | 付いている間、無人実行ワークフローが計画・実装・分割・追加対応を行わない。ローカルのClaude Codeセッションと二重に進めないための停止フラグ |
+| `11.local` | ローカル（ホスト上）のセッションで対応中の印。付いている間、レビュー指摘の自動修正は走らず、二重に進めない |
 | `71.manual-step` | エージェントが代行できないユーザー自身の手作業を追跡するIssue |
 
 ## 自動マージ不可カテゴリ
@@ -1731,21 +1758,22 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ## ワークフローの構成
 
-すべてissue-deckの再利用可能ワークフローを `@workflows/v27` で参照する薄いcallerで、
-ジョブ本体はこのリポジトリに持たない。
+下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v56` で参照する薄いcallerで、
+ジョブ本体はこのリポジトリに持たない（CI・デプロイ・iOS配布などは、このリポジトリに本体を持つ別のファイル）。
 
 | ファイル | 内容 |
 |---|---|
 | `issue-labels.yml` | 進捗（Project Status）の報告 |
-| `claude-issue-dispatch.yml` | `@claude` 起点の計画・実装・PR作成 |
 | `claude-review-develop.yml` | develop向けPRの自動レビュー・リスク判定・Auto-merge |
 | `claude-conflict-resolve.yml` | developとのコンフリクト自動解消 |
 | `claude-ci-fix.yml` | CI失敗の自動修正 |
+| `claude-review-fix.yml` | 自動レビューが「要修正」とした指摘の自動修正 |
 | `claude-pr-repair.yml` | Issueに紐づかないPRの修復（画面のボタンから起動） |
 | `deploy-retry.yml` | デプロイ失敗の再実行（画面のボタンから起動） |
 | `sync-secrets.yml` | 1Password（正）からこのリポジトリのsecret / variableへ同期（画面のボタンから起動） |
 | `release-develop-to-main.yml` | バージョンbump PR・develop→mainのリリースPR作成 |
 | `version-tag-check.yml` | main宛PRでのリリースタグ重複・デプロイ設定漏れの検査 |
+| `release-flow-version.yml` | 新方式の公開の版上げ（issue-deckが起動。ファイル名・`run-name`・入力はサーバーとの対応なので変えない。#1397） |
 
 **参照しているタグは正ではない。** 上げたらこの表も直すが、実態は `.github/workflows/` の
 `uses:` を見るのが確実。**`uses:` のタグと `prompts-ref` は必ず同じ値にする**
@@ -1758,7 +1786,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 実際に踏んだ形（aide-bot#1）。
 
-- **`database-name` を受け取るのは `reusable-issue-dispatch.yml` だけ。**
+- **`database-name` は渡さない。** 受け取っていたのは撤去した旧 `reusable-issue-dispatch.yml` だけで、
   `reusable-claude-ci-fix.yml`・`reusable-claude-conflict-resolve.yml` には無い。
   DBを使うリポジトリで揃えたくなるが、渡してはいけない
 - **`reusable-deploy-retry.yml` は `workflows/v25` に存在しなかった**ため、当時は
@@ -1768,7 +1796,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ```bash
 cd ~/apps/issue-deck
-git show workflows/v27:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
+git show workflows/v56:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
 ```
 
 ### CIのチェックが `queued` のまま完了しないとき（#85）

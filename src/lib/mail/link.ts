@@ -5,9 +5,11 @@ import { MISSING_SCOPE_REASON } from "@/lib/mcp/tool-error";
 
 import {
   parseEventCandidates,
+  findScheduleTarget,
   mergeTaskCandidates,
   nextTaskCursor,
   linkKey,
+  parseLinkKind,
   parseLinkSource,
   type LinkCandidate,
   type LinkKind,
@@ -28,7 +30,7 @@ function view(row: { id: string; messageId: string; kind: string; targetId: stri
   return {
     id: row.id,
     messageId: row.messageId,
-    kind: row.kind === "task" ? "task" : "event",
+    kind: parseLinkKind(row.kind),
     targetId: row.targetId,
     calendarId: row.calendarId,
     title: row.title,
@@ -137,5 +139,43 @@ export async function taskCandidates(userId: string): Promise<CandidateResult> {
   } catch (error) {
     console.error("[aide-bot] 紐づけ候補（タスク）の取得に失敗した", error instanceof Error ? error.message : error);
     return { ok: false, kind: "failed", message: failureMessage(error, "タスクを取得できませんでした。時間をおいて試してください。") };
+  }
+}
+
+export type LookupResult = { ok: true; target: LinkTarget; time: string | null } | { ok: false; message: string };
+
+const NOT_FOUND = "紐づけ先が見つかりませんでした（削除・変更された可能性があります）。";
+
+/**
+ * チャットの提案（#1388）で名指しされた紐づけ先を、AIDEから引き直して確かめる。予定・移動は指定の日の1日ぶん、
+ * タスクは未完了の一覧から探す。題名・日付はここで読んだ値を使う（提案の値は使わない）。
+ */
+export async function lookupLinkTarget(
+  userId: string,
+  query: { kind: LinkKind; targetId: string; calendarId: string | null; date: string | null },
+): Promise<LookupResult> {
+  if (query.kind === "task") {
+    const candidates = await taskCandidates(userId);
+    if (!candidates.ok) return { ok: false, message: candidates.message };
+    const hit = candidates.items.find((c) => c.targetId === query.targetId);
+    if (!hit) return { ok: false, message: NOT_FOUND };
+    const { time, ...target } = hit;
+    return { ok: true, target, time };
+  }
+  if (!query.date) return { ok: false, message: "紐づけ先の日付が分かりませんでした。" };
+  const server = await connectedServerFor(userId, "aide");
+  if (!server) return { ok: false, message: "AIDEが接続されていません。設定の接続から繋いでください。" };
+  try {
+    const json = await callToolJson(server, "list_events", { date: query.date, days: 1 });
+    const found = findScheduleTarget(json, { kind: query.kind, targetId: query.targetId, calendarId: query.calendarId, date: query.date });
+    if (found.ok) return found;
+    // 取れなかった回を「無い」と混ぜない
+    if (json.configured === false || json.complete === false) return { ok: false, message: "予定を取得できませんでした。時間をおいて試してください。" };
+    if (found.reason === "no_travel_id") return { ok: false, message: "移動のidがまだ返らないため紐づけできません（AIDEの更新が必要です）。" };
+    if (found.reason === "ambiguous") return { ok: false, message: "同じ予定が複数のカレンダーにあるため、決められませんでした。カレンダーを指定して頼み直してください。" };
+    return { ok: false, message: NOT_FOUND };
+  } catch (error) {
+    console.error("[aide-bot] 紐づけ先の取得に失敗した", error instanceof Error ? error.message : error);
+    return { ok: false, message: failureMessage(error, "予定を取得できませんでした。時間をおいて試してください。") };
   }
 }

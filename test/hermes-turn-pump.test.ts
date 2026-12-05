@@ -94,6 +94,7 @@ describe("会話ごとの実行中ターン（#1358）", () => {
       lastActivityAgoMs: 4_000,
       tool: { name: "list_tasks", agoMs: 6_000 },
       events: 1,
+      userText: null,
     });
     assert.equal(activeTurnOfSession("u2", "s-1358", 10_000), null);
     assert.equal(activeTurnOfSession("u1", "other", 10_000), null);

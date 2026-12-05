@@ -7,8 +7,11 @@ import { flattenText } from "@/lib/mail/triage-core";
  * クライアントからもimportするので、Prismaを持ち込まない。
  */
 
-export const LINK_KINDS = ["event", "task"] as const;
+/** `travel` はDaySpan/YoteiFlowの移動（#1388。チャットの提案からだけ紐づける。メール画面の候補は予定とタスク）。 */
+export const LINK_KINDS = ["event", "task", "travel"] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
+/** 作成の控え・メール画面の候補・AIの分析が扱う種類（移動を含まない）。 */
+export type PickerLinkKind = Exclude<LinkKind, "travel">;
 export type LinkSource = "created" | "manual" | "chat";
 
 /** DBの値を由来へ読む。知らない値は「あとから紐づけ」（#1284で `chat` を足した）。 */
@@ -16,9 +19,15 @@ export function parseLinkSource(value: string): LinkSource {
   return value === "created" || value === "chat" ? value : "manual";
 }
 
+/** DBの値を種類へ読む。知らない値は予定。 */
+export function parseLinkKind(value: string): LinkKind {
+  return value === "task" || value === "travel" ? value : "event";
+}
+
 export const LINK_KIND_META: Record<LinkKind, { icon: string; label: string }> = {
   event: { icon: "📅", label: "予定" },
   task: { icon: "✅", label: "タスク" },
+  travel: { icon: "🚆", label: "移動" },
 };
 
 export const LINK_SOURCE_LABELS: Record<LinkSource, string> = {
@@ -108,6 +117,40 @@ export function parseEventCandidates(json: unknown): LinkCandidate[] {
   return out;
 }
 
+export type ScheduleTargetResult =
+  | { ok: true; target: LinkTarget; time: string | null }
+  /** `no_travel_id`: 移動はあるがidが返らない（AIDEが古い）。`ambiguous`: 同じidの予定が複数のカレンダーにある。 */
+  | { ok: false; reason: "not_found" | "no_travel_id" | "ambiguous" };
+
+/**
+ * 1日ぶんの `list_events` の応答から、idで名指しされた予定・移動を探す（#1388。提案の値は信じず、題名・日付はこの応答から作る）。
+ * 移動の `travels[].id` はAIDEが返すときだけ紐づけられる。
+ */
+export function findScheduleTarget(
+  json: unknown,
+  query: { kind: "event" | "travel"; targetId: string; calendarId: string | null; date: string },
+): ScheduleTargetResult {
+  const day = list(record(json)?.days).find((d) => dateOf(d.date) === query.date);
+  if (!day) return { ok: false, reason: "not_found" };
+  if (query.kind === "event") {
+    const hits = parseEventCandidates({ days: [day] }).filter(
+      (c) => c.targetId === query.targetId && (query.calendarId === null || c.calendarId === query.calendarId),
+    );
+    if (hits.length === 0) return { ok: false, reason: "not_found" };
+    if (hits.length > 1) return { ok: false, reason: "ambiguous" };
+    const { time, ...target } = hits[0];
+    return { ok: true, target, time };
+  }
+  const travels = list(day.travels);
+  const hit = travels.find((t) => idOf(t.id) === query.targetId);
+  const title = hit ? text(hit.title, TITLE_LIMIT) : "";
+  if (!hit || !title) {
+    return { ok: false, reason: travels.some((t) => idOf(t.id) === null) ? "no_travel_id" : "not_found" };
+  }
+  const time = typeof hit.startTime === "string" && /^\d{2}:\d{2}$/.test(hit.startTime) ? hit.startTime : null;
+  return { ok: true, target: { kind: "travel", targetId: query.targetId, calendarId: null, title, dateText: query.date }, time };
+}
+
 export type CalendarChoice = { id: string; name: string };
 const CALENDAR_CHOICE_MAX = 20;
 
@@ -182,7 +225,7 @@ export function nextTaskCursor(response: unknown): string | null {
 }
 
 /** 作成の応答（`create_event`／`create_task`）から、作ったもののidを探す。無ければnull。 */
-export function createdIdFrom(kind: LinkKind, json: Record<string, unknown>): { targetId: string; calendarId: string | null } | null {
+export function createdIdFrom(kind: PickerLinkKind, json: Record<string, unknown>): { targetId: string; calendarId: string | null } | null {
   const holders = [json, record(json.event), record(json.task), record(json.data), record(json.result)].filter((h): h is Record<string, unknown> => h !== null);
   for (const holder of holders) {
     const targetId = kind === "task" ? (idOf(holder.taskId) ?? idOf(holder.id)) : (idOf(holder.eventId) ?? idOf(holder.id));
@@ -232,7 +275,7 @@ export function linkKey(kind: LinkKind, targetId: string): string {
 }
 
 /** 画面に出す紐づけ先の見出し（「✅ タスク・荷物受け取り・11/17」）。 */
-export function linkTargetLabel(target: { kind: "event" | "task"; title: string; dateText: string | null }): string {
+export function linkTargetLabel(target: { kind: LinkKind; title: string; dateText: string | null }): string {
   const day = target.dateText ? `${Number(target.dateText.slice(5, 7))}/${Number(target.dateText.slice(8, 10))}` : null;
   return [`${LINK_KIND_META[target.kind].icon} ${LINK_KIND_META[target.kind].label}`, target.title, day].filter(Boolean).join("・");
 }

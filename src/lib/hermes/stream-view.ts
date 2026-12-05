@@ -51,6 +51,8 @@ export type ChatItem =
        * 再読み込み・履歴の復元では無いので、枚数（`images`）だけが残る。
        */
       imageSrcs?: string[];
+      /** 送った時刻（epochミリ秒。履歴はHermesの時刻）。つなぎ直しで今のターンの発言を見分ける（#1372）。 */
+      at?: number | null;
     }
   | { kind: "assistant"; id: number; text: string; done: boolean }
   | {
@@ -124,11 +126,45 @@ export type ChatState = {
 export const initialChatState: ChatState = { items: [], sessionId: null, turnId: null, running: false, nextId: 1, activityAt: null };
 
 /**
- * 実行中のターンへつなぎ直す（#1358）。サーバーが溜めたイベントを最初から受け直す前に、実行中の印だけを立てる。
- * 利用者の発言は履歴（#929）から出ているので足さない。
+ * 実行中のターンへつなぎ直す（#1358）。サーバーが溜めたイベントを最初から受け直す前に、実行中の印を立てる。
+ * 受け直しはこのターンの全部を描くので、画面にすでにある分は先に外す（#1372。`userText` が無ければ何もしない）。
  */
-export function attachTurn(state: ChatState, turnId: string, startedAt: number, now: number = Date.now()): ChatState {
-  return { ...state, running: true, turnId, attached: true, turnStartedAt: startedAt, activityAt: now, signalAt: now };
+export function attachTurn(
+  state: ChatState,
+  turnId: string,
+  startedAt: number,
+  now: number = Date.now(),
+  userText: string | null = null,
+): ChatState {
+  const base = userText === null ? state : rewindToTurnStart(state, userText, startedAt);
+  return { ...base, running: true, turnId, attached: true, turnStartedAt: startedAt, activityAt: now, signalAt: now };
+}
+
+/** 端末・Hermes・Morrowの時計のずれと、開始前後の前後関係の余裕。 */
+const TURN_START_TOLERANCE_MS = 60_000;
+
+/** 利用者の発言を、履歴の復元と同じ形（Morrowの注記・画像の目印を落とした文）に揃える。 */
+function userTextOf(text: string): string {
+  return stripImageMarkers(stripAttachments(text)).text.trim();
+}
+
+/**
+ * 画面の並びを、実行中のターンの利用者の発言まで巻き戻す（#1372）。Hermesはターンの途中の返答を保存するので、
+ * 履歴にはこのターンの分がすでに出ていて、受け直すと本文が重なる。送れなかった案内などの赤い知らせは残す。
+ * このターンの発言がまだ無い（保存前・ほかの端末から送った）ときは、発言を足すだけで何も消さない。
+ */
+function rewindToTurnStart(state: ChatState, userText: string, startedAt: number): ChatState {
+  const text = userTextOf(userText);
+  const index = lastUserIndex(state);
+  const user = state.items[index];
+  // 前のターンに同じ文を送っていた場合に、その返答を消さないよう時刻でも確かめる
+  const isThisTurn =
+    user?.kind === "user" &&
+    userTextOf(user.text) === text &&
+    (typeof user.at !== "number" || user.at >= startedAt - TURN_START_TOLERANCE_MS);
+  if (!isThisTurn) return push(state, (id) => ({ kind: "user", id, text, at: startedAt }));
+  const kept = state.items.slice(index + 1).filter((item) => item.kind === "notice" && item.tone === "error");
+  return { ...state, items: [...state.items.slice(0, index + 1), ...kept] };
 }
 
 /**
@@ -156,11 +192,19 @@ export function correctTurnTimes(
   return { ...state, items, turnStartedAt: now - info.startedAgoMs, activityAt: lastActivity, signalAt: lastActivity };
 }
 
+/**
+ * 取り直した履歴を、いまの画面へ戻してよいか（#1367）。送り始めた・別の会話を開いた画面には混ぜない。
+ * お知らせだけの画面（送れなかった・指示を入力欄へ戻した）には戻す（戻さないと会話が消えたままになる）。
+ */
+export function canRestoreInto(state: ChatState): boolean {
+  return state.sessionId === null && !state.running && state.items.every((item) => item.kind === "notice");
+}
+
 /** 前回の会話の履歴（#929）を並びへ戻す。発言の文だけで、道具のチップ・結果カードは復元しない。 */
 export function restoreFromHistory(
   state: ChatState,
   sessionId: string,
-  messages: ReadonlyArray<{ role: "user" | "assistant"; text: string }>,
+  messages: ReadonlyArray<{ role: "user" | "assistant"; text: string; at?: number | null }>,
 ): ChatState {
   let nextId = state.nextId;
   const items: ChatItem[] = [];
@@ -172,7 +216,7 @@ export function restoreFromHistory(
     if (text.trim() === "" && stripped.images === 0) continue;
     items.push(
       m.role === "user"
-        ? { kind: "user", id: nextId++, text, ...(stripped.images > 0 ? { images: stripped.images } : {}) }
+        ? { kind: "user", id: nextId++, text, ...(stripped.images > 0 ? { images: stripped.images } : {}), ...(typeof m.at === "number" ? { at: m.at } : {}) }
         : { kind: "assistant", id: nextId++, text, done: true },
     );
   }
@@ -197,7 +241,7 @@ export function startTurn(state: ChatState, text: string, now: number = Date.now
   const srcs = typeof images === "number" ? [] : [...images];
   const count = typeof images === "number" ? images : srcs.length;
   return {
-    ...push(state, (id) => ({ kind: "user", id, text, ...(count > 0 ? { images: count } : {}), ...(srcs.length > 0 ? { imageSrcs: srcs } : {}) })),
+    ...push(state, (id) => ({ kind: "user", id, text, at: now, ...(count > 0 ? { images: count } : {}), ...(srcs.length > 0 ? { imageSrcs: srcs } : {}) })),
     running: true,
     turnId: null,
     activityAt: now,

@@ -30,8 +30,11 @@ export class SkillNotFoundError extends Error {}
 export class SkillRejectedError extends Error {}
 
 export interface SkillStore {
-  /** `withDiff: false` は差分を取らない（Hermesのセッションを保留ごとに作らない。Morrowの自動登録〔#1362〕が使う）。 */
-  listPending(options?: { withDiff?: boolean }): Promise<PendingSkill[]>;
+  /**
+   * 差分は保留1件につきHermesのセッションを1つ作るので、要る分だけ取る（#1368）。
+   * `withDiff: false` は取らない（Morrowの一覧・自動登録）。保留のidを渡すとその1件だけ取る（カードで差分を開いたとき）。
+   */
+  listPending(options?: { withDiff?: boolean | string }): Promise<PendingSkill[]>;
   approve(id: string): Promise<void>;
   discard(id: string): Promise<void>;
   listInstalled(): Promise<InstalledSkill[]>;
@@ -139,7 +142,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
     }
   }
 
-  async function listPending({ withDiff = true }: { withDiff?: boolean } = {}): Promise<PendingSkill[]> {
+  async function listPending({ withDiff = true }: { withDiff?: boolean | string } = {}): Promise<PendingSkill[]> {
     const bundled = await readBundled(home);
     const out: PendingSkill[] = [];
     for (const file of await pendingFiles()) {
@@ -154,7 +157,7 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
       }
       const id = file.slice(0, 8);
       let diff: string | null = null;
-      if (withDiff) {
+      if (withDiff === true || withDiff === id) {
         try {
           diff = await dispatchWriteApproval(options.connect, "skills", `diff ${id}`);
         } catch {

@@ -114,7 +114,8 @@ Tailscale越しのHTTPSで開発サーバーを公開する。`next.config.mjs` 
 
 ## Issueごとのエージェント運用
 
-`@claude` コメント起点の無人実行に対応している。運用ルールは [CLAUDE.md](CLAUDE.md) を参照。
+計画・実装はIssueDeckから起動するホスト上のセッションで行い、PRのレビューと修復はGitHub Actionsで自動実行する。
+運用ルールは [CLAUDE.md](CLAUDE.md) を参照。
 
 ## iOSアプリ（#441）
 

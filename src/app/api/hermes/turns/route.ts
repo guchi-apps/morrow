@@ -205,7 +205,7 @@ export async function POST(request: Request) {
       if (startMail) await linkSessionToMail(user.id, sessionIdOfTurn, startMail);
       if (todayContext) markTodayInjected(user.id, sessionIdOfTurn, todayContext.day);
       registerTurn(turnId, user.id);
-      registerTurnLog(turnId, user.id, log as TurnLog<unknown>, { sessionId: sessionIdOfTurn, activity });
+      registerTurnLog(turnId, user.id, log as TurnLog<unknown>, { sessionId: sessionIdOfTurn, activity, userText: text });
       log.push(turn);
       // 本文が届く前に画面が離れていた（止める・新しい会話・画面離脱）。ターンの存在を知らせる先が無いので、ここで止める
       if (request.signal.aborted) {

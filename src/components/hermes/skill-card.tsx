@@ -28,6 +28,61 @@ const ACTION_LABELS: Record<SkillOp["action"], string> = {
   delete: "スキルの削除",
 };
 
+/**
+ * Hermesが出した差分。一覧では取らず、開くたびにその1件だけ読む（#1368。差分1件につきHermesのセッションが1つできる）。
+ * 開くたびに読み直すのは、同じスキルへの別の案を承認すると差分が変わるため。
+ */
+function SkillDiff({ id, initial }: { id: string; initial: string | null }) {
+  const [diff, setDiff] = useState(initial);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function load() {
+    if (loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/hermes/skills/pending/${id}`, { cache: "no-store" });
+      const data = (await response.json().catch(() => null)) as { diff?: string; error?: string } | null;
+      if (response.ok && typeof data?.diff === "string") setDiff(data.diff);
+      else {
+        setDiff(null);
+        setError(data?.error ?? "差分を取得できませんでした。");
+      }
+    } catch {
+      setDiff(null);
+      setError("通信できませんでした。");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <details
+      className="text-xs"
+      onToggle={(event) => {
+        if (event.currentTarget.open) void load();
+      }}
+    >
+      <summary className="cursor-pointer text-muted">Hermesが出した差分（全文）</summary>
+      {loading && (
+        <p role="status" className="mt-1 flex items-center gap-1.5 text-muted">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          差分を読み込んでいます
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-1 text-red-500">
+          {error}（閉じて開き直すと取り直します）
+        </p>
+      )}
+      {diff !== null && (
+        <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-background px-3 py-2">{diff || "差分はありません。"}</pre>
+      )}
+    </details>
+  );
+}
+
 /** 確認待ち1件のカード。`chat` を渡すとチャット用の見出しになり、押した結果をその場に出す（#1354）。 */
 export function PendingCard({ skill, chat }: { skill: PendingSkill; chat?: ChatReviewProps }) {
   const issues = validatePendingSkill(skill);
@@ -76,12 +131,8 @@ export function PendingCard({ skill, chat }: { skill: PendingSkill; chat?: ChatR
         </div>
       ))}
 
-      {skill.diff && (
-        <details className="text-xs">
-          <summary className="cursor-pointer text-muted">Hermesが出した差分（全文）</summary>
-          <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-background px-3 py-2">{skill.diff}</pre>
-        </details>
-      )}
+      {/* 結果を出した後は保留が消えて取れないので、読み込み済み（古いブリッジが一覧に付けた分）だけ残す */}
+      {(!resolved || skill.diff) && <SkillDiff id={skill.id} initial={skill.diff} />}
 
       {resolved ? (
         <div className="flex flex-wrap gap-2">
