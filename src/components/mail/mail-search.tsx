@@ -7,11 +7,10 @@ import type { MailListRow } from "@/lib/mail/list-rows";
 import type { SearchEvent } from "@/lib/mail/search-core";
 import { SEARCH_LEVEL_LABELS, SEARCH_LEVEL_SHOWN, orderByRank, type SearchLevel, type SearchRank } from "@/lib/mail/search-order";
 import { cn } from "@/lib/utils";
-import Link from "next/link";
 
 import { MailRows, type MailRowAnnotation } from "./mail-rows";
-import { MailRowsSkeleton } from "./mail-skeleton";
-import { MailViewPendingContext } from "./mail-view-tabs";
+import { MailArchivedSkeleton, MailRowsSkeleton } from "./mail-skeleton";
+import { MailViewTabs } from "./mail-view-tabs";
 
 /** 入力の上限（文字）。`search-core.ts` の `SEARCH_TEXT_LIMIT` と同じ（プロンプトの文面をクライアントへ持ち込まないため値だけ揃える）。 */
 const TEXT_LIMIT = 200;
@@ -87,47 +86,18 @@ export function MailSearch({ initialQuery, view, account, inTrash, searchable = 
     return () => clearTimeout(timer);
   }, [pendingView]);
   const switching = pendingView !== null && pendingView !== view;
+  // 切り替え中は行き先の形にする（「最近のアーカイブ」には検索欄が無い）
+  const showSearch = switching ? pendingView !== "archived" : searchable;
 
   return (
-    <MailViewPendingContext.Provider value={{ pending: pendingView, setPending: setPendingView }}>
+    <>
       <div className={stickyClassName}>
         {/* 最終確認はタブ行の上に1行で出す（タブが増えて見切れないように。#1122） */}
         {top}
         <div className="flex items-center gap-2">
-          {/* 収まらないバッジは見切って、指で左右にスクロールして切り替える（ページ全体の幅は広げない） */}
-          <nav
-            aria-label="表示するメール"
-            className={cn(
-              "flex min-w-0 flex-nowrap gap-1 overflow-x-auto overscroll-x-contain text-xs transition-opacity [-ms-overflow-style:none] [scrollbar-width:none] sm:gap-1.5 [&::-webkit-scrollbar]:hidden",
-              active && "opacity-40",
-            )}
-          >
-            {tabs.map((item) => {
-              const on = item.key === view;
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  aria-current={on ? "page" : undefined}
-                  aria-disabled={active ? true : undefined}
-                  tabIndex={active ? -1 : undefined}
-                  onClick={(event) => {
-                    // 検索結果を出している間は切り替えない。先に×で検索をやめてもらう（#1054）
-                    if (active) event.preventDefault();
-                  }}
-                  className={cn(
-                    "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1.5 transition-colors sm:px-3",
-                    on ? "border-foreground bg-foreground text-background" : "border-border bg-surface",
-                    active ? "cursor-default" : !on && "hover:bg-rail-active",
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
+          <MailViewTabs view={view} items={tabs} pending={pendingView} onSelect={setPendingView} disabled={Boolean(active)} />
         </div>
-        {searchable && (
+        {showSearch && (
         <form
           role="search"
           // 読み込み途中（ハイドレーション前）に送られたときは、従来どおり `/mail?q=` へ遷移する
@@ -175,7 +145,8 @@ export function MailSearch({ initialQuery, view, account, inTrash, searchable = 
       {below}
 
       {switching ? (
-        <MailRowsSkeleton />
+        // 行き先の形に合わせた読み込み中の枠（「最近のアーカイブ」は説明文と戻すボタンのある行。#1450）
+        pendingView === "archived" ? <MailArchivedSkeleton /> : <MailRowsSkeleton />
       ) : active ? (
         <MailSearchResults
           key={`${view}\u0000${account ?? ""}\u0000${active}\u0000${nonce}`}
@@ -189,7 +160,7 @@ export function MailSearch({ initialQuery, view, account, inTrash, searchable = 
       ) : (
         children
       )}
-    </MailViewPendingContext.Provider>
+    </>
   );
 }
 

@@ -954,7 +954,7 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 
 ### 表示切替は押した瞬間に反映する（#1053）
 
-同じ画面の `?view=` 違いへの遷移では `loading.tsx` が出ず、サーバーの一覧が届くまで旧画面が残る。そのため表示切替のチップ（`mail-view-tabs.tsx`）は、押した時点で `MailSearch` が持つ押下状態（文脈 `MailViewPendingContext`）を立て、押したチップを選択状態＋回転マークにし、一覧部分を `MailRowsSkeleton` へ替える。新しい `view` で `MailSearch` が `key` ごと作り直されると消える。届かない場合のため20秒で戻す。**表示切替を足すときは同じ文脈を通す。**
+同じ画面の `?view=` 違いへの遷移では `loading.tsx` が出ず、サーバーの一覧が届くまで旧画面が残る。そのため表示切替のチップ（`mail-view-tabs.tsx`）は、押した時点で `MailSearch` が持つ押下状態を立て、押したチップを選択状態＋回転マークにし、一覧部分を行き先の形の枠へ替える（`MailRowsSkeleton`。「最近のアーカイブ」は `MailArchivedSkeleton` で、検索欄も隠す。#1450）。新しい `view` で `MailSearch` が `key` ごと作り直されると消える。届かない場合のため20秒で戻す。**表示切替は `MailViewTabs` だけで描く**——#1054とのコンフリクト解消で `mail-search.tsx` にリンクが直書きされ、反映が黙って効かなくなっていた（#1450。`test/mail-view-tabs.test.ts`）。
 
 ### 「すべて」表示の受信トレイの目印（#1033）
 
