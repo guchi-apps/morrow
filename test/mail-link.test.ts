@@ -16,6 +16,7 @@ import {
   parseEventCandidates,
   parseTravelCandidates,
   mailDatesOf,
+  orderCandidatesForPrompt,
   parseTaskCandidates,
 } from "@/lib/mail/link-core";
 
@@ -238,5 +239,23 @@ describe("移動の候補と本文の日付（#1411）", () => {
 
   it("上限は6日", () => {
     assert.equal(mailDatesOf(["12/20", "12/21", "12/22", "12/23", "12/24", "12/25", "12/26"].join(" "), "2026-12-05").length, 6);
+  });
+});
+
+describe("分析に渡す候補の並びと件数（#1429）", () => {
+  const candidate = (kind: "task" | "event", targetId: string, dateText: string | null) => ({ kind, targetId, calendarId: null, title: targetId, dateText, time: null });
+
+  it("タスクを先に、予定は今日以降を近い順、過ぎた日は新しい順", () => {
+    const ordered = orderCandidatesForPrompt(
+      [candidate("event", "old", "2026-12-01"), candidate("event", "yesterday", "2026-12-04"), candidate("event", "later", "2026-12-09"), candidate("event", "today", "2026-12-05"), candidate("task", "task", null)],
+      "2026-12-05",
+    );
+    assert.deepEqual(ordered.map((c) => c.targetId), ["task", "today", "later", "yesterday", "old"]);
+  });
+
+  it("上限を指定すれば60件を超える予定も落とさない", () => {
+    const json = { days: [{ date: "2026-12-05", events: Array.from({ length: 70 }, (_, i) => ({ id: `e${i}`, calendarId: "c", title: "t" })) }] };
+    assert.equal(parseEventCandidates(json).length, 60);
+    assert.equal(parseEventCandidates(json, Infinity).length, 70);
   });
 });

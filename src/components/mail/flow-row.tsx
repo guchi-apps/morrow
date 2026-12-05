@@ -12,7 +12,7 @@ import { CARRIER_LABELS } from "@/lib/mail/tracking-link";
 import { cn } from "@/lib/utils";
 
 /** 提案の1行（#766）。押すとハーフモーダルが開く。分析と指示の返事（#784）の両方で使う。型だけをimportする。 */
-export function FlowRowButton({ card, recommended, registered, receipt = null, match, linked = null, onOpen }: { card: Suggestion; recommended: boolean; registered: boolean; receipt?: ReceiptState | null; match?: SubscriptionMatch; /** この「予定にする」に当たる紐づけ済みの予定・移動（#1411） */ linked?: MailLinkRef | null; onOpen: () => void }) {
+export function FlowRowButton({ card, recommended, registered, receipt = null, match, linked = null, sameDay = null, onOpen }: { card: Suggestion; recommended: boolean; registered: boolean; receipt?: ReceiptState | null; match?: SubscriptionMatch; /** この「予定にする」に当たる紐づけ済みの予定・移動（#1411） */ linked?: MailLinkRef | null; /** 日付だけが合う紐づけ（#1429） */ sameDay?: MailLinkRef | null; onOpen: () => void }) {
   const meta = KIND_META[card.kind];
   const found = match?.status === "matched" ? match.matches : null;
   // Asset Managerに同じ項目（サブスク・家計簿の定期払い。#884・#896）があれば、読み取った値より登録内容を出す
@@ -50,6 +50,7 @@ export function FlowRowButton({ card, recommended, registered, receipt = null, m
         {/* 定期払いの1行は次回予定まで読めるように折り返す（#1201） */}
         {preview && <span className={cn("opacity-85", found?.length === 1 ? "break-words" : "truncate")}>{preview}</span>}
         {invoice && <span className="text-xs font-bold text-amber-700 dark:text-amber-300">今回の請求 {invoice}（登録額と違います）</span>}
+        {sameDay && <span className="break-words text-xs text-muted">同じ日に紐づけ済み: {linkTargetLabel(sameDay)}</span>}
         {card.reason && (
           <span className="text-[0.6875rem] text-muted">
             {card.reason}（確度 {card.confidence >= 0.75 ? "高" : card.confidence >= 0.45 ? "中" : "低"}）

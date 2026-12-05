@@ -9,7 +9,7 @@ import { analysisCacheKey, buildAnalyzePrompt, freshValue, parseAnalyzeReply, pu
 import { mailLinkCandidates, resolveLinkPicks } from "@/lib/mail/body-links";
 import type { MailDetail, MailFailureKind } from "@/lib/mail/contract";
 import { linksForMessage, scheduleCandidates, taskCandidates } from "@/lib/mail/link";
-import { linkKey, mailDatesOf, type LinkCandidate } from "@/lib/mail/link-core";
+import { linkKey, mailDatesOf, orderCandidatesForPrompt, type LinkCandidate } from "@/lib/mail/link-core";
 import { BODY_LIMIT, plainBody, withReceivedDate } from "@/lib/mail/suggest-core";
 import { syncUtilityBill } from "@/lib/mail/utility-bill";
 import { checkCardWithdrawal, checkWithdrawal, confirmCardWithdrawal, type CardConfirmOutcome } from "@/lib/mail/withdrawal";
@@ -89,7 +89,7 @@ async function linkCandidatesFor(userId: string, messageId: string, dates: strin
       linksForMessage(userId, messageId),
     ]);
     const seen = new Set(links.map((l) => linkKey(l.kind, l.targetId)));
-    return [...dated.flatMap((items) => items ?? []), ...shared].filter((c) => {
+    return [...dated.flatMap((items) => items ?? []), ...orderCandidatesForPrompt(shared, jstDayKey(new Date()))].filter((c) => {
       const key = linkKey(c.kind, c.targetId);
       if (seen.has(key)) return false;
       seen.add(key);

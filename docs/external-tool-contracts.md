@@ -140,6 +140,7 @@ CIから実AIDEを呼ぶにはトークンが要るので、自動化はしな�
 
 `?owner=<利用者のメール>&kind=event|travel&targetId=<id>`・`Authorization: Bearer <共有トークン YOTEIFLOW_MAIL_LINKS_TOKEN>`。
 
-- 200: `{ ok: true, mails: [{ messageId（今のID）, status: "ok" | "not_found" | "error", subject, from, receivedAt（ISO8601） }] }`。`ok` 以外の行は `subject`・`from`・`receivedAt` が `null`。該当する利用者・紐づけが無ければ `mails: []`
-- 失敗: 400（指定が不正）・401（トークン不一致）・500・503（トークン未設定、または利用の許可を確かめられない）
+- 200: `{ ok: true, mails: [{ messageId（今のID）, status: "ok" | "not_found" | "error", subject, from, receivedAt（ISO8601） }] }`。`ok` 以外の行は `subject`・`from`・`receivedAt` が `null`。該当する利用者・紐づけが無ければ `mails: []`。`targetId` がMorrowの保存できる長さ（120文字）を超える回も `mails: []`（その対象の紐づけは作れない）
+- 失敗: 400（指定が不正）・401（トークン不一致）・500・502（利用の許可を確かめられない）・503（トークン未設定）。YoteiFlowは401・404・503を「まだ使えない構成」として空の一覧にし、500・502は「取得できなかった」と出す（yoteiflowの `main` の `src/services/mail/linked-mails.ts` で2026-12-05に確認）
+- 予定の `targetId` は両側とも同じ値: Morrowは `list_events` の `events[].id`（YoteiFlowの `api/internal/schedule` の `event.id` をAIDEがそのまま返す）を保存し、YoteiFlowは予定の詳細の `event.id` で問い合わせる（2026-12-05に両リポジトリの `main` のソースで確認。画面の実機確認は yoteiflow#1846）
 - 新しい順に最大10件を並列で取り、全体を15秒で打ち切る。1件の失敗はその行だけ `error`

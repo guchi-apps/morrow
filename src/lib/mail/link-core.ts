@@ -37,7 +37,8 @@ export const LINK_SOURCE_LABELS: Record<LinkSource, string> = {
 };
 
 const TITLE_LIMIT = 200;
-const ID_LIMIT = 120;
+/** 紐づけ先のidとして保存できる長さ（`MailLink.targetId` の列幅）。 */
+export const LINK_TARGET_ID_LIMIT = 120;
 const CALENDAR_ID_LIMIT = 200;
 /** 候補の画面に出す件数の上限。 */
 export const CANDIDATE_MAX = 60;
@@ -66,7 +67,7 @@ function text(value: unknown, limit: number): string {
 }
 
 /** idは文字列か整数。印字可能な文字だけ（外から来る値）。 */
-function idOf(value: unknown, limit = ID_LIMIT): string | null {
+function idOf(value: unknown, limit = LINK_TARGET_ID_LIMIT): string | null {
   const raw = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : typeof value === "string" ? value : "";
   if (raw === "" || raw.length > limit || /[\u0000- \u007f]/.test(raw)) return null;
   return raw;
@@ -95,8 +96,8 @@ export function normalizeLinkTarget(body: Record<string, unknown> | null): LinkT
 
 export type LinkCandidate = LinkTarget & { time: string | null };
 
-/** `list_events` の応答から、紐づけの候補になる予定を集める（複数日。活動記録・中止は除く）。 */
-export function parseEventCandidates(json: unknown): LinkCandidate[] {
+/** `list_events` の応答から、紐づけの候補になる予定を集める（複数日。活動記録・中止は除く）。`max` は画面に出す件数の上限。 */
+export function parseEventCandidates(json: unknown, max = CANDIDATE_MAX): LinkCandidate[] {
   const out: LinkCandidate[] = [];
   const root = record(json);
   if (!root || root.configured === false) return out;
@@ -111,14 +112,14 @@ export function parseEventCandidates(json: unknown): LinkCandidate[] {
       if (text(event.calendarName, 60) === RECORD_CALENDAR_NAME) continue;
       const start = typeof event.startTime === "string" && /^\d{2}:\d{2}$/.test(event.startTime) && event.allDay !== true ? event.startTime : null;
       out.push({ kind: "event", targetId, calendarId, title, dateText: date, time: start });
-      if (out.length >= CANDIDATE_MAX) return out;
+      if (out.length >= max) return out;
     }
   }
   return out;
 }
 
 /** `list_events` の応答から、紐づけの候補になる移動を集める（#1411。idの返らない移動は紐づけられないので除く）。 */
-export function parseTravelCandidates(json: unknown): LinkCandidate[] {
+export function parseTravelCandidates(json: unknown, max = CANDIDATE_MAX): LinkCandidate[] {
   const out: LinkCandidate[] = [];
   const root = record(json);
   if (!root || root.configured === false) return out;
@@ -130,10 +131,22 @@ export function parseTravelCandidates(json: unknown): LinkCandidate[] {
       if (!targetId || !title) continue;
       const time = typeof travel.startTime === "string" && /^\d{2}:\d{2}$/.test(travel.startTime) ? travel.startTime : null;
       out.push({ kind: "travel", targetId, calendarId: null, title, dateText: date, time });
-      if (out.length >= CANDIDATE_MAX) return out;
+      if (out.length >= max) return out;
     }
   }
   return out;
+}
+
+/**
+ * AIの分析に渡す前後の期間の候補の並び（#1429）。プロンプトには件数の上限があり末尾から切れるので、タスクはそのまま先に置き、
+ * 予定・移動は今日以降を近い順、過ぎた日を新しい順に並べる（切れるのは過ぎた日からになる）。
+ */
+export function orderCandidatesForPrompt(candidates: readonly LinkCandidate[], today: string): LinkCandidate[] {
+  const tasks = candidates.filter((c) => c.kind === "task");
+  const schedule = candidates.filter((c) => c.kind !== "task");
+  const upcoming = schedule.filter((c) => (c.dateText ?? "") >= today).sort((a, b) => a.dateText!.localeCompare(b.dateText!));
+  const past = schedule.filter((c) => (c.dateText ?? "") < today).sort((a, b) => (b.dateText ?? "").localeCompare(a.dateText ?? ""));
+  return [...tasks, ...upcoming, ...past];
 }
 
 /** 候補を引く既定の期間（今日の何日前から・何日ぶん）。 */
@@ -200,7 +213,7 @@ export function findScheduleTarget(
   const day = list(record(json)?.days).find((d) => dateOf(d.date) === query.date);
   if (!day) return { ok: false, reason: "not_found" };
   if (query.kind === "event") {
-    const hits = parseEventCandidates({ days: [day] }).filter(
+    const hits = parseEventCandidates({ days: [day] }, Infinity).filter(
       (c) => c.targetId === query.targetId && (query.calendarId === null || c.calendarId === query.calendarId),
     );
     if (hits.length === 0) return { ok: false, reason: "not_found" };

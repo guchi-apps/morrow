@@ -7,6 +7,7 @@ import { getMail, type MailUser } from "@/lib/mail/aide-client";
 import { forgetMailBodies } from "@/lib/mail/body-cache";
 import { isMailOwner } from "@/lib/mail/contract";
 import { fillRfcMessageId } from "@/lib/mail/link";
+import { LINK_TARGET_ID_LIMIT } from "@/lib/mail/link-core";
 import { collectLinkedMails, LINKED_MAIL_MAX, parseLinkedQuery, type LinkedMail } from "@/lib/mail/linked-core";
 import { rekeyMessageId } from "@/lib/mail/rekey";
 import { sharedTokenOrEnv } from "@/lib/shared-token";
@@ -17,7 +18,8 @@ import { sharedTokenOrEnv } from "@/lib/shared-token";
  * `GET /api/mail/linked?owner=<利用者のメール>&kind=event|travel&targetId=<id>`
  *
  * - ログインを通さず、`Authorization: Bearer <YOTEIFLOW_MAIL_LINKS_TOKEN>` で守る（ほかの口と共用しない）。未設定は503、不一致は401
- * - `owner` の利用者の紐づけだけを返す。利用を取り消された利用者・該当なしは空
+ * - `owner` の利用者の紐づけだけを返す。利用を取り消された利用者・該当なし・保存できない長さの `targetId` は空
+ * - 利用の許可を確かめられない回は502。503にするとYoteiFlowは「まだ使えない構成」とみなし、紐づけ無しと同じ表示にする
  * - 件名・差出人は応答に載せるだけで、保存もログ出力もしない。紐づけの正は `MailLink` のまま
  */
 
@@ -40,6 +42,8 @@ export async function GET(request: Request) {
   const query = parseLinkedQuery(new URL(request.url).searchParams);
   if (!query) return respond({ ok: false, error: "invalid_request" }, 400);
 
+  if (query.targetId.length > LINK_TARGET_ID_LIMIT) return ok([]);
+
   try {
     // 照合順序が大文字小文字を区別しなくても、`isMailOwner()` で確かめ直す
     const candidates = await db.user.findMany({ where: { email: query.owner }, select: { id: true, email: true, supabaseUserId: true } });
@@ -48,7 +52,7 @@ export async function GET(request: Request) {
 
     // セッションの無い経路なので、保存済みの利用者で許可を確かめる。確かめられない回を「紐づけなし」にしない
     const access = await decideAccess({ sub: user.supabaseUserId, email: user.email, emailVerified: true });
-    if (isAccessUnavailable(access)) return respond({ ok: false, error: "unavailable" }, 503);
+    if (isAccessUnavailable(access)) return respond({ ok: false, error: "unavailable" }, 502);
     if (!access.allowed) return ok([]);
 
     const links = await db.mailLink.findMany({

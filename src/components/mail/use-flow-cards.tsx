@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { FlowSheet, type CardResult } from "@/components/mail/flow-sheet";
-import { linkedScheduleFor, type MailLinkRef } from "@/lib/mail/flow-group";
+import { linkedScheduleFor, sameDayLinkFor, type MailLinkRef } from "@/lib/mail/flow-group";
 import type { CalendarChoice } from "@/lib/mail/link-core";
 import type { TrackingTaskTarget } from "@/components/mail/tracking-task-section";
 import { linkAppUrl, taskOpenUrl } from "@/lib/mail/app-links";
@@ -294,7 +294,14 @@ export function useFlowCards(mailId: string, links: readonly MailLinkRef[] = [])
   /** 「予定にする」の行に当たる、紐づけ済みの予定・移動（#1411）。 */
   function linkedOf(rowId: string): MailLinkRef | null {
     const card = rows[rowId]?.card;
-    return card ? linkedScheduleFor(card, Object.values(rows).map((row) => row.card), links) : null;
+    return card ? linkedScheduleFor(card, links) : null;
+  }
+
+  /** 日付だけが合う紐づけ（#1429）。画面で登録した行には出さない。 */
+  function sameDayOf(rowId: string): MailLinkRef | null {
+    const card = rows[rowId]?.card;
+    if (!card || outcomes[rowId]?.done) return null;
+    return sameDayLinkFor(card, Object.values(rows).map((row) => row.card), links);
   }
 
   const openRow = open ? rows[open] : undefined;
@@ -313,6 +320,7 @@ export function useFlowCards(mailId: string, links: readonly MailLinkRef[] = [])
       onChangeLink={(subscriptionId) => (open ? changeLink(open, subscriptionId) : Promise.resolve(null))}
       calendars={calendars}
       linked={open ? linkedOf(open) : null}
+      sameDay={open ? sameDayOf(open) : null}
       running={open !== null && (running === open || bulkRunning)}
       onEdit={(_kind, key, value) => open && edit(open, key, value)}
       onRun={(card) => open && void run(open, card)}
@@ -321,7 +329,7 @@ export function useFlowCards(mailId: string, links: readonly MailLinkRef[] = [])
     />
   );
 
-  return { rows, outcomes, matches, running, bulkRunning, runMany, replace, setOpen, linkedOf, sheet };
+  return { rows, outcomes, matches, running, bulkRunning, runMany, replace, setOpen, linkedOf, sameDayOf, sheet };
 }
 
 export type FlowCards = ReturnType<typeof useFlowCards>;
