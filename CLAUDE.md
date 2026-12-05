@@ -292,6 +292,14 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 
 **移動（`kind: "travel"`）への紐づけはチャットからだけ**（#1388）。Hermesが `link_mail` を提案し、Morrowが相手を引き直して確認カードで保存する（`lookupLinkTarget()`・`docs/hermes-actions.md`「メールの紐づけ」）。メール画面の候補は予定とタスクのまま。移動のidはAIDEの `list_events` の `travels[].id`（aide#962から返る）。AIの分析も移動への紐づけを提案する（#1411）。タスクの名指しは候補の上限（日付順の60件）を掛けず、取れた全件から探す（`findTaskTarget()`。#1403）。
 
+#### YoteiFlowへ返す口とアーカイブ後の引き直し（#1417）
+
+`GET /api/mail/linked?owner=&kind=event|travel&targetId=` がYoteiFlowの予定・移動の詳細へ紐づけたメールを返す（`linked-core.ts`・`test/mail-linked.test.ts`。契約は `docs/external-tool-contracts.md`）。ログインを通さず共有トークン `YOTEIFLOW_MAIL_LINKS_TOKEN`（未設定は503。**共有トークンの発行は人の作業**で、`check-shared-tokens.sh` には入れない——未発行でデプロイを止めないため）。
+
+- **`MailLink.rfcMessageId`（`Message-ID` ヘッダー。識別子だけ）は `addMailLink()` が保存の時点で控える。** 紐づけの経路を足すときもこの関数を通す。古い紐づけは問い合わせとメール画面の表示で埋める
+- 取得はAIDEの `?rfcMessageId=`（aide#967）。IDが変わっていたら `rekeyMessageId()`（`rekey.ts`）が紐づけと同じメールの控え（登録内容・定期払い・学習の印・判定・アーカイブの控え・会話）を今のIDへ付け替える。**メールIDを鍵にする控えを足すときはここも見る**
+- 本文を引けないメールの `/mail/<id>` も紐づけ一覧と解除は出す（追加は出さない）
+
 ### メールから登録した内容の控え（#750）
 
 メールの提案（ハーフモーダル。#766）で流した内容を、あとからメール詳細・一覧で見返すために `MailFlowRecord` へ**登録時点の要約**（支払先・題名・金額・日付の1行。`flow-record-core.ts`）を残す。

@@ -42,7 +42,7 @@ export async function appendTrackingToTask(user: MailUser, messageId: string, ta
 
   // このメールにも紐づける（#834）。保存の失敗は本筋を止めない
   const link = () =>
-    addMailLink(user.id, messageId, { kind: "task", targetId: taskId, calendarId: null, title: task.title, dateText: task.due ?? task.planned }, "manual");
+    addMailLink(user, messageId, { kind: "task", targetId: taskId, calendarId: null, title: task.title, dateText: task.due ?? task.planned }, "manual", mail.value.message.rfcMessageId);
 
   const next = appendTrackingMemo(task.memo, tracking);
   if (next.status === "too_long") return { ok: false, kind: "invalid", message: `メモが${TASK_MEMO_MAX}字を超えるため、追記しませんでした。` };

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getMailCached, type MailUser } from "@/lib/mail/aide-client";
 import { callToolJson, connectedServerFor, McpCallError } from "@/lib/mcp/direct-call";
 import type { ConnectedServer } from "@/lib/mcp/connections";
 import { MISSING_SCOPE_REASON } from "@/lib/mcp/tool-error";
@@ -42,18 +43,50 @@ function view(row: { id: string; messageId: string; kind: string; targetId: stri
   };
 }
 
-/** 紐づけを保存する。すでにあれば何もしない（最初の `source` を残す）。保存できたらtrue。 */
-export async function addMailLink(userId: string, messageId: string, target: LinkTarget, source: LinkSource): Promise<boolean> {
+/** メールの `Message-ID`。読めなければnull（紐づけの保存は止めない）。持ち主の照合は `getMailCached()` が行う。 */
+async function rfcMessageIdOf(user: MailUser, messageId: string): Promise<string | null> {
+  try {
+    const mail = await getMailCached(user, messageId);
+    return mail.ok ? mail.value.message.rfcMessageId : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 紐づけを保存する。すでにあれば何もしない（最初の `source` を残す）。保存できたらtrue。
+ * 直後にアーカイブされても引けるように、**保存した時点で `Message-ID` を控える**（#1417）。
+ * 呼び出し側が本文を取得済みならその値を `known` で渡す（省くとここで読む）。
+ */
+export async function addMailLink(
+  user: MailUser,
+  messageId: string,
+  target: LinkTarget,
+  source: LinkSource,
+  known?: string | null,
+): Promise<boolean> {
+  const userId = user.id;
+  const rfcMessageId = known === undefined ? await rfcMessageIdOf(user, messageId) : known;
   try {
     await db.mailLink.upsert({
       where: { userId_messageId_kind_targetId: { userId, messageId, kind: target.kind, targetId: target.targetId } },
-      create: { userId, messageId, kind: target.kind, targetId: target.targetId, calendarId: target.calendarId, title: target.title, dateText: target.dateText, source },
-      update: {},
+      create: { userId, messageId, kind: target.kind, targetId: target.targetId, calendarId: target.calendarId, title: target.title, dateText: target.dateText, source, rfcMessageId },
+      update: rfcMessageId ? { rfcMessageId } : {},
     });
     return true;
   } catch (error) {
     console.error("[aide-bot] メールの紐づけの保存に失敗した", error instanceof Error ? error.message : error);
     return false;
+  }
+}
+
+/** この対応より前の紐づけの埋め合わせ（#1417）。控えの無い行にだけ `Message-ID` を足す。失敗は黙って捨てる。 */
+export async function fillRfcMessageId(userId: string, messageId: string, rfcMessageId: string | null): Promise<void> {
+  if (!rfcMessageId) return;
+  try {
+    await db.mailLink.updateMany({ where: { userId, messageId, rfcMessageId: null }, data: { rfcMessageId } });
+  } catch (error) {
+    console.error("[aide-bot] メールの紐づけの控えの追記に失敗した", error instanceof Error ? error.name : error);
   }
 }
 
