@@ -16,11 +16,11 @@ function isRow(value: unknown): value is Row {
   return typeof row === "object" && row !== null && typeof row.id === "string" && Array.isArray(row.labelIds);
 }
 
-/** 行は作り直す（元の行は他の呼び出し側と共有している）。未読ビューは、既読にした行を外す。 */
+/** 行は作り直す（元の行は他の呼び出し側と共有している）。未読ビュー（受信トレイの未読）は、既読・アーカイブした行を外す。 */
 export function applyMailListOp<T>(rows: T[], view: string, op: MailListOp, ids: ReadonlySet<string>): T[] {
   return rows.flatMap((item) => {
     if (!isRow(item) || !ids.has(item.id)) return [item];
-    if (op === "read" && view === "unread") return [];
+    if ((op === "read" || op === "archive") && view === "unread") return [];
     if (op === "archive") return [{ ...item, labelIds: item.labelIds.filter((label) => label !== "INBOX") }];
     const labelIds = item.labelIds.filter((label) => label !== "UNREAD");
     if (op === "unread") labelIds.push("UNREAD");

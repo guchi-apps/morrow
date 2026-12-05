@@ -41,3 +41,16 @@ export function applyToListSnapshots(action: string, ids: string[]): void {
     else snapshots.set(key, { ...stored, rows: applyMailListOp(stored.rows, stored.view, action, set) });
   }
 }
+
+/**
+ * サーバー側で実行したアーカイブ（チャットの確認カード）を控えへ反映する（#1403）。
+ * 成功なら既読にしてアーカイブ（サーバーと同じ順）。失敗・一部だけ・結果が分からない回は控えを捨てる。
+ */
+export function applyArchiveToListSnapshots(ids: string[], done: boolean): void {
+  if (!done) {
+    snapshots.clear();
+    return;
+  }
+  applyToListSnapshots("read", ids);
+  applyToListSnapshots("archive", ids);
+}

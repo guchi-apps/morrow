@@ -42,13 +42,13 @@ concurrency:
 
 jobs:
   release:
-    uses: guchi-apps/issue-deck/.github/workflows/reusable-release-develop-to-main.yml@workflows/v56
+    uses: guchi-apps/issue-deck/.github/workflows/reusable-release-develop-to-main.yml@workflows/v57
     # バージョンの読み書きに関する3つのinput（version-file・version-query・bump-command）は
     # すべて既定値でよい。ルートのpackage.jsonに version を持ち、`preversion`を持たないため。
     # **共有ワークフローはバージョンbumpのために依存関係をインストールしない**ので、
     # `version` lifecycleスクリプトを足すときはNode標準モジュールだけで書き、
     # `preversion`にテストを置かないこと。
-    # 採用タグ: workflows/v52（candidate-request・finalize-request の入力を持ち、
+    # 採用タグ: workflows/v57（v52以降が持つ candidate-request・finalize-request の入力と
     # issue-deck#4604・#4641・#4650 の修正を含む。タグを上げるときは入力の実在と
     # 必要修正の包含を確かめる。版番号だけで最新対応とみなさない）。
     with:
