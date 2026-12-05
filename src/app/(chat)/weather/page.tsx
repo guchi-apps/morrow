@@ -1,6 +1,7 @@
 import { Check, MapPin } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { RainRadar } from "@/components/dashboard/rain-radar";
 import { AutoLocate } from "@/components/weather/auto-locate";
@@ -9,6 +10,7 @@ import { PlacesAccordion } from "@/components/weather/places-accordion";
 import { WeatherHeader } from "@/components/weather/weather-header";
 import { DaySummaryPanel } from "@/components/weather/day-summary";
 import { HourlyStrip, WeatherIcon } from "@/components/weather/hourly-strip";
+import { WarningPanel } from "@/components/weather/warning-panel";
 import { getCurrentUser } from "@/lib/auth-user";
 import { addDays, DAY_RANGE, dayDiff } from "@/lib/dashboard/day-offset";
 import { dashboardHomePlace } from "@/lib/dashboard/places";
@@ -252,6 +254,11 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
                     />
                   )}
                 </div>
+
+                {/* 注意報・警報（#1464）。予報の描画を待たせないよう後から流し込み、予報が取れなかった回でも出す */}
+                <Suspense key={keyOf(selected)} fallback={<p className="text-xs text-muted">注意報・警報を確認中…</p>}>
+                  <WarningPanel point={selected} />
+                </Suspense>
 
                 {!detail ? (
                   <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-danger-surface px-3 py-2.5 text-[0.8125rem] leading-relaxed text-danger">
