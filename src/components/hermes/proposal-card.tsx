@@ -7,6 +7,7 @@ import { RepoSelect } from "@/components/hermes/repo-select";
 import { controlFor, isFoldedField, normalizeNumberInput, optionLabel } from "@/lib/hermes/field-input-core";
 import { ISSUE_OWNER, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
 import { linkTargetLabel } from "@/lib/mail/link-core";
+import { applyArchiveToListSnapshots } from "@/lib/mail/list-snapshot";
 
 /**
  * Hermesの提案の確認カード（#748。チャット画面〔#728〕が差し込む）。値を見て、必要なら直して「実行」「やめる」を押す。
@@ -148,6 +149,7 @@ export function ProposalCard({ proposal, onChange }: Props) {
   async function send(action: "execute" | "cancel") {
     setBusy(true);
     setError(null);
+    const archiving = action === "execute" && view.tool === "archive_mail" ? (view.mails?.map((mail) => mail.id) ?? []) : null;
     try {
       const response = await fetch(`/api/hermes/proposals/${encodeURIComponent(view.id)}/${action}`, {
         method: "POST",
@@ -159,8 +161,11 @@ export function ProposalCard({ proposal, onChange }: Props) {
         setView(data.proposal);
         onChange?.(data.proposal);
       }
+      // サーバーで実行するので、直前のメール一覧の控えはここで直す（#1403）
+      if (archiving) applyArchiveToListSnapshots(archiving, data?.proposal?.status === "done");
       if (!response.ok) setError(data?.error ?? "実行できませんでした。");
     } catch {
+      if (archiving) applyArchiveToListSnapshots(archiving, false);
       setError("通信できませんでした。結果が分からないので、画面を開き直して状態を確かめてください。");
     } finally {
       setBusy(false);

@@ -170,3 +170,13 @@ test("操作の前に走り出した取得は保存しない", async () => {
   assert.ok(next.ok);
   assert.equal((next.value.messages as Row[])[0]?.id, "new");
 });
+
+test("アーカイブした未読は、未読ビューの行に残さない（未読件数に数えない。#1403）", async () => {
+  resetMailListCache();
+  const t = 1_000_000;
+  await cachedMailList("u", viewKey("unread"), async () => rowsOk([row("a"), row("b")]), t);
+  patchMailList("u", "archive", ["a"], t + 1);
+  const r = await cachedMailList("u", viewKey("unread"), async () => rowsOk([row("a"), row("b")]), t + 2);
+  assert.ok(r.ok);
+  assert.deepEqual(r.value.messages, [row("b")]);
+});

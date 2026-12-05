@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   LIST_SNAPSHOT_TTL_MS,
+  applyArchiveToListSnapshots,
   applyToListSnapshots,
   readListSnapshot,
   saveListSnapshot,
@@ -27,5 +28,15 @@ test("整理操作を控えへ反映する", () => {
   applyToListSnapshots("unread", ["a"]);
   assert.equal(readListSnapshot("unread", null, 2000), null);
   applyToListSnapshots("inbox", ["a"]);
+  assert.equal(readListSnapshot("inbox", null, 2000), null);
+});
+
+test("サーバー側のアーカイブは、成功なら控えへ反映し、そうでなければ控えを捨てる（#1403）", () => {
+  saveListSnapshot("inbox", null, { rows: [row("a"), row("b")], nowMs: 1000 });
+  saveListSnapshot("unread", null, { rows: [row("a"), row("b")], nowMs: 1000 });
+  applyArchiveToListSnapshots(["a"], true);
+  assert.deepEqual(readListSnapshot("inbox", null, 2000)?.rows, [{ id: "a", unread: false, labelIds: [] }, row("b")]);
+  assert.deepEqual(readListSnapshot("unread", null, 2000)?.rows, [row("b")]);
+  applyArchiveToListSnapshots(["b"], false);
   assert.equal(readListSnapshot("inbox", null, 2000), null);
 });
