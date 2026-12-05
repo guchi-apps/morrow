@@ -66,7 +66,7 @@ export function linkifyHtml(html: string): string {
   return out + (inAnchor ? rest : linkifyTextNode(rest));
 }
 
-function decodeEntities(value: string): string {
+export function decodeEntities(value: string): string {
   return value
     .replace(/&#(\d+);/g, (whole, code: string) => (Number(code) <= 0x10ffff ? String.fromCodePoint(Number(code)) : whole))
     .replace(/&#x([\da-f]+);/gi, (whole, code: string) => (parseInt(code, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(code, 16)) : whole))

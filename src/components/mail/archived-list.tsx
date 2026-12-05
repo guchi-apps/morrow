@@ -2,7 +2,8 @@
 
 import { LoaderCircle, Undo2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 
 import { senderName } from "@/lib/mail/contract";
 
@@ -14,9 +15,10 @@ export type ArchivedItem = {
   id: string;
   /** アーカイブした時刻の表示（日本時間の「14:32」）。 */
   timeLabel: string;
-  /** AIDEから本文を取れなかった行は null（件名を出さず、戻すボタンだけ出す）。 */
-  from: string | null;
-  subject: string | null;
+  from: string;
+  subject: string;
+  /** 本文の冒頭（#1458）。本文が無ければ空。 */
+  preview: string;
 };
 
 export type ArchivedGroup = { label: string; items: ArchivedItem[] };
@@ -25,7 +27,9 @@ export type ArchivedGroup = { label: string; items: ArchivedItem[] };
  * 最近のアーカイブ（#1122）。アーカイブした順に日ごとに並べ、各行から受信トレイへ戻せる。
  * 押した行だけを「戻しています…」にし（他の行は押せるまま）、成功したら取り直しを待たずにその場で消す（#1451）。
  */
-export function ArchivedList({ groups, back }: { groups: ArchivedGroup[]; back: string }) {
+export function ArchivedList({ groups, failed, back }: { groups: ArchivedGroup[]; failed: number; back: string }) {
+  const router = useRouter();
+  const [reloading, startReload] = useTransition();
   const action = useMailAction();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [restored, setRestored] = useState<ReadonlySet<string>>(new Set());
@@ -50,7 +54,15 @@ export function ArchivedList({ groups, back }: { groups: ArchivedGroup[]; back: 
       <div className="px-4 py-2 empty:hidden md:px-7">
         <MailNotice notice={action.notice} />
       </div>
-      {visible.length === 0 && groups.length > 0 && (
+      {failed > 0 && (
+        <p role="status" className="flat-sec text-xs text-muted">
+          {failed}通を読み込めませんでした。
+          <button type="button" disabled={reloading} onClick={() => startReload(() => router.refresh())} className="ml-2 text-accent disabled:opacity-60">
+            {reloading ? "読み込み中…" : "再読み込み"}
+          </button>
+        </p>
+      )}
+      {visible.length === 0 && groups.length > 0 && failed === 0 && (
         <p className="flat-sec text-sm text-muted">最近アーカイブしたメールはありません。</p>
       )}
       {visible.map((group) => (
@@ -60,15 +72,16 @@ export function ArchivedList({ groups, back }: { groups: ArchivedGroup[]; back: 
             {group.items.map((item) => (
               <li key={item.id} className="flex items-center gap-2.5 border-b border-border px-4 py-3 md:px-7">
                 <Link href={`/mail/${encodeURIComponent(item.id)}?back=${encodeURIComponent(back)}`} className="grid min-w-0 flex-1 gap-0.5">
-                  <span className="truncate text-[0.8125rem] font-medium">{item.from ? senderName(item.from) : "（取得できませんでした）"}</span>
-                  <span className="truncate text-xs text-muted">{item.subject ?? "移動・削除された可能性があります"}</span>
+                  <span className="truncate text-[0.8125rem] font-medium">{senderName(item.from)}</span>
+                  <span className="truncate text-xs">{item.subject}</span>
+                  {item.preview && <span className="truncate text-xs text-muted">{item.preview}</span>}
                 </Link>
                 <time className="shrink-0 text-[0.6875rem] text-muted">{item.timeLabel}</time>
                 <button
                   type="button"
                   disabled={busy.has(item.id)}
                   onClick={() => void restore(item.id)}
-                  aria-label={`${item.subject ?? "このメール"}を受信トレイへ戻す`}
+                  aria-label={`${item.subject}を受信トレイへ戻す`}
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2 py-1.5 text-xs hover:bg-rail-active disabled:opacity-60"
                 >
                   {busy.has(item.id) ? (
