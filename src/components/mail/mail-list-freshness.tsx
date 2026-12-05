@@ -19,14 +19,27 @@ export function MailUpdatingLine() {
 /**
  * サーバーが古い一覧を出した回（`stale`）は、取り直しの完了を待ってから画面を差し替える（#1389）。
  * その間は最終確認の代わりに「更新しています」を出す。
+ * `renderedAt` はサーバーが描いた時刻。取り直し中の整理操作で `stale` のまま描き直された回も、もう一度取り直す（#1403）。
  */
-export function MailListFreshness({ stale, view, account, children }: { stale: boolean; view: string; account: string | null; children: ReactNode }) {
+export function MailListFreshness({
+  stale,
+  renderedAt,
+  view,
+  account,
+  children,
+}: {
+  stale: boolean;
+  renderedAt: number;
+  view: string;
+  account: string | null;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const [waiting, setWaiting] = useState(stale);
   const [refreshing, startRefresh] = useTransition();
-  const [wasStale, setWasStale] = useState(stale);
-  if (wasStale !== stale) {
-    setWasStale(stale);
+  const [seenAt, setSeenAt] = useState(renderedAt);
+  if (seenAt !== renderedAt) {
+    setSeenAt(renderedAt);
     setWaiting(stale);
   }
 
@@ -49,7 +62,7 @@ export function MailListFreshness({ stale, view, account, children }: { stale: b
     return () => {
       cancelled = true;
     };
-  }, [stale, view, account, router]);
+  }, [stale, renderedAt, view, account, router]);
 
   return waiting || refreshing ? <MailUpdatingLine /> : <>{children}</>;
 }

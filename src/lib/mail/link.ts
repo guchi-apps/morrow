@@ -6,6 +6,7 @@ import { MISSING_SCOPE_REASON } from "@/lib/mcp/tool-error";
 import {
   parseEventCandidates,
   findScheduleTarget,
+  findTaskTarget,
   mergeTaskCandidates,
   nextTaskCursor,
   linkKey,
@@ -130,16 +131,23 @@ export async function fetchOpenTaskResponses(server: ConnectedServer): Promise<u
   return pages.flat();
 }
 
-/** タスクの候補: 未完了のもの。 */
-export async function taskCandidates(userId: string): Promise<CandidateResult> {
+type OpenTaskResult = { ok: true; responses: unknown[] } | Extract<CandidateResult, { ok: false }>;
+
+async function openTaskResponsesFor(userId: string): Promise<OpenTaskResult> {
   const server = await connectedServerFor(userId, "aide");
   if (!server) return { ok: false, kind: "unconfigured", message: "AIDEが接続されていません。設定の接続から繋いでください。" };
   try {
-    return { ok: true, items: mergeTaskCandidates(await fetchOpenTaskResponses(server)) };
+    return { ok: true, responses: await fetchOpenTaskResponses(server) };
   } catch (error) {
     console.error("[aide-bot] 紐づけ候補（タスク）の取得に失敗した", error instanceof Error ? error.message : error);
     return { ok: false, kind: "failed", message: failureMessage(error, "タスクを取得できませんでした。時間をおいて試してください。") };
   }
+}
+
+/** タスクの候補: 未完了のもの。 */
+export async function taskCandidates(userId: string): Promise<CandidateResult> {
+  const open = await openTaskResponsesFor(userId);
+  return open.ok ? { ok: true, items: mergeTaskCandidates(open.responses) } : open;
 }
 
 export type LookupResult = { ok: true; target: LinkTarget; time: string | null } | { ok: false; message: string };
@@ -155,9 +163,10 @@ export async function lookupLinkTarget(
   query: { kind: LinkKind; targetId: string; calendarId: string | null; date: string | null },
 ): Promise<LookupResult> {
   if (query.kind === "task") {
-    const candidates = await taskCandidates(userId);
-    if (!candidates.ok) return { ok: false, message: candidates.message };
-    const hit = candidates.items.find((c) => c.targetId === query.targetId);
+    const open = await openTaskResponsesFor(userId);
+    if (!open.ok) return { ok: false, message: open.message };
+    // 画面の候補（日付順の60件）ではなく、取れた全件から探す
+    const hit = findTaskTarget(open.responses, query.targetId);
     if (!hit) return { ok: false, message: NOT_FOUND };
     const { time, ...target } = hit;
     return { ok: true, target, time };

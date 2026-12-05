@@ -290,7 +290,7 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 - **メールから作成したとき（`applyFlow()`）は自動で紐づく**。作成の応答にidがあればそれ、無ければ作成後に一覧を引いて**題名・時刻が一致する1件だけ**採る（複数なら決められないので紐づけない。失敗は本筋を止めずログのみ）
 - AIDE（予定の説明欄）・YoteiFlow（タスクの構造化リンク）側にメール参照を持たせる案は別リポジトリの変更になるため見送った
 
-**移動（`kind: "travel"`）への紐づけはチャットからだけ**（#1388）。Hermesが `link_mail` を提案し、Morrowが相手を引き直して確認カードで保存する（`lookupLinkTarget()`・`docs/hermes-actions.md`「メールの紐づけ」）。メール画面の候補は予定とタスクのまま。移動のidはAIDEの `list_events` の `travels[].id`（返るまで移動は紐づけられない）。
+**移動（`kind: "travel"`）への紐づけはチャットからだけ**（#1388）。Hermesが `link_mail` を提案し、Morrowが相手を引き直して確認カードで保存する（`lookupLinkTarget()`・`docs/hermes-actions.md`「メールの紐づけ」）。メール画面の候補は予定とタスクのまま。移動のidはAIDEの `list_events` の `travels[].id`（返るまで移動は紐づけられない）。タスクの名指しは候補の上限（日付順の60件）を掛けず、取れた全件から探す（`findTaskTarget()`。#1403）。
 
 ### メールから登録した内容の控え（#750）
 
@@ -940,6 +940,8 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 
 - **既読・未読・アーカイブは一覧キャッシュ（#823）を捨てず、`patchMailList()` で行へ反映して「古い」扱いにする**（以前は成功のたびに全部捨て、未読を開くと自動既読になるので毎回AIDEの取得を待っていた）。反映は2分覚えて取り直しの結果にも当てる（Gmailの反映遅れ対策）。ゴミ箱・受信トレイへ戻す・ラベル・スター・「いま確認」・引っ張って更新は従来どおり破棄。反映の形は `list-ops.ts`（画面の控えと共有）
 - **古い値を返した回は `stale` が付き、画面（`MailListFreshness`）が `POST /api/mail/revalidate`（取り直しの完了を待つ）→ `router.refresh()` する。** これが無いと、古い値を返す経路は最新が次の表示まで届かない
+- **取り直し中に整理操作をすると結果は保存されないので、`MailListFreshness` はサーバーが描き直すたび（`renderedAt`）に `stale` ならもう一度取り直す**（#1403）
+- **チャットの確認カードのアーカイブも控えへ反映する**（`applyArchiveToListSnapshots()`。#1403）。新着確認の自動アーカイブはサーバーだけで走るので控えは直らない（次の表示が届くまで一瞬残りうる）
 - **戻った瞬間は直前の一覧を出す**（`mail/loading.tsx` → `mail-list-preview.tsx`。控えは `list-snapshot.ts`）。**ブラウザのメモリだけ**で、端末にもDBにも保存しない。`/mail` で検索語なし・表示とアカウントが一致するときだけ。1ページ目だけで、検索結果・「最近のアーカイブ」・欠落（`partial`）の回は控えない
 
 ### アーカイブはアプリを閉じても進む（#1192）
@@ -1656,7 +1658,7 @@ aide-botはその再利用可能ワークフローを参照する側として構
   （依存はインストールされない）。この3つ以外が版上げで変わると、点検からやり直しになる
 - **旧方式**: `release-develop-to-main.yml`（バンプPR→develop→mainのPR）。ファイルは残してあり、切り戻せる
 - **切り替えは `release-flow-version.yml` がdevelopにあり、参照先の `workflows/v57` 以上が発行・配布された後に行う。**
-  `v56` には版上げの本体も、`release/<番号>` の公開PRの進捗更新も無い
+  `v56` 以前には版上げの本体も、`release/<番号>` の公開PRの進捗更新も無い
 - 「前の版へ戻す」は対象外（`deploy.yml` が戻し先の入力を持たない）。公開に失敗したときは自動で直して再公開する
 - 仕組みの正はissue-deckの `docs/multi-agent/release.md`「新方式の公開フロー」・`docs/publish-flow-rollout.md`
 
@@ -1758,7 +1760,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ## ワークフローの構成
 
-下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v56` で参照する薄いcallerで、
+下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v57` で参照する薄いcallerで、
 ジョブ本体はこのリポジトリに持たない（CI・デプロイ・iOS配布などは、このリポジトリに本体を持つ別のファイル）。
 
 | ファイル | 内容 |
@@ -1796,7 +1798,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ```bash
 cd ~/apps/issue-deck
-git show workflows/v56:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
+git show workflows/v57:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
 ```
 
 ### CIのチェックが `queued` のまま完了しないとき（#85）

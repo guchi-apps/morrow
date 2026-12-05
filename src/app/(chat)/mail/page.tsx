@@ -182,7 +182,7 @@ export default async function MailPage({ searchParams }: Props) {
           tabs={MAIL_PAGE_VIEWS.map((item) => ({ key: item.key, label: item.label, href: viewHref(item.key) }))}
           top={
             // 古いキャッシュを出した回は、取り直しが終わるまで「更新しています」に替わる（#1389）
-            <MailListFreshness stale={result.ok && Boolean(result.value.stale)} view={view} account={account}>
+            <MailListFreshness stale={result.ok && Boolean(result.value.stale)} renderedAt={now.getTime()} view={view} account={account}>
               <p className="whitespace-nowrap text-right text-[0.625rem] leading-snug text-muted sm:text-[0.6875rem]">
                 {checkedAt ? `${jstTimeLabel(checkedAt)}確認（15分ごとに確認）` : "まだ新着を確認していません"}
               </p>

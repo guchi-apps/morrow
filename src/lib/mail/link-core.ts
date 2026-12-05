@@ -199,11 +199,22 @@ export function parseTaskRows(json: unknown): OpenTaskRow[] {
   return out;
 }
 
+function taskCandidateOf(row: OpenTaskRow): LinkCandidate {
+  return { kind: "task", targetId: row.id, calendarId: null, title: row.title, dateText: row.due ?? row.planned, time: null };
+}
+
 /** `list_tasks` の応答から、紐づけの候補になるタスクを集める。 */
 export function parseTaskCandidates(json: unknown): LinkCandidate[] {
-  return parseTaskRows(json)
-    .slice(0, CANDIDATE_MAX)
-    .map((row) => ({ kind: "task", targetId: row.id, calendarId: null, title: row.title, dateText: row.due ?? row.planned, time: null }));
+  return parseTaskRows(json).slice(0, CANDIDATE_MAX).map(taskCandidateOf);
+}
+
+/** 名指しされたタスクを `list_tasks` の複数の応答から探す。候補の件数の上限は掛けない（#1403）。 */
+export function findTaskTarget(responses: unknown[], targetId: string): LinkCandidate | null {
+  for (const response of responses) {
+    const row = parseTaskRows(response).find((task) => task.id === targetId);
+    if (row) return taskCandidateOf(row);
+  }
+  return null;
 }
 
 /**

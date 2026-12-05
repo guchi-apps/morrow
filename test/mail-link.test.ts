@@ -6,7 +6,9 @@ import {
   createdIdFrom,
   findCreatedEvent,
   findCreatedTask,
+  findTaskTarget,
   linkKey,
+  mergeTaskCandidates,
   normalizeLinkTarget,
   findScheduleTarget,
   parseLinkKind,
@@ -194,5 +196,14 @@ describe("findScheduleTarget（#1388。チャットの提案の紐づけ先を�
 describe("parseLinkKind", () => {
   it("移動の行は移動のまま読み、知らない値は予定にする（#1388）", () => {
     assert.deepEqual(["travel", "task", "event", "x"].map(parseLinkKind), ["travel", "task", "event", "event"]);
+  });
+});
+
+describe("findTaskTarget", () => {
+  it("名指しのタスクは、候補の上限より後ろでも見つかる（#1403）", () => {
+    const tasks = Array.from({ length: CANDIDATE_MAX + 20 }, (_, i) => ({ id: `t${i}`, title: `タスク${i}` }));
+    assert.equal(mergeTaskCandidates([{ tasks }]).length, CANDIDATE_MAX);
+    assert.equal(findTaskTarget([{ tasks: [] }, { tasks }], "t79")?.title, "タスク79");
+    assert.equal(findTaskTarget([{ tasks }], "t80"), null);
   });
 });
