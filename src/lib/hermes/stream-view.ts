@@ -403,7 +403,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
         hint: toolHint(name, event.data.args),
         status: "running",
         auto,
-        lines: auto ? argLines(event.data.args) : [],
+        lines: auto ? argLines(event.data.args, name) : [],
         result: null,
         startedAt: now,
         durationSeconds: null,
