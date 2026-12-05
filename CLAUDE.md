@@ -544,8 +544,13 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
   完了後は件数の控えと、チャットに添える今日の状態の `today-tasks:` キャッシュ（`forgetCached()`）を捨てる
 - **承認する**（Hermes profileの持ち主だけ）: チャットの未承認の提案（`GET /api/pending`）と、自動登録を通した後の記憶・スキルの案（`/api/hermes/reviews`）。
   カードはチャットと同じ部品（`ProposalCard`・`PendingCard`）。その場で片付かないもの向けに `/chat`・`/memory`・`/skills` への導線を常に置く
+- **メールで対応する**（#1422。`GET /api/pending/mail`・`src/lib/pending/mail-actions.ts`）: **受信トレイの一覧（`listMailCached()`。最大3ページ・受信14日以内）を正**にし、保存済みの分析（`MailAnalysisResult`）と突き合わせる。
+  分析の行はGmailで直接アーカイブしても残り、分析し直しで日時も進むので、**分析の行から「受信トレイにある・最近届いた」を決めない**。載せるのはタスク・予定・家計簿・紐づけの提案か、日の過ぎていない引き落としがあるメールだけ（`pendingMailAction()`。サブスク・追跡だけのメールは載せない）。
+  対応済みは `MailFlowRecord`（`opened` 以外）・`MailLink`・印 `mail:<id>`。**控えを残さない対応の経路（カード引き落としの確定・チャットの提案からの家計簿の登録）は `markMailHandled()` で印を書く**——メールから対応する経路を足すときはここも見る。件名はDBに残さない
+- **うまくいかなかった**（#1422。profileの持ち主だけ。`src/lib/pending/failures.ts`）: 7日以内の提案の `failed`・`unknown_expired`（`listProposals()` は24時間しか返さないので直接引く）、最後の回が失敗した定期実行（`runStateOf()`）、3日以内のHermesの自動の書き込みの失敗
+- **「対応しない」「確認した」は `PendingDismissal`**（`POST /api/pending/dismiss`。鍵は `dismissalKeys`：`mail:`・`proposal:`・`schedule:<id>:<最終実行時刻>`・`action:`。鍵と時刻だけ・30日で掃除〔`/api/mail/cron`〕）。`mail:` はメールIDの付け替え（`rekey.ts`）でも動かす
 - **何も無い区分は出さず、全部無ければ「いまやることはありません」。** 取れなかった区分は「取得できませんでした」で、「無い」と混ぜない（#214）。AIDE未接続も「無い」にしない
-- **件数バッジ**（左メニューと下タブの「確認待ち」。`usePendingCount()` → `GET /api/pending/count`）は 今日やる＋提案＋記憶＋スキル。タスクと、記憶・スキルの件数は60秒の控え（承認・完了の直後は `?fresh=1` で記憶・スキルを数え直す。取得中に捨てた回は覚えない。`src/lib/ttl-cache.ts`）。
+- **件数バッジ**（左メニューと下タブの「確認待ち」。`usePendingCount()` → `GET /api/pending/count`）は 今日やる＋メールで対応する＋提案＋記憶＋スキル＋うまくいかなかった（画面と同じ判定）。タスクと、記憶・スキルの件数は60秒の控え（承認・完了の直後は `?fresh=1` で記憶・スキルを数え直す。取得中に捨てた回は覚えない。`src/lib/ttl-cache.ts`）。
   取れなかった回は前の表示のまま。画面の移動・承認や完了（`PENDING_REVIEWED_EVENT`）・アプリへ戻ったときに取り直す。チャットの提案バッジ（#794）も残す
 
 ### 予定・天気の取得（AIDEのMCP）

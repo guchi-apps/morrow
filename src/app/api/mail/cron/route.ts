@@ -4,6 +4,7 @@ import { hasValidBearer } from "@/lib/bearer-auth";
 import { pruneArchiveLog } from "@/lib/mail/archive-log";
 import { pruneAnalyses } from "@/lib/mail/analysis-store";
 import { pruneListSummaries } from "@/lib/mail/list-summary";
+import { pruneDismissals } from "@/lib/pending/dismissal";
 import { runMailChecks } from "@/lib/mail/triage";
 
 /**
@@ -42,6 +43,8 @@ export async function POST(request: Request) {
     await pruneAnalyses().catch((error: unknown) => console.error("[aide-bot] 保存した分析の掃除に失敗した", error));
     // 7日を過ぎたアーカイブの控えを掃除する（#1122）
     await pruneArchiveLog().catch((error: unknown) => console.error("[aide-bot] アーカイブの控えの掃除に失敗した", error));
+    // 30日を過ぎた確認待ちの印を掃除する（#1422）
+    await pruneDismissals().catch((error: unknown) => console.error("[aide-bot] 確認待ちの印の掃除に失敗した", error));
   });
 
   return NextResponse.json({ ran: true });

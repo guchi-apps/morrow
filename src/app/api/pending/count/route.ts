@@ -6,11 +6,13 @@ import { hermesClient } from "@/lib/hermes/client";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { listProposals } from "@/lib/hermes/proposals";
 import { isOpenProposal, pendingTotal } from "@/lib/pending/pending-core";
+import { loadFailures } from "@/lib/pending/failures";
+import { countPendingMails } from "@/lib/pending/mail-actions";
 import { countTodayTasks } from "@/lib/pending/pending";
 import { createTtlCache } from "@/lib/ttl-cache";
 
 /**
- * 「確認待ち」の件数バッジ（#1421）。取れなかった回は `count: null`（0と混ぜない）。
+ * 「確認待ち」の件数バッジ（#1421・#1422）。画面と同じ判定で数える。取れなかった回は `count: null`（0と混ぜない）。
  * 画面を移るたびに呼ばれるので、記憶・スキルの分（自動登録とブリッジへの問い合わせ）は60秒覚える。
  * 承認・完了の直後は `?fresh=1` で数え直す（#1433）。
  */
@@ -51,10 +53,10 @@ export async function GET(request: Request) {
   const approvals = async (): Promise<(number | null)[]> => {
     if (!isHermesProfileOwner(user)) return [];
     const proposals = counted(async () => (await listProposals(user.id)).filter((p) => isOpenProposal(p.status)).length);
-    const [count, held] = await Promise.all([proposals, holdings()]);
-    return [count, ...held];
+    const [count, held, failures] = await Promise.all([proposals, holdings(), counted(async () => (await loadFailures(user.id)).length)]);
+    return [count, ...held, failures];
   };
 
-  const [tasks, rest] = await Promise.all([countTodayTasks(user.id), approvals()]);
-  return NextResponse.json({ count: pendingTotal([tasks, ...rest]) });
+  const [tasks, mails, rest] = await Promise.all([countTodayTasks(user.id), countPendingMails(user), approvals()]);
+  return NextResponse.json({ count: pendingTotal([tasks, mails, ...rest]) });
 }
