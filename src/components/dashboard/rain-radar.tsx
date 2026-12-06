@@ -14,6 +14,7 @@ import {
   RADAR_ZOOM_DEFAULT,
   RADAR_ZOOM_MAX,
   RADAR_ZOOM_MIN,
+  THUNDER_TILE_ZOOM_MAX,
   type RadarFrame,
   type RadarTime,
   type RadarTile,
@@ -649,7 +650,11 @@ export function RainRadar({
   // 雷は、いま画面に出ている雨雲のコマに合わせた1コマだけを重ねる（#1499）
   const shownFrame = frames.find((frame) => frame.validtime === shownTime) ?? current;
   const thunderFrame = showThunder && thunderTimes ? thunderFrameFor(shownFrame, thunderTimes) : null;
-  const thunderUrls = thunderFrame ? tiles.map((tile) => thunderTileUrl(thunderFrame, tileZoom, tile)) : [];
+  // 雷タイルはz8までしか中身が無いので、それより細かいズームでは粗いタイルを拡大する
+  const thunderZoom = Math.min(tileZoom, THUNDER_TILE_ZOOM_MAX);
+  const thunderMag = 2 ** (tileZoom - thunderZoom);
+  const thunderTiles = tilesFor(centerLat, centerLon, thunderZoom, innerWidth / thunderMag, innerHeight / thunderMag);
+  const thunderUrls = thunderFrame ? thunderTiles.map((tile) => thunderTileUrl(thunderFrame, thunderZoom, tile)) : [];
   const thunderTileFailed = thunderUrls.some((url) => thunderTilesFailed.has(url));
   const thunderOutOfRange = showThunder && !!thunderTimes && !thunderFrame;
   const markSettled = (url: string) => setSettled((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
@@ -706,9 +711,13 @@ export function RainRadar({
       {thunderFrame && (
         <div
           className="pointer-events-none absolute top-1/2 left-1/2"
-          style={{ width: innerWidth, height: innerHeight, transform: `translate(-50%, -50%) scale(${scale})` }}
+          style={{
+            width: innerWidth / thunderMag,
+            height: innerHeight / thunderMag,
+            transform: `translate(-50%, -50%) scale(${scale * thunderMag})`,
+          }}
         >
-          {tiles.map((tile, i) => (
+          {thunderTiles.map((tile, i) => (
             <TileImage
               key={thunderUrls[i]}
               src={thunderUrls[i]}

@@ -209,6 +209,12 @@ export function parseThunderTimes(json: unknown): RadarTime[] {
   return [...byValid.values()].sort((a, b) => a.validtime.localeCompare(b.validtime));
 }
 
+/**
+ * 雷タイルの最大ズーム。中身があるのはz8まで（2026-12-06に実測: z8は雷のあるタイルが非透明、その子のz10は全て透明）。
+ * 雨雲より上のズームは、このズームで読んでCSSで拡大する。
+ */
+export const THUNDER_TILE_ZOOM_MAX = 8;
+
 /** 雷のコマが雨雲のコマに当たらないとみなす差。雷は10分刻みなので、これを超えたら範囲外（予報の終わりの先）。 */
 const THUNDER_MATCH_MS = 10 * 60_000;
 
