@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   if (selection.kind === "here" && selection.point) {
     point = selection.point;
     const name = await municipalityAt(point).catch(() => null);
-    place = { name: name ?? "現在地", kind: "here" };
+    place = { name: name ?? "現在地", kind: "here", ...point };
   } else if (selection.kind === "place") {
     const stored = await db.weatherPlace.findFirst({
       where: { id: selection.id, userId: user.id },
@@ -50,12 +50,12 @@ export async function POST(request: Request) {
     });
     if (!stored) return NextResponse.json({ error: "place_not_found" }, { status: 404, headers: WIDGET_NO_STORE });
     point = { latitude: roundCoordinate(stored.latitude), longitude: roundCoordinate(stored.longitude) };
-    place = { name: stored.name, kind: "place" };
+    place = { name: stored.name, kind: "place", ...point };
   } else {
     const home = await dashboardHomePlace(user.id, new Date(now));
     if (!home) return NextResponse.json({ error: "no_place" }, { status: 404, headers: WIDGET_NO_STORE });
     point = { latitude: roundCoordinate(home.latitude), longitude: roundCoordinate(home.longitude) };
-    place = { name: home.name, kind: "home" };
+    place = { name: home.name, kind: "home", ...point };
   }
 
   const owner = widgetOwnerStamp(user.id);

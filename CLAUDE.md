@@ -215,6 +215,7 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 - **ログアウト・ログイン画面への到達で、本体がトークンを消して `WidgetCenter.reloadAllTimelines()` する**（`WebViewModel.decidePolicyFor` の `/login`・`/auth/signout`。削除の契機を足し忘れないこと）。ウィジェットはトークンが無ければ控えも捨てる
 - **雨は降水量（0.1mm/h以上）だけで決める**（降水確率は使わない。確率だけ高い降水0mmの時間を「ずっと雨」にしないため）。見通しは先の6時間で、「◯時ごろから雨」「◯時ごろやむ」「6時間は雨なし」
 - 警報の短い名前（「大雨」「雷」）は `shortWarningName()`。ホーム画面は区分を色で（黄＝注意報・赤＝警報・紫＝危険警報・黒＝特別警報）、色の出ないロック画面だけ「大雨・雷注意報」と文字を残す。**Webの天気画面は変えていない**
+- **ウィジェットを押すと、そのウィジェットの地点の天気画面が開く**（#1503。`WidgetState.tapURL`）。応答の `place` に小数2桁の座標を載せ、登録・自宅は `/weather?n=<名前>&lat=&lon=`、現在地は `/weather?here=1&lat=&lon=`（サーバーの `weatherHref()`・`hereHref()` と形を揃える）。座標の無い古い控え・取得失敗・ログアウトは従来どおり `/weather`
 - **ウィジェットのキーチェーンのグループ・読み書きの鍵・宛先・Bundle ID（`com.gucchii.morrow.Widget`）はSwift側に二重に持つ**。`ios/scripts/check-consistency.mjs` が照合する。配布判定（`ios-changes.mjs`）の対象にも `ios/MorrowWidget*` を入れてある
 - 更新は30分ごとを依頼するが、実際の間隔はiOSが決める。**追加ターゲットの署名（App IDの自動登録）はCI（`-allowProvisioningUpdates`）で初めて通る**ので、失敗したらApple Developerで `com.gucchii.morrow.Widget` を登録する（人の作業）。実機の確認手順は `ios/README.md`「ウィジェット」
 

@@ -7,6 +7,9 @@ struct WidgetWeather: Codable, Equatable {
         let name: String
         /// "here"（現在地）・"home"（自宅）・"place"（天気画面で登録した地点。#1491）
         let kind: String
+        /// タップで天気画面を開くための座標（小数2桁。#1503）。このフィールドを持たない古い控えでは nil
+        let latitude: Double?
+        let longitude: Double?
     }
 
     struct Now: Codable, Equatable {
@@ -84,5 +87,27 @@ enum WidgetState: Equatable {
         case cached
         /// 取ってから時間が経ち、警報の表示を引っ込めた
         case expired
+    }
+}
+
+extension WidgetState {
+    /// ウィジェットを押したときに開く天気画面（#1503）。サーバーの `place-input.ts` の `weatherHref()`・`hereHref()` と形を揃える。
+    /// 座標が無い（取れなかった・古い控え）ときは、従来どおり `/weather`
+    var tapURL: URL {
+        let base = "https://aide-bot.gucchii.com/weather"
+        guard case .weather(let weather, _) = self,
+              let latitude = weather.place.latitude, let longitude = weather.place.longitude,
+              var components = URLComponents(string: base)
+        else { return URL(string: base)! }
+        let coordinates = [
+            URLQueryItem(name: "lat", value: String(format: "%.2f", latitude)),
+            URLQueryItem(name: "lon", value: String(format: "%.2f", longitude)),
+        ]
+        if weather.place.kind == "here" {
+            components.queryItems = [URLQueryItem(name: "here", value: "1")] + coordinates
+        } else {
+            components.queryItems = [URLQueryItem(name: "n", value: weather.place.name)] + coordinates
+        }
+        return components.url ?? URL(string: base)!
     }
 }

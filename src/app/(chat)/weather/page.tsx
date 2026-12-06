@@ -20,7 +20,7 @@ import { municipalityAt, searchMunicipalities } from "@/lib/weather/geocode";
 import { OPEN_METEO_ATTRIBUTION, forecastAt } from "@/lib/weather/open-meteo";
 import { summarizeDay, type DaySummary } from "@/lib/weather/day-summary";
 import { placeDayFrom, type PlaceDay } from "@/lib/weather/place-day";
-import { HERE_NAME, MAX_WEATHER_PLACES, findRegisteredPlace, hereFromQuery, hereHref, placeFromQuery, shouldAutoLocate, weatherHref, type WeatherPlaceInput } from "@/lib/weather/place-input";
+import { HERE_NAME, MAX_WEATHER_PLACES, findRegisteredPlace, withoutHomeDuplicates, hereFromQuery, hereHref, placeFromQuery, shouldAutoLocate, weatherHref, type WeatherPlaceInput } from "@/lib/weather/place-input";
 import { listWeatherPlaces } from "@/lib/weather/places-store";
 import { describeWeatherCode, roundCoordinate, type Forecast } from "@/lib/weather/rain-check";
 
@@ -64,7 +64,9 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
   const date = addDays(today, offset);
   const q = (first(query.q) ?? "").trim().slice(0, 40);
 
-  const [home, stored] = await Promise.all([dashboardHomePlace(user.id, now), listWeatherPlaces(user.id)]);
+  const [home, allStored] = await Promise.all([dashboardHomePlace(user.id, now), listWeatherPlaces(user.id)]);
+  // 自宅と同じ場所の登録地点は別行にしない（#1504）。登録件数の表示だけは allStored を使う
+  const stored = withoutHomeDuplicates(allStored, home);
   // 現在地（#882）。座標はブラウザが取ってURLへ載せたもので、市町村名だけサーバーで引く（引けなくても予報は出す）
   const hereSpot = hereFromQuery(query);
   const hereName = hereSpot ? await municipalityAt(hereSpot).catch(() => null) : null;
@@ -102,12 +104,12 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
     ...stored.map((place) => ({ place, home: false, id: place.id, here: hereMergedWith === place.id })),
   ];
   const keyOf = (place: { latitude: number; longitude: number }) => `${place.latitude},${place.longitude}`;
-  const isHome = !isHere && selected && home ? sameSpot(selected, home) : false;
+  const isHome = !isHere && selected && home ? sameSpot(selected, home) || findRegisteredPlace(selected, [home]) !== null : false;
   const registeredPlace = selected && !isHome && !isHere ? findRegisteredPlace(selected, stored) : null;
   const registered = registeredPlace !== null;
 
   // 狭い画面で閉じたアコーディオンに出す選択中の地点（#1418）
-  const selectedEntry = selected ? entries.find((entry) => (entry.here ? isHere : entry.home ? !isHere && sameSpot(selected, entry.place) : registeredPlace?.id === entry.id)) : undefined;
+  const selectedEntry = selected ? entries.find((entry) => (entry.here ? isHere : entry.home ? isHome : registeredPlace?.id === entry.id)) : undefined;
   const currentPlace = selectedEntry?.place ?? selected;
   const currentDaily = currentPlace ? (forecasts.get(keyOf(currentPlace))?.daily.find((day) => day.date === date) ?? null) : null;
   const currentLabel = currentPlace ? (
@@ -185,7 +187,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
             // 選択中の地点が変わったら閉じた状態で作り直す（クエリだけの遷移では開閉の状態が残るため。#1418）
             key={selected ? `${isHere ? "here:" : ""}${keyOf(selected)}` : "none"}
             current={currentLabel}
-            registeredCount={stored.length}
+            registeredCount={allStored.length}
             max={MAX_WEATHER_PLACES}
             defaultOpen={entries.length === 0 || (!selected && !shouldAutoLocate(query))}
           >
@@ -199,7 +201,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
                   ? isHereEntry
                     ? isHere
                     : isHomeEntry
-                      ? !isHere && sameSpot(selected, place)
+                      ? isHome
                       : registeredPlace?.id === id
                   : false;
                 return (
