@@ -145,7 +145,7 @@ describe("ウィジェットの応答", () => {
     hourly: hours("2026-12-06", 0, 24, (h) => (h >= 17 ? { pop: 80, precipitation: 0.8, code: 61 } : {})),
     daily: [{ date: "2026-12-06", code: 3, max: 19, min: 11, pop: 70 }],
   };
-  const base = { owner: "abc", place: { name: "高槻市", kind: "here" as const }, forecast, now, warnings: { status: "ok" as const, items: [] } };
+  const base = { owner: "abc", place: { name: "高槻市", kind: "here" as const, latitude: 34.85, longitude: 135.62 }, forecast, now, warnings: { status: "ok" as const, items: [] } };
 
   it("今の値・今日の最高/最低・次の時間からの並びを返す", () => {
     const weather = buildWidgetWeather({ ...base, fetchedAt: now - 60_000 })!;
@@ -157,6 +157,7 @@ describe("ウィジェットの応答", () => {
     assert.equal(weather.rain?.label, "17時ごろから雨");
     assert.equal(weather.stale, false);
     assert.equal(weather.forecastAt, new Date(now - 60_000).toISOString());
+    assert.deepEqual(weather.place, { name: "高槻市", kind: "here", latitude: 34.85, longitude: 135.62 });
   });
 
   it("予報が古ければ、取得時刻はその古い時刻のままで stale になる", () => {

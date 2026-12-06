@@ -88,8 +88,8 @@ export function toWidgetWarnings(warnings: ActiveWarning[]): WidgetWarnings {
 export type WidgetWeather = {
   /** 利用者の印（`widgetOwnerStamp()`）。ウィジェットの控えが別の利用者のものでないかの照合に使う */
   owner: string;
-  /** `here`＝現在地・`home`＝自宅・`place`＝天気画面で登録した地点（#1491） */
-  place: { name: string; kind: "here" | "home" | "place" };
+  /** `here`＝現在地・`home`＝自宅・`place`＝天気画面で登録した地点（#1491）。座標は小数2桁に丸めた値で、タップで天気画面を開くURLに使う（#1503） */
+  place: { name: string; kind: "here" | "home" | "place"; latitude: number; longitude: number };
   /** 予報を取った時刻（ISO）。取り直しに失敗して古い控えを返した回は、その控えを取った時刻 */
   forecastAt: string;
   /** `forecastAt` が古い（`STALE_FORECAST_MS` 超） */

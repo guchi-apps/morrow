@@ -15,7 +15,7 @@ struct WeatherWidget: Widget {
         AppIntentConfiguration(kind: "MorrowWeather", intent: WeatherPlaceIntent.self, provider: WeatherProvider()) { entry in
             WeatherWidgetView(entry: entry)
                 .containerBackground(.background, for: .widget)
-                .widgetURL(URL(string: "https://aide-bot.gucchii.com/weather"))
+                .widgetURL(entry.state.tapURL)
         }
         .configurationDisplayName("今の天気")
         .description("現在地・自宅・登録した地点の天気、雨の見通し、注意報や警報を表示します。")
