@@ -12,6 +12,10 @@ struct WeatherWidgetView: View {
             MessageView(title: "Morrow", message: "アプリを開いてログインすると\n天気が出ます")
         case .unavailable:
             MessageView(title: "Morrow", message: "天気を取得できません")
+        case .placeNotFound:
+            MessageView(title: "Morrow", message: family == .accessoryRectangular
+                ? "地点が見つかりません"
+                : "地点が見つかりません\nウィジェットを編集して\n選び直してください")
         case .weather(let weather, let source):
             switch family {
             case .accessoryRectangular:
@@ -69,13 +73,22 @@ private func fetchedText(_ weather: WidgetWeather, _ source: WidgetState.Source)
     return source == .fresh ? time : "\(time)の情報"
 }
 
+/// 地点の種類のアイコン（#1491）。現在地・自宅・登録した地点
+private func placeSymbol(_ place: WidgetWeather.Place) -> String {
+    switch place.kind {
+    case "home": return "house.fill"
+    case "place": return "mappin.circle.fill"
+    default: return "location.fill"
+    }
+}
+
 private struct PlaceHeader: View {
     let weather: WidgetWeather
     let source: WidgetState.Source
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: weather.place.kind == "home" ? "house.fill" : "location.fill")
+            Image(systemName: placeSymbol(weather.place))
                 .font(.system(size: 9))
                 .foregroundStyle(.orange)
             Text(weather.place.kind == "home" ? "自宅" : weather.place.name)
@@ -312,6 +325,7 @@ private struct LockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 3) {
+                Image(systemName: placeSymbol(weather.place)).font(.system(size: 9))
                 Text(weather.place.kind == "home" ? "自宅" : weather.place.name).lineLimit(1)
                 Image(systemName: symbol(weather.now.code))
                 Text("\(degrees(weather.now.temperature)) \(weather.now.text)").lineLimit(1)

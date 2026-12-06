@@ -107,6 +107,17 @@ export function checkConsistency() {
   if (!read("ios/MorrowWidget/WeatherClient.swift").includes('"https://aide-bot.gucchii.com/api/widget/weather"')) {
     problems.push("WeatherClient.swift の宛先が本番の /api/widget/weather ではありません");
   }
+  // 地点の選択（#1491）: 一覧の宛先と、選択のidの形（Swift の WidgetPlaceEntity とサーバーの place-select.ts）
+  const placeIntent = read("ios/MorrowWidget/PlaceIntent.swift");
+  const placeSelect = read("src/lib/widget/place-select.ts");
+  if (!placeIntent.includes('"https://aide-bot.gucchii.com/api/widget/places"')) {
+    problems.push("PlaceIntent.swift の宛先が本番の /api/widget/places ではありません");
+  }
+  for (const [swiftKey, tsKey] of [["hereID", "HERE_PLACE"], ["homeID", "HOME_PLACE"]]) {
+    const swiftValue = placeIntent.match(new RegExp(`${swiftKey} = "([^"]+)"`))?.[1];
+    const tsValue = placeSelect.match(new RegExp(`${tsKey} = "([^"]+)"`))?.[1];
+    if (!swiftValue || swiftValue !== tsValue) problems.push(`ウィジェットの地点のid ${swiftKey} がサーバーと一致しません: ${swiftValue} / ${tsValue}`);
+  }
   if (!/PRODUCT_BUNDLE_IDENTIFIER = com\.gucchii\.morrow\.Widget;/.test(pbxproj)) problems.push("ウィジェットのBundle IDが com.gucchii.morrow.Widget ではありません");
   if (!webViewModel.includes("WidgetToken.remove()")) problems.push("WebViewModel.swift がログアウト・ログイン画面でウィジェットのトークンを消していません");
   if (!read("ios/MorrowWidget-Info.plist").includes("NSWidgetWantsLocation")) problems.push("ウィジェットの Info.plist に NSWidgetWantsLocation がありません");

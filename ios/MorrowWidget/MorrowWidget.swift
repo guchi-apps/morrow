@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 import WidgetKit
 
@@ -11,13 +12,13 @@ struct MorrowWidgetBundle: WidgetBundle {
 
 struct WeatherWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "MorrowWeather", provider: WeatherProvider()) { entry in
+        AppIntentConfiguration(kind: "MorrowWeather", intent: WeatherPlaceIntent.self, provider: WeatherProvider()) { entry in
             WeatherWidgetView(entry: entry)
                 .containerBackground(.background, for: .widget)
                 .widgetURL(URL(string: "https://aide-bot.gucchii.com/weather"))
         }
         .configurationDisplayName("今の天気")
-        .description("現在地の天気・雨の見通し・注意報や警報を表示します。")
+        .description("現在地・自宅・登録した地点の天気、雨の見通し、注意報や警報を表示します。")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
     }
 }
@@ -27,7 +28,7 @@ struct WeatherEntry: TimelineEntry {
     let state: WidgetState
 }
 
-struct WeatherProvider: TimelineProvider {
+struct WeatherProvider: AppIntentTimelineProvider {
     /// 次の更新を依頼するまでの間隔。実際に更新される間隔はiOSが決める
     private static let refresh: TimeInterval = 30 * 60
     /// 予報を取ってからこの時間が経ったら、警報の表示を引っ込める（更新されないまま古い警報を出し続けない）
@@ -37,49 +38,55 @@ struct WeatherProvider: TimelineProvider {
         WeatherEntry(date: Date(), state: .unavailable)
     }
 
-    func getSnapshot(in context: Context, completion: @escaping (WeatherEntry) -> Void) {
-        completion(WeatherEntry(date: Date(), state: .unavailable))
+    func snapshot(for configuration: WeatherPlaceIntent, in context: Context) async -> WeatherEntry {
+        WeatherEntry(date: Date(), state: .unavailable)
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<WeatherEntry>) -> Void) {
-        Task {
-            let now = Date()
-            let state = await Self.currentState()
-            var entries = [WeatherEntry(date: now, state: state)]
+    func timeline(for configuration: WeatherPlaceIntent, in context: Context) async -> Timeline<WeatherEntry> {
+        let now = Date()
+        let state = await Self.currentState(placeID: configuration.selectedID)
+        var entries = [WeatherEntry(date: now, state: state)]
 
-            // 取れた予報が古くなる頃に、警報を引っ込めた表示へ切り替える
-            if case .weather(let weather, let source) = state, source != .expired,
-               let fetched = weather.forecastDate {
-                let expiry = fetched.addingTimeInterval(Self.warningLifetime)
-                if expiry > now {
-                    entries.append(WeatherEntry(date: expiry, state: .weather(weather, source: .expired)))
-                }
+        // 取れた予報が古くなる頃に、警報を引っ込めた表示へ切り替える
+        if case .weather(let weather, let source) = state, source != .expired,
+           let fetched = weather.forecastDate {
+            let expiry = fetched.addingTimeInterval(Self.warningLifetime)
+            if expiry > now {
+                entries.append(WeatherEntry(date: expiry, state: .weather(weather, source: .expired)))
             }
-            completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(Self.refresh))))
         }
+        return Timeline(entries: entries, policy: .after(now.addingTimeInterval(Self.refresh)))
     }
 
-    private static func currentState() async -> WidgetState {
+    /// `placeID` はウィジェットで選んだ地点（#1491。`here`・`home`・`place:<id>`）。位置を取るのは現在地のときだけ
+    private static func currentState(placeID: String) async -> WidgetState {
         guard let stored = TokenStore.read() else {
             WeatherCache.clear()
             return .loggedOut
         }
 
-        let location = await WidgetLocation().current()
+        var location: CLLocation?
+        if placeID == WidgetPlaceEntity.hereID {
+            location = await WidgetLocation().current()
+        }
         let outcome = await WeatherClient.fetch(
             token: stored.token,
+            place: placeID,
             latitude: location?.coordinate.latitude,
             longitude: location?.coordinate.longitude
         )
         switch outcome {
         case .success(let weather):
-            WeatherCache.save(weather)
+            WeatherCache.save(weather, place: placeID)
             return .weather(weather, source: weather.stale ? .expired : .fresh)
         case .rejected:
             WeatherCache.clear()
             return .loggedOut
+        case .placeNotFound:
+            WeatherCache.remove(place: placeID)
+            return .placeNotFound
         case .unavailable:
-            if let cached = WeatherCache.load(owner: stored.owner) {
+            if let cached = WeatherCache.load(owner: stored.owner, place: placeID) {
                 return .weather(cached, source: .cached)
             }
             return .unavailable

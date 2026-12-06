@@ -3,7 +3,7 @@ import Security
 
 /// 本体アプリが置いたウィジェット用トークンの読み取り（#1482）。書く側は `ios/Morrow/WidgetToken.swift`。
 /// グループ名・サービス名・アカウント名は両方で同じ値にする（`ios/scripts/check-consistency.mjs` が照合する）。
-/// トークンで呼べるのは `POST /api/widget/weather` だけ。
+/// トークンで呼べるのは `POST /api/widget/weather` と `GET /api/widget/places`（#1491）だけ。
 enum TokenStore {
     static let accessGroup = "6AA3WFTR94.com.gucchii.morrow.shared"
     static let service = "morrow.widget"
