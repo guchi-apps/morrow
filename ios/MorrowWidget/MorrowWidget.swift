@@ -67,7 +67,7 @@ struct WeatherProvider: AppIntentTimelineProvider {
 
         var location: CLLocation?
         if placeID == WidgetPlaceEntity.hereID {
-            location = await WidgetLocation().current()
+            location = await WidgetLocation.fetch()
         }
         let outcome = await WeatherClient.fetch(
             token: stored.token,
