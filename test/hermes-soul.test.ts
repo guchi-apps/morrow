@@ -49,6 +49,13 @@ describe("hermes-bridge/profile/SOUL.md", () => {
     }
   });
 
+  it("活動記録の開始に必須の引数を書いている（#1475）", () => {
+    const line = soul.split("\n").find((text) => text.startsWith("- 始める:")) ?? "";
+    for (const key of ["start_activity", "expectedTitle", "expectedStartedAt", "idempotencyKey", "null"]) {
+      assert.ok(line.includes(`\`${key}\``), `${key} が「始める」の行に無い`);
+    }
+  });
+
   it("日本語と一人称「わたし」を書いている（口調の文言そのものは固定しない）", () => {
     assert.ok(soul.includes("日本語"));
     assert.ok(soul.includes("わたし"));
