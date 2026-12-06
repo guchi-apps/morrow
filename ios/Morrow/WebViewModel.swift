@@ -403,6 +403,8 @@ extension WebViewModel: WKNavigationDelegate {
                 if url.path.hasPrefix("/login") || url.path == "/auth/signout" {
                     slowTask?.cancel()
                     PageCache.clearAll()
+                    // ウィジェットのトークンも消す（ログアウト・取り消し・別アカウントでウィジェットに天気を残さない。#1482）
+                    WidgetToken.remove()
                     cachedPage = nil
                 } else {
                     scheduleSlowFallback(for: url)
@@ -459,8 +461,33 @@ extension WebViewModel: WKNavigationDelegate {
             PageCache.clearAll()
         } else {
             saveSnapshotIfPossible()
+            refreshWidgetToken()
         }
         pushCheckpoint()
+    }
+
+    /// ログイン中のページから、ウィジェット用のトークンを発行してキーチェーンへ置く（#1482）。
+    /// 開くたびに発行し直す（最短30分おき）。失敗しても何もしない（ウィジェットは前のトークンのまま）
+    func refreshWidgetToken() {
+        guard WidgetToken.shouldRefresh(),
+              let url = webView.url, AppConfig.isAppURL(url), !url.path.hasPrefix("/login")
+        else { return }
+        WidgetToken.markRefreshed()
+        Task { @MainActor in
+            let script = """
+            const response = await fetch('/api/widget/token', { method: 'POST', credentials: 'same-origin' });
+            if (!response.ok) return null;
+            const body = await response.json();
+            return { token: body.token, owner: body.owner };
+            """
+            let value = try? await webView.callAsyncJavaScript(
+                script, arguments: [:], in: nil, contentWorld: .defaultClient
+            )
+            if let dict = value as? [String: Any],
+               let token = dict["token"] as? String, let owner = dict["owner"] as? String {
+                WidgetToken.save(token: token, owner: owner)
+            }
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
