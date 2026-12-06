@@ -1,3 +1,4 @@
+import type { ActivityCardRequest } from "../activity/core.ts";
 import { parseClarifyQuestions, type BridgeEvent, type BridgeEventType, type ClarifyAnswer, type ClarifyQuestion, type HermesUsage } from "./contract.ts";
 import { stripImageMarkers } from "./image-core.ts";
 import { stripAttachments } from "./prompt-attachment.ts";
@@ -13,6 +14,8 @@ import { argLines, isAutoWriteTool, knownToolKey, resultFailed, resultSummary, t
 export type RelayEvent =
   | BridgeEvent
   | { type: "proposal"; data: { proposal: ProposalView } }
+  /** 活動記録カード（#1466）の呼び出し。状態はカードが自分で読むので、手掛かりだけを持つ。 */
+  | { type: "activity_card"; data: ActivityCardRequest }
   /** Morrowが発言へ添えたもの（受信メールの参照など。#813）を知らせる1行。 */
   | { type: "notice"; data: { text: string } }
   /**
@@ -23,7 +26,7 @@ export type RelayEvent =
   /** 画面に出さない動き（思考・道具の途中経過）があった印（#1358。中身は持たない）。「最後の動き」を進めるだけ。 */
   | { type: "activity"; data: Record<string, never> };
 
-export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType | "proposal" | "notice" | "answered" | "activity">([
+export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType | "proposal" | "activity_card" | "notice" | "answered" | "activity">([
   "turn",
   "message.delta",
   "tool.start",
@@ -34,6 +37,7 @@ export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType | 
   "message.complete",
   "error",
   "proposal",
+  "activity_card",
   "notice",
   "answered",
   "activity",
@@ -75,6 +79,7 @@ export type ChatItem =
       durationSeconds?: number | null;
     }
   | { kind: "proposal"; id: number; proposal: ProposalView }
+  | { kind: "activity_card"; id: number; request: ActivityCardRequest }
   | {
       kind: "approval";
       id: number;
@@ -430,6 +435,12 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
     case "proposal": {
       if (state.items.some((item) => item.kind === "proposal" && item.proposal.id === event.data.proposal.id)) return state;
       return push(closeAssistant(state), (id) => ({ kind: "proposal", id, proposal: event.data.proposal }));
+    }
+
+    case "activity_card": {
+      // 同じターンで呼び直されても1枚にする
+      if (state.items.slice(lastUserIndex(state) + 1).some((item) => item.kind === "activity_card")) return state;
+      return push(closeAssistant(state), (id) => ({ kind: "activity_card", id, request: event.data }));
     }
 
     case "notice":

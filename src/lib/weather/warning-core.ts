@@ -99,6 +99,19 @@ function collect(hits: Hit[], areas: WarningArea[]): { warnings: ActiveWarning[]
   };
 }
 
+/** 全国分のファイルがこれより長く書き換わらなければ、配信が止まった（別の場所へ移った）とみなす */
+const FEED_STALE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 全国分の警報ファイルの `Last-Modified` から、配信が止まっていないかを見る。旧 `data/warning/` は2026年5月に更新が止まった後も
+ * 200を返し続けた。府県予報区ごとのファイルは10日以上変わらないことがあるので、判定には数分おきに変わる全国分を使う。
+ * 時刻が無い・読めないときも「確かめられない」側へ倒す。
+ */
+export function isFeedStale(lastModified: string | null, now: number): boolean {
+  const at = lastModified ? Date.parse(lastModified) : Number.NaN;
+  return !(now - at <= FEED_STALE_MS);
+}
+
 /**
  * 府県予報区の警報JSON（報ごとの配列）から、対象の区域の発表中の行を取り出す。
  * **対象の区域がどの報にも無い・形が違うときは投げる**（「発表なし」と混ぜない）。
@@ -114,9 +127,14 @@ export function weatherHits(json: unknown, areas: WarningArea[]): Hit[] {
       const areaCode = text(record(item)?.areaCode);
       if (!areaCode || !codes.has(areaCode)) continue;
       seen = true;
-      for (const value of list(record(item)?.kinds)) {
+      const kinds = record(item)?.kinds;
+      if (!Array.isArray(kinds)) throw new Error("警報の形が想定と違います");
+      for (const value of kinds) {
         const code = text(record(value)?.code);
-        if (!code || record(value)?.status === "解除") continue;
+        const status = text(record(value)?.status);
+        // コードの無い行は「発表警報・注意報はなし」だけ。それ以外は項目名の変更などとして扱う
+        if (!code && !status?.endsWith("なし")) throw new Error("警報の形が想定と違います");
+        if (!code || status === "解除") continue;
         // 知らないコードも黙って落とさない
         hits.push({ kind: WEATHER_KINDS[code] ?? plain(`名称不明の警報・注意報（${code}）`, 2), areaCode, at });
       }
@@ -135,8 +153,8 @@ export function floodHits(json: unknown, areas: WarningArea[]): Hit[] {
     const code = text(item?.code);
     const class20Codes = record(row)?.class20Codes;
     if (!code || !Array.isArray(class20Codes)) throw new Error("氾濫情報の形が想定と違います");
-    const kind = FLOOD_KINDS[code];
-    if (!kind || item?.status === "解除") continue;
+    if (item?.status === "解除") continue;
+    const kind = FLOOD_KINDS[code] ?? plain(`名称不明の氾濫情報（${code}）`, 2);
     for (const area of areas) {
       if (class20Codes.includes(area.code)) hits.push({ kind, areaCode: area.code, at: text(record(row)?.reportDatetime) });
     }

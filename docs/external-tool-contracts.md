@@ -69,15 +69,15 @@ Hermes（morrow profile）が許可リストで呼ぶ。**2026-11-29に `guchi-a
 
 失敗は `isError` ではなく `{ok:false, kind, reason}`（`kind`: `unauthorized`・`invalid`・`not_found`・`unavailable`・`unknown`。トークン未設定も `unavailable`）。削除の道具は無い。
 
-### Hermesが呼ぶ活動記録（#1287・aide#939。Morrowのサーバーは呼ばない）
+### 活動記録（#1287・aide#939。Hermesと、チャットの活動記録カード）
 
-Hermes（morrow profile）が許可リストで呼ぶ。**2026-11-29に `guchi-apps/aide` のdevelop（PR #941・`src/mcp/tools/activities.ts`・`src/core/connectors/dayspan/activities.ts`）と `guchi-apps/yoteiflow` のdevelop（`docs/internal-api.md`）のソースで確認した**（本番反映前で、実物は未呼び出し）。時刻の入力はYoteiFlowの設定タイムゾーンの `YYYY-MM-DDTHH:mm`。
+Hermes（morrow profile）が許可リストで呼ぶ。Morrowのサーバーはチャットの活動記録カード（#1466。`src/lib/activity/`）で `get_activity_status`・`start_activity`・`stop_activity` だけを呼ぶ（書き込みは `ACTIVITY_WRITE_TOOLS`）。**2026-12-05にAIDEのコネクタの inputSchema で、`start_activity` の `expectedTitle`・`expectedStartedAt`（記録していなければ両方null）・`idempotencyKey`（8〜191文字・空白なし）が必須と確認**（応答は実物を未呼び出し）。**2026-11-29に `guchi-apps/aide` のdevelop（PR #941・`src/mcp/tools/activities.ts`・`src/core/connectors/dayspan/activities.ts`）と `guchi-apps/yoteiflow` のdevelop（`docs/internal-api.md`）のソースで確認した**（本番反映前で、実物は未呼び出し）。時刻の入力はYoteiFlowの設定タイムゾーンの `YYYY-MM-DDTHH:mm`。
 
 | 道具 | 入力 | 応答（`ok:true` に続く項目） | scope |
 |---|---|---|---|
 | `get_activity_status` | なし | `timeZone`・`running{title, startedAt, startedAtLocal}`か`null`・`presets[].{id,name}`・`recordsAvailable` | `activity:read` |
 | `list_activity_records` | `from`・`to`（YYYY-MM-DD。省略時は今日までの7日・最大31日） | `timeZone`・`range`・`records[].{id, calendarId, title, start, end, startLocal, endLocal, minutes}` | `activity:read` |
-| `start_activity` | `title` か `presetId` の一方・`startedAt`・`dryRun` | `status`（`started`/`already_running`）・`running`・`saved`（切り替えで保存した時間帯か`null`） | `activity:write` |
+| `start_activity` | `title` か `presetId` の一方・`expectedTitle`・`expectedStartedAt`・`idempotencyKey`（必須）・`startedAt`・`dryRun` | `status`（`started`/`already_running`）・`running`・`saved`（切り替えで保存した時間帯か`null`） | `activity:write` |
 | `stop_activity` | `expectedTitle`・`expectedStartedAt`（必須）・`endedAt`・`dryRun` | `saved{start, end}` | `activity:write` |
 | `update_running_activity` | `startedAt`・`expectedTitle`・`expectedStartedAt`（必須）・`dryRun` | `running` | `activity:write` |
 | `update_activity_record` | `recordId`・`calendarId`・`expectedTitle`（必須）・`title`・`start`・`end`（1つ以上）・`dryRun` | `record` | `activity:write` |

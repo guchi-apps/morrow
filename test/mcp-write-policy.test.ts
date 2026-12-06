@@ -41,7 +41,7 @@ test("買い物リスト（#1258）は読み取りと書き込みに分かれて
   }
 });
 
-test("活動記録（#1287）は読み取り2本と書き込み4本に分かれ、scopeは求めない", () => {
+test("活動記録（#1287）は読み取り2本と書き込み4本に分かれ、カード（#1466）のscopeを求める", () => {
   for (const tool of ["get_activity_status", "list_activity_records"]) {
     assert.ok((aide.readTools ?? []).includes(tool), tool);
     assert.equal(aide.writeTools.includes(tool), false, tool);
@@ -50,7 +50,7 @@ test("活動記録（#1287）は読み取り2本と書き込み4本に分かれ�
     assert.ok(aide.writeTools.includes(tool), tool);
     assert.equal((aide.readTools ?? []).includes(tool), false, tool);
   }
-  assert.equal((aide.scopes ?? []).some((scope) => scope.startsWith("activity:")), false);
+  assert.deepEqual((aide.scopes ?? []).filter((scope) => scope.startsWith("activity:")), ["activity:read", "activity:write"]);
 });
 
 test("タスクの完了（#1421）は書き込みに入っている", () => {

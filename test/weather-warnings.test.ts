@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { activeWarnings, findMunicipalArea } from "../src/lib/weather/warning-core.ts";
+import { activeWarnings, findMunicipalArea, isFeedStale } from "../src/lib/weather/warning-core.ts";
 
 // 形は2026-12-05の気象庁の実物（area.json・warning/data/r8/270000.json）から写した。氾濫の行は発表が無く、画面のコードから読んだ形。
 const area = {
@@ -81,4 +81,25 @@ test("氾濫の情報を足し、読めなければ気象の分を残して印�
     assert.equal(result.floodFailed, true);
     assert.deepEqual(result.warnings.map((w) => w.name), ["乾燥注意報"]);
   }
+});
+
+test("項目名の変更などで読めない回は「発表なし」にしない", () => {
+  const at = "2026-12-05T19:46:00+09:00";
+  assert.throws(() => activeWarnings([report(at, [{ areaCode: "2720700", warnings: [] }])], [], takatsuki));
+  assert.throws(() => activeWarnings([report(at, [{ areaCode: "2720700", kinds: [{ kindCode: "14", status: "発表" }] }])], [], takatsuki));
+});
+
+test("表に無いコードは名称不明で出す", () => {
+  const at = "2026-12-05T19:46:00+09:00";
+  const weather = [report(at, [item("2720700", { code: "99", status: "発表" })])];
+  const flood = [{ reportDatetime: at, item: { code: "98", status: "発表" }, class20Codes: ["2720700"] }];
+  assert.deepEqual(activeWarnings(weather, flood, takatsuki).warnings.map((w) => w.name), ["名称不明の警報・注意報（99）", "名称不明の氾濫情報（98）"]);
+});
+
+test("全国分のファイルが1日を超えて古い・時刻が読めないときは配信停止とみなす", () => {
+  const now = Date.parse("2026-12-05T19:37:54Z");
+  assert.equal(isFeedStale("Sat, 05 Dec 2026 19:35:10 GMT", now), false);
+  assert.equal(isFeedStale("Thu, 28 May 2026 02:32:21 GMT", now), true);
+  assert.equal(isFeedStale(null, now), true);
+  assert.equal(isFeedStale("不明", now), true);
 });

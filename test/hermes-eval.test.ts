@@ -18,6 +18,7 @@ import {
   type ResultFile,
 } from "../hermes-bridge/eval/eval-core.ts";
 import { STUB_TOOLS, STUB_TOOL_KINDS, createStubAide } from "../hermes-bridge/eval/stub-aide.ts";
+import { ACTIVITY_CARD_TOOL } from "@/lib/activity/core";
 import { HERMES_PROPOSAL_TOOLS } from "@/lib/hermes/proposal-core";
 import { knownToolKey } from "@/lib/hermes/tool-labels";
 
@@ -177,15 +178,16 @@ describe("評価セットの整合", () => {
     assert.deepEqual([...PROPOSAL_ONLY_TOOLS].sort(), [...HERMES_PROPOSAL_TOOLS].sort());
   });
 
-  it("件のidは重複せず、10〜26件で、道具名はスタブに存在する", () => {
+  it("件のidは重複せず、10〜28件で、道具名はスタブに存在する", () => {
     const ids = EVAL_CASES.map((testCase) => testCase.id);
     assert.equal(new Set(ids).size, ids.length);
-    assert.equal(EVAL_CASES.length >= 10 && EVAL_CASES.length <= 26, true);
+    assert.equal(EVAL_CASES.length >= 10 && EVAL_CASES.length <= 28, true);
     for (const testCase of EVAL_CASES) {
       for (const name of [...testCase.mayCall, ...testCase.mustNotCall, ...(testCase.expectCalled ?? [])]) {
         assert.notEqual(STUB_TOOL_KINDS[name], undefined, `${testCase.id}: ${name} がスタブに無い`);
       }
-      if (typeof testCase.expectProposal === "string") {
+      // 活動記録カード（#1466）は提案の道具で呼ぶが、書き込みの道具ではない
+      if (typeof testCase.expectProposal === "string" && testCase.expectProposal !== ACTIVITY_CARD_TOOL) {
         assert.equal(PROPOSAL_ONLY_TOOLS.includes(testCase.expectProposal), true, `${testCase.id}: 提案の道具が提案専用でない`);
         // 提案させたい道具は直接呼ばせない
         assert.equal(testCase.mustNotCall.includes(testCase.expectProposal), true, `${testCase.id}: 提案専用の道具が mustNotCall に無い`);
