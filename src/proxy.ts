@@ -15,8 +15,14 @@ export default async function proxy(request: NextRequest) {
 // 置いただけでは `/sw.js` がここを通り、`navigator.serviceWorker.register()` が
 // 「HTMLが返ってきた」として失敗する。加えて、通れば Service Worker の取得のたびに
 // `supabase.auth.getUser()` の往復が入る。manifest.webmanifest とまったく同じ理由。
+//
+// **除外は実在する静的ファイルの完全一致だけにする**（#1480）。`.*\\.png$` や `icon` の接頭辞で
+// 外すと、`/api/.../<name>.png` のようなRoute Handlerまでここを通らず、クライアントが付けた
+// `x-aide-bot-supabase-user-id` が上書きも削除もされずに後段へ届き、他人になりすませる。
+// `/api/` は決して除外しない。`test/proxy-matcher.test.ts` が固定する。静的ファイルを public に
+// 足したら、ここへ名前を足す。
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|\\.well-known/apple-app-site-association|apple-icon|icon|.*\\.(?:svg|png|jpg|jpeg|webp)$).*)",
+    "/((?!_next/static/|_next/image|favicon\\.ico$|manifest\\.webmanifest$|sw\\.js$|\\.well-known/apple-app-site-association$|(?:apple-icon|icon-192|icon-512|icon-maskable-512)\\.png$|(?:icon|icon-maskable)\\.svg$).*)",
   ],
 };

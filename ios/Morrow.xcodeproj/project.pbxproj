@@ -6,8 +6,37 @@
 	objectVersion = 110;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		4B52A2103061842200F8C8D5 /* MorrowWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4B52A2013061842200F8C8D5 /* MorrowWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		4B52A2113061842200F8C8D5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B52A1E93061842200F8C8D5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4B52A2063061842200F8C8D5;
+			remoteInfo = MorrowWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4B52A2133061842200F8C8D5 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4B52A2103061842200F8C8D5 /* MorrowWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		4B52A1F13061842200F8C8D5 /* Morrow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Morrow.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4B52A2013061842200F8C8D5 /* MorrowWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MorrowWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +45,22 @@
 			path = Morrow;
 			sourceTree = "<group>";
 		};
+		4B52A2023061842200F8C8D5 /* MorrowWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MorrowWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		4B52A1EE3061842200F8C8D5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B52A2043061842200F8C8D5 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +74,7 @@
 			isa = PBXGroup;
 			children = (
 				4B52A1F33061842200F8C8D5 /* Morrow */,
+				4B52A2023061842200F8C8D5 /* MorrowWidget */,
 				4B52A1F23061842200F8C8D5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +83,7 @@
 			isa = PBXGroup;
 			children = (
 				4B52A1F13061842200F8C8D5 /* Morrow.app */,
+				4B52A2013061842200F8C8D5 /* MorrowWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -55,10 +98,12 @@
 				4B52A1ED3061842200F8C8D5 /* Sources */,
 				4B52A1EE3061842200F8C8D5 /* Frameworks */,
 				4B52A1EF3061842200F8C8D5 /* Resources */,
+				4B52A2133061842200F8C8D5 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4B52A2123061842200F8C8D5 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				4B52A1F33061842200F8C8D5 /* Morrow */,
@@ -67,6 +112,26 @@
 			productName = Morrow;
 			productReference = 4B52A1F13061842200F8C8D5 /* Morrow.app */;
 			productType = "com.apple.product-type.application";
+		};
+		4B52A2063061842200F8C8D5 /* MorrowWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4B52A2073061842200F8C8D5 /* Build configuration list for PBXNativeTarget "MorrowWidget" */;
+			buildPhases = (
+				4B52A2033061842200F8C8D5 /* Sources */,
+				4B52A2043061842200F8C8D5 /* Frameworks */,
+				4B52A2053061842200F8C8D5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4B52A2023061842200F8C8D5 /* MorrowWidget */,
+			);
+			name = MorrowWidget;
+			productName = MorrowWidget;
+			productReference = 4B52A2013061842200F8C8D5 /* MorrowWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -79,6 +144,9 @@
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					4B52A1F03061842200F8C8D5 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					4B52A2063061842200F8C8D5 = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -99,12 +167,20 @@
 			projectRoot = "";
 			targets = (
 				4B52A1F03061842200F8C8D5 /* Morrow */,
+				4B52A2063061842200F8C8D5 /* MorrowWidget */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		4B52A1EF3061842200F8C8D5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B52A2053061842200F8C8D5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -121,7 +197,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B52A2033061842200F8C8D5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		4B52A2123061842200F8C8D5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4B52A2063061842200F8C8D5 /* MorrowWidget */;
+			targetProxy = 4B52A2113061842200F8C8D5 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		4B52A1FA3061842300F8C8D5 /* Debug configuration for PBXProject "Morrow" */ = {
@@ -261,7 +352,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "チャットに添付する写真を撮るためにカメラを使います。撮った写真はHermesへの指示にだけ使い、Morrowには保存しません。";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "現在地の天気・雨雲を表示するために、アプリを使っている間だけ位置情報を使います。バックグラウンドでは使わず、位置は保存しません。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "現在地の天気・雨雲やウィジェットの天気を表示するために、位置情報を使います。位置は保存しません。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "チャットの入力欄で話した内容を文字にするためにマイクを使います。音声は保存しません。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "チャットの入力欄で話した内容を文字にするために音声認識を使います。音声も文字も保存しません。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -273,7 +364,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.54.0;
+				MARKETING_VERSION = 6.55.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -302,7 +393,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "チャットに添付する写真を撮るためにカメラを使います。撮った写真はHermesへの指示にだけ使い、Morrowには保存しません。";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "現在地の天気・雨雲を表示するために、アプリを使っている間だけ位置情報を使います。バックグラウンドでは使わず、位置は保存しません。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "現在地の天気・雨雲やウィジェットの天気を表示するために、位置情報を使います。位置は保存しません。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "チャットの入力欄で話した内容を文字にするためにマイクを使います。音声は保存しません。";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "チャットの入力欄で話した内容を文字にするために音声認識を使います。音声も文字も保存しません。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -314,7 +405,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.54.0;
+				MARKETING_VERSION = 6.55.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -322,6 +413,60 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		4B52A2083061842200F8C8D5 /* Debug configuration for PBXNativeTarget "MorrowWidget" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = MorrowWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MorrowWidget-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 6.55.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4B52A2093061842200F8C8D5 /* Release configuration for PBXNativeTarget "MorrowWidget" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = MorrowWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MorrowWidget-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 6.55.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -343,6 +488,14 @@
 			buildConfigurations = (
 				4B52A1FD3061842300F8C8D5 /* Debug configuration for PBXNativeTarget "Morrow" */,
 				4B52A1FE3061842300F8C8D5 /* Release configuration for PBXNativeTarget "Morrow" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		4B52A2073061842200F8C8D5 /* Build configuration list for PBXNativeTarget "MorrowWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4B52A2083061842200F8C8D5 /* Debug configuration for PBXNativeTarget "MorrowWidget" */,
+				4B52A2093061842200F8C8D5 /* Release configuration for PBXNativeTarget "MorrowWidget" */,
 			);
 			defaultConfigurationName = Release;
 		};

@@ -24,6 +24,10 @@ export const DISTRIBUTED_PATHSPEC = [
   "ios/Morrow",
   "ios/Morrow.xcodeproj",
   "ios/Morrow.entitlements",
+  // ウィジェット（#1482）
+  "ios/MorrowWidget",
+  "ios/MorrowWidget.entitlements",
+  "ios/MorrowWidget-Info.plist",
   ":(exclude,glob)**/*.md",
 ];
 
