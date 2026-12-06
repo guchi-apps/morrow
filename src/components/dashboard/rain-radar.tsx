@@ -1,6 +1,6 @@
 "use client";
 
-import { Crosshair, LocateFixed, Maximize2, Minus, Pause, Play, Plus, X } from "lucide-react";
+import { CloudRain, Crosshair, LocateFixed, Maximize2, Minus, Pause, Play, Plus, X, Zap } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { jstTimeLabel } from "@/lib/day-key";
@@ -10,9 +10,11 @@ import {
   RADAR_FORECAST_TIMES_URL,
   RADAR_LONG_TIMES_URL,
   RADAR_PAST_TIMES_URL,
+  RADAR_THUNDER_TIMES_URL,
   RADAR_ZOOM_DEFAULT,
   RADAR_ZOOM_MAX,
   RADAR_ZOOM_MIN,
+  THUNDER_TILE_ZOOM_MAX,
   type RadarFrame,
   type RadarTime,
   type RadarTile,
@@ -25,9 +27,12 @@ import {
   panCenter,
   parseLongRangeTimes,
   parseTargetTimes,
+  parseThunderTimes,
   rainTileUrl,
   scaleLabel,
   splitZoom,
+  thunderFrameFor,
+  thunderTileUrl,
   tilesFor,
   viewWidthKm,
 } from "@/lib/weather/radar";
@@ -79,6 +84,14 @@ const LEGEND = [
   { color: "#ff9900", label: "30" },
   { color: "#ff2800", label: "50" },
   { color: "#b40068", label: "80" },
+];
+
+/** 雷ナウキャストの活動度（#1499）。色は気象庁のタイルのパレットに合わせる。 */
+const THUNDER_LEGEND = [
+  { color: "#ffffff", label: "1 雷の可能性" },
+  { color: "#faf500", label: "2 雷あり" },
+  { color: "#ffaa00", label: "3 激しい雷" },
+  { color: "#ff2800", label: "4 非常に激しい雷" },
 ];
 
 const KIND_LABEL: Record<RadarFrame["kind"], string> = { past: "実況", now: "今", forecast: "予報" };
@@ -156,6 +169,11 @@ export function RainRadar({
   const [dpr, setDpr] = useState(1);
   const [mapNode, setMapNode] = useState<HTMLDivElement | null>(null);
   const [expanded, setExpanded] = useState(false);
+  // 雷の重ね表示（#1499）。全画面を開いている間だけ。時刻の一覧はオンにしたときに取る
+  const [showThunder, setShowThunder] = useState(false);
+  const [thunderTimes, setThunderTimes] = useState<RadarTime[] | null>(null);
+  const [thunderLoadFailed, setThunderLoadFailed] = useState(false);
+  const [thunderTilesFailed, setThunderTilesFailed] = useState<ReadonlySet<string>>(new Set());
   // 開いている間、後ろのページの高さが縮んでスクロール位置がずれないようにする
   const [heldHeight, setHeldHeight] = useState<number | undefined>(undefined);
   const inlineRef = useRef<HTMLDivElement>(null);
@@ -220,6 +238,37 @@ export function RainRadar({
       document.removeEventListener("visibilitychange", refreshIfVisible);
     };
   }, [retry]);
+
+  // 雷ナウキャストの時刻（#1499）。オンの間だけ取り、実況と同じ間隔で取り直す
+  useEffect(() => {
+    if (!showThunder) return;
+    let cancelled = false;
+    async function loadThunder() {
+      try {
+        const times = await fetchTimes(RADAR_THUNDER_TIMES_URL, parseThunderTimes);
+        if (cancelled) return;
+        if (times.length === 0) throw new Error("雷の時刻が空");
+        setThunderTimes(times);
+        setThunderLoadFailed(false);
+      } catch (error) {
+        if (cancelled) return;
+        console.error("[aide-bot] 雷の時刻を取得できなかった", error);
+        // 取り直しの失敗では、表示中の雷を消さない
+        setThunderTimes((prev) => {
+          if (!prev) setThunderLoadFailed(true);
+          return prev;
+        });
+      }
+    }
+    void loadThunder();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void loadThunder();
+    }, REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [showThunder]);
 
   // 背景地図の境界データと市区町村名（同梱。約2MB・gzipで約640KB）。開いたときに1回だけ読む
   useEffect(() => {
@@ -452,6 +501,7 @@ export function RainRadar({
     pointers.current.clear();
     pinchRef.current = null;
     if (next) setHeldHeight(inlineRef.current?.offsetHeight);
+    else setShowThunder(false);
     setExpanded(next);
   };
 
@@ -597,6 +647,16 @@ export function RainRadar({
   const lastIndex = frames.length - 1;
   const currentFailed = urlsOf(current).some((url) => failed.has(url));
   const layers = frames.filter((frame) => requested.has(frame.validtime));
+  // 雷は、いま画面に出ている雨雲のコマに合わせた1コマだけを重ねる（#1499）
+  const shownFrame = frames.find((frame) => frame.validtime === shownTime) ?? current;
+  const thunderFrame = showThunder && thunderTimes ? thunderFrameFor(shownFrame, thunderTimes) : null;
+  // 雷タイルはz8までしか中身が無いので、それより細かいズームでは粗いタイルを拡大する
+  const thunderZoom = Math.min(tileZoom, THUNDER_TILE_ZOOM_MAX);
+  const thunderMag = 2 ** (tileZoom - thunderZoom);
+  const thunderTiles = tilesFor(centerLat, centerLon, thunderZoom, innerWidth / thunderMag, innerHeight / thunderMag);
+  const thunderUrls = thunderFrame ? thunderTiles.map((tile) => thunderTileUrl(thunderFrame, thunderZoom, tile)) : [];
+  const thunderTileFailed = thunderUrls.some((url) => thunderTilesFailed.has(url));
+  const thunderOutOfRange = showThunder && !!thunderTimes && !thunderFrame;
   const markSettled = (url: string) => setSettled((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
 
   const map = (
@@ -648,6 +708,26 @@ export function RainRadar({
           </div>
         ))}
       </div>
+      {thunderFrame && (
+        <div
+          className="pointer-events-none absolute top-1/2 left-1/2"
+          style={{
+            width: innerWidth / thunderMag,
+            height: innerHeight / thunderMag,
+            transform: `translate(-50%, -50%) scale(${scale * thunderMag})`,
+          }}
+        >
+          {thunderTiles.map((tile, i) => (
+            <TileImage
+              key={thunderUrls[i]}
+              src={thunderUrls[i]}
+              tile={tile}
+              onDone={() => {}}
+              onFailed={() => setThunderTilesFailed((prev) => new Set(prev).add(thunderUrls[i]))}
+            />
+          ))}
+        </div>
+      )}
       <canvas ref={areaCanvasRef} aria-hidden className="pointer-events-none absolute inset-0 size-full" />
       {expanded && <canvas ref={labelCanvasRef} aria-hidden className="pointer-events-none absolute inset-0 size-full" />}
       {areaRing && <span className="sr-only">{centerLabel}</span>}
@@ -780,6 +860,21 @@ export function RainRadar({
         </div>
       </div>
 
+      {showThunder && thunderLoadFailed && (
+        <p role="status" className="text-xs text-danger">
+          雷を取得できませんでした。雷が無いとは限りません。
+        </p>
+      )}
+      {showThunder && thunderTileFailed && (
+        <p role="status" className="text-xs text-danger">
+          この時刻の雷を一部取得できませんでした。雷が無いとは限りません。
+        </p>
+      )}
+      {thunderOutOfRange && (
+        <p role="status" className="text-xs text-danger">
+          雷の予報は1時間先までです。この時刻の雷は表示していません。
+        </p>
+      )}
       {currentFailed && (
         <p role="status" className="text-xs text-danger">
           この時刻の雨雲を一部取得できませんでした。雨雲が無いとは限りません。
@@ -799,7 +894,22 @@ export function RainRadar({
           </span>
         ))}
       </div>
-      <p className="text-[0.6875rem] text-muted">雨雲: 気象庁 高解像度降水ナウキャスト・降水短時間予報（1時間より先）／地図: 国土交通省 国土数値情報（行政区域）を加工して作成</p>
+      {expanded && showThunder && (
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[0.65625rem] text-muted">
+          <span>雷の活動度</span>
+          {THUNDER_LEGEND.map((item) => (
+            <span key={item.label} className="inline-flex items-center gap-[3px]">
+              <i
+                className="inline-block size-3 rounded-full border border-slate-400"
+                style={{ background: item.color }}
+                aria-hidden="true"
+              />
+              {item.label}
+            </span>
+          ))}
+        </div>
+      )}
+      <p className="text-[0.6875rem] text-muted">雨雲: 気象庁 高解像度降水ナウキャスト・降水短時間予報（1時間より先）{expanded && showThunder ? "・雷ナウキャスト" : ""}／地図: 国土交通省 国土数値情報（行政区域）を加工して作成</p>
     </>
   );
 
@@ -829,6 +939,24 @@ export function RainRadar({
                   className="grid size-11 shrink-0 place-items-center rounded-xl border border-border hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <X className="size-5" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex shrink-0 gap-1.5 px-4 pb-2" role="group" aria-label="重ねて表示するもの">
+                <span className="inline-flex h-8 items-center gap-1 rounded-full border border-accent bg-accent px-3 text-xs font-semibold text-white">
+                  <CloudRain className="size-3.5" aria-hidden="true" />
+                  雨雲
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={showThunder}
+                  onClick={() => setShowThunder((value) => !value)}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                    showThunder ? "border-accent bg-accent text-white" : "border-border bg-surface text-foreground hover:bg-rail-active",
+                  )}
+                >
+                  <Zap className="size-3.5" aria-hidden="true" />
+                  雷
                 </button>
               </div>
               {map}
