@@ -29,6 +29,7 @@ final class WebViewModel: NSObject, ObservableObject {
     private var isUploadingPushToken = false
     /// 読み込みが遅いときに保存済みを先出しするための待ち（#643）
     private var slowTask: Task<Void, Never>?
+    private var isRefreshingWidgetToken = false
     /// 保存中の添付の置き場所（#1101。WKDownload ごと）
     fileprivate var pendingDownloads: [ObjectIdentifier: URL] = [:]
 
@@ -469,11 +470,14 @@ extension WebViewModel: WKNavigationDelegate {
     /// ログイン中のページから、ウィジェット用のトークンを発行してキーチェーンへ置く（#1482）。
     /// 開くたびに発行し直す（最短30分おき）。失敗しても何もしない（ウィジェットは前のトークンのまま）
     func refreshWidgetToken() {
-        guard WidgetToken.shouldRefresh(),
+        guard !isRefreshingWidgetToken, WidgetToken.shouldRefresh(),
               let url = webView.url, AppConfig.isAppURL(url), !url.path.hasPrefix("/login")
         else { return }
-        WidgetToken.markRefreshed()
+        // 発行の印は成功してから付ける。先に付けると一時的な通信失敗でも30分は再試行されない（#1490）。
+        // 重複発行は実行中の旗で防ぐ
+        isRefreshingWidgetToken = true
         Task { @MainActor in
+            defer { isRefreshingWidgetToken = false }
             let script = """
             const response = await fetch('/api/widget/token', { method: 'POST', credentials: 'same-origin' });
             if (!response.ok) return null;
@@ -486,6 +490,7 @@ extension WebViewModel: WKNavigationDelegate {
             if let dict = value as? [String: Any],
                let token = dict["token"] as? String, let owner = dict["owner"] as? String {
                 WidgetToken.save(token: token, owner: owner)
+                WidgetToken.markRefreshed()
             }
         }
     }

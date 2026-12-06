@@ -10,6 +10,8 @@
 const JMA_NOWC = "https://www.jma.go.jp/bosai/jmatile/data/nowc";
 export const RADAR_PAST_TIMES_URL = `${JMA_NOWC}/targetTimes_N1.json`;
 export const RADAR_FORECAST_TIMES_URL = `${JMA_NOWC}/targetTimes_N2.json`;
+/** 雷ナウキャスト（#1499）。同じナウキャストの別製品で、10分刻み・約1時間先まで。 */
+export const RADAR_THUNDER_TIMES_URL = `${JMA_NOWC}/targetTimes_N3.json`;
 /** 降水短時間予報（#666）。ナウキャストの先（1時間より後。1時間刻みで約15時間先まで）を継ぎ足す。 */
 const JMA_RASRF = "https://www.jma.go.jp/bosai/jmatile/data/rasrf";
 export const RADAR_LONG_TIMES_URL = `${JMA_RASRF}/targetTimes.json`;
@@ -189,4 +191,47 @@ export function carryFrameIndex(previous: RadarFrame | undefined, frames: RadarF
   if (!previous || previous.kind === "now") return nowIndex;
   const same = frames.findIndex((frame) => frame.validtime === previous.validtime);
   return same === -1 ? nowIndex : same;
+}
+
+/** 雷ナウキャスト（#1499）の時刻一覧を読む。雷（`thns`）の要素を持つ行だけ採り、同じ時刻は新しい基準時刻の行を使う。 */
+export function parseThunderTimes(json: unknown): RadarTime[] {
+  if (!Array.isArray(json)) return [];
+  const byValid = new Map<string, RadarTime>();
+  for (const row of json) {
+    if (typeof row !== "object" || row === null) continue;
+    const { basetime, validtime, elements } = row as Record<string, unknown>;
+    if (typeof basetime !== "string" || !/^\d{14}$/.test(basetime)) continue;
+    if (typeof validtime !== "string" || !/^\d{14}$/.test(validtime)) continue;
+    if (!Array.isArray(elements) || !elements.includes("thns")) continue;
+    const known = byValid.get(validtime);
+    if (!known || known.basetime < basetime) byValid.set(validtime, { basetime, validtime });
+  }
+  return [...byValid.values()].sort((a, b) => a.validtime.localeCompare(b.validtime));
+}
+
+/**
+ * 雷タイルの最大ズーム。中身があるのはz8まで（2026-12-06に実測: z8は雷のあるタイルが非透明、その子のz10は全て透明）。
+ * 雨雲より上のズームは、このズームで読んでCSSで拡大する。
+ */
+export const THUNDER_TILE_ZOOM_MAX = 8;
+
+/** 雷のコマが雨雲のコマに当たらないとみなす差。雷は10分刻みなので、これを超えたら範囲外（予報の終わりの先）。 */
+const THUNDER_MATCH_MS = 10 * 60_000;
+
+/**
+ * 雨雲のコマに対応する雷のコマ。同時刻以前でいちばん新しいものを使い、10分を超えて離れていれば（雷の予報は
+ * 約1時間先まで）null。nullのときは雷を出さない（「雷なし」と見せない）。
+ */
+export function thunderFrameFor(frame: RadarTime, thunder: RadarTime[]): RadarTime | null {
+  let best: RadarTime | null = null;
+  for (const time of thunder) {
+    if (time.validtime <= frame.validtime && (!best || time.validtime > best.validtime)) best = time;
+  }
+  if (!best) return null;
+  const gap = frameDate(frame.validtime).getTime() - frameDate(best.validtime).getTime();
+  return gap < THUNDER_MATCH_MS ? best : null;
+}
+
+export function thunderTileUrl(frame: RadarTime, zoom: number, tile: Pick<RadarTile, "x" | "y">): string {
+  return `${JMA_NOWC}/${frame.basetime}/none/${frame.validtime}/surf/thns/${zoom}/${tile.x}/${tile.y}.png`;
 }

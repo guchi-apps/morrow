@@ -16,6 +16,9 @@ import {
   parseTargetTimes,
   rainTileUrl,
   tilesFor,
+  parseThunderTimes,
+  thunderFrameFor,
+  thunderTileUrl,
 } from "../src/lib/weather/radar.ts";
 
 const time = (hhmm: string, base = hhmm) => ({ basetime: `20261102${base}00`, validtime: `20261102${hhmm}00` });
@@ -219,5 +222,40 @@ describe("地図の移動と拡大縮小（#872）", () => {
     assert.equal(scaleLabel(44.7), "約45km");
     assert.equal(scaleLabel(3.4), "約3km");
     assert.equal(scaleLabel(0), "");
+  });
+});
+
+describe("雷ナウキャスト（#1499）", () => {
+  const rows = [
+    { basetime: "20261102120000", validtime: "20261102120000", elements: ["thns", "trns"] },
+    { basetime: "20261102120000", validtime: "20261102121000", elements: ["thns"] },
+    { basetime: "20261102120000", validtime: "20261102130000", elements: ["thns"] },
+    { basetime: "20261102120000", validtime: "20261102122000", elements: ["other"] },
+    { basetime: "bad", validtime: "20261102123000", elements: ["thns"] },
+    null,
+  ];
+
+  it("雷の要素を持つ正しい行だけを古い順に読む", () => {
+    assert.deepEqual(
+      parseThunderTimes(rows).map((time) => time.validtime),
+      ["20261102120000", "20261102121000", "20261102130000"],
+    );
+    assert.deepEqual(parseThunderTimes({}), []);
+  });
+
+  it("雨雲のコマには同時刻以前で最も新しい雷のコマを当て、離れすぎたら出さない", () => {
+    const thunder = parseThunderTimes(rows);
+    assert.equal(thunderFrameFor(time("1205"), thunder)?.validtime, "20261102120000");
+    assert.equal(thunderFrameFor(time("1210"), thunder)?.validtime, "20261102121000");
+    assert.equal(thunderFrameFor(time("1215"), thunder)?.validtime, "20261102121000");
+    assert.equal(thunderFrameFor(time("1225"), thunder), null);
+    assert.equal(thunderFrameFor(time("1155"), thunder), null);
+  });
+
+  it("タイルのURLを組み立てる", () => {
+    assert.equal(
+      thunderTileUrl({ basetime: "20261102120000", validtime: "20261102121000" }, 6, { x: 56, y: 25 }),
+      "https://www.jma.go.jp/bosai/jmatile/data/nowc/20261102120000/none/20261102121000/surf/thns/6/56/25.png",
+    );
   });
 });
