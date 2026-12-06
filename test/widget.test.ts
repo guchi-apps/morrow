@@ -89,9 +89,18 @@ describe("雨の見通し", () => {
     assert.deepEqual(result, { state: "coming", label: "17時ごろから雨" });
   });
 
-  it("6時間より先の雨は見通しに入れない", () => {
-    assert.equal(rainOutlook(forecast((h) => (h >= 21 ? { precipitation: 1 } : {})), "2026-12-06T14:00")?.state, "dry");
-    assert.equal(rainOutlook(forecast((h) => (h >= 20 ? { precipitation: 1 } : {})), "2026-12-06T14:00")?.state, "coming");
+  it("24時間より先の雨は見通しに入れない", () => {
+    const rows = (rainFrom: number): Forecast => ({
+      hourly: [
+        ...hours("2026-12-06", 14, 10),
+        ...hours("2026-12-07", 0, 24, (h) => (h >= rainFrom ? { precipitation: 1 } : {})),
+        ...hours("2026-12-08", 0, 6),
+      ],
+      daily: [],
+    });
+    const dry = rainOutlook(rows(15), "2026-12-06T14:00");
+    assert.deepEqual(dry, { state: "dry", label: "24時間は雨なし" });
+    assert.deepEqual(rainOutlook(rows(14), "2026-12-06T14:00"), { state: "coming", label: "明日14時ごろから雨" });
   });
 
   it("いま雨なら、やむ時間", () => {

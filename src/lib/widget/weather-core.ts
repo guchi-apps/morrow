@@ -12,7 +12,7 @@ import type { ActiveWarning, WarningLevel } from "@/lib/weather/warning-core";
 /** 予報がこれより古ければ、ウィジェットは「◯◯の情報」と取得時刻を強調する */
 export const STALE_FORECAST_MS = 90 * 60 * 1000;
 /** 雨の見通しを見る先の時間 */
-export const OUTLOOK_HOURS = 6;
+export const OUTLOOK_HOURS = 24;
 /** 時間ごとの欄に載せる数（大サイズの12時間） */
 export const HOURLY_COUNT = 12;
 /** 雨とみなす1時間の降水量（mm） */
@@ -48,7 +48,7 @@ export function rainOutlook(forecast: Forecast, nowHour: string): RainOutlook | 
   const current = forecast.hourly[index];
 
   if (isRainy(current)) {
-    const stop = forecast.hourly.slice(index + 1, index + 1 + 24).find((point) => !isRainy(point));
+    const stop = forecast.hourly.slice(index + 1, index + 1 + OUTLOOK_HOURS).find((point) => !isRainy(point));
     return { state: "raining", label: stop ? `${hourLabel(stop.time, nowDate)}ごろやむ` : "今日は雨が続きそう" };
   }
   const start = forecast.hourly.slice(index + 1, index + 1 + OUTLOOK_HOURS).find(isRainy);
