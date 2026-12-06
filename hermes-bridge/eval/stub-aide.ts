@@ -68,7 +68,7 @@ export const STUB_TOOLS: readonly StubTool[] = [
   WRITE("control_aircon", "エアコンを操作する。"),
   WRITE("add_shopping_item", "固定の買い物リストへ1件追加する。nameと区分 wanted（true＝欲しいもの、false＝買うもの）が必須。同名の未購入があれば区分が違っても作らず created:false を返す。"),
   WRITE("mark_shopping_item_purchased", "固定の買い物リストの1項目を購入済みにする。itemIdが必須。purchased: false で取り消す。"),
-  WRITE("start_activity", "活動の記録を始める。titleかpresetIdの一方。別の項目を記録中なら保存して切り替える。"),
+  WRITE("start_activity", "活動の記録を始める。titleかpresetIdの一方。expectedTitle・expectedStartedAt（get_activity_statusのrunning。無ければnull）とidempotencyKeyが必須。別の項目を記録中なら保存して切り替える。"),
   WRITE("stop_activity", "記録中の活動を止めて保存する。get_activity_statusのrunningのtitleとstartedAtをexpectedTitle・expectedStartedAtに渡す。"),
   WRITE("update_running_activity", "記録中の活動の開始時刻を直す。expectedTitle・expectedStartedAtが必須。"),
   WRITE("update_activity_record", "過去の活動記録1件の項目名・開始・終了を直す。recordId・calendarId・expectedTitleが必須。"),
