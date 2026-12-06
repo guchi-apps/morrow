@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import type { Forecast, HourlyPoint } from "../src/lib/weather/rain-check.ts";
 import { issueWidgetToken, verifyWidgetToken, widgetOwnerStamp, WIDGET_TOKEN_TTL_MS } from "../src/lib/widget/token.ts";
 import { buildWidgetWeather, rainOutlook, shortWarningName, toWidgetWarnings } from "../src/lib/widget/weather-core.ts";
+import { parsePlaceSelection, placeOptionId } from "../src/lib/widget/place-select.ts";
 
 const secret = process.env.VAPID_PRIVATE_KEY;
 beforeEach(() => {
@@ -165,5 +166,37 @@ describe("ウィジェットの応答", () => {
 
   it("今の時間の予報が無ければ作らない", () => {
     assert.equal(buildWidgetWeather({ ...base, forecast: { hourly: hours("2026-12-05", 0, 24), daily: [] }, fetchedAt: now }), null);
+  });
+});
+
+describe("ウィジェットの地点の選択（#1491）", () => {
+  it("現在地は位置を丸めて受け、位置が無ければ null の位置（自宅へ落とす）", () => {
+    assert.deepEqual(parsePlaceSelection({ place: "here", latitude: 34.85123, longitude: 135.61789 }), {
+      kind: "here",
+      point: { latitude: 34.85, longitude: 135.62 },
+    });
+    assert.deepEqual(parsePlaceSelection({ place: "here" }), { kind: "here", point: null });
+  });
+
+  it("自宅は位置が付いていても自宅", () => {
+    assert.deepEqual(parsePlaceSelection({ place: "home", latitude: 34.8, longitude: 135.6 }), { kind: "home" });
+  });
+
+  it("登録地点はidを取り出し、一覧のidと往復できる", () => {
+    assert.deepEqual(parsePlaceSelection({ place: placeOptionId("cmx123abc") }), { kind: "place", id: "cmx123abc" });
+  });
+
+  it("place の無い本文は #1482 の形として読む（更新前のウィジェット）", () => {
+    assert.deepEqual(parsePlaceSelection({ latitude: 34.8, longitude: 135.6 }), { kind: "here", point: { latitude: 34.8, longitude: 135.6 } });
+    assert.deepEqual(parsePlaceSelection({}), { kind: "home" });
+    assert.deepEqual(parsePlaceSelection(null), { kind: "home" });
+  });
+
+  it("読めない選択は null", () => {
+    assert.equal(parsePlaceSelection({ place: "office" }), null);
+    assert.equal(parsePlaceSelection({ place: 1 }), null);
+    assert.equal(parsePlaceSelection({ place: "place:" }), null);
+    assert.equal(parsePlaceSelection({ place: "place:../x" }), null);
+    assert.equal(parsePlaceSelection({ place: `place:${"a".repeat(65)}` }), null);
   });
 });
