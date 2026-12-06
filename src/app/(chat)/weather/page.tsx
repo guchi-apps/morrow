@@ -49,7 +49,7 @@ const temp = (value: number | null) => (value === null ? "—" : `${Math.round(v
  * 気温・天気・降水確率・雨量。
  *
  * 検索（`?q=`）は国土地理院の市町村の候補を並べるだけで、押すと詳細（登録していない地点も開ける）。登録は詳細のボタンから。
- * 日付は `?d=`（今日の前後 `DAY_RANGE` 日）。範囲外・読めない値は今日へ丸める。
+ * 日付は `?d=`（今日から `DAY_RANGE` 日先まで。昨日以前は出さない）。範囲外・読めない値は今日へ丸める。
  */
 export default async function WeatherPage({ searchParams }: { searchParams: Promise<Query> }) {
   const user = await getCurrentUser();
@@ -60,7 +60,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
   const today = jstDayKey(now);
   const requestedDay = first(query.d);
   const diff = requestedDay ? dayDiff(today, requestedDay) : 0;
-  const offset = diff === null ? 0 : Math.max(-DAY_RANGE, Math.min(DAY_RANGE, diff));
+  const offset = diff === null ? 0 : Math.max(0, Math.min(DAY_RANGE, diff));
   const date = addDays(today, offset);
   const q = (first(query.q) ?? "").trim().slice(0, 40);
 
@@ -121,20 +121,20 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
     <span className="font-normal text-muted">{entries.length === 0 ? "まだありません" : "未選択"}</span>
   );
 
-  // 今日の前後 DAY_RANGE 日を1本の帯に連結する（#869。日付をまたいで左右スクロールで続けて見られる）
-  const days = Array.from({ length: DAY_RANGE * 2 + 1 }, (_, i) => addDays(today, i - DAY_RANGE));
+  // 今日から DAY_RANGE 日先までを1本の帯に連結する（#869。日付をまたいで左右スクロールで続けて見られる。昨日以前は出さない。#1492）
+  const days = Array.from({ length: DAY_RANGE + 1 }, (_, i) => addDays(today, i));
   let detail: { cells: PlaceDay["cells"]; byDate: Map<string, PlaceDay> } | null = null;
   const selectedForecast = selected ? (forecasts.get(keyOf(selected)) ?? null) : null;
   if (selected && selectedForecast) {
     const byDate = new Map(days.map((day) => [day, placeDayFrom(selectedForecast, selected, day, isHome || hereMergedWith === "home" ? "home" : "away")] as const));
     detail = { cells: [...byDate.values()].flatMap((d) => d.cells), byDate };
   }
-  const nowIndex = DAY_RANGE * 24 + Number(jstTimeLabel(now).slice(0, 2));
+  const nowIndex = Number(jstTimeLabel(now).slice(0, 2));
   // 日付のラベル。最上段に出す（天気・最高/最低は上部の DaySummaryPanel が出す。#1078）
   const dateBands = detail ? Object.fromEntries([...detail.byDate.keys()].map((day) => [day, dayLabel(day)])) : null;
   // `?d=` で今日以外の日を指定して開いたときは、その日の0時から見せる
   const focusIndex = offset === 0 ? undefined : (days.indexOf(date) as number) * 24;
-  const dayName = (day: string) => (day === today ? "今日" : day === addDays(today, 1) ? "明日" : day === addDays(today, -1) ? "昨日" : "");
+  const dayName = (day: string) => (day === today ? "今日" : day === addDays(today, 1) ? "明日" : "");
   const summaries: Record<string, DaySummary> = {};
   if (detail && selectedForecast) {
     for (const day of days) {
