@@ -266,6 +266,7 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 
 - **バーの見た目は `globals.css` の `.mobile-tab-bar`、本文の下余白は `.mobile-tab-pad`（**各 `overflow-y-auto` の内側**に付ける。#928。本文列の外側で空けるとバーの下が単色の地になり透けない。`ChatShell` は画面の下端まで伸び、セーフエリアも余白に含む。チャットの入力欄だけ `.mobile-tab-pad-form`）。**新しいスクロール領域を足したら `mobile-tab-pad` を付ける**。** どちらも `html[data-keyboard="open"]`（`useVisualViewportFit()` が立てる）の間は消す。バーの下の隙間は `globals.css` の `--tab-bar-gap`（安全域−12px・最低10px。#1303）で、バーの位置と余白の両方がこれを使う。バーの高さを変えたら余白（3.875rem＝高さ54px＋8px）も揃える（#986で高さ54px・左右30px・不透明度22%へ縮小）
 - バッジは既存のメニューと同じ値（`pendingCount`〔#1421〕・`pendingProposalCount`・`mailBadgeSlot`・`topicCount`）を使う。**項目を足すときは `ConversationRail` と両方を見る**
+- **「チャット」の長押し（0.5秒）は新しい会話を開く**（#1478。`use-long-press.ts`）。チャット画面を開いていれば `chat-link.ts` の `startNew`（右上の＋と同じ。実行中の指示は止まる）、他の画面からはセッションid・会話の控え・実行中ターンの控えを消してから `/chat` へ移る（前の指示は止めない）。短く押せば今まで通りの移動
 - 画面ごとの下端の固定要素はバーの上に収まる前提（余白で逃がしている）。新しい画面で下端にシートなどを固定するときは `z-index`（バーは `z-30`）に注意
 
 ## Route Handlerのリクエスト本文（#262）

@@ -957,8 +957,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   // メニューの会話の履歴（#1228）へ、開いている会話と切り替え方を渡す。一覧は会話が変わった・実行が終わったときに取り直す
   const listKey = `${chat.sessionId ?? ""}:${chat.running ? "run" : "idle"}`;
   useEffect(() => {
-    publishChatLink({ currentId: chat.sessionId, busy, refreshKey: listKey, open: openConversation });
-  }, [chat.sessionId, busy, listKey, openConversation]);
+    publishChatLink({ currentId: chat.sessionId, busy, refreshKey: listKey, open: openConversation, startNew: newConversation });
+  }, [chat.sessionId, busy, listKey, openConversation, newConversation]);
   useEffect(() => resetChatLink, []);
 
   const onProposalChange = useCallback((proposal: ProposalView) => setChat((s) => updateProposal(s, proposal)), []);
