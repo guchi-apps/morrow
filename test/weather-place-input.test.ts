@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { cleanPlaceName, findRegisteredPlace, hereFromQuery, hereHref, parsePlaceInput, placeFromQuery, shouldAutoLocate, weatherHref } from "../src/lib/weather/place-input.ts";
+import { cleanPlaceName, findRegisteredPlace, hereFromQuery, hereHref, parsePlaceInput, placeFromQuery, shouldAutoLocate, weatherHref, withoutHomeDuplicates } from "../src/lib/weather/place-input.ts";
 import { municipalityCandidates } from "../src/lib/weather/rain-check.ts";
 
 describe("parsePlaceInput", () => {
@@ -93,6 +93,21 @@ describe("findRegisteredPlace（#868）", () => {
   it("同名でも遠ければ、名前が違って座標も違えば、登録済みにしない", () => {
     assert.equal(findRegisteredPlace({ name: "栗東市", latitude: 36.5, longitude: 136.02 }, stored), null);
     assert.equal(findRegisteredPlace({ name: "草津市", latitude: 35.03, longitude: 136.02 }, stored), null);
+  });
+});
+
+describe("withoutHomeDuplicates（#1504）", () => {
+  const home = { name: "高槻市", latitude: 34.85, longitude: 135.62 };
+  const stored = [
+    { id: "a", name: "栗東市", latitude: 35.01, longitude: 135.99 },
+    { id: "b", name: "高槻市", latitude: 34.846, longitude: 135.617 },
+    { id: "c", name: "別名", latitude: 34.85, longitude: 135.62 },
+  ];
+  it("自宅と同じ座標・同名で近い登録地点を除く", () => {
+    assert.deepEqual(withoutHomeDuplicates(stored, home).map((p) => p.id), ["a"]);
+  });
+  it("自宅が無ければそのまま返す", () => {
+    assert.equal(withoutHomeDuplicates(stored, null).length, 3);
   });
 });
 

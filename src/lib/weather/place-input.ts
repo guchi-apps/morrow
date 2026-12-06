@@ -66,6 +66,12 @@ export function findRegisteredPlace<T extends WeatherPlaceInput>(selected: Weath
   return best;
 }
 
+/** 自宅と同じ場所（座標一致、または同名で近接）の登録地点を除く（#1504）。自宅は常に先頭へ足すので、残すと同じ市が2行出る。 */
+export function withoutHomeDuplicates<T extends WeatherPlaceInput>(stored: readonly T[], home: WeatherPlaceInput | null): T[] {
+  if (!home) return [...stored];
+  return stored.filter((place) => findRegisteredPlace(place, [home]) === null);
+}
+
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
 /** URLの `n`・`lat`・`lon` から地点を読む。どれかが読めなければnull（一覧だけを出す）。 */
