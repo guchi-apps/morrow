@@ -10,7 +10,7 @@ describe("chat-link（#1228）", () => {
     const unsubscribe = subscribeChatLink(() => {
       notified += 1;
     });
-    publishChatLink({ currentId: "a", busy: false, refreshKey: "a:idle", open: (id) => opened.push(id) });
+    publishChatLink({ currentId: "a", busy: false, refreshKey: "a:idle", open: (id) => opened.push(id), startNew: null });
     chatLink().open?.("b");
     assert.equal(chatLink().currentId, "a");
     assert.deepEqual(opened, ["b"]);
