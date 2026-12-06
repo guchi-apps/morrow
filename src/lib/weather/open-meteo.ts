@@ -26,8 +26,11 @@ const STALE_MS = 24 * 60 * 60 * 1000;
 
 export const OPEN_METEO_ATTRIBUTION = "Weather data by Open-Meteo.com (CC BY 4.0)";
 
-const cache = new Map<string, { value: Forecast; expiresAt: number }>();
-const inFlight = new Map<string, Promise<Forecast>>();
+/** 取得できた予報と、Open-Meteoから取れた時刻（ms）。失敗して古い控えを返すときも、控えを取った時刻のまま（#1482） */
+export type FetchedForecast = { forecast: Forecast; fetchedAt: number };
+
+const cache = new Map<string, { value: Forecast; fetchedAt: number; expiresAt: number }>();
+const inFlight = new Map<string, Promise<FetchedForecast>>();
 
 /** 取得の失敗。`retryable` は取り直す価値がある（通信・時間切れ・429・5xx）か */
 export class ForecastFetchError extends Error {
@@ -66,11 +69,19 @@ export async function withOneRetry<T>(
 }
 
 export function forecastAt(point: Coordinates): Promise<Forecast> {
+  return forecastWithTimeAt(point).then((fetched) => fetched.forecast);
+}
+
+/**
+ * `forecastAt()` に、予報を取った時刻を添えたもの（#1482。ウィジェットの「取得時刻」）。取り直しに失敗して期限切れの控え（24時間以内）を
+ * 返す回は、応答の時刻ではなく**控えを取った時刻**が入る——古い予報に今の時刻を付けない。
+ */
+export function forecastWithTimeAt(point: Coordinates): Promise<FetchedForecast> {
   const latitude = roundCoordinate(point.latitude);
   const longitude = roundCoordinate(point.longitude);
   const key = `${latitude},${longitude}`;
   const hit = cache.get(key);
-  if (hit && hit.expiresAt > Date.now()) return Promise.resolve(hit.value);
+  if (hit && hit.expiresAt > Date.now()) return Promise.resolve({ forecast: hit.value, fetchedAt: hit.fetchedAt });
   const running = inFlight.get(key);
   if (running) return running;
 
@@ -93,14 +104,15 @@ export function forecastAt(point: Coordinates): Promise<Forecast> {
     return forecast;
   };
   const promise = withOneRetry(fetchOnce)
-    .then((forecast) => {
-      cache.set(key, { value: forecast, expiresAt: Date.now() + TTL_MS });
-      return forecast;
+    .then((forecast): FetchedForecast => {
+      const fetchedAt = Date.now();
+      cache.set(key, { value: forecast, fetchedAt, expiresAt: fetchedAt + TTL_MS });
+      return { forecast, fetchedAt };
     })
     .catch((error: unknown) => {
       // 地点の座標（小数2桁）は出すが、利用者は出さない
       console.warn(`[weather] Open-Meteoの取得に失敗しました（${key}）: ${error instanceof Error ? error.message : String(error)}`);
-      if (hit && hit.expiresAt + STALE_MS - TTL_MS > Date.now()) return hit.value;
+      if (hit && hit.expiresAt + STALE_MS - TTL_MS > Date.now()) return { forecast: hit.value, fetchedAt: hit.fetchedAt };
       throw error;
     })
     .finally(() => inFlight.delete(key));

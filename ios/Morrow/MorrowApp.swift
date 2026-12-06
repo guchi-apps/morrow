@@ -46,6 +46,8 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             // 別アプリへ行っているあいだに回線が戻っていることがある
             if phase == .active, model.needsRetry { model.retry() }
+            // 開き直すたびにウィジェット用トークンを更新する（#1482）
+            if phase == .active { model.refreshWidgetToken() }
             // 開いていた画面を保存する（クライアント側の遷移で開いた画面は読み込み完了を通らない）
             if phase != .active { model.saveSnapshotIfPossible() }
             // 聞き取り中の音声入力は裏へ回ったらやめる（#1313）

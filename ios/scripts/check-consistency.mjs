@@ -92,6 +92,25 @@ export function checkConsistency() {
     if (!pbxproj.includes(`INFOPLIST_KEY_${key} =`)) problems.push(`pbxproj に ${key} がありません`);
   }
 
+  // ウィジェット（#1482）: キーチェーンの共有グループ・読み書きの鍵・天気APIの宛先
+  const widgetWrite = read("ios/Morrow/WidgetToken.swift");
+  const widgetRead = read("ios/MorrowWidget/TokenStore.swift");
+  for (const key of ["accessGroup", "service", "account"]) {
+    const write = widgetWrite.match(new RegExp(`${key} = "([^"]+)"`))?.[1];
+    const readValue = widgetRead.match(new RegExp(`${key} = "([^"]+)"`))?.[1];
+    if (!write || write !== readValue) problems.push(`ウィジェットのトークンの ${key} が書く側と読む側で一致しません: ${write} / ${readValue}`);
+  }
+  for (const file of ["ios/Morrow.entitlements", "ios/MorrowWidget.entitlements"]) {
+    if (!read(file).includes("$(AppIdentifierPrefix)com.gucchii.morrow.shared")) problems.push(`${file} にキーチェーンの共有グループがありません`);
+  }
+  if (!widgetWrite.includes("6AA3WFTR94.com.gucchii.morrow.shared")) problems.push("WidgetToken.swift のグループがチームIDと合っていません");
+  if (!read("ios/MorrowWidget/WeatherClient.swift").includes('"https://aide-bot.gucchii.com/api/widget/weather"')) {
+    problems.push("WeatherClient.swift の宛先が本番の /api/widget/weather ではありません");
+  }
+  if (!/PRODUCT_BUNDLE_IDENTIFIER = com\.gucchii\.morrow\.Widget;/.test(pbxproj)) problems.push("ウィジェットのBundle IDが com.gucchii.morrow.Widget ではありません");
+  if (!webViewModel.includes("WidgetToken.remove()")) problems.push("WebViewModel.swift がログアウト・ログイン画面でウィジェットのトークンを消していません");
+  if (!read("ios/MorrowWidget-Info.plist").includes("NSWidgetWantsLocation")) problems.push("ウィジェットの Info.plist に NSWidgetWantsLocation がありません");
+
   return problems;
 }
 

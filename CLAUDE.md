@@ -203,6 +203,20 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 
 未読メール件数（メニューのバッジと同じ `unreadMailCount()`。`src/lib/mail/unread-count.ts`）をアイコンへ出す。口は殻の `morrowBadge`（`ios/Morrow/BadgeProvider.swift`）→ `navigator.setAppBadge`（`src/lib/app-badge.ts`）。`AppBadgeSync` が `(chat)` レイアウトで開いたとき・戻ったとき・1分ごとに `GET /api/mail/unread-count` を引いて合わせる（**アプリを閉じている間の新着は反映しない**。APNsの `aps.badge` は未読総数と通知対象がずれるため見送り）。オン・オフは `User.appBadgeEnabled`（既定オン。`PATCH /api/settings/app-badge`・設定画面のスイッチ）。オフの回は件数を取りに行かない。取れなかった回は前の表示のまま（0と混ぜない）。
 
+### ホーム画面・ロック画面のウィジェット（#1482）
+
+今の天気（場所・取得時刻・気温・降水量・雨の見通し・注意報/警報）を出すウィジェット（`ios/MorrowWidget/`。小・中・大とロック画面の横長）。**ウィジェットは自分で現在地を取り（`NSWidgetWantsLocation`。本体の位置許可が前提）、サーバーの `POST /api/widget/weather` から天気をまとめて受け取る。** 天気の取得・雨の判定・警報の読み取りはWebと同じものを使い、Swiftに二重に持たない（`src/lib/widget/weather-core.ts`・`test/widget.test.ts`）。
+
+- **認証はウィジェット専用のトークン**（`src/lib/widget/token.ts`）。ウィジェットはWKWebViewのCookieを使えないので、本体がログイン中に `POST /api/widget/token`（ログイン必須）で受け取り、**キーチェーンの共有グループ `$(AppIdentifierPrefix)com.gucchii.morrow.shared`** へ置く（`ios/Morrow/WidgetToken.swift`。App Groupは使わない＝Apple Developerでの登録が要らない）。署名つきで状態を持たない（`VAPID_PRIVATE_KEY` からHKDFで用途専用の鍵を導く。**未設定なら発行も検証も閉じる**）。**30日で切れ、アプリを開くたび（最短30分おき）発行し直す。個別の失効はできない**ので、許可の取り消しは天気の取得のたびの `decideAccess()` で効かせる。**このトークンで呼べるのは天気の取得だけ**
+- **位置はURLではなく本文で送り**（アクセスログに残さない）、小数2桁に丸め、DB・ログに残さない。位置が無ければ自宅（`dashboardHomePlace()`）。呼び出しは `readJsonObject()`
+- **状態の分け方（#537と同じ）**: 401＝トークン不正・期限切れ／403＝許可されていない／**503＝許可を確認できなかった（拒否ではない）**／404＝自宅が無い／502＝予報を取れなかった。ウィジェットは401・403で控えを捨ててログイン案内、それ以外の失敗では控えを使う（控えは利用者の印〔`widgetOwnerStamp()`〕がいまのトークンと同じときだけ）
+- **取得時刻は予報を取った時刻**（`forecastWithTimeAt()`。取り直しに失敗して古い控えを返した回は控えを取った時刻）で、応答の時刻ではない。古い（90分超）・控えの回は「◯時の情報」とし、**警報は出さず「警報は取得できません」**にする。タイムラインには90分後に警報を引っ込めた表示を置く
+- **ログアウト・ログイン画面への到達で、本体がトークンを消して `WidgetCenter.reloadAllTimelines()` する**（`WebViewModel.decidePolicyFor` の `/login`・`/auth/signout`。削除の契機を足し忘れないこと）。ウィジェットはトークンが無ければ控えも捨てる
+- **雨は降水量（0.1mm/h以上）だけで決める**（降水確率は使わない。確率だけ高い降水0mmの時間を「ずっと雨」にしないため）。見通しは先の6時間で、「◯時ごろから雨」「◯時ごろやむ」「6時間は雨なし」
+- 警報の短い名前（「大雨」「雷」）は `shortWarningName()`。ホーム画面は区分を色で（黄＝注意報・赤＝警報・紫＝危険警報・黒＝特別警報）、色の出ないロック画面だけ「大雨・雷注意報」と文字を残す。**Webの天気画面は変えていない**
+- **ウィジェットのキーチェーンのグループ・読み書きの鍵・宛先・Bundle ID（`com.gucchii.morrow.Widget`）はSwift側に二重に持つ**。`ios/scripts/check-consistency.mjs` が照合する。配布判定（`ios-changes.mjs`）の対象にも `ios/MorrowWidget*` を入れてある
+- 更新は30分ごとを依頼するが、実際の間隔はiOSが決める。**追加ターゲットの署名（App IDの自動登録）はCI（`-allowProvisioningUpdates`）で初めて通る**ので、失敗したらApple Developerで `com.gucchii.morrow.Widget` を登録する（人の作業）。実機の確認手順は `ios/README.md`「ウィジェット」
+
 ### iOSアプリへのAPNs通知（#475）
 
 WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取って `POST /api/push/apns` へ登録し、`sendPushToUser()`
