@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, verify } from "node:crypto";
 import { describe, it } from "node:test";
 
-import { createJwt, pickApiCreatedDevCertificates, pickInternalGroup } from "../ios/scripts/asc-api.mjs";
+import { execFileSync } from "node:child_process";
+import { X509Certificate } from "node:crypto";
+import { createJwt, pickApiCreatedDevCertificates, pickInternalGroup, selectCertificatesToRevoke, serialsFromPem } from "../ios/scripts/asc-api.mjs";
 
 const g = (name: string, isInternalGroup: boolean) => ({ id: name, attributes: { name, isInternalGroup } });
 
@@ -54,5 +56,51 @@ describe("pickApiCreatedDevCertificates", () => {
       c("5", "Created via API", "IOS_DISTRIBUTION"),
     ]);
     assert.deepEqual(picked.map((x: { id: string }) => x.id), ["1", "2"]);
+  });
+});
+
+describe("selectCertificatesToRevoke（#1509）", () => {
+  // 実在の証明書形式で確かめる。発行日時は openssl の -not_before 相当ではなく、現在発行したものを「新しい」とする
+  function makePem(): string {
+    return execFileSync(
+      "sh",
+      ["-c", 'openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout /dev/null -subj "/CN=t" -days 1 2>/dev/null'],
+      { encoding: "utf8" }
+    );
+  }
+  const pems = [makePem(), makePem()];
+  const cert = (id: string, pem: string) => ({
+    id,
+    attributes: {
+      displayName: "Created via API",
+      certificateType: "DEVELOPMENT",
+      certificateContent: pem.replace(/-----[A-Z ]+-----|\s/g, ""),
+    },
+  });
+  const certs = [cert("a", pems[0]), cert("b", pems[1])];
+  const ids = (xs: { id: string }[]) => xs.map((x) => x.id);
+  const now = Date.now();
+
+  it("条件なしならAPI作成のDevelopment証明書すべて", () => {
+    assert.deepEqual(ids(selectCertificatesToRevoke(certs)), ["a", "b"]);
+  });
+  it("min-age: 発行直後のものは残し、十分古いものだけ選ぶ", () => {
+    assert.deepEqual(ids(selectCertificatesToRevoke(certs, { minAgeMinutes: 120, now })), []);
+    assert.deepEqual(ids(selectCertificatesToRevoke(certs, { minAgeMinutes: 120, now: now + 3 * 3600_000 })), ["a", "b"]);
+  });
+  it("keychain: キーチェーンのPEMのシリアルに一致するものだけ選ぶ", () => {
+    const serials = serialsFromPem(pems[0]);
+    assert.equal(serials.size, 1);
+    assert.deepEqual(ids(selectCertificatesToRevoke(certs, { keychainSerials: serials })), ["a"]);
+    assert.deepEqual(ids(selectCertificatesToRevoke(certs, { keychainSerials: new Set() })), []);
+  });
+  it("読めない証明書は条件があれば消さない", () => {
+    const broken = [{ id: "x", attributes: { displayName: "Created via API", certificateType: "DEVELOPMENT" } }];
+    assert.deepEqual(ids(selectCertificatesToRevoke(broken, { minAgeMinutes: 1, now })), []);
+    assert.deepEqual(ids(selectCertificatesToRevoke(broken, { keychainSerials: new Set(["1"]) })), []);
+  });
+  it("serialsFromPem は連結PEMの全件を読む", () => {
+    assert.equal(serialsFromPem(pems[0] + pems[1]).size, 2);
+    assert.ok(new X509Certificate(pems[0]).serialNumber);
   });
 });
