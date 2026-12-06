@@ -205,10 +205,11 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 
 ### ホーム画面・ロック画面のウィジェット（#1482）
 
-今の天気（場所・取得時刻・気温・降水量・雨の見通し・注意報/警報）を出すウィジェット（`ios/MorrowWidget/`。小・中・大とロック画面の横長）。**ウィジェットは自分で現在地を取り（`NSWidgetWantsLocation`。本体の位置許可が前提）、サーバーの `POST /api/widget/weather` から天気をまとめて受け取る。** 天気の取得・雨の判定・警報の読み取りはWebと同じものを使い、Swiftに二重に持たない（`src/lib/widget/weather-core.ts`・`test/widget.test.ts`）。
+今の天気（場所・取得時刻・気温・降水量・雨の見通し・注意報/警報）を出すウィジェット（`ios/MorrowWidget/`。小・中・大とロック画面の横長）。**表示する地点はウィジェットごとに「ウィジェットを編集」で選ぶ**（#1491。`PlaceIntent.swift`。現在地〔既定〕・自宅・天気画面で登録した地点）。**ウィジェットは自分で現在地を取り（`NSWidgetWantsLocation`。本体の位置許可が前提）、サーバーの `POST /api/widget/weather` から天気をまとめて受け取る。** 天気の取得・雨の判定・警報の読み取りはWebと同じものを使い、Swiftに二重に持たない（`src/lib/widget/weather-core.ts`・`test/widget.test.ts`）。
 
-- **認証はウィジェット専用のトークン**（`src/lib/widget/token.ts`）。ウィジェットはWKWebViewのCookieを使えないので、本体がログイン中に `POST /api/widget/token`（ログイン必須）で受け取り、**キーチェーンの共有グループ `$(AppIdentifierPrefix)com.gucchii.morrow.shared`** へ置く（`ios/Morrow/WidgetToken.swift`。App Groupは使わない＝Apple Developerでの登録が要らない）。署名つきで状態を持たない（`VAPID_PRIVATE_KEY` からHKDFで用途専用の鍵を導く。**未設定なら発行も検証も閉じる**）。**30日で切れ、アプリを開くたび（最短30分おき）発行し直す。個別の失効はできない**ので、許可の取り消しは天気の取得のたびの `decideAccess()` で効かせる。**このトークンで呼べるのは天気の取得だけ**
+- **認証はウィジェット専用のトークン**（`src/lib/widget/token.ts`）。ウィジェットはWKWebViewのCookieを使えないので、本体がログイン中に `POST /api/widget/token`（ログイン必須）で受け取り、**キーチェーンの共有グループ `$(AppIdentifierPrefix)com.gucchii.morrow.shared`** へ置く（`ios/Morrow/WidgetToken.swift`。App Groupは使わない＝Apple Developerでの登録が要らない）。署名つきで状態を持たない（`VAPID_PRIVATE_KEY` からHKDFで用途専用の鍵を導く。**未設定なら発行も検証も閉じる**）。**30日で切れ、アプリを開くたび（最短30分おき）発行し直す。個別の失効はできない**ので、許可の取り消しは天気の取得のたびの `decideAccess()` で効かせる。**このトークンで呼べるのは天気の取得と登録地点の名前の一覧（`GET /api/widget/places`）だけ**（認証・許可判定は `src/lib/widget/auth.ts` の `authorizeWidgetRequest()` に1つ）
 - **位置はURLではなく本文で送り**（アクセスログに残さない）、小数2桁に丸め、DB・ログに残さない。位置が無ければ自宅（`dashboardHomePlace()`）。呼び出しは `readJsonObject()`
+- **地点の選択は本文の `place`**（`"here"`／`"home"`／`"place:<WeatherPlaceのid>"`。読み取りは純粋な `place-select.ts`。Swiftの `WidgetPlaceEntity` のidと `check-consistency.mjs` が照合）。位置を送るのは現在地のときだけ。登録地点は持ち主の行だけを引き、無ければ404 `place_not_found`（ウィジェットは「地点が見つかりません」で選び直しを促す）。`place` の無い本文は#1482の形として読む。控えは地点ごとに分けて持つ
 - **状態の分け方（#537と同じ）**: 401＝トークン不正・期限切れ／403＝許可されていない／**503＝許可を確認できなかった（拒否ではない）**／404＝自宅が無い／502＝予報を取れなかった。ウィジェットは401・403で控えを捨ててログイン案内、それ以外の失敗では控えを使う（控えは利用者の印〔`widgetOwnerStamp()`〕がいまのトークンと同じときだけ）
 - **取得時刻は予報を取った時刻**（`forecastWithTimeAt()`。取り直しに失敗して古い控えを返した回は控えを取った時刻）で、応答の時刻ではない。古い（90分超）・控えの回は「◯時の情報」とし、**警報は出さず「警報は取得できません」**にする。タイムラインには90分後に警報を引っ込めた表示を置く
 - **ログアウト・ログイン画面への到達で、本体がトークンを消して `WidgetCenter.reloadAllTimelines()` する**（`WebViewModel.decidePolicyFor` の `/login`・`/auth/signout`。削除の契機を足し忘れないこと）。ウィジェットはトークンが無ければ控えも捨てる

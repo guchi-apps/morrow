@@ -5,7 +5,7 @@ import Foundation
 struct WidgetWeather: Codable, Equatable {
     struct Place: Codable, Equatable {
         let name: String
-        /// "here"（現在地）か "home"（自宅）
+        /// "here"（現在地）・"home"（自宅）・"place"（天気画面で登録した地点。#1491）
         let kind: String
     }
 
@@ -74,6 +74,8 @@ enum WidgetState: Equatable {
     case loggedOut
     /// 取れず、使える控えも無い
     case unavailable
+    /// 選んだ登録地点が削除された（#1491）。ウィジェットの編集で選び直してもらう
+    case placeNotFound
     /// `source` は値の出どころ。`cached` は通信できず控えを使った回で、警報は出さない
     case weather(WidgetWeather, source: Source)
 
