@@ -2,6 +2,7 @@
  * iOSウィジェット（#1482）の、トークンと天気の組み立て。
  */
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 import type { Forecast, HourlyPoint } from "../src/lib/weather/rain-check.ts";
@@ -199,4 +200,28 @@ describe("ウィジェットの地点の選択（#1491）", () => {
     assert.equal(parsePlaceSelection({ place: "place:../x" }), null);
     assert.equal(parsePlaceSelection({ place: `place:${"a".repeat(65)}` }), null);
   });
+});
+
+describe("ウィジェット用トークンで呼べる口（#1491）", () => {
+  // Prismaを引くのでrouteはimportできない。ソースを読み、各口が最初に共通の認証・許可判定を通すことを固定する
+  // （places だけ判定が漏れると、許可を取り消した後も登録地点の名前が引ける）
+  const dir = new URL("../src/app/api/widget/", import.meta.url);
+  const routes = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+
+  it("トークンで呼ぶ口は天気と地点の一覧だけ", () => {
+    assert.deepEqual(routes.filter((name) => name !== "token").sort(), ["places", "weather"]);
+  });
+
+  for (const name of ["places", "weather"]) {
+    it(`${name} は本文を読む前に authorizeWidgetRequest() を通し、拒否ならそのまま返す`, () => {
+      const source = readFileSync(new URL(`${name}/route.ts`, dir), "utf-8");
+      const auth = source.indexOf("await authorizeWidgetRequest(request)");
+      assert.ok(auth > 0);
+      assert.match(source, /if \("response" in auth\) return auth\.response;/);
+      for (const later of ["readJsonObject(", "listWeatherPlaces(", "db."]) {
+        const at = source.indexOf(later);
+        if (at >= 0) assert.ok(at > auth, `${later} が認証より前にある`);
+      }
+    });
+  }
 });
