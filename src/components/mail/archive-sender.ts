@@ -88,6 +88,7 @@ function track(entry: PendingArchive): Promise<SendResult> {
     running = followArchive(entry, {
       get: pendingArchives.get,
       remove: pendingArchives.remove,
+      setUnconfirmed: pendingArchives.setUnconfirmed,
       request: ({ opId, ids, markRead }) => request({ action: "archive", ids, labelId: null, markRead, opId }),
       pause,
     }).finally(() => inflight.delete(entry.opId));
