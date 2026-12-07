@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { FLOW_KIND_META } from "@/lib/mail/flow-summary";
 
+import { readArchivingMap, subscribeArchiving } from "./archive-sender";
 import { ACCOUNT_TONE_CLASS } from "./mail-account-chip";
 import { mailTimeLabel } from "./mail-format";
 import { MailNotice } from "./mail-notice";
@@ -50,11 +51,23 @@ export type MailRowAnnotation = { badge?: { label: string; strong: boolean }; no
 /** 一覧の行（#683）。整理の操作は右→左スワイプのアーカイブだけ（複数選択とまとめての操作は#1319で廃止）。 */
 export function MailRows({ messages: listed, inTrash, nowMs, back, inboxView, initialNextToken, listQuery, annotations, preview = false }: Props) {
   // アーカイブに成功したメールは、取り直した一覧が古くても受信トレイへ戻さない（#795）。保存はブラウザなので描画後に読む
+  // 結果を待っているアーカイブ（サーバーの列で処理待ち）も隠す（#1518。作り直した一覧に処理待ちの行が戻らないように）。
+  // 控えは一覧を受け取った時点のものを使い、その後は外れた分（失敗・取り下げ）だけを反映する（スワイプで畳む動きを切らない）
   const [archived, setArchived] = useState<ArchivedMap>({});
   useEffect(() => {
-    const load = () => setArchived(readArchived());
+    const atList = readArchivingMap();
+    const load = () => {
+      const now = readArchivingMap();
+      const archiving = Object.fromEntries(Object.keys(atList).filter((id) => id in now).map((id) => [id, 0]));
+      setArchived({ ...readArchived(), ...archiving });
+    };
     load();
-    return subscribeArchived(load);
+    const offArchived = subscribeArchived(load);
+    const offArchiving = subscribeArchiving(load);
+    return () => {
+      offArchived();
+      offArchiving();
+    };
   }, [listed]);
   // 続きのページ（#887）。先頭ページが取り直されても（router.refresh）、足した続きは保つ
   const { extra, hasMore, status, sentinelRef, retry, refreshPages } = useMailPager<Row>(initialNextToken, listQuery);
