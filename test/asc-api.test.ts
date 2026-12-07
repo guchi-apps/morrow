@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 
 import { execFileSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
-import { createJwt, pickApiCreatedDevCertificates, pickInternalGroup, selectCertificatesToRevoke, serialsFromPem } from "../ios/scripts/asc-api.mjs";
+import { createJwt, pickApiCreatedDevCertificates, pickInternalGroup, revokeApiDevCerts, selectCertificatesToRevoke, serialsFromPem } from "../ios/scripts/asc-api.mjs";
 
 const g = (name: string, isInternalGroup: boolean) => ({ id: name, attributes: { name, isInternalGroup } });
 
@@ -102,5 +102,31 @@ describe("selectCertificatesToRevoke（#1509）", () => {
   it("serialsFromPem は連結PEMの全件を読む", () => {
     assert.equal(serialsFromPem(pems[0] + pems[1]).size, 2);
     assert.ok(new X509Certificate(pems[0]).serialNumber);
+  });
+});
+
+describe("revokeApiDevCerts（#1516）", () => {
+  const cert = (id: string) => ({ id, attributes: { displayName: "Created via API", certificateType: "DEVELOPMENT" } });
+  // DELETE が指定の HTTP ステータスで失敗する偽のクライアント
+  const fakeClient = (failures: Record<string, number>, deleted: string[]) => ({
+    async request(method: string, path: string) {
+      if (method === "GET") return { data: [cert("a"), cert("b")] };
+      const id = path.split("/").pop() ?? "";
+      const status = failures[id];
+      if (status) throw Object.assign(new Error(`HTTP ${status}`), { status });
+      deleted.push(id);
+      return {};
+    },
+  });
+
+  it("別の実行が先に失効させた証明書（404）は飛ばして残りを失効させる", async () => {
+    const deleted: string[] = [];
+    await revokeApiDevCerts(fakeClient({ a: 404 }, deleted), {});
+    assert.deepEqual(deleted, ["b"]);
+  });
+  it("404以外の失敗はそのまま例外にする", async () => {
+    const deleted: string[] = [];
+    await assert.rejects(revokeApiDevCerts(fakeClient({ a: 500 }, deleted), {}), /HTTP 500/);
+    assert.deepEqual(deleted, []);
   });
 });
