@@ -9,6 +9,7 @@ import { MAIL_PAGE_VIEWS, isMailViewKey } from "@/lib/mail/contract";
 import type { MailListRow } from "@/lib/mail/list-rows";
 import { readListSnapshot, type ListSnapshot } from "@/lib/mail/list-snapshot";
 
+import { readArchivingMap } from "./archive-sender";
 import { MailUpdatingLine } from "./mail-list-freshness";
 import { MailRows } from "./mail-rows";
 import { MailSearch } from "./mail-search";
@@ -36,7 +37,7 @@ export function MailListPlaceholder() {
     if (!snapshot) return null;
     // 控えの上でアーカイブした行はINBOXが外れているので、受信トレイでは落とす
     const kept = view === "inbox" ? onlyInbox(snapshot.rows) : snapshot.rows;
-    const rows = hideArchived(kept, readArchived(), view === "inbox");
+    const rows = hideArchived(kept, { ...readArchived(), ...readArchivingMap() }, view === "inbox");
     return rows.length > 0 ? { view, account, snapshot: { ...snapshot, rows } } : null;
   });
 

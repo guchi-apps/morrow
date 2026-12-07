@@ -4,6 +4,9 @@
  *
  * 持つのは `opId`・メールID・既読の要否・時刻だけ。サーバーが結果を覚えている時間（10分）を過ぎたら捨て、
  * 一覧を正とする（後から勝手にアーカイブしない）。受信トレイへ戻す・ゴミ箱へ移したメールは控えから外す。
+ *
+ * **控えにあるメールは一覧から隠す**（#1518。`pendingIds()`）。サーバーの列で処理を待つ間に一覧を作り直すと
+ * （本文を開いて戻る・再読み込み）、まだINBOXの付いた行が戻り、アーカイブされていないように見えたため。
  */
 
 export const PENDING_ARCHIVE_TTL_MS = 10 * 60 * 1000;
@@ -28,6 +31,11 @@ export function prunePending(list: unknown, nowMs: number): PendingArchive[] {
   return list.filter(isEntry).filter((e) => nowMs - e.at >= 0 && nowMs - e.at < PENDING_ARCHIVE_TTL_MS);
 }
 
+/** 控えにあるメールID（一覧から隠す分）。 */
+export function pendingIds(list: PendingArchive[]): Set<string> {
+  return new Set(list.flatMap((e) => e.ids));
+}
+
 /** 指定のメールを控えから外す。メールが無くなった控えは消す。 */
 export function withoutIds(list: PendingArchive[], ids: string[]): PendingArchive[] {
   const drop = new Set(ids);
@@ -44,6 +52,7 @@ const KEY = "morrow:mail-pending-archive";
 export function createPendingStore(storage: () => Storage, now: () => number = Date.now) {
   let memory: PendingArchive[] = [];
   let broken = false;
+  const listeners = new Set<() => void>();
 
   function list(): PendingArchive[] {
     if (!broken) {
@@ -64,6 +73,7 @@ export function createPendingStore(storage: () => Storage, now: () => number = D
     } catch {
       broken = true;
     }
+    listeners.forEach((l) => l());
   }
 
   return {
@@ -77,6 +87,11 @@ export function createPendingStore(storage: () => Storage, now: () => number = D
     },
     dropIds(ids: string[]) {
       write(withoutIds(list(), ids));
+    },
+    /** 控えが変わったら呼ぶ（この画面での追加・削除だけ）。 */
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 }
