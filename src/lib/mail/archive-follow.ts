@@ -12,7 +12,7 @@ export type GoneReason = "expired" | "withdrawn";
 
 export type SendResult =
   | { ok: true; done: string }
-  /** `unknown` は結果が分からない（控えは残す）。 */
+  /** `unknown` は結果が分からない（控えは残し、結果未確認の印を付ける。#1522）。 */
   | { ok: false; error: string; markedRead?: boolean; unknown?: boolean; gone?: undefined }
   | { ok: false; gone: GoneReason };
 
@@ -25,6 +25,7 @@ const RETRY_DELAYS_MS = [1000, 3000, 8000];
 export type FollowDeps = {
   get(opId: string): PendingArchive | null;
   remove(opId: string): void;
+  setUnconfirmed(opId: string, unconfirmed: boolean): void;
   request(entry: PendingArchive): Promise<Reply>;
   pause(ms: number): Promise<void>;
   now?: () => number;
@@ -38,6 +39,8 @@ export async function followArchive(entry: PendingArchive, deps: FollowDeps): Pr
     const age = now() - at;
     return { ok: false, gone: age >= 0 && age < PENDING_ARCHIVE_TTL_MS ? "withdrawn" : "expired" };
   };
+  // 確かめ直す間は、また結果待ちとして扱う
+  deps.setUnconfirmed(opId, false);
   let failures = 0;
   for (;;) {
     const current = deps.get(opId);
@@ -55,7 +58,10 @@ export async function followArchive(entry: PendingArchive, deps: FollowDeps): Pr
     }
     if (!reply.ok && reply.unknown) {
       const delay = RETRY_DELAYS_MS[failures];
-      if (delay === undefined) return reply;
+      if (delay === undefined) {
+        deps.setUnconfirmed(opId, true);
+        return reply;
+      }
       failures += 1;
       await deps.pause(delay);
       continue;
