@@ -139,7 +139,9 @@ class AscClient {
     }
     const text = await res.text();
     if (!res.ok) {
-      throw new Error(`App Store Connect API ${method} ${path} が HTTP ${res.status}: ${text.slice(0, 400)}`);
+      const e = new Error(`App Store Connect API ${method} ${path} が HTTP ${res.status}: ${text.slice(0, 400)}`);
+      e.status = res.status;
+      throw e;
     }
     return text ? JSON.parse(text) : {};
   }
@@ -233,17 +235,18 @@ async function waitAndAssign(client, { version, build, bundleId, groupName }) {
 }
 
 /** 使い捨てランナーでは秘密鍵が残らず、アーカイブのたびに Development 証明書が Apple 側へ溜まって上限に達する（#966・#975）。
- *  署名の前後に呼び、API作成の Development 証明書をRevokeする。 */
-async function revokeApiDevCerts(client, { dryRun, minAgeMinutes, keychainPem }) {
+ *  署名の前後に呼び、API作成の Development 証明書をRevokeする。
+ *  @param {{ request: (method: string, path: string) => Promise<any> }} client
+ *  @param {{ dryRun?: boolean, minAgeMinutes?: number, keychainPem?: string }} opts */
+export async function revokeApiDevCerts(client, { dryRun, minAgeMinutes, keychainPem }) {
   const certs = (await client.request("GET", "/v1/certificates?limit=200")).data ?? [];
   const apiCreated = pickApiCreatedDevCertificates(certs);
-  const targets = selectCertificatesToRevoke(certs, {
-    minAgeMinutes,
-    keychainSerials: keychainPem == null ? undefined : serialsFromPem(keychainPem),
-  });
+  const keychainSerials = keychainPem == null ? undefined : serialsFromPem(keychainPem);
+  const targets = selectCertificatesToRevoke(certs, { minAgeMinutes, keychainSerials });
   const conds = [
     minAgeMinutes != null ? `発行から${minAgeMinutes}分以上` : "",
-    keychainPem != null ? "キーチェーンにあるもの" : "",
+    // 対象が0件のとき、キーチェーンに無かったのかシリアルが合わないのかをログで分ける（#1516）
+    keychainSerials != null ? `キーチェーンの${keychainSerials.size}件にあるもの` : "",
   ].filter(Boolean);
   console.log(
     `証明書 ${certs.length} 件のうち、API作成の Development 証明書は ${apiCreated.length} 件。` +
@@ -254,7 +257,14 @@ async function revokeApiDevCerts(client, { dryRun, minAgeMinutes, keychainPem })
       console.log(`  （dry-run）${c.id} を失効させます`);
       continue;
     }
-    await client.request("DELETE", `/v1/certificates/${c.id}`);
+    try {
+      await client.request("DELETE", `/v1/certificates/${c.id}`);
+    } catch (e) {
+      // 同じチームを共用する別の配布が、一覧の取得後に先に失効させた（#1516）。目的は果たせているので続ける
+      if (e.status !== 404) throw e;
+      console.log(`  ${c.id} は既に失効しています`);
+      continue;
+    }
     console.log(`  ${c.id} を失効させました`);
   }
 }

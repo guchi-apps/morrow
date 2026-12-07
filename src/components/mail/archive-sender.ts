@@ -1,7 +1,7 @@
 import { followArchive, type Reply, type SendResult } from "@/lib/mail/archive-follow";
 import { forgetArchived, rememberArchived } from "@/lib/mail/archived-memory";
 import type { MailAction } from "@/lib/mail/contract";
-import { createPendingStore, type PendingArchive } from "@/lib/mail/pending-archive";
+import { createPendingStore, pendingIds, type PendingArchive } from "@/lib/mail/pending-archive";
 
 /**
  * 整理の操作を `POST /api/mail/actions` へ送る側（#683・#1192）。
@@ -15,6 +15,20 @@ export type MailActionNotice = { text: string; error: boolean };
 export type { SendResult };
 
 export const pendingArchives = createPendingStore(() => window.localStorage);
+
+/**
+ * 結果を待っているアーカイブを、一覧で隠す形（`hideArchived()` の対象）にして返す（#1518）。
+ * 押してからサーバーの列で終わるまでの間に一覧を作り直しても、行が戻らないようにする。
+ */
+export function readArchivingMap(): Record<string, number> {
+  try {
+    return Object.fromEntries([...pendingIds(pendingArchives.list())].map((id) => [id, 0]));
+  } catch {
+    return {};
+  }
+}
+
+export const subscribeArchiving = (listener: () => void) => pendingArchives.subscribe(listener);
 
 // 本文の画面から裏で流したアーカイブ（#1023）の失敗。本文の画面はもう無いので、一覧が拾えるようモジュールで持つ
 let backgroundFailure: MailActionNotice | null = null;

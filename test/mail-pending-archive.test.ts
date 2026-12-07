@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { PENDING_ARCHIVE_TTL_MS, createPendingStore, prunePending } from "../src/lib/mail/pending-archive.ts";
+import { PENDING_ARCHIVE_TTL_MS, createPendingStore, pendingIds, prunePending } from "../src/lib/mail/pending-archive.ts";
 
 const entry = (opId: string, ids: string[], at = 0) => ({ opId, ids, markRead: false, at });
 
@@ -30,4 +30,22 @@ test("保存先が使えなくてもメモリで動く", () => {
   }, () => 1);
   store.add(entry("a", ["m1"], 1));
   assert.equal(store.get("a")?.opId, "a");
+});
+
+test("控えにあるメールIDを一覧で隠す対象として返し、変わったら知らせる（#1518）", () => {
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+  const store = createPendingStore(() => storage, () => 1);
+  let calls = 0;
+  const off = store.subscribe(() => (calls += 1));
+  store.add(entry("a", ["m1", "m2"], 1));
+  store.add(entry("b", ["m3"], 1));
+  assert.deepEqual([...pendingIds(store.list())].sort(), ["m1", "m2", "m3"]);
+  store.remove("a");
+  assert.deepEqual([...pendingIds(store.list())], ["m3"]);
+  assert.equal(calls, 3);
+  off();
+  store.dropIds(["m3"]);
+  assert.equal(calls, 3);
+  assert.equal(pendingIds(store.list()).size, 0);
 });
