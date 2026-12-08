@@ -49,3 +49,18 @@ test("控えにあるメールIDを一覧で隠す対象として返し、変わ
   assert.equal(calls, 3);
   assert.equal(pendingIds(store.list()).size, 0);
 });
+
+test("押し直したら、同じメールの結果未確認の控えは置き換える（#1522）", () => {
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+  const store = createPendingStore(() => storage, () => 1);
+  store.add(entry("a", ["m1", "m2"], 1));
+  store.add(entry("b", ["m3"], 1));
+  store.setUnconfirmed("a", true);
+  // 結果待ちの控え（b）は、同じメールを押し直しても残す
+  store.add(entry("c", ["m1", "m3"], 1));
+  assert.deepEqual(
+    store.list().map((e) => [e.opId, e.ids]),
+    [["b", ["m3"]], ["a", ["m2"]], ["c", ["m1", "m3"]]],
+  );
+});
