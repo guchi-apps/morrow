@@ -32,12 +32,12 @@ struct NewsWidgetView: View {
 }
 
 // `globals.css` の `--topic`・`--accent` と同じ色
-private let topicColor = Color(UIColor { traits in
+private let newsTopic = Color(UIColor { traits in
     traits.userInterfaceStyle == .dark
         ? UIColor(red: 0.616, green: 0.733, blue: 0.878, alpha: 1)
         : UIColor(red: 0.231, green: 0.357, blue: 0.490, alpha: 1)
 })
-private let accentColor = Color(UIColor { traits in
+private let newsAccent = Color(UIColor { traits in
     traits.userInterfaceStyle == .dark
         ? UIColor(red: 1, green: 0.510, blue: 0.384, alpha: 1)
         : UIColor(red: 0.784, green: 0.314, blue: 0.235, alpha: 1)
@@ -65,7 +65,7 @@ private struct NewsList<Row: View>: View {
             HStack(spacing: 4) {
                 Text("注目のニュース")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(topicColor)
+                    .foregroundStyle(newsTopic)
                     .lineLimit(1)
                 Spacer(minLength: 2)
                 Text(fetchedText(news.fetchedDate, cached: cached))
@@ -90,7 +90,7 @@ private struct SmallRow: View {
     var body: some View {
         let category = Text(item.category)
             .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(topicColor)
+            .foregroundStyle(newsTopic)
         Text("\(category) \(item.title)")
             .font(.system(size: 12, weight: .bold))
             .lineLimit(3)
@@ -107,10 +107,10 @@ private struct MediumRow: View {
                 .foregroundStyle(Color.primary)
                 .lineLimit(1)
             HStack(spacing: 4) {
-                Text(item.category).fontWeight(.bold).foregroundStyle(topicColor)
+                Text(item.category).fontWeight(.bold).foregroundStyle(newsTopic)
                 Text("・").foregroundStyle(.secondary)
                 if item.outlets > 1 {
-                    Text("\(item.outlets)社が報道").fontWeight(.bold).foregroundStyle(accentColor)
+                    Text("\(item.outlets)社が報道").fontWeight(.bold).foregroundStyle(newsAccent)
                 } else {
                     Text(item.source).foregroundStyle(.secondary)
                 }
