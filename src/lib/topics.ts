@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { fetchLinkPreview } from "@/lib/link-preview";
 import { safeImageUrl } from "@/lib/link-preview-core";
 import { safeNoticeUrl } from "@/lib/notice-url";
+import { buildWidgetNews, type WidgetNewsItem } from "@/lib/widget/news-core";
 import { SCHEDULED_PUSH_ALL } from "@/lib/scheduled-push-rule";
 import { groupDuplicateTopics, unspokenGroups, type TopicGroup } from "@/lib/topic-dedupe";
 import { SECRETARY_INTRO, SECRETARY_VOICE_RULES } from "@/lib/persona";
@@ -227,6 +228,21 @@ export async function topicBoard(userId: string, now = new Date()): Promise<Topi
 }
 
 /**
+ * 注目のニュースのウィジェット（#1527）に返す一式。**仕入れは起こさず**、期間内に溜まっている分だけを使う。
+ * `fetchedAt` は最後に仕入れた時刻で、期間内の記事が無ければnull。
+ */
+export async function widgetNews(
+  userId: string,
+  now = new Date(),
+): Promise<{ fetchedAt: Date | null; items: WidgetNewsItem[] }> {
+  const [categories, topics] = await Promise.all([
+    listTopicCategories(userId),
+    recentTopics(userId, now, TOPIC_MERGE_FETCH),
+  ]);
+  return { fetchedAt: topics[0]?.fetchedAt ?? null, items: buildWidgetNews(topics, categories) };
+}
+
+/**
  * 左メニュー・下部タブのバッジに出す未読件数（#964）。期間内の話題を同じ出来事ごとに1件へまとめ、
  * 代表の `createdAt` が `seenAt`（話題の画面を見た時刻）より後のものを数える。画面の「新着」と同じ定義
  * （`unreadCount()`）で、`seenAt` が無い初回は0件。
@@ -264,12 +280,17 @@ function buildTopicPrompt(chosen: TopicCategory[], now: Date): string {
     "summary は記事に書かれている事実だけを80文字以内で。推測や意見を足さない",
     "lead は秘書が利用者に雑談として話題を振る一言。50文字以内の話し言葉で、「〜だそうです」のように伝聞で書く。" +
       "利用者の事情（住まい・仕事・家族など）を決めつけない。問いかけで終えてもよい。見出し・URL・数字の羅列は入れない",
+    // 回をまたいで並べて比べる（ウィジェット。#1527）ので、回の中の相対評価にしない。
+    "importance は利用者の暮らしへの影響で決める1〜3の整数。同じ回の記事どうしの順位ではなく、次の定義に当てはめる。" +
+      "3=安全や生活に直接影響し、今日から数日のうちに備えや行動が要る（災害・気象の警戒、交通の大きな乱れ、緊急の修正やリコールなど）。" +
+      "2=暮らしや仕事に影響するが、すぐの行動は要らない（値上げ、制度や手続きの変更、広く使われるサービスの大きな変更や障害など）。" +
+      "1=知っておく程度の話題",
     "出力はJSONの配列だけ。前置き・説明・コードフェンス・末尾の一文は一切書かない",
   ];
 
   const shape =
     `[{"category": "${chosen.map((category) => category.id).join("|")}", "title": "見出し（40文字以内）", "summary": "要点（80文字以内）", ` +
-    '"lead": "秘書の一言（50文字以内）", "url": "https://...", "source": "媒体名", "publishedOn": "YYYY-MM-DD"}]';
+    '"lead": "秘書の一言（50文字以内）", "url": "https://...", "source": "媒体名", "publishedOn": "YYYY-MM-DD", "importance": 1}]';
 
   return [
     `${SECRETARY_INTRO}利用者が雑談の話題にできそうな最近のニュースを、ウェブ検索で集めてください。`,
@@ -292,6 +313,8 @@ type ParsedTopic = {
   url: string;
   sourceName: string;
   publishedOn: string;
+  /** 1〜3。読めなければ持たない（仕入れ直しで前の値を消さない）。 */
+  importance?: number;
 };
 
 /** `Topic.url` は `VarChar(500)`。超えるとupsertが例外になり、同じ返答の仕入れが失敗し続けるので読み飛ばす（#455）。 */
@@ -343,6 +366,8 @@ function parseTopics(answer: string, categories: TopicCategory[]): ParsedTopic[]
     const lead = clip(record.lead, 200);
     if (title === "" || summary === "" || lead === "") continue;
 
+    const importance = [1, 2, 3].find((level) => level === record.importance);
+
     seen.add(url);
     parsed.push({
       category,
@@ -352,6 +377,7 @@ function parseTopics(answer: string, categories: TopicCategory[]): ParsedTopic[]
       url,
       sourceName: clip(record.source, 120),
       publishedOn: /^\d{4}-\d{2}-\d{2}$/.test(clip(record.publishedOn, 10)) ? clip(record.publishedOn, 10) : "",
+      ...(importance ? { importance } : {}),
     });
   }
 

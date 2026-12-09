@@ -207,7 +207,7 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 
 今の天気（場所・取得時刻・気温・降水量・雨の見通し・注意報/警報）を出すウィジェット（`ios/MorrowWidget/`。小・中・大とロック画面の横長）。**表示する地点はウィジェットごとに「ウィジェットを編集」で選ぶ**（#1491。`PlaceIntent.swift`。現在地〔既定〕・自宅・天気画面で登録した地点）。**ウィジェットは自分で現在地を取り（`NSWidgetWantsLocation`。本体の位置許可が前提）、サーバーの `POST /api/widget/weather` から天気をまとめて受け取る。** 天気の取得・雨の判定・警報の読み取りはWebと同じものを使い、Swiftに二重に持たない（`src/lib/widget/weather-core.ts`・`test/widget.test.ts`）。
 
-- **認証はウィジェット専用のトークン**（`src/lib/widget/token.ts`）。ウィジェットはWKWebViewのCookieを使えないので、本体がログイン中に `POST /api/widget/token`（ログイン必須）で受け取り、**キーチェーンの共有グループ `$(AppIdentifierPrefix)com.gucchii.morrow.shared`** へ置く（`ios/Morrow/WidgetToken.swift`。App Groupは使わない＝Apple Developerでの登録が要らない）。署名つきで状態を持たない（`VAPID_PRIVATE_KEY` からHKDFで用途専用の鍵を導く。**未設定なら発行も検証も閉じる**）。**30日で切れ、アプリを開くたび（最短30分おき）発行し直す。個別の失効はできない**ので、許可の取り消しは天気の取得のたびの `decideAccess()` で効かせる。**このトークンで呼べるのは天気の取得と登録地点の名前の一覧（`GET /api/widget/places`）だけ**（認証・許可判定は `src/lib/widget/auth.ts` の `authorizeWidgetRequest()` に1つ）
+- **認証はウィジェット専用のトークン**（`src/lib/widget/token.ts`）。ウィジェットはWKWebViewのCookieを使えないので、本体がログイン中に `POST /api/widget/token`（ログイン必須）で受け取り、**キーチェーンの共有グループ `$(AppIdentifierPrefix)com.gucchii.morrow.shared`** へ置く（`ios/Morrow/WidgetToken.swift`。App Groupは使わない＝Apple Developerでの登録が要らない）。署名つきで状態を持たない（`VAPID_PRIVATE_KEY` からHKDFで用途専用の鍵を導く。**未設定なら発行も検証も閉じる**）。**30日で切れ、アプリを開くたび（最短30分おき）発行し直す。個別の失効はできない**ので、許可の取り消しは天気の取得のたびの `decideAccess()` で効かせる。**このトークンで呼べるのは天気の取得・登録地点の名前の一覧（`GET /api/widget/places`）・注目のニュースの見出し（`GET /api/widget/news`。#1527）だけ**（認証・許可判定は `src/lib/widget/auth.ts` の `authorizeWidgetRequest()` に1つ）
 - **位置はURLではなく本文で送り**（アクセスログに残さない）、小数2桁に丸め、DB・ログに残さない。位置が無ければ自宅（`dashboardHomePlace()`）。呼び出しは `readJsonObject()`
 - **地点の選択は本文の `place`**（`"here"`／`"home"`／`"place:<WeatherPlaceのid>"`。読み取りは純粋な `place-select.ts`。Swiftの `WidgetPlaceEntity` のidと `check-consistency.mjs` が照合）。位置を送るのは現在地のときだけ。登録地点は持ち主の行だけを引き、無ければ404 `place_not_found`（ウィジェットは「地点が見つかりません」で選び直しを促す）。`place` の無い本文は#1482の形として読む。控えは地点ごとに分けて持つ
 - **状態の分け方（#537と同じ）**: 401＝トークン不正・期限切れ／403＝許可されていない／**503＝許可を確認できなかった（拒否ではない）**／404＝自宅が無い／502＝予報を取れなかった。ウィジェットは401・403で控えを捨ててログイン案内、それ以外の失敗では控えを使う（控えは利用者の印〔`widgetOwnerStamp()`〕がいまのトークンと同じときだけ）
@@ -218,6 +218,14 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 - **ウィジェットを押すと、そのウィジェットの地点の天気画面が開く**（#1503。`WidgetState.tapURL`）。応答の `place` に小数2桁の座標を載せ、登録・自宅は `/weather?n=<名前>&lat=&lon=`、現在地は `/weather?here=1&lat=&lon=`（サーバーの `weatherHref()`・`hereHref()` と形を揃える）。座標の無い古い控え・取得失敗・ログアウトは従来どおり `/weather`
 - **ウィジェットのキーチェーンのグループ・読み書きの鍵・宛先・Bundle ID（`com.gucchii.morrow.Widget`）はSwift側に二重に持つ**。`ios/scripts/check-consistency.mjs` が照合する。配布判定（`ios-changes.mjs`）の対象にも `ios/MorrowWidget*` を入れてある
 - 更新は30分ごとを依頼するが、実際の間隔はiOSが決める。**追加ターゲットの署名（App IDの自動登録）はCI（`-allowProvisioningUpdates`）で初めて通る**ので、失敗したらApple Developerで `com.gucchii.morrow.Widget` を登録する（人の作業）。実機の確認手順は `ios/README.md`「ウィジェット」
+
+### 注目のニュースのウィジェット（#1527）
+
+小（上位2件。種類名は見出しの行頭）と中（上位3件）。`ios/MorrowWidget/News*.swift`・`GET /api/widget/news`（認証は天気と同じ `authorizeWidgetRequest()`）。**ウィジェットは仕入れを起こさず**、直近24時間に溜まっている記事を出すだけ。
+
+- 選び方は純粋な `src/lib/widget/news-core.ts`（`test/widget.test.ts`）: 同じ出来事は1件にまとめ、**重要度（まとまりの最大）→報じた社数→新しさ**
+- **重要度（`Topic.importance` 1〜3・0は未判定）は仕入れのプロンプトで同時に付けさせる。** 基準は「暮らしに影響して行動が要るか」で、回をまたいで比べるので段階の定義で書く（回の中の順位にしない）。読めなかった回は上書きしない
+- 中は行の `Link` で `/topics#a=<id>`、**小は行を押し分けられない（`Link` が効かない）ので `/topics`**。直接開いた指定は `TopicTabs` が `replaceState` で外してから詳細を開く（残すと `TopicDetail` が履歴を積まず閉じられない）。**記事の指定を `?` にしない**——ページの中身の指定として扱われ、開いた直後の `router.refresh()`（既読の印）が画面全体の読み込み直しになる
 
 ### iOSアプリへのAPNs通知（#475）
 
@@ -261,7 +269,7 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 ### ニュースの画像と詳細（#1269）
 
 - 一覧は「秘書の一言」の代わりに元記事の画像（`og:image`。`Topic.imageUrl`）、無い・読めなければリンクカード（`topic-visual.tsx`）。画像はMorrowに保存・中継せず、端末が `referrerPolicy="no-referrer"` で直接読む
-- 記事を押すと詳細（`topic-detail.tsx`）。**別ページにせず全面の `<dialog>` を重ねる**（戻るとタブ・スクロール・NEWの印が失われないように）。`?a=<id>` を `pushState` で積み、閉じるのは `popstate` の1か所
+- 記事を押すと詳細（`topic-detail.tsx`）。**別ページにせず全面の `<dialog>` を重ねる**（戻るとタブ・スクロール・NEWの印が失われないように）。`#a=<id>` を `pushState` で積み、閉じるのは `popstate` の1か所
 - 画像と紹介文（`Topic.excerpt`）は仕入れのときに記事ページを読んで取る。**読むURLはモデルが書いた外の値**なので、`link-preview-core.ts` の判定（httpsのDNS名だけ・公開アドレスだけ。`link-preview.ts` は解決結果へそのまま接続し、転送先も同じ判定）を緩めない。取れなかった項目は上書きしない
 
 ## 下から出るシートとキーボード（#1020）

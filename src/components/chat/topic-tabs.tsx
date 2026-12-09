@@ -62,6 +62,41 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
   const [activeId, setActiveId] = useState<string>(ALL_TAB_ID);
   // 開いている詳細（#1269）。一覧は後ろに残すので、閉じてもタブ・スクロール位置・NEWの印は変わらない。
   const [opened, setOpened] = useState<TopicRow | null>(null);
+
+  // `/topics#a=<id>` で直接開いた回（ウィジェット。#1527）。代表の記事は仕入れ直しで入れ替わるので、
+  // まとめた記事すべてから探す。見つからなければ一覧のまま。詳細の「戻る」は `history.back()` なので、
+  // 戻り先に一覧の履歴がある形にする。
+  // - 読み込んで開いた回: 一覧の履歴が無いので、指定を外してから詳細に履歴を積ませる
+  // - アプリが /topics を開いている間に押した回: 読み込み直さず `#` だけが変わり、履歴は積まれている。
+  //   外すと戻るときに画面全体が読み込み直されるので、代表の記事の指定へ書き換えるだけにする
+  const rowsRef = useRef(allTopics);
+  useEffect(() => {
+    rowsRef.current = allTopics;
+  }, [allTopics]);
+  useEffect(() => {
+    let timer: number | undefined;
+    const openFromHash = (loaded: boolean) => {
+      const id = new URLSearchParams(window.location.hash.slice(1)).get("a");
+      if (!id) return;
+      window.clearTimeout(timer);
+      // 1拍おく。読み込み直後はNext.jsが履歴の扱いを差し込む前。
+      timer = window.setTimeout(() => {
+        const row = rowsRef.current.find((topic) => topic.mergedIds.includes(id));
+        if (loaded) window.history.replaceState(null, "", window.location.pathname);
+        else if (row) window.history.replaceState(null, "", `#a=${encodeURIComponent(row.id)}`);
+        if (row) setOpened(row);
+      });
+    };
+    // 読むのは開いたときと `#` が変わったときだけ。描き直しのたびに読むと、詳細が積んだURLまで拾う。
+    openFromHash(true);
+    const onHashChange = () => openFromHash(false);
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  }, []);
+
   const activeIndex = Math.max(
     0,
     tabs.findIndex((tab) => tab.id === activeId),

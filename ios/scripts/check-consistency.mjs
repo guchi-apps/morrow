@@ -118,6 +118,13 @@ export function checkConsistency() {
     const tsValue = placeSelect.match(new RegExp(`${tsKey} = "([^"]+)"`))?.[1];
     if (!swiftValue || swiftValue !== tsValue) problems.push(`ウィジェットの地点のid ${swiftKey} がサーバーと一致しません: ${swiftValue} / ${tsValue}`);
   }
+  // 注目のニュース（#1527）: APIの宛先と、押して開く画面
+  if (!read("ios/MorrowWidget/NewsClient.swift").includes('"https://aide-bot.gucchii.com/api/widget/news"')) {
+    problems.push("NewsClient.swift の宛先が本番の /api/widget/news ではありません");
+  }
+  if (!read("ios/MorrowWidget/NewsModels.swift").includes('"https://aide-bot.gucchii.com/topics"')) {
+    problems.push("NewsModels.swift が開く画面が本番の /topics ではありません");
+  }
   if (!/PRODUCT_BUNDLE_IDENTIFIER = com\.gucchii\.morrow\.Widget;/.test(pbxproj)) problems.push("ウィジェットのBundle IDが com.gucchii.morrow.Widget ではありません");
   if (!webViewModel.includes("WidgetToken.remove()")) problems.push("WebViewModel.swift がログアウト・ログイン画面でウィジェットのトークンを消していません");
   if (!read("ios/MorrowWidget-Info.plist").includes("NSWidgetWantsLocation")) problems.push("ウィジェットの Info.plist に NSWidgetWantsLocation がありません");

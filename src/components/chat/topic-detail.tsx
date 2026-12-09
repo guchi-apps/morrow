@@ -20,7 +20,7 @@ type Props = {
  * ニュースの詳細（#1269）。一覧の上に全面で重ねる。**別のページにしないのは、戻ったときに
  * タブ・スクロール位置・NEWの印が失われないようにするため。**
  *
- * 開くと履歴を1つ積む（`?a=<id>`）ので、端末の「戻る」・端スワイプでも閉じられる。閉じる操作は
+ * 開くと履歴を1つ積む（`#a=<id>`。`?` にすると、開いている間の `router.refresh()` が画面全体の読み込み直しになる）ので、端末の「戻る」・端スワイプでも閉じられる。閉じる操作は
  * すべて `history.back()` に寄せ、実際に閉じるのは `popstate` の1か所。
  */
 export function TopicDetail({ topic, categories, onClose }: Props) {
@@ -37,9 +37,9 @@ export function TopicDetail({ topic, categories, onClose }: Props) {
       // 既定は最初のボタンへフォーカスが移り、開くたびに枠線が出る。面そのものへ置く。
       dialog.focus();
     }
-    const url = `?a=${encodeURIComponent(topic.id)}`;
+    const url = `#a=${encodeURIComponent(topic.id)}`;
     // 開発時のStrictModeはeffectを2回走らせるので、積んであれば積み直さない。
-    if (window.location.search !== url) window.history.pushState(null, "", url);
+    if (window.location.hash !== url) window.history.pushState(null, "", url);
     const onPop = () => closeRef.current();
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);

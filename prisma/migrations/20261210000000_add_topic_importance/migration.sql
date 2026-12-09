@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `Topic` ADD COLUMN `importance` INTEGER NOT NULL DEFAULT 0;
