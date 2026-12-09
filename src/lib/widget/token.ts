@@ -5,7 +5,7 @@ import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
  *
  * ウィジェットは本体アプリと別のプロセスで動き、WKWebViewのCookie（Supabaseのセッション）を使えない。
  * そこでアプリがログイン中に `POST /api/widget/token` で受け取り、キーチェーンの共有グループへ置く。
- * **このトークンで呼べるのは `POST /api/widget/weather`（天気の取得）と `GET /api/widget/places`（登録地点の名前の一覧。#1491）だけ**（会話・メール・台帳には触れない）。
+ * **このトークンで呼べるのは `POST /api/widget/weather`（天気の取得）と `GET /api/widget/places`（登録地点の名前の一覧。#1491）と `GET /api/widget/news`（注目のニュースの見出し。#1527）だけ**（会話・メール・台帳には触れない）。
  *
  * - 状態はDBに持たない（署名つきの `v1.<本文>.<署名>`）。期限は30日で、アプリを開くたびに発行し直す。
  *   個別の失効はできないが、許可の取り消しは天気の取得のたびの判定（`decideAccess()`）で効き、ログアウトでは端末から消す

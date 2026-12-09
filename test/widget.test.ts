@@ -9,6 +9,7 @@ import type { Forecast, HourlyPoint } from "../src/lib/weather/rain-check.ts";
 import { issueWidgetToken, verifyWidgetToken, widgetOwnerStamp, WIDGET_TOKEN_TTL_MS } from "../src/lib/widget/token.ts";
 import { buildWidgetWeather, rainOutlook, shortWarningName, toWidgetWarnings } from "../src/lib/widget/weather-core.ts";
 import { parsePlaceSelection, placeOptionId } from "../src/lib/widget/place-select.ts";
+import { buildWidgetNews, type WidgetNewsSource } from "../src/lib/widget/news-core.ts";
 
 const secret = process.env.VAPID_PRIVATE_KEY;
 beforeEach(() => {
@@ -218,20 +219,73 @@ describe("ウィジェット用トークンで呼べる口（#1491）", () => {
   const dir = new URL("../src/app/api/widget/", import.meta.url);
   const routes = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 
-  it("トークンで呼ぶ口は天気と地点の一覧だけ", () => {
-    assert.deepEqual(routes.filter((name) => name !== "token").sort(), ["places", "weather"]);
+  it("トークンで呼ぶ口は天気・地点の一覧・ニュースだけ", () => {
+    assert.deepEqual(routes.filter((name) => name !== "token").sort(), ["news", "places", "weather"]);
   });
 
-  for (const name of ["places", "weather"]) {
+  for (const name of ["news", "places", "weather"]) {
     it(`${name} は本文を読む前に authorizeWidgetRequest() を通し、拒否ならそのまま返す`, () => {
       const source = readFileSync(new URL(`${name}/route.ts`, dir), "utf-8");
       const auth = source.indexOf("await authorizeWidgetRequest(request)");
       assert.ok(auth > 0);
       assert.match(source, /if \("response" in auth\) return auth\.response;/);
-      for (const later of ["readJsonObject(", "listWeatherPlaces(", "db."]) {
+      for (const later of ["readJsonObject(", "listWeatherPlaces(", "widgetNews(auth", "db."]) {
         const at = source.indexOf(later);
         if (at >= 0) assert.ok(at > auth, `${later} が認証より前にある`);
       }
     });
   }
+});
+
+describe("注目のニュースの選び方（#1527）", () => {
+  const categories = [{ id: "life", label: "暮らしに関わること", short: "暮らし", scope: "", enabled: true }];
+  const topic = (id: string, title: string, importance: number, minutes: number): WidgetNewsSource => ({
+    id,
+    category: "life",
+    title,
+    summary: title,
+    sourceName: `媒体${id}`,
+    importance,
+    createdAt: new Date(minutes * 60_000),
+  });
+
+  it("重要度、報じた社数、新しさの順に3件を返す", () => {
+    const items = buildWidgetNews(
+      [
+        topic("new", "新しい図書館が駅前に開館した", 1, 50),
+        topic("single", "電気料金の補助を来月から再開する方針", 2, 10),
+        topic("multi-a", "首都圏の鉄道があす始発から運転を見合わせる", 2, 5),
+        topic("multi-b", "首都圏の鉄道があす始発から運転を見合わせる見通し", 0, 4),
+        topic("urgent", "大型の台風が週末に関東へ接近する", 3, 1),
+      ],
+      categories,
+    );
+    assert.deepEqual(
+      items.map((item) => [item.id, item.outlets]),
+      [["urgent", 1], ["multi-a", 2], ["single", 1]],
+    );
+    assert.deepEqual(items[0], {
+      id: "urgent",
+      title: "大型の台風が週末に関東へ接近する",
+      category: "暮らし",
+      source: "媒体urgent",
+      outlets: 1,
+    });
+  });
+
+  it("重要度はまとまりの中の最大値を使う。代表は先に渡した記事", () => {
+    const items = buildWidgetNews(
+      [
+        topic("other", "新しい図書館が駅前に開館した", 2, 9),
+        topic("primary", "首都圏の鉄道があす始発から運転を見合わせる", 0, 8),
+        topic("older", "首都圏の鉄道があす始発から運転を見合わせる見通し", 3, 1),
+      ],
+      categories,
+    );
+    assert.equal(items[0].id, "primary");
+  });
+
+  it("記事が無ければ空", () => {
+    assert.deepEqual(buildWidgetNews([], categories), []);
+  });
 });
