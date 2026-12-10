@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 
 import { jstTimeLabel } from "@/lib/day-key";
 import { topicCategoryShort, type TopicCategory } from "@/lib/topic-categories";
+import { parseTopicHash, topicHash } from "@/lib/topic-hash";
 
 import type { TopicRow } from "@/lib/topics";
 
@@ -37,9 +38,9 @@ export function TopicDetail({ topic, categories, onClose }: Props) {
       // 既定は最初のボタンへフォーカスが移り、開くたびに枠線が出る。面そのものへ置く。
       dialog.focus();
     }
-    const url = `#a=${encodeURIComponent(topic.id)}`;
-    // 開発時のStrictModeはeffectを2回走らせるので、積んであれば積み直さない。
-    if (window.location.hash !== url) window.history.pushState(null, "", url);
+    // 開発時のStrictModeはeffectを2回走らせるので、積んであれば積み直さない。ウィジェットや「進む」で
+    // 着いた回も指定がすでにある（段数 `s` が付くことがあるのでidで比べる）。
+    if (parseTopicHash(window.location.hash)?.id !== topic.id) window.history.pushState(null, "", topicHash(topic.id));
     const onPop = () => closeRef.current();
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
