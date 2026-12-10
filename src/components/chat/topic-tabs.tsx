@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { jstDayKey, jstTimeLabel } from "@/lib/day-key";
+import { isBackToPreviousTopic, parseTopicHash, topicHash } from "@/lib/topic-hash";
 import { buildTimeline } from "@/lib/topic-timeline";
 import { OTHER_CATEGORY_ID, topicCategoryShort, type TopicCategory } from "@/lib/topic-categories";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,8 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
   // - 読み込んで開いた回: 一覧の履歴が無いので、指定を外してから詳細に履歴を積ませる。無ければ一覧のまま
   // - /topics を開いている間に押した回（`#` だけの移動。履歴のstateは空）: 指定を代表の記事へ書き換えて開く。
   //   画面を開いた後に仕入れた記事は手元に無いので、読み込み直して上の回に任せる（#1531）
-  // - 戻る操作で別の記事の指定に着いた回（stateあり。詳細を開いたまま次の記事を押した跡）: もう1つ戻る（#1531）
+  // - 戻る操作で前の記事の指定に着いた回（詳細を開いたまま次の記事を押した跡）: もう1つ戻る（#1531）
+  // - 「進む」で詳細の指定に着いた回: 開き直す（#1536。戻るとの見分けは移動の前後の段数。`topic-hash.ts`）
   const rowsRef = useRef(allTopics);
   // Next.jsの履歴のstate。`#` だけの移動で積まれた履歴は持たず、そのまま戻って着くと画面が読み込み直される。
   const routerStateRef = useRef<unknown>(null);
@@ -80,8 +82,8 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
   }, [allTopics]);
   useEffect(() => {
     let timer: number | undefined;
-    const openFromHash = (loaded: boolean) => {
-      const id = new URLSearchParams(window.location.hash.slice(1)).get("a");
+    const openFromHash = (loaded: boolean, step = 1) => {
+      const id = parseTopicHash(window.location.hash)?.id;
       if (!id) return;
       window.clearTimeout(timer);
       // 1拍おく。読み込み直後はNext.jsが履歴の扱いを差し込む前。
@@ -90,7 +92,7 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
         if (loaded) {
           window.history.replaceState(null, "", window.location.pathname);
         } else if (row) {
-          const url = `#a=${encodeURIComponent(row.id)}`;
+          const url = topicHash(row.id, step);
           // 先にstateを戻してから `null` で書き直すと、Next.jsがstateを引き継いでURLも追う。
           if (routerStateRef.current) window.history.replaceState(routerStateRef.current, "", url);
           window.history.replaceState(null, "", url);
@@ -103,9 +105,13 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
     };
     // 読むのは開いたときと `#` が変わったときだけ。描き直しのたびに読むと、詳細が積んだURLまで拾う。
     openFromHash(true);
-    const onHashChange = () => {
-      if (window.history.state === null) openFromHash(false);
-      else if (window.location.hash.startsWith("#a=")) window.history.back();
+    const onHashChange = (event: HashChangeEvent) => {
+      const from = parseTopicHash(new URL(event.oldURL).hash);
+      const to = parseTopicHash(new URL(event.newURL).hash);
+      // stateが空なのは新しく押した回。いま開いている詳細の1段上に積まれている。
+      if (window.history.state === null) openFromHash(false, (from?.step ?? 0) + 1);
+      else if (isBackToPreviousTopic(from, to)) window.history.back();
+      else openFromHash(false, to?.step);
     };
     window.addEventListener("hashchange", onHashChange);
     return () => {
