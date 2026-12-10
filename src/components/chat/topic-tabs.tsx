@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { jstDayKey, jstTimeLabel } from "@/lib/day-key";
 import { buildTimeline } from "@/lib/topic-timeline";
@@ -35,6 +35,8 @@ type Props = {
   seenAt: Date | null;
   /** 取り込み回の見出しに日付を添えるか（今日以外）の判定に使う。 */
   now: Date;
+  /** 記事が1件も無いときに出す内容。0件でもこの部品は置く——ウィジェットの `#` を受けるため（#1531）。 */
+  empty: ReactNode;
 };
 
 /**
@@ -45,7 +47,7 @@ type Props = {
  * スクロールを妨げない。タブバー自体の横スクロール（タブ数が多いとき）は、そのすぐ下の
  * カードにだけスワイプ判定を置くことで両立させている。
  */
-export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSeenAt, now }: Props) {
+export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSeenAt, now, empty }: Props) {
   const [seenAt] = useState(initialSeenAt);
   const [todayKey] = useState(() => jstDayKey(now));
   const tabs = useMemo<Tab[]>(() => {
@@ -64,14 +66,17 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
   const [opened, setOpened] = useState<TopicRow | null>(null);
 
   // `/topics#a=<id>` で直接開いた回（ウィジェット。#1527）。代表の記事は仕入れ直しで入れ替わるので、
-  // まとめた記事すべてから探す。見つからなければ一覧のまま。詳細の「戻る」は `history.back()` なので、
-  // 戻り先に一覧の履歴がある形にする。
-  // - 読み込んで開いた回: 一覧の履歴が無いので、指定を外してから詳細に履歴を積ませる
-  // - アプリが /topics を開いている間に押した回: 読み込み直さず `#` だけが変わり、履歴は積まれている。
-  //   外すと戻るときに画面全体が読み込み直されるので、代表の記事の指定へ書き換えるだけにする
+  // まとめた記事すべてから探す。詳細の「戻る」は `history.back()` なので、戻り先に一覧の履歴がある形にする。
+  // - 読み込んで開いた回: 一覧の履歴が無いので、指定を外してから詳細に履歴を積ませる。無ければ一覧のまま
+  // - /topics を開いている間に押した回（`#` だけの移動。履歴のstateは空）: 指定を代表の記事へ書き換えて開く。
+  //   画面を開いた後に仕入れた記事は手元に無いので、読み込み直して上の回に任せる（#1531）
+  // - 戻る操作で別の記事の指定に着いた回（stateあり。詳細を開いたまま次の記事を押した跡）: もう1つ戻る（#1531）
   const rowsRef = useRef(allTopics);
+  // Next.jsの履歴のstate。`#` だけの移動で積まれた履歴は持たず、そのまま戻って着くと画面が読み込み直される。
+  const routerStateRef = useRef<unknown>(null);
   useEffect(() => {
     rowsRef.current = allTopics;
+    if (window.history.state?.__NA) routerStateRef.current = window.history.state;
   }, [allTopics]);
   useEffect(() => {
     let timer: number | undefined;
@@ -82,14 +87,26 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
       // 1拍おく。読み込み直後はNext.jsが履歴の扱いを差し込む前。
       timer = window.setTimeout(() => {
         const row = rowsRef.current.find((topic) => topic.mergedIds.includes(id));
-        if (loaded) window.history.replaceState(null, "", window.location.pathname);
-        else if (row) window.history.replaceState(null, "", `#a=${encodeURIComponent(row.id)}`);
+        if (loaded) {
+          window.history.replaceState(null, "", window.location.pathname);
+        } else if (row) {
+          const url = `#a=${encodeURIComponent(row.id)}`;
+          // 先にstateを戻してから `null` で書き直すと、Next.jsがstateを引き継いでURLも追う。
+          if (routerStateRef.current) window.history.replaceState(routerStateRef.current, "", url);
+          window.history.replaceState(null, "", url);
+        } else {
+          window.location.reload();
+          return;
+        }
         if (row) setOpened(row);
       });
     };
     // 読むのは開いたときと `#` が変わったときだけ。描き直しのたびに読むと、詳細が積んだURLまで拾う。
     openFromHash(true);
-    const onHashChange = () => openFromHash(false);
+    const onHashChange = () => {
+      if (window.history.state === null) openFromHash(false);
+      else if (window.location.hash.startsWith("#a=")) window.history.back();
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => {
       window.clearTimeout(timer);
@@ -155,6 +172,8 @@ export function TopicTabs({ categories, allTopics, byCategory, seenAt: initialSe
     const next = tabs[activeIndex + (dx < 0 ? 1 : -1)];
     if (next) setActiveId(next.id);
   };
+
+  if (allTopics.length === 0) return empty;
 
   return (
     <div className="flex flex-col">
