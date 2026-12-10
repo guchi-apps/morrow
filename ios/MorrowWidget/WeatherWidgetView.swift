@@ -179,7 +179,8 @@ private struct WarningChips: View {
     }
 }
 
-private struct MessageView: View {
+/// 値を出せないときの案内。注目のニュース（`NewsWidgetView`）も使う
+struct MessageView: View {
     let title: String
     let message: String
 

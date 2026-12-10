@@ -304,6 +304,8 @@ model Topic {
   imageUrl    String? @db.VarChar(1000)
   /// 元記事の紹介文（og:description。#1269）。詳細画面に出す。取れなければnull。
   excerpt     String? @db.VarChar(400)
+  /// 重要度（#1527）。仕入れのときにモデルが付ける1〜3（3が高い）。0は未判定。注目のニュースのウィジェットの並びに使う。
+  importance  Int     @default(0)
 
   /// 仕入れた時刻。同じ記事が仕入れ直されたら更新する（新しい順の並びで前へ戻す）。
   fetchedAt DateTime  @default(now())

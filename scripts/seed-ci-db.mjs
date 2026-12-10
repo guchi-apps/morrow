@@ -84,6 +84,8 @@ const TOPIC_SEEDS = [
     lead: "青森の津軽で線状降水帯が出ているそうです。東北方面のご予定はありませんか",
     url: "https://example.com/news/dev-tsugaru-rain",
     sourceName: "テレビ朝日",
+    // 重要度（#1527）。ウィジェットの並びに使う。省略した記事は未判定（0）。
+    importance: 3,
     // 画像と紹介文（#1269）がある記事。画像の無い記事はリンクカードになる。
     imageUrl: "https://aide-bot.gucchii.com/icon-512.png",
     excerpt: "津軽では非常に激しい雨が同じ場所で降り続いている。自治体は早めの避難を呼びかけている。",
@@ -95,6 +97,7 @@ const TOPIC_SEEDS = [
     summary: "税率変更の前後2か月は税込み価格の表示を免除する特例を政府が検討。値札の付け替えが間に合わない小売店に配慮する。",
     lead: "食料品の消費税が1％になる話、値札の表示にしばらく猶予が付くそうですよ",
     url: "https://example.com/news/dev-tax-label",
+    importance: 2,
     sourceName: "テレビ朝日",
     fetchedMinutesAgo: 20,
   },
