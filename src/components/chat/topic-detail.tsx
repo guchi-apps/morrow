@@ -52,6 +52,9 @@ export function TopicDetail({ topic, categories, onClose }: Props) {
     <dialog
       ref={ref}
       aria-labelledby="topic-detail-title"
+      // 開いている間はiOSの殻に控えを保存させない。保存の鍵は `#` を見ないので、詳細が重なった画面が
+      // 一覧の控えを上書きする（#1531。`WebViewModel.swift`）。
+      data-snapshot-pending=""
       tabIndex={-1}
       onCancel={(event) => {
         event.preventDefault();

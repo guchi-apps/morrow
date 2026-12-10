@@ -225,7 +225,7 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 
 - 選び方は純粋な `src/lib/widget/news-core.ts`（`test/widget.test.ts`）: 同じ出来事は1件にまとめ、**重要度（まとまりの最大）→報じた社数→新しさ**
 - **重要度（`Topic.importance` 1〜3・0は未判定）は仕入れのプロンプトで同時に付けさせる。** 基準は「暮らしに影響して行動が要るか」で、回をまたいで比べるので段階の定義で書く（回の中の順位にしない）。読めなかった回は上書きしない
-- 中は行の `Link` で `/topics#a=<id>`、**小は行を押し分けられない（`Link` が効かない）ので `/topics`**。直接開いた指定は `TopicTabs` が `replaceState` で外してから詳細を開く（残すと `TopicDetail` が履歴を積まず閉じられない）。**記事の指定を `?` にしない**——ページの中身の指定として扱われ、開いた直後の `router.refresh()`（既読の印）が画面全体の読み込み直しになる
+- 中は行の `Link` で `/topics#a=<id>`、**小は行を押し分けられない（`Link` が効かない）ので `/topics`**。直接開いた指定は `TopicTabs` が `replaceState` で外してから詳細を開く（残すと `TopicDetail` が履歴を積まず閉じられない）。**記事の指定を `?` にしない**——ページの中身の指定として扱われ、開いた直後の `router.refresh()`（既読の印）が画面全体の読み込み直しになる。/topics を開いたまま押した回の扱い（#1531。`topic-tabs.tsx`）: 手元に無い記事は読み込み直して開く／`#` の移動で積まれた履歴にはNext.jsのstateを戻す／戻る操作で前の記事の指定に着いたらもう1つ戻る。受け口のため `TopicTabs` は0件でも置く
 
 ### iOSアプリへのAPNs通知（#475）
 
@@ -270,6 +270,7 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 
 - 一覧は「秘書の一言」の代わりに元記事の画像（`og:image`。`Topic.imageUrl`）、無い・読めなければリンクカード（`topic-visual.tsx`）。画像はMorrowに保存・中継せず、端末が `referrerPolicy="no-referrer"` で直接読む
 - 記事を押すと詳細（`topic-detail.tsx`）。**別ページにせず全面の `<dialog>` を重ねる**（戻るとタブ・スクロール・NEWの印が失われないように）。`#a=<id>` を `pushState` で積み、閉じるのは `popstate` の1か所
+- 詳細の `<dialog>` は `data-snapshot-pending` を持つ（#1531。iOSの控えの鍵は `#` を見ないので、開いたまま裏へ回ると一覧の控えを上書きする）
 - 画像と紹介文（`Topic.excerpt`）は仕入れのときに記事ページを読んで取る。**読むURLはモデルが書いた外の値**なので、`link-preview-core.ts` の判定（httpsのDNS名だけ・公開アドレスだけ。`link-preview.ts` は解決結果へそのまま接続し、転送先も同じ判定）を緩めない。取れなかった項目は上書きしない
 
 ## 下から出るシートとキーボード（#1020）
@@ -1806,7 +1807,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ## ワークフローの構成
 
-下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v58` で参照する薄いcallerで、
+下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v59` で参照する薄いcallerで、
 ジョブ本体はこのリポジトリに持たない（CI・デプロイ・iOS配布などは、このリポジトリに本体を持つ別のファイル）。
 
 | ファイル | 内容 |
@@ -1844,7 +1845,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ```bash
 cd ~/apps/issue-deck
-git show workflows/v58:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
+git show workflows/v59:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
 ```
 
 ### CIのチェックが `queued` のまま完了しないとき（#85）

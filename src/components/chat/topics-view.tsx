@@ -69,15 +69,20 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
           <ScheduledPushSettingsCard initial={schedules} hasDevice={hasDevice} categories={categories} />
         </HeaderDialog>
 
-        {topics.length === 0 ? (
-          <p className="flat-sec mt-2 text-xs leading-relaxed text-muted">
-            {enabledCategories.length === 0
-              ? "仕入れを止めています。ヘッダーの「取得する内容」で種類を1つ以上チェックしてから「最近の記事を取得する」を押してください。"
-              : "まだニュースがありません。「最近の記事を取得する」を押すと仕入れが始まり、30秒ほどで並びます。"}
-          </p>
-        ) : (
-          <TopicTabs categories={categories} allTopics={topics} byCategory={byCategory} seenAt={seenAt} now={now} />
-        )}
+        <TopicTabs
+          categories={categories}
+          allTopics={topics}
+          byCategory={byCategory}
+          seenAt={seenAt}
+          now={now}
+          empty={
+            <p className="flat-sec mt-2 text-xs leading-relaxed text-muted">
+              {enabledCategories.length === 0
+                ? "仕入れを止めています。ヘッダーの「取得する内容」で種類を1つ以上チェックしてから「最近の記事を取得する」を押してください。"
+                : "まだニュースがありません。「最近の記事を取得する」を押すと仕入れが始まり、30秒ほどで並びます。"}
+            </p>
+          }
+        />
 
         <HeaderDialog
           icon={<Newspaper className="size-4" aria-hidden="true" />}
