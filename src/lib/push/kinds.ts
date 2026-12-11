@@ -15,6 +15,7 @@ export const PUSH_KINDS = [
   "hermes-memory",
   "hermes-reply",
   "hermes-schedule",
+  "work-apply",
 ] as const;
 
 export type PushKind = (typeof PUSH_KINDS)[number];
@@ -104,6 +105,17 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
       title: "定期実行の結果が届きました",
       body: "（見本）「週末のお出かけ提案」の結果を確かめてください。",
       url: "/schedules",
+    },
+  },
+  // 仕事の開始を合図にした出張の申請漏れの確認（#1556）。見つけたときだけ知らせ、押すとYoteiFlowの申請画面が開く。
+  "work-apply": {
+    label: "出張の申請漏れ",
+    hint: "仕事を始めたとき、YoteiFlowの勤務記録に「事前申請が未チェックの出張」「終わったのに事後登録が未の出張」があれば知らせます。押すと申請の画面が開きます。出張の記録そのものを入れ忘れた場合は見つけられません。",
+    when: "仕事の活動を開始したとき（未申請があるときだけ）",
+    sample: {
+      title: "出張の申請を確認してください",
+      body: "（見本）12/15の出張の事前申請がまだです",
+      url: "/",
     },
   },
 };
