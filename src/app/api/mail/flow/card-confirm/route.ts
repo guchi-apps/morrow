@@ -6,8 +6,9 @@ import { applyCardConfirmation } from "@/lib/mail/analyze";
 import { MAIL_FAILURE_MESSAGES, isMailMessageId } from "@/lib/mail/contract";
 
 /**
- * メールの確定額でAsset Managerのカード引き落とし見込みを上書きする（#910）。`{ "id": "<メールID>" }` だけを受け取る。
- * 額・日・カードは画面から受け取らず、サーバーが分析の記憶とAsset Managerの見込みの読み直しで決める。
+ * メールの確定額でAsset Managerのカード引き落とし見込みを上書きする（#910）。`{ "id": "<メールID>", "cardId"?: 整数 }` を受け取る。
+ * 額・日は画面から受け取らず、サーバーが分析の記憶とAsset Managerの見込みの読み直しで決める。
+ * `cardId` はカードが1枚に決まらないときの利用者の選択で、読み直した候補に無ければ断る（#1538）。
  * 持ち主の照合は `applyCardConfirmation()` の中（`getMail()`）。利用者が確認して押したときだけ呼ばれる。
  */
 
@@ -21,7 +22,10 @@ export async function POST(request: Request) {
   const body = await readJsonObject(request);
   if (!isMailMessageId(body?.id)) return NextResponse.json({ error: "メールの指定が不正です。" }, { status: 400 });
 
-  const result = await applyCardConfirmation(user, body.id);
+  const cardId = body.cardId ?? null;
+  if (cardId !== null && (typeof cardId !== "number" || !Number.isInteger(cardId))) return NextResponse.json({ error: "カードの指定が不正です。" }, { status: 400 });
+
+  const result = await applyCardConfirmation(user, body.id, cardId);
   if (!result.ok) {
     const kind = "kind" in result ? result.kind : null;
     if (kind) {

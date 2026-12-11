@@ -234,38 +234,76 @@ export function sharesRun(a: string, b: string, size = 3): boolean {
   return false;
 }
 
+/** カードが1枚に決まらないときの候補（#1538）。`confirmed` は別のメールの確定額が入っている（選ぶと置き換わる）。 */
+export type CardChoice = { cardId: number; cardName: string; billedAmountJpy: number; confirmed: boolean };
+
 export type CardCheck =
   | { status: "mismatch"; cardId: number; cardName: string; paymentDate: string; displayedAmount: number; mailAmount: number; source: "estimate" | "confirmed" }
   | { status: "confirmed"; cardName: string; paymentDate: string; amount: number }
   | { status: "match"; cardId: number; cardName: string; paymentDate: string; amount: number }
+  | { status: "choose"; paymentDate: string; mailAmount: number; choices: CardChoice[] }
   | { status: "none"; reason: string }
   | { status: "unknown"; reason: string };
 
+/** 登録できる状態（カードが1枚で、まだこのメールの額で登録していない）。 */
+export type CardTarget = Extract<CardCheck, { status: "mismatch" | "match" }>;
+
+function targetOf(cardId: number, cardName: string, paymentDate: string, billed: number, mailAmount: number, source: "estimate" | "confirmed"): CardTarget {
+  return billed === mailAmount
+    ? { status: "match", cardId, cardName, paymentDate, amount: billed }
+    : { status: "mismatch", cardId, cardName, paymentDate, displayedAmount: billed, mailAmount, source };
+}
+
 /**
- * メールの引き落とし（日付と額）を、引き落とし予定のうち**ちょうど1件**と突き合わせる。
- * 同じ日の予定が複数あるときは、請求元・引き落とし口座の名前が合うものに絞る。決められなければ `none`（推測で選ばない。
- * 理由を画面に出す。#963）。引き落とし日が無ければnull（突き合わせない）。取得できなかった回は `unknown`。
+ * メールの引き落とし（日付と額）を、同じ日の引き落とし予定と突き合わせる。
+ * 請求元の名前が合うカードがあればそれだけを対象にし（引き落とし口座が同じだけの別会社のカードは外す）、
+ * 無ければ引き落とし口座の名前で絞る。1枚に決まらなければ `choose` で利用者に選ばせる（#1538。推測では選ばない）。
+ * ただし請求元があるのに名前の合うカードが無く、口座では複数になるときは候補を出さない（カード以外の引き落としに出さない）。
+ * このメールで登録済みのカードがあれば、絞り込みに関係なくそれを返す。
+ * 引き落とし日が無ければnull（突き合わせない）。取得できなかった回は `unknown`。
  */
 export function evaluateCardWithdrawal(w: Withdrawal, items: readonly CardWithdrawalItem[] | null, messageId: string): CardCheck | null {
   if (!w.date) return null;
   if (!items) return { status: "unknown", reason: "Asset Managerのカード引き落とし見込みを取得できませんでした。" };
   const sameDay = items.filter((i) => i.paymentDate === w.date);
   if (sameDay.length === 0) return { status: "none", reason: `${w.date}のカード引き落とし見込みはAsset Managerにありません（カード以外の引き落としなら対象外です）。` };
-  const related = sameDay.filter((i) => (w.payee ? sharesRun(w.payee, i.cardName) : false) || (w.account && i.bankName ? sharesRun(w.account, i.bankName, 2) : false));
-  const pool = related.length > 0 ? related : w.payee || w.account ? [] : sameDay;
-  if (pool.length === 0) return { status: "none", reason: `${w.date}の見込みはありますが、請求元・口座の名前が合うカードがありません。` };
-  if (pool.length > 1) return { status: "none", reason: `${w.date}の見込みが複数あり、どのカードか決められません。` };
-  const item = pool[0];
   const key = cardConfirmSourceKey(messageId);
-  if (item.source === "confirmed" && item.confirmationSourceKey === key && item.billedAmountJpy === w.amount) {
+  const mine = sameDay.find((i) => i.source === "confirmed" && i.confirmationSourceKey === key);
+  let pool = mine ? [mine] : w.payee ? sameDay.filter((i) => sharesRun(w.payee!, i.cardName)) : [];
+  const byPayee = pool.length > 0;
+  if (!byPayee) {
+    const byAccount = w.account ? sameDay.filter((i) => i.bankName && sharesRun(w.account!, i.bankName, 2)) : [];
+    pool = byAccount.length > 0 ? byAccount : w.payee || w.account ? [] : sameDay;
+  }
+  if (pool.length === 0 || (!byPayee && w.payee && pool.length > 1)) {
+    return { status: "none", reason: `${w.date}の見込みはありますが、請求元・口座の名前が合うカードがありません。` };
+  }
+  if (pool.length > 1) {
+    const choices = pool.map((i) => ({ cardId: i.cardId, cardName: i.cardName, billedAmountJpy: i.billedAmountJpy, confirmed: i.source === "confirmed" }));
+    return { status: "choose", paymentDate: w.date, mailAmount: w.amount, choices };
+  }
+  const item = pool[0];
+  if (item === mine && item.billedAmountJpy === w.amount) {
     return { status: "confirmed", cardName: item.cardName, paymentDate: item.paymentDate, amount: item.billedAmountJpy };
   }
-  if (item.billedAmountJpy === w.amount) return { status: "match", cardId: item.cardId, cardName: item.cardName, paymentDate: item.paymentDate, amount: item.billedAmountJpy };
-  return { status: "mismatch", cardId: item.cardId, cardName: item.cardName, paymentDate: item.paymentDate, displayedAmount: item.billedAmountJpy, mailAmount: w.amount, source: item.source };
+  return targetOf(item.cardId, item.cardName, item.paymentDate, item.billedAmountJpy, w.amount, item.source);
+}
+
+/**
+ * 登録するカードを決める（#1538）。画面が送る `cardId` は**サーバーが見込みを読み直して作った候補の中から選ぶ指定**で、
+ * 候補に無いid・指定の無い `choose` はnull。1枚に決まっているときの指定は省ける。
+ */
+export function pickCardTarget(check: CardCheck | null, cardId: number | null): CardTarget | null {
+  if (check?.status === "choose") {
+    const choice = check.choices.find((c) => c.cardId === cardId);
+    return choice ? targetOf(choice.cardId, choice.cardName, check.paymentDate, choice.billedAmountJpy, check.mailAmount, choice.confirmed ? "confirmed" : "estimate") : null;
+  }
+  if (check?.status !== "match" && check?.status !== "mismatch") return null;
+  return cardId === null || cardId === check.cardId ? check : null;
 }
 
 /** `confirm_card_withdrawal` へ渡す引数（`test/external-tool-contracts.test.ts` が入力の範囲内であることを固定する）。 */
-export function cardConfirmArgs(check: Extract<CardCheck, { status: "mismatch" | "match" }>, messageId: string): Record<string, unknown> {
+export function cardConfirmArgs(check: CardTarget, messageId: string): Record<string, unknown> {
   return {
     cardId: check.cardId,
     paymentDate: check.paymentDate,

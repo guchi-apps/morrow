@@ -212,16 +212,18 @@ export async function recheckBalance(user: MailUser, messageId: string, pickedAc
 /**
  * メールの確定額でカードの引き落とし見込みを上書きする（#910）。**先に `getMail()` で持ち主を照合する**。
  * 額・日は分析の記憶から取る（画面の申告は受け取らない）。記憶が無ければ `no_analysis`。
+ * `cardId` はカードが1枚に決まらないときの利用者の選択（#1538）。
  */
 export async function applyCardConfirmation(
   user: MailUser,
   messageId: string,
+  cardId: number | null = null,
 ): Promise<CardConfirmOutcome | { ok: false; kind: MailFailureKind | "no_analysis"; message: string | null }> {
   const mail = await getMail(user, messageId);
   if (!mail.ok) return mail;
   const hit = freshValue(cache.get(analysisCacheKey(user.id, messageId)), Date.now());
   if (!hit?.withdrawal) return { ok: false, kind: "no_analysis", message: "分析の結果が残っていません。分析し直してください。" };
-  return confirmCardWithdrawal(user.id, hit.withdrawal, messageId);
+  return confirmCardWithdrawal(user.id, hit.withdrawal, messageId, cardId);
 }
 
 /** 先回りで分析するメールの上限（1回の新着確認あたり）。 */
