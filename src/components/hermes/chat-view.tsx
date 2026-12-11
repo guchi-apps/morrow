@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { HEADER_ICON_BUTTON, useHeaderSlot, useHeaderStatusSlot } from "@/components/chat/header-actions";
@@ -12,6 +12,8 @@ import { ChatItemView, ThinkingChip } from "@/components/hermes/chat-items";
 import { ChatReviews } from "@/components/hermes/chat-reviews";
 import { ChatgptQuotaGauge } from "@/components/hermes/chatgpt-quota-gauge";
 import { SecretaryGreeting } from "@/components/hermes/secretary-greeting";
+import { jstDayKey } from "@/lib/day-key";
+import { firstOpenToday, markGreetedToday } from "@/lib/hermes/greeting-core";
 import { useImageAttachments } from "@/components/hermes/image-attach";
 import { MAIL_PREPARING_LABEL, PendingSend, SENDING_LABEL } from "@/components/hermes/pending-send";
 import { ProposalCard } from "@/components/hermes/proposal-card";
@@ -277,11 +279,21 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const [restoring, setRestoring] = useState(() => snapshot === null && loadSessionId(browserStorage(), userId) !== null);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [resumed, setResumed] = useState(snapshot !== null);
-  // 秘書の声かけ（#1546）。新しい会話で開いたときだけ出す（続きから開いた会話・メールから始めた会話には出さない）。値は作り直しの `key`
-  const [greetingKey, setGreetingKey] = useState<number | null>(() =>
-    snapshot === null && !startMail && loadSessionId(browserStorage(), userId) === null ? 0 : null,
-  );
+  // 秘書の声かけ（#1546）。値は作り直しの `key`（nullは出さない）。新しい会話と、その日に初めて開いたとき（前回の会話の末尾）に出す。
+  // メールから始めた会話・通知から開いた会話・実行中のターンへつなぎ直す回には出さない
+  const [greetingKey, setGreetingKey] = useState<number | null>(() => {
+    if (startMail || openSessionId || resumeFrom) return null;
+    const storage = browserStorage();
+    const day = jstDayKey(new Date());
+    if (firstOpenToday(storage, userId, day)) {
+      markGreetedToday(storage, userId, day);
+      return 0;
+    }
+    return snapshot === null && loadSessionId(storage, userId) === null ? 0 : null;
+  });
   const [greetingUnavailable, setGreetingUnavailable] = useState(false);
+  // 声かけを置く位置: この項目の後ろ（nullは先頭）。前回の会話の復元が終わってから決める（undefinedは未定）
+  const [greetingAnchor, setGreetingAnchor] = useState<number | null | undefined>(undefined);
   const abortRef = useRef<AbortController | null>(null);
   const turnRef = useRef<string | null>(null);
   // サーバーから受けたイベントの数と、ターンが終わったか（#1000。切れたあと続きから受け直す位置）
@@ -907,6 +919,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     clearSessionId(browserStorage());
     setGreetingKey((key) => (key ?? 0) + 1);
     setGreetingUnavailable(false);
+    setGreetingAnchor(null);
   }, [resetConversation]);
 
   // 過去の会話を開く（#1156）。覚えるidを差し替えて、既存の履歴の復元で続きから話せる状態にする
@@ -918,6 +931,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       }
       resetConversation();
       setGreetingKey(null);
+      setGreetingAnchor(undefined);
       saveSessionId(browserStorage(), userId, sessionId);
       setRestoring(true);
       startRestore();
@@ -982,6 +996,9 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const onApproval = useCallback((requestId: string, choice: "once" | "deny") => setChat((s) => answerApproval(s, requestId, choice)), []);
   const onClarify = useCallback((requestId: string, answers: Record<string, ClarifyAnswer>) => setChat((s) => answerClarify(s, requestId, answers)), []);
 
+  // 声かけの位置は、前回の会話の復元が終わった時点の末尾に決める（その後の発言は声かけの下に続く）。描画中に1回だけ決める
+  if (greetingKey !== null && greetingAnchor === undefined && !restoring) setGreetingAnchor(chat.items.at(-1)?.id ?? null);
+
   // 失敗の通知の「もう一度」は、最後の項目で実行中でないときだけ出す（古い失敗から再送させない）
   const lastItem = chat.items.at(-1);
   const retryItemId = !busy && lastItem?.kind === "notice" && lastItem.retry ? lastItem.id : null;
@@ -991,6 +1008,18 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const inChat = new Set(chat.items.flatMap((item) => (item.kind === "proposal" ? [item.proposal.id] : [])));
   const pendingShown = pending.filter((proposal) => !inChat.has(proposal.id));
   const empty = chat.items.length === 0 && pendingShown.length === 0 && !restoring && !outgoing;
+  // 声かけ（#1546）の後ろに会話が続いていなければ、チップを出す（会話を始めたら「◯時点」として薄く残す）
+  const greetingIndex = greetingAnchor !== null && greetingAnchor !== undefined ? chat.items.findIndex((item) => item.id === greetingAnchor) + 1 : 0;
+  const greeting =
+    greetingKey !== null && greetingAnchor !== undefined && !greetingUnavailable ? (
+      <SecretaryGreeting
+        key={greetingKey}
+        active={chat.items.length === greetingIndex && !outgoing}
+        disabled={sendBlocked}
+        onAsk={(text) => void send(text)}
+        onUnavailable={() => setGreetingUnavailable(true)}
+      />
+    ) : null;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -1047,15 +1076,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           style={{ paddingBottom: composerHeight + LATEST_GAP, scrollPaddingBottom: composerHeight + LATEST_GAP }}
         >
           <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
-            {greetingKey !== null && !greetingUnavailable && (
-              <SecretaryGreeting
-                key={greetingKey}
-                active={chat.items.length === 0 && !outgoing}
-                disabled={sendBlocked}
-                onAsk={(text) => void send(text)}
-                onUnavailable={() => setGreetingUnavailable(true)}
-              />
-            )}
+            {greetingAnchor === null && greeting}
 
             {pendingShown.length > 0 && (
               <section className="flex flex-col gap-2" aria-label="前の会話から残っている確認待ち">
@@ -1103,8 +1124,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
             )}
 
             {chat.items.map((item) => (
+              <Fragment key={item.id}>
               <ChatItemView
-                key={item.id}
                 item={item}
                 turnId={chat.turnId}
                 onApproval={onApproval}
@@ -1115,6 +1136,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 waiting={item.id === indicator?.itemId ? indicator : null}
                 mail={item.id === firstUserId ? mailBand : null}
               />
+              {greetingAnchor === item.id && greeting}
+              </Fragment>
             ))}
             {outgoing && (
               <PendingSend

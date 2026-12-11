@@ -66,6 +66,16 @@ export type Greeting = {
 };
 
 export const EVENT_LINE_MAX = 4;
+
+/** チップの文の一覧。足すときは、秘書が答えられる文か（テスト）を確かめる。 */
+export const CHIP_TEXTS = {
+  todaySchedule: "今日の予定を詳しく教えて",
+  umbrella: "今日は傘が要る？",
+  todayTasks: "今日やるタスクを整理して",
+  tomorrow: "明日の予定は？",
+  shopping: "買い物リストを見せて",
+  week: "今週の予定は？",
+} as const;
 export const CHIP_MAX = 4;
 const TITLE_LIMIT = 40;
 const FAILED_TEXT = "取得できませんでした";
@@ -160,20 +170,25 @@ export function buildGreeting(input: GreetingInput): Greeting {
     input.mails !== null && input.mails > 0 ? `対応が要りそうなメール ${input.mails}通` : null,
     input.proposals !== null && input.proposals > 0 ? `承認待ちの提案 ${input.proposals}件` : null,
   ].filter((part): part is string => part !== null);
-  const pendingTotal = (input.mails ?? 0) + (input.proposals ?? 0);
   if (pendingParts.length > 0) {
     rows.push({ kind: "pending", lines: [pendingParts[0]], sub: pendingParts[1] ?? null, href: "/", failed: false });
-    sentences.push(`確認していただきたいものが${pendingTotal}件あります。`);
+    // 確認待ちのバッジ（記憶・スキル・失敗も数える）とは別の数なので、合計にせず内訳のまま言う
+    const words = [
+      input.mails !== null && input.mails > 0 ? `対応が要りそうなメールが${input.mails}通` : null,
+      input.proposals !== null && input.proposals > 0 ? `承認待ちの提案が${input.proposals}件` : null,
+    ].filter(Boolean);
+    sentences.push(`${words.join("、")}あります。`);
   } else if (input.mails === null && input.proposals === null) {
     rows.push({ kind: "pending", lines: [`対応待ちを${FAILED_TEXT}`], sub: null, href: "/", failed: true });
   }
 
-  // 頼めそうなこと（いまの状態から、合うものを先に）
-  if (remaining > 0) chips.push("今日の予定を詳しく教えて");
-  if ((input.mails ?? 0) > 0) chips.push("対応が要るメールを教えて");
-  if (input.rain.status === "ok" && input.rain.state !== "dry") chips.push("傘は要る？");
-  if (taskCount > 0) chips.push("今日やるタスクを整理して");
-  for (const fallback of ["明日の予定は？", "買い物リストを見せて", "今週の予定は？"]) {
+  // 頼めそうなこと（いまの状態から、合うものを先に）。**送る文だけで意味が通り、秘書が道具か添える値（#1149・#930）で
+  // 答えられるものに限る**（`CHIP_TEXTS`。テストが `mentionsToday()`・`mentionsWeather()` と突き合わせる）。
+  // Morrowにしか無い「対応が要りそうなメール」は送らず、行のリンク（確認待ちの画面）で案内する
+  if (remaining > 0) chips.push(CHIP_TEXTS.todaySchedule);
+  if (input.rain.status === "ok" && input.rain.state !== "dry") chips.push(CHIP_TEXTS.umbrella);
+  if (taskCount > 0) chips.push(CHIP_TEXTS.todayTasks);
+  for (const fallback of [CHIP_TEXTS.tomorrow, CHIP_TEXTS.shopping, CHIP_TEXTS.week]) {
     if (chips.length >= CHIP_MAX) break;
     chips.push(fallback);
   }
@@ -201,4 +216,30 @@ export function readGreeting(value: unknown): Greeting | null {
   );
   const chips = data.chips.filter((chip): chip is string => typeof chip === "string" && chip.trim() !== "");
   return { message: data.message, at: data.at, rows, chips };
+}
+
+/** 声かけを出した日（日本時間の `YYYY-MM-DD`）を端末に覚える鍵。利用者idと組で持つ。 */
+export const GREETED_DAY_KEY = "morrow-greeted-day";
+
+type DayStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void };
+
+/**
+ * 今日まだ声かけを出していないか。前回の会話を開き直したときも、その日の初回だけは末尾に声かけを足す（#1546の判断）。
+ * 読めない端末（プライベートブラウズなど）では毎回出す側へ倒す。
+ */
+export function firstOpenToday(storage: DayStorage | null, userId: string, day: string): boolean {
+  try {
+    const saved = JSON.parse(storage?.getItem(GREETED_DAY_KEY) ?? "null") as { userId?: unknown; day?: unknown } | null;
+    return !(saved && saved.userId === userId && saved.day === day);
+  } catch {
+    return true;
+  }
+}
+
+export function markGreetedToday(storage: DayStorage | null, userId: string, day: string): void {
+  try {
+    storage?.setItem(GREETED_DAY_KEY, JSON.stringify({ userId, day }));
+  } catch {
+    // 覚えられなくても、次に開いたとき声かけがもう一度出るだけ
+  }
 }

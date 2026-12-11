@@ -1,5 +1,6 @@
-import { scheduleSource } from "@/lib/dashboard/aide";
+import { cached, scheduleSource } from "@/lib/dashboard/aide";
 import { parseSchedule } from "@/lib/dashboard/parse";
+import { jstDayKey } from "@/lib/day-key";
 import { dashboardHomePlace } from "@/lib/dashboard/places";
 import { buildGreeting, type Greeting, type GreetingRain, type GreetingSchedule, type GreetingTasks } from "@/lib/hermes/greeting-core";
 import { listProposals } from "@/lib/hermes/proposals";
@@ -48,10 +49,17 @@ async function schedule(userId: string, now: Date): Promise<GreetingSchedule> {
   return view.status === "not_configured" ? { status: "unconnected" } : { status: "failed" };
 }
 
-async function tasks(userId: string, now: Date): Promise<GreetingTasks> {
-  const view = await loadTodayTasks(userId, now);
-  if (view.status !== "ok") return view;
-  return { status: "ok", count: view.tasks.length, first: view.tasks[0]?.title ?? null };
+/**
+ * 今日やるタスク。開くたびにAIDEへ `list_tasks`（3通り＋続き）を引かないよう、予定と同じ5分の控え（`cached()`）に置く。
+ * 確認待ちの画面で完了したら `forget()`（`pending.ts`）が捨てる。
+ */
+function tasks(userId: string, now: Date): Promise<GreetingTasks> {
+  return cached(`greeting-tasks:${userId}:${jstDayKey(now)}`, async (): Promise<GreetingTasks> => {
+    // 失敗は `cached()` が1分だけ覚える。未接続は覚えない
+    const view = await loadTodayTasks(userId, now);
+    if (view.status !== "ok") return view;
+    return { status: "ok", count: view.tasks.length, first: view.tasks[0]?.title ?? null };
+  });
 }
 
 async function rain(userId: string, now: Date, here: Coordinates | null): Promise<GreetingRain> {
