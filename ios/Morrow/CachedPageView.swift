@@ -113,8 +113,12 @@ private struct CachedWebView: UIViewRepresentable {
         let identity = "\(page.key)|\(page.savedAt.timeIntervalSince1970)"
         guard context.coordinator.loaded != identity else { return }
         context.coordinator.loaded = identity
-        webView.loadHTMLString(page.html, baseURL: AppConfig.baseURL)
+        webView.loadHTMLString(page.html + Self.readOnlyStyle, baseURL: AppConfig.baseURL)
     }
+
+    /// 入力欄（Webの `chat-composer.tsx`）は読み取り専用の画面では使えず、下端の状態の表示と重なるので出さない（#1544）。
+    /// 保存時ではなく表示のときに足すので、保存済みの分にも効く
+    private static let readOnlyStyle = "<style>.mobile-tab-pad-form{display:none !important}</style>"
 
     final class Coordinator: NSObject, WKNavigationDelegate {
         var open: (URL) -> Void
