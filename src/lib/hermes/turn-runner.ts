@@ -222,7 +222,7 @@ async function notifyReply(userId: string, sessionId: string, kind: "complete" |
       ...text,
       url: sessionId && SESSION_ID_PATTERN.test(sessionId) ? `/chat?session=${encodeURIComponent(sessionId)}` : "/chat",
       tag: kind === "question" ? "hermes-question" : "hermes-reply",
-    });
+    }, { kind: "hermes-reply" });
   } catch (error) {
     console.error("[aide-bot] Hermesの返答の通知を送れなかった", error instanceof Error ? error.message : error);
   }
@@ -237,7 +237,7 @@ async function notifyPending(userId: string, count: number): Promise<void> {
       body: count === 1 ? "Hermesの提案が1件、確認を待っています。" : `Hermesの提案が${count}件、確認を待っています。`,
       url: "/chat",
       tag: "hermes-approval",
-    });
+    }, { kind: "hermes-approval" });
   } catch (error) {
     console.error("[aide-bot] 確認待ちの通知を送れなかった", error instanceof Error ? error.message : error);
   }

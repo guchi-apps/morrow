@@ -72,6 +72,7 @@ model User {
   mailFeedbacks         MailFeedback[]
   mailArchiveLogs       MailArchiveLog[]
   pendingDismissals     PendingDismissal[]
+  secretaryEvents       SecretaryEvent[]
   mailSubscriptionLinks MailSubscriptionLink[]
   mailFlowRecords       MailFlowRecord[]
   mailLinks             MailLink[]
@@ -712,4 +713,37 @@ model MailSubscriptionLink {
   updatedAt DateTime @updatedAt
 
   @@unique([userId, messageId, kind])
+}
+
+// --- 秘書の出来事（#1555） ---
+// 他アプリ（YoteiFlowの活動記録など）から `POST /api/events` で受けた出来事と、睡眠中に保留した通知の控え。
+// **件名・題名・本文は持たない**（#732）。持つのは種類・重複防止の鍵・時刻・相手のidだけ。90日で掃除する。
+//
+// type: `activity.started`／`activity.stopped`（受けた出来事）・`held`（睡眠中などに保留した通知。pushKindに通知の種類）・
+//       `pushed`（実際に送った通知。1日の上限の数え上げ用。pushKindに通知の種類）
+
+model SecretaryEvent {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type String @db.VarChar(40)
+  /// 重複防止の鍵。受けた出来事は `<source>:<eventId>`、保留・送信の控えは `held:<cuid>`・`pushed:<cuid>`。
+  dedupeKey String @db.VarChar(200)
+  occurredAt DateTime
+  /// 相手のid（活動のidなど。無ければnull）。
+  refId String? @db.VarChar(120)
+  /// 活動が睡眠か（`ref.kind` が `sleep`）。活動の名前・題名は持たない。
+  isSleep Boolean @default(false)
+  /// `held`・`pushed` のときの通知の種類（`PushKind`）。
+  pushKind String? @db.VarChar(40)
+
+  /// 通知した時刻（`held` は、まとめ通知で届けた時刻）。
+  notifiedAt DateTime?
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, type, occurredAt])
+  @@index([createdAt])
 }
