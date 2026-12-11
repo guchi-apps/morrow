@@ -1,0 +1,77 @@
+import { db } from "@/lib/db";
+import { jstDayKey } from "@/lib/day-key";
+import { callToolJson, connectedServerFor } from "@/lib/mcp/direct-call";
+import { isPushKindEnabled } from "@/lib/push/kinds-server";
+import { sendPushToUser } from "@/lib/push/subscriptions";
+import {
+  WORK_PENDING_TOOL,
+  composeWorkAlert,
+  parsePendingWork,
+  workAlertKey,
+  yoteiflowOrigin,
+  type PendingWorkItem,
+} from "@/lib/secretary/work-check-core";
+
+/**
+ * 仕事の開始を合図に、出張の申請漏れ（事前申請・事後登録の未了）を確かめて知らせる（#1556）。**サーバー専用。**
+ *
+ * - 勤務記録はAIDEの読み取り道具で読む。YoteiFlowの判定の結果を受け取るだけで、記録の中身はDBに写さない（#732）
+ * - 見つけた分だけ通知する。**問題が無い回は何も出さない**。睡眠中の保留は `sendPushToUser()` の `kind` が担う
+ * - 重複は `SecretaryEvent`（type=`work-alert`・鍵 `work:<日付>:<記録id>:<種類>`）で、同じ日に同じ件を二度知らせない
+ * - **確認できなかった回（AIDE未接続・取得失敗・応答の形が違う）は通知せず、ログに残す**（「漏れなし」と区別するため）
+ * - 出張の記録そのものを入れ忘れた場合は、この方法では見つからない
+ */
+
+export type WorkCheckResult = "disabled" | "unconnected" | "failed" | "none" | "duplicate" | "sent" | "send_failed";
+
+export async function checkWorkApplications(userId: string, now = new Date()): Promise<WorkCheckResult> {
+  try {
+    if (!(await isPushKindEnabled(userId, "work-apply"))) return "disabled";
+
+    const server = await connectedServerFor(userId, "aide");
+    if (!server) {
+      console.warn("[aide-bot] 出張の申請漏れを確認できなかった（AIDE未接続。「漏れなし」ではない）");
+      return "unconnected";
+    }
+
+    const items = parsePendingWork(await callToolJson(server, WORK_PENDING_TOOL));
+    if (!items) {
+      console.warn("[aide-bot] 出張の申請漏れを確認できなかった（応答の形が想定と違う。「漏れなし」ではない）");
+      return "failed";
+    }
+    if (items.length === 0) return "none";
+
+    const day = jstDayKey(now);
+    const fresh: PendingWorkItem[] = [];
+    const claimed: string[] = [];
+    for (const item of items) {
+      const key = workAlertKey(day, item);
+      const result = await db.secretaryEvent.createMany({
+        data: [{ userId, type: "work-alert", dedupeKey: key, occurredAt: now, refId: item.id, pushKind: "work-apply" }],
+        skipDuplicates: true,
+      });
+      if (result.count === 1) {
+        fresh.push(item);
+        claimed.push(key);
+      }
+    }
+    if (fresh.length === 0) return "duplicate";
+
+    const alert = composeWorkAlert(fresh, yoteiflowOrigin(process.env.YOTEIFLOW_BASE_URL));
+    if (!alert) return "none";
+
+    const delivered = await sendPushToUser(userId, { ...alert, tag: "secretary-work-apply" }, { kind: "work-apply" });
+    if (delivered === 0) {
+      // 届かなかった回は印を戻し、次の仕事の開始で知らせ直せるようにする
+      await db.secretaryEvent.deleteMany({ where: { userId, dedupeKey: { in: claimed } } });
+      return "send_failed";
+    }
+    return "sent";
+  } catch (error) {
+    console.error(
+      "[aide-bot] 出張の申請漏れを確認できなかった（取得失敗。「漏れなし」ではない）",
+      error instanceof Error ? error.message : error,
+    );
+    return "failed";
+  }
+}

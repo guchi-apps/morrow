@@ -7,6 +7,7 @@ import { isProfileOwner } from "@/lib/hermes/profile-owner-core";
 import { readJsonObject } from "@/lib/json-body";
 import { sendPushImmediately } from "@/lib/push/subscriptions";
 import { flushHeld, recordActivityEvent } from "@/lib/secretary/events";
+import { checkWorkApplications } from "@/lib/secretary/work-check";
 import { EVENT_SOURCE_TOKENS, isEventSource, parseEventBody, type EventSource } from "@/lib/secretary/events-core";
 import { sharedTokenOrEnv } from "@/lib/shared-token";
 
@@ -71,6 +72,13 @@ export async function POST(request: Request) {
       console.error("[aide-bot] 保留した通知のまとめ送信に失敗した", error instanceof Error ? error.message : error);
     }
   });
+
+  // 仕事の開始なら、出張の申請漏れを確かめる（#1556）。再送（重複）では確かめない。見つけたときだけ知らせる
+  if (result === "created" && event.isWork && event.type === "activity.started") {
+    after(async () => {
+      await checkWorkApplications(user.id);
+    });
+  }
 
   return respond({ ok: true, duplicate: result === "duplicate" });
 }

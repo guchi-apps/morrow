@@ -1,4 +1,5 @@
 import { PUSH_KINDS, isPushKind, type PushKind } from "@/lib/push/kinds";
+import { WORK_KIND } from "@/lib/secretary/work-check-core";
 
 /**
  * 秘書の出来事（#1555）の純粋な部分。DBにもネットワークにも触れない（`test/secretary-events.test.ts`）。
@@ -47,6 +48,8 @@ export type ParsedEvent = {
   /** 活動のid（`ref.id`。無ければnull）。 */
   refId: string | null;
   isSleep: boolean;
+  /** 仕事の活動か（`ref.kind` が `WORK_KIND`）。DBには持たず、受け口の後処理だけが使う（#1556）。 */
+  isWork: boolean;
 };
 
 export function parseEventBody(raw: unknown, now: Date): ParsedEvent | null {
@@ -64,6 +67,7 @@ export function parseEventBody(raw: unknown, now: Date): ParsedEvent | null {
 
   let refId: string | null = null;
   let isSleep = false;
+  let isWork = false;
   if (body.ref !== undefined && body.ref !== null) {
     if (typeof body.ref !== "object" || Array.isArray(body.ref)) return null;
     const ref = body.ref as Record<string, unknown>;
@@ -71,6 +75,7 @@ export function parseEventBody(raw: unknown, now: Date): ParsedEvent | null {
     if (ref.kind !== undefined) {
       if (typeof ref.kind !== "string" || !REF_KIND_PATTERN.test(ref.kind)) return null;
       isSleep = ref.kind === SLEEP_KIND;
+      isWork = ref.kind === WORK_KIND;
     }
     if (ref.id !== undefined && ref.id !== null) {
       if (typeof ref.id !== "string" || !EVENT_ID_PATTERN.test(ref.id)) return null;
@@ -78,7 +83,7 @@ export function parseEventBody(raw: unknown, now: Date): ParsedEvent | null {
     }
   }
 
-  return { source: body.source, type: body.type as EventType, eventId: body.eventId, occurredAt, refId, isSleep };
+  return { source: body.source, type: body.type as EventType, eventId: body.eventId, occurredAt, refId, isSleep, isWork };
 }
 
 /** 重複防止の鍵（利用者ごとに一意）。 */
@@ -121,6 +126,7 @@ const SUMMARY_LABELS: Record<PushKind, (count: number) => string> = {
   "hermes-skill": (n) => `スキルの確認${n}件`,
   "hermes-memory": (n) => `記憶の確認${n}件`,
   "hermes-schedule": (n) => `定期実行の結果${n}件`,
+  "work-apply": (n) => `出張の申請漏れ${n}件`,
 };
 
 /** 遷移先。確認待ちがあれば確認待ちの画面、メールだけならメール、それ以外はトップ。 */
