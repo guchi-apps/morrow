@@ -233,7 +233,7 @@ async function check(user: CheckUser, now: Date): Promise<MailCheckResult> {
   if (needed.length > 0) {
     const pushes = composeMailPushes(needed, MAIL_NOTICE_KIND);
     // 1通ずつ送る（#1134）。届いた件数は端末×通知の合算ではなく、1通でも届いたかで見る
-    const results = await Promise.all(pushes.map((push) => sendPushToUser(user.id, push)));
+    const results = await Promise.all(pushes.map((push) => sendPushToUser(user.id, push, { kind: "mail-notice" })));
     delivered = Math.max(...results);
     // メール単位の「知らせた印」。個別通知の分はその通知の結果、「ほか◯通」に回った分は最後の1本の結果（レビュー指摘）
     const deliveredById = new Map<string, number>();
