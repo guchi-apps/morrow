@@ -11,6 +11,7 @@ import {
   normalizeWithdrawal,
   parseBalances,
   parseCardWithdrawals,
+  pickCardTarget,
   parseWithdrawalReply,
   sharesRun,
   shortageTask,
@@ -177,11 +178,52 @@ describe("カード引き落とし見込みとの突き合わせ（#910）", () 
   it("請求元・口座のどちらにも合わなければ別のカードとして当てない", () => {
     assert.equal(evaluateCardWithdrawal(mail({ payee: "◯◯ペイ", account: "ゆうちょ銀行" }), items, "m1")?.status, "none");
   });
-  it("同じ日に複数あっても、名前で1件に絞れなければ選ばない", () => {
-    const two = [...items, { ...items[0], cardId: 9, cardName: "三井住友プラチナ" }];
+  const two = [...items, { ...items[0], cardId: 9, cardName: "三井住友プラチナ", billedAmountJpy: 20000 }];
+  it("請求元の合うカードが複数なら、予定額を添えて選ばせる（#1538）", () => {
+    assert.deepEqual(evaluateCardWithdrawal(mail(), two, "m1"), {
+      status: "choose",
+      paymentDate: "2026-11-26",
+      mailAmount: 184591,
+      choices: [
+        { cardId: 3, cardName: "三井住友ゴールドVISA", billedAmountJpy: 193731, confirmed: false },
+        { cardId: 9, cardName: "三井住友プラチナ", billedAmountJpy: 20000, confirmed: false },
+      ],
+    });
+  });
+  // 全カードが同じ口座から落ちる形。同じ日に別会社のカードがある
+  const shared = [...two, { ...items[1], paymentDate: "2026-11-26", bankName: "三井住友銀行" }];
+  const idsOf = (over: Record<string, unknown>) => {
+    const check = evaluateCardWithdrawal(mail(over), shared, "m1");
+    return check?.status === "choose" ? check.choices.map((c) => c.cardId) : check?.status;
+  };
+  it("口座が同じだけの別会社のカードは候補にしない（#1538）", () => {
+    assert.deepEqual(idsOf({}), [3, 9]);
+    // 請求元で1枚に決まれば、そのまま当てる
+    assert.equal(idsOf({ payee: "楽天カード株式会社" }), "mismatch");
+  });
+  it("カード以外の請求元には、口座が合っても候補を出さない。請求元が無ければ口座の合うカードから選ぶ（#1538）", () => {
+    assert.equal(idsOf({ payee: "◯◯生命" }), "none");
+    assert.deepEqual(idsOf({ payee: null }), [3, 9, 4]);
+  });
+  it("別のメールで確定済みのカードには印を付け、このメールで登録済みなら選ばせない（#1538）", () => {
+    const confirmed = (key: string) => two.map((i) => (i.cardId === 9 ? { ...i, billedAmountJpy: 184591, source: "confirmed" as const, confirmationSourceKey: key } : i));
+    const other = evaluateCardWithdrawal(mail(), confirmed(cardConfirmSourceKey("m2")), "m1");
+    assert.deepEqual(other?.status === "choose" ? other.choices.map((c) => c.confirmed) : null, [false, true]);
+    assert.deepEqual(evaluateCardWithdrawal(mail(), confirmed(cardConfirmSourceKey("m1")), "m1"), { status: "confirmed", cardName: "三井住友プラチナ", paymentDate: "2026-11-26", amount: 184591 });
+    // 請求元の名前で外れるカードに登録していても見失わない
+    assert.equal(evaluateCardWithdrawal(mail({ payee: "◯◯生命", account: null }), confirmed(cardConfirmSourceKey("m1")), "m1")?.status, "confirmed");
+  });
+  it("登録するカードは候補の中からだけ選べる（#1538）", () => {
     const check = evaluateCardWithdrawal(mail(), two, "m1");
-    assert.equal(check?.status, "none");
-    assert.match(check?.status === "none" ? check.reason : "", /決められません/);
+    assert.equal(pickCardTarget(check, null), null);
+    assert.equal(pickCardTarget(check, 4), null);
+    const target = pickCardTarget(check, 9);
+    assert.deepEqual(target && cardConfirmArgs(target, "m1"), {
+      cardId: 9, paymentDate: "2026-11-26", amount: 184591, sourceKey: cardConfirmSourceKey("m1"), note: "メールの確定額（Morrowから登録）",
+    });
+    const single = evaluateCardWithdrawal(mail(), items, "m1");
+    assert.equal(pickCardTarget(single, null)?.cardId, 3);
+    assert.equal(pickCardTarget(single, 9), null);
   });
   it("このメールの確定額が登録済みなら confirmed（二重に提案しない）", () => {
     const done = items.map((i) => (i.cardId === 3 ? { ...i, billedAmountJpy: 184591, source: "confirmed" as const, confirmationSourceKey: cardConfirmSourceKey("m1") } : i));
