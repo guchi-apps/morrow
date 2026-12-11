@@ -17,7 +17,7 @@ import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { jstTimeLabel } from "@/lib/day-key";
 import { getMailCached } from "@/lib/mail/aide-client";
 import { safeMailBack } from "@/lib/mail/back-path";
-import { MAIL_COMPOSER_SLOT_ID } from "@/lib/mail/composer-slot";
+import { MAIL_ACTIONS_SLOT_ID, MAIL_COMPOSER_SLOT_ID } from "@/lib/mail/composer-slot";
 import { listedAttachments } from "@/lib/mail/body-images";
 import { MAIL_FAILURE_MESSAGES, isMailMessageId, mailAccountKeyOf } from "@/lib/mail/contract";
 import { flowRowStates } from "@/lib/mail/flow-record-core";
@@ -195,7 +195,9 @@ export default async function MailMessagePage({ params, searchParams }: Props) {
         </div>
       </div>
       {/* チャットで頼む入力欄の置き場（#1341）。中身は `MailChat` が入れる */}
-      <div id={MAIL_COMPOSER_SLOT_ID} />
+      <div id={MAIL_COMPOSER_SLOT_ID} className="mail-composer-slot" />
+      {/* 入力欄の上のボタンの置き場（#1545）。中身は `MailDetailActions` が入れる。入力欄を使っている間は隠すので、置き場より後ろに置く */}
+      <div id={MAIL_ACTIONS_SLOT_ID} className="mail-actions-slot" />
     </div>
   );
 }
