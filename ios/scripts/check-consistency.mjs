@@ -92,6 +92,12 @@ export function checkConsistency() {
     if (!pbxproj.includes(`INFOPLIST_KEY_${key} =`)) problems.push(`pbxproj に ${key} がありません`);
   }
 
+  // 保存済みの画面で隠す入力欄（#1544）: Swiftが指すクラス名がWebの入力欄に付いていること
+  const hidden = read("ios/Morrow/CachedPageView.swift").match(/<style>\.([\w-]+)\{display:none/)?.[1];
+  if (!hidden || !new RegExp(`className="${hidden}[ "]`).test(read("src/components/hermes/chat-composer.tsx"))) {
+    problems.push(`保存済みの画面で隠すクラスがWebの入力欄にありません: ${hidden}`);
+  }
+
   // ウィジェット（#1482）: キーチェーンの共有グループ・読み書きの鍵・天気APIの宛先
   const widgetWrite = read("ios/Morrow/WidgetToken.swift");
   const widgetRead = read("ios/MorrowWidget/TokenStore.swift");
