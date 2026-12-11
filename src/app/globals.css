@@ -279,9 +279,8 @@
   background: color-mix(in srgb, var(--surface) 90%, transparent);
 }
 
-/* 入力欄を使っている間（フォーカス中・文字がある）は隠す。同じ場所に頼み方の候補が出る。 */
-.mail-composer-slot:focus-within ~ .mail-actions-slot,
-.mail-composer-slot:has(textarea:not(:placeholder-shown)) ~ .mail-actions-slot {
+/* 入力欄にフォーカスがある間は隠す（同じ場所に頼み方の候補が出る）。書きかけの文字が残るだけなら出す——隠すと、文字を消すまでアーカイブできない。 */
+.mail-composer-slot:focus-within ~ .mail-actions-slot {
   display: none;
 }
 
