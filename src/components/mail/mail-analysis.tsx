@@ -102,6 +102,8 @@ export function MailAnalysis({
       else {
         showBalance(data.balance ?? null);
         setCard(data.card ?? null);
+        // 取り直した見込みに、前の登録の失敗を残さない（#1542）
+        setCardError(null);
       }
     } catch {
       setBalanceError("確認できませんでした（通信できませんでした）。");

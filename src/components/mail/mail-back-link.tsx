@@ -3,16 +3,15 @@
 import { Archive } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { ReactNode } from "react";
 
 import { safeMailBack } from "@/lib/mail/back-path";
 
 /**
- * 本文の画面の上端に固定するバー（#987。#970の下部固定バーから移した）。左に「← 一覧へ戻る」（動きは付けずにすぐ戻る。#967。チャットから開いた回は「← チャットへ戻る」。#1218。確認待ちからは「← 確認待ちへ戻る」。#1433）、
- * アーカイブ済みなら隣にバッジ、右端に `children`（既読/未読・アーカイブのアイコン。`MailDetailActions`）。
+ * 本文の画面の上端に固定するバー（#987）。左に「← 一覧へ戻る」（動きは付けずにすぐ戻る。#967。チャットから開いた回は「← チャットへ戻る」。#1218。確認待ちからは「← 確認待ちへ戻る」。#1433）、
+ * アーカイブ済みなら隣にバッジ。既読/未読・アーカイブのボタンは画面下（#1545。`MailDetailActions`）。
  * スクロール領域の先頭に置き、`sticky` で画面上端（ヘッダー直下）に留める。
  */
-export function MailBackLink({ href, archived = false, children }: { href: string; archived?: boolean; children?: ReactNode }) {
+export function MailBackLink({ href, archived = false }: { href: string; archived?: boolean }) {
   return (
     <div className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur-md">
       <div className="mx-auto flex min-h-[52px] w-full max-w-[900px] items-center gap-2 px-4 py-1.5 md:px-7">
@@ -25,7 +24,6 @@ export function MailBackLink({ href, archived = false, children }: { href: strin
             アーカイブ済み
           </span>
         )}
-        {children && <div className="ml-auto flex items-center gap-2">{children}</div>}
       </div>
     </div>
   );

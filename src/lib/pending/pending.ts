@@ -55,6 +55,8 @@ function forget(userId: string): void {
   countCache.forget(`${userId}:${day}`);
   // チャットに添える今日の状態（#1149）が、完了したタスクを5分間「未完了」と言わないようにする
   forgetCached(`today-tasks:${userId}:${day}`);
+  // チャットの声かけ（#1546）の「今日やる」も同じ
+  forgetCached(`greeting-tasks:${userId}:${day}`);
 }
 
 /** 利用者が画面で「完了」を押したタスクを完了にする。版は直前に読み直す。 */
