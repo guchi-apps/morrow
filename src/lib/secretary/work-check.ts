@@ -42,30 +42,27 @@ export async function checkWorkApplications(userId: string, now = new Date()): P
     if (items.length === 0) return "none";
 
     const day = jstDayKey(now);
-    const fresh: PendingWorkItem[] = [];
-    const claimed: string[] = [];
-    for (const item of items) {
-      const key = workAlertKey(day, item);
-      const result = await db.secretaryEvent.createMany({
-        data: [{ userId, type: "work-alert", dedupeKey: key, occurredAt: now, refId: item.id, pushKind: "work-apply" }],
-        skipDuplicates: true,
-      });
-      if (result.count === 1) {
-        fresh.push(item);
-        claimed.push(key);
-      }
-    }
+    const keyOf = (item: PendingWorkItem) => workAlertKey(day, item);
+    const known = await db.secretaryEvent.findMany({
+      where: { userId, type: "work-alert", dedupeKey: { in: items.map(keyOf) } },
+      select: { dedupeKey: true },
+    });
+    const knownKeys = new Set(known.map((row) => row.dedupeKey));
+    const fresh = items.filter((item) => !knownKeys.has(keyOf(item)));
     if (fresh.length === 0) return "duplicate";
 
     const alert = composeWorkAlert(fresh, yoteiflowOrigin(process.env.YOTEIFLOW_BASE_URL));
     if (!alert) return "none";
 
     const delivered = await sendPushToUser(userId, { ...alert, tag: "secretary-work-apply" }, { kind: "work-apply" });
-    if (delivered === 0) {
-      // 届かなかった回は印を戻し、次の仕事の開始で知らせ直せるようにする
-      await db.secretaryEvent.deleteMany({ where: { userId, dedupeKey: { in: claimed } } });
-      return "send_failed";
-    }
+    if (delivered === 0) return "send_failed";
+
+    // **鍵は通知の試行が終わってから作る**（#693と同じ。先に作ると、作成と送信のあいだで止まった回の通知が失われる）。
+    // 重なった呼び出しで二重に知らせうるが、取りこぼすより重複を選ぶ
+    await db.secretaryEvent.createMany({
+      data: fresh.map((item) => ({ userId, type: "work-alert", dedupeKey: keyOf(item), occurredAt: now, refId: item.id, pushKind: "work-apply" })),
+      skipDuplicates: true,
+    });
     return "sent";
   } catch (error) {
     console.error(
