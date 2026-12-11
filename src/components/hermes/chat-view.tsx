@@ -11,9 +11,11 @@ import { ChatComposer } from "@/components/hermes/chat-composer";
 import { ChatItemView, ThinkingChip } from "@/components/hermes/chat-items";
 import { ChatReviews } from "@/components/hermes/chat-reviews";
 import { ChatgptQuotaGauge } from "@/components/hermes/chatgpt-quota-gauge";
+import { NextChips } from "@/components/hermes/next-chips";
 import { SecretaryGreeting } from "@/components/hermes/secretary-greeting";
 import { jstDayKey } from "@/lib/day-key";
 import { firstOpenToday, markGreetedToday } from "@/lib/hermes/greeting-core";
+import { nextChipsOf } from "@/lib/hermes/next-chips-core";
 import { useImageAttachments } from "@/components/hermes/image-attach";
 import { MAIL_PREPARING_LABEL, PendingSend, SENDING_LABEL } from "@/components/hermes/pending-send";
 import { ProposalCard } from "@/components/hermes/proposal-card";
@@ -1009,6 +1011,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const pendingShown = pending.filter((proposal) => !inChat.has(proposal.id));
   const empty = chat.items.length === 0 && pendingShown.length === 0 && !restoring && !outgoing;
   // 声かけ（#1546）の後ろに会話が続いていなければ、チップを出す（会話を始めたら「◯時点」として薄く残す）
+  // 返答ごとの「次に頼めそうなこと」（#1548）。送り始めたら消す
+  const nextChips = outgoing ? null : nextChipsOf(chat);
   const greetingIndex = greetingAnchor !== null && greetingAnchor !== undefined ? chat.items.findIndex((item) => item.id === greetingAnchor) + 1 : 0;
   const greeting =
     greetingKey !== null && greetingAnchor !== undefined && !greetingUnavailable ? (
@@ -1136,6 +1140,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 waiting={item.id === indicator?.itemId ? indicator : null}
                 mail={item.id === firstUserId ? mailBand : null}
               />
+              {nextChips?.anchorId === item.id && <NextChips chips={nextChips.chips} disabled={sendBlocked} onAsk={(text) => void send(text)} />}
               {greetingAnchor === item.id && greeting}
               </Fragment>
             ))}

@@ -126,6 +126,11 @@ export type ChatState = {
   signalAt?: number | null;
   /** この画面で送ったのではなく、開き直した・送れなかったときに実行中のターンへつなぎ直した（#1358）。 */
   attached?: boolean;
+  /**
+   * 最後のターンの終わり方（#1548。返答ごとのチップの判定）。`message.complete` の `status`（Hermesは complete／interrupted／error）と
+   * `error` イベントから立てる。切断などで終わった回・実行中は null。新しいターンの開始で消す。
+   */
+  turnEnd?: "complete" | "interrupted" | "error" | null;
 };
 
 export const initialChatState: ChatState = { items: [], sessionId: null, turnId: null, running: false, nextId: 1, activityAt: null };
@@ -142,7 +147,7 @@ export function attachTurn(
   userText: string | null = null,
 ): ChatState {
   const base = userText === null ? state : rewindToTurnStart(state, userText, startedAt);
-  return { ...base, running: true, turnId, attached: true, turnStartedAt: startedAt, activityAt: now, signalAt: now };
+  return { ...base, running: true, turnId, attached: true, turnStartedAt: startedAt, activityAt: now, signalAt: now, turnEnd: null };
 }
 
 /** 端末・Hermes・Morrowの時計のずれと、開始前後の前後関係の余裕。 */
@@ -253,6 +258,7 @@ export function startTurn(state: ChatState, text: string, now: number = Date.now
     turnStartedAt: now,
     signalAt: now,
     attached: false,
+    turnEnd: null,
   };
 }
 
@@ -500,7 +506,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
       if (event.data.status === "interrupted") next = addNotice(next, "info", "止めました。");
       const usage = usageText(event.data.usage);
       if (usage) next = push(next, (id) => ({ kind: "usage", id, text: usage }));
-      return endTurn(next);
+      return { ...endTurn(next), turnEnd: turnEndOf(event.data.status) };
     }
 
     case "error": {
@@ -512,12 +518,18 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
         text: event.data.message || "Hermesの実行中にエラーが起きました。",
         ...(retry ? { retry } : {}),
       }));
-      return endTurn(noticed);
+      return { ...endTurn(noticed), turnEnd: "error" };
     }
 
     default:
       return state;
   }
+}
+
+/** `message.complete` の `status`。無い（古いブリッジ）回は完了として読む。知らない値は完了にしない。 */
+function turnEndOf(status: string | undefined): "complete" | "interrupted" | "error" {
+  if (status === undefined || status === null || status === "" || status === "complete" || status === "completed") return "complete";
+  return status === "interrupted" ? "interrupted" : "error";
 }
 
 function lastUserIndex(state: ChatState): number {
