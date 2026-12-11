@@ -11,6 +11,7 @@ import { ChatComposer } from "@/components/hermes/chat-composer";
 import { ChatItemView, ThinkingChip } from "@/components/hermes/chat-items";
 import { ChatReviews } from "@/components/hermes/chat-reviews";
 import { ChatgptQuotaGauge } from "@/components/hermes/chatgpt-quota-gauge";
+import { SecretaryGreeting } from "@/components/hermes/secretary-greeting";
 import { useImageAttachments } from "@/components/hermes/image-attach";
 import { MAIL_PREPARING_LABEL, PendingSend, SENDING_LABEL } from "@/components/hermes/pending-send";
 import { ProposalCard } from "@/components/hermes/proposal-card";
@@ -276,6 +277,11 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const [restoring, setRestoring] = useState(() => snapshot === null && loadSessionId(browserStorage(), userId) !== null);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [resumed, setResumed] = useState(snapshot !== null);
+  // 秘書の声かけ（#1546）。新しい会話で開いたときだけ出す（続きから開いた会話・メールから始めた会話には出さない）。値は作り直しの `key`
+  const [greetingKey, setGreetingKey] = useState<number | null>(() =>
+    snapshot === null && !startMail && loadSessionId(browserStorage(), userId) === null ? 0 : null,
+  );
+  const [greetingUnavailable, setGreetingUnavailable] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const turnRef = useRef<string | null>(null);
   // サーバーから受けたイベントの数と、ターンが終わったか（#1000。切れたあと続きから受け直す位置）
@@ -899,6 +905,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const newConversation = useCallback(() => {
     resetConversation();
     clearSessionId(browserStorage());
+    setGreetingKey((key) => (key ?? 0) + 1);
+    setGreetingUnavailable(false);
   }, [resetConversation]);
 
   // 過去の会話を開く（#1156）。覚えるidを差し替えて、既存の履歴の復元で続きから話せる状態にする
@@ -909,6 +917,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
         return;
       }
       resetConversation();
+      setGreetingKey(null);
       saveSessionId(browserStorage(), userId, sessionId);
       setRestoring(true);
       startRestore();
@@ -1038,6 +1047,16 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           style={{ paddingBottom: composerHeight + LATEST_GAP, scrollPaddingBottom: composerHeight + LATEST_GAP }}
         >
           <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
+            {greetingKey !== null && !greetingUnavailable && (
+              <SecretaryGreeting
+                key={greetingKey}
+                active={chat.items.length === 0 && !outgoing}
+                disabled={sendBlocked}
+                onAsk={(text) => void send(text)}
+                onUnavailable={() => setGreetingUnavailable(true)}
+              />
+            )}
+
             {pendingShown.length > 0 && (
               <section className="flex flex-col gap-2" aria-label="前の会話から残っている確認待ち">
                 <h2 className="text-xs font-medium text-muted">確認待ち（前の会話から）</h2>
@@ -1051,11 +1070,11 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
               </section>
             )}
 
-            {empty && (
+            {empty && (greetingKey === null || greetingUnavailable) && (
               <p className="py-10 text-center text-sm text-muted">
                 {mailBand
                   ? "このメールについて頼みたいことを書いてください。内容の質問、タスク・予定の作成や完了などを頼めます。作ったタスク・予定はメールに紐づきます。"
-                  : "Hermesに指示を書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。"}
+                  : "秘書に頼みたいことを書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。"}
               </p>
             )}
 
@@ -1114,6 +1133,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
         </div>
 
         <ChatComposer
+          label="秘書への指示"
+          placeholder="秘書に頼みたいことを書く…"
           value={input}
           onChange={setInput}
           attachments={attachments}
