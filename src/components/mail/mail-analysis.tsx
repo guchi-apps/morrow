@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { FlowRowList } from "@/components/mail/flow-group";
 import { MailChat } from "@/components/mail/mail-chat";
@@ -77,11 +77,11 @@ export function MailAnalysis({
     [],
   );
 
-  const confirmCard = useCallback(async () => {
+  const confirmCard = useCallback(async (cardId?: number) => {
     setCardBusy(true);
     setCardError(null);
     try {
-      const response = await fetch("/api/mail/flow/card-confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+      const response = await fetch("/api/mail/flow/card-confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, cardId }) });
       const data = (await response.json().catch(() => null)) as { card?: CardCheck; error?: string } | null;
       if (!response.ok || !data?.card) setCardError(data?.error ?? `登録できませんでした（HTTP ${response.status}）。`);
       else setCard(data.card);
@@ -252,7 +252,7 @@ export function MailAnalysis({
               card={card}
               cardBusy={cardBusy}
               cardError={cardError}
-              onConfirmCard={() => void confirmCard()}
+              onConfirmCard={(cardId) => void confirmCard(cardId)}
             />
           )}
 
@@ -418,7 +418,7 @@ function BalanceCard({
   card: CardCheck | null;
   cardBusy: boolean;
   cardError: string | null;
-  onConfirmCard: () => void;
+  onConfirmCard: (cardId?: number) => void;
 }) {
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-2" aria-label="引き落としの確認">
@@ -432,7 +432,11 @@ function BalanceCard({
 
       <section className="flex flex-col gap-1.5 rounded-[10px] border border-border px-3 py-2" aria-label="Asset Managerの引き落とし見込み">
         <h3 className="text-xs font-bold">Asset Managerの引き落とし見込みへ反映</h3>
-        <p className="text-[0.6875rem] text-muted">メールの額は確定額です。「メールの額で登録」でAsset Managerの見込みを確定額に置き換えます。</p>
+        <p className="text-[0.6875rem] text-muted">
+          {card?.status === "choose"
+            ? "メールの額は確定額です。選んだカードのAsset Managerの見込みを確定額に置き換えます。"
+            : "メールの額は確定額です。「メールの額で登録」でAsset Managerの見込みを確定額に置き換えます。"}
+        </p>
         <CardMatch card={card} mailAmount={check.amount} busy={cardBusy} error={cardError} onConfirm={onConfirmCard} />
         {card?.status === "unknown" && (
           <div>
@@ -468,10 +472,11 @@ function BalanceCard({
 }
 
 /** Asset Managerのカード引き落とし見込みとの食い違い（#910）。押したときだけメールの額で上書きする（Asset Managerには見込みへ戻す操作がある）。 */
-function CardMatch({ card, mailAmount, busy, error, onConfirm }: { card: CardCheck | null; mailAmount: number; busy: boolean; error: string | null; onConfirm: () => void }) {
+function CardMatch({ card, mailAmount, busy, error, onConfirm }: { card: CardCheck | null; mailAmount: number; busy: boolean; error: string | null; onConfirm: (cardId?: number) => void }) {
   if (!card) return <p className="text-[0.6875rem] text-muted">メールに引き落とし日が無いため、見込みと突き合わせられません。</p>;
   if (card.status === "unknown") return <p className="text-danger">{card.reason}</p>;
   if (card.status === "none") return <p className="text-[0.6875rem] text-muted">{card.reason}</p>;
+  if (card.status === "choose") return <CardPicker check={card} busy={busy} error={error} onConfirm={onConfirm} />;
   if (card.status === "match") {
     // 額は同じでも Asset Manager では推計のまま。確定額として記録できるようにする（#1196）
     return (
@@ -483,7 +488,7 @@ function CardMatch({ card, mailAmount, busy, error, onConfirm }: { card: CardChe
           <button
             type="button"
             disabled={busy}
-            onClick={onConfirm}
+            onClick={() => onConfirm()}
             className="rounded-[9px] border border-border bg-background px-2.5 py-1 text-[0.6875rem] font-bold transition-colors hover:bg-rail-active disabled:opacity-60"
           >
             {busy ? "登録しています…" : "確定額として登録"}
@@ -514,10 +519,68 @@ function CardMatch({ card, mailAmount, busy, error, onConfirm }: { card: CardChe
         <button
           type="button"
           disabled={busy}
-          onClick={onConfirm}
+          onClick={() => onConfirm()}
           className="rounded-[9px] bg-accent px-3 py-1.5 text-xs font-bold text-accent-foreground transition-opacity disabled:opacity-60"
         >
           {busy ? "登録しています…" : "メールの額で登録"}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** カードが1枚に決まらないときの選択（#1538）。最初は何も選ばず、押すボタンにカード名を出す。 */
+function CardPicker({ check, busy, error, onConfirm }: { check: Extract<CardCheck, { status: "choose" }>; busy: boolean; error: string | null; onConfirm: (cardId: number) => void }) {
+  const name = useId();
+  const [picked, setPicked] = useState<number | null>(null);
+  const selected = check.choices.find((c) => c.cardId === picked) ?? null;
+  return (
+    <div className="flex max-w-[520px] flex-col gap-1.5">
+      <fieldset disabled={busy} className="flex flex-col gap-1.5">
+        <legend className="mb-1.5 font-bold">{check.paymentDate}の見込みが複数あります。どのカードですか？</legend>
+        {check.choices.map((choice) => {
+          const diff = check.mailAmount - choice.billedAmountJpy;
+          return (
+            <label
+              key={choice.cardId}
+              className="flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-[10px] border border-border px-3 py-2 transition-colors hover:bg-rail-active has-[:checked]:border-accent has-[:checked]:bg-rail-active"
+            >
+              <input type="radio" name={name} checked={picked === choice.cardId} onChange={() => setPicked(choice.cardId)} className="h-4 w-4 shrink-0 accent-[var(--accent)]" />
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold">{choice.cardName}</span>
+                <span className="flex flex-wrap items-center gap-1 text-[0.6875rem]">
+                  {choice.confirmed && <span className="rounded-full border border-amber-500/60 px-1.5 font-bold text-amber-700 dark:text-amber-300">別のメールの確定額</span>}
+                  {diff === 0 ? (
+                    <span className="rounded-full border border-emerald-600/60 px-1.5 font-bold text-emerald-700 dark:text-emerald-300">メールと同額</span>
+                  ) : (
+                    <span className="text-muted">
+                      メールとの差 {diff > 0 ? "+" : "−"}
+                      {yen(Math.abs(diff))}
+                    </span>
+                  )}
+                </span>
+              </span>
+              <span className="whitespace-nowrap text-right tabular-nums">
+                <span className="block text-[0.6875rem] text-muted">引き落とし予定</span>
+                <span className="block font-bold">{yen(choice.billedAmountJpy)}</span>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+      <div>
+        <button
+          type="button"
+          disabled={busy || !selected}
+          onClick={() => selected && onConfirm(selected.cardId)}
+          className="rounded-[9px] bg-accent px-3 py-1.5 text-left text-xs font-bold text-accent-foreground transition-opacity disabled:opacity-60"
+        >
+          {busy ? "登録しています…" : selected ? `「${selected.cardName}」にメールの額で登録` : "カードを選んでください"}
         </button>
       </div>
       {error && (
