@@ -72,6 +72,15 @@ Hermes（morrow profile）が許可リストで呼ぶ。Morrowの評価のスタ
 | `search_mail` | `query`（必須・1〜200字。Gmailの検索式可、追加アカウント〔IMAP〕は語の全文検索だけ）・`view`（`inbox`/`all`。既定 `all`）・`limit`（1〜20。既定10） | `{partial, failedAccounts[], messages[].{id, from, subject, receivedAt, snippet(200字), unread, inInbox}}`。`receivedAt` はISO8601（UTC）か `null`。ゴミ箱・迷惑メールは対象外。0件は `messages: []` | `mail:read`（無ければ道具の一覧に出ない）。本人記録の無い古いトークン・持ち主でない・取得できないは `isError`（どれも「メールが0件という意味ではありません」を含む文） |
 | `get_mail` | `ids`（必須・1〜5件の文字列。重複は1つにまとめる） | `{notice, messages[].{id, from, to, subject, receivedAt, body(1通3,000字), truncated}, missing[]}`。HTMLだけの本文はタグを除いたテキスト。全体12,000字を超えた分は後ろの通から削って `truncated: true`。見つからないidは `missing`（全体は失敗にしない）。添付は返さない | 同上 |
 
+### 各アプリの目録と取得（#1600・aide#1023。Morrowのサーバーは呼ばない）
+
+Hermes（morrow profile）が許可リストで呼ぶ読み取りだけの道具。どのアプリがつながり、どんな情報があるかはAIDE側の設定と各アプリの目録で決まり、**アプリや情報が増えてもMorrowは変えない**。2026-12-12に `guchi-apps/aide` のdevelop（`src/mcp/tools/app-data.ts`・`docs/app-data-contract.md`）のソースで確認した（本番反映前で、実物は未呼び出し）。`test/external-tool-contracts.test.ts` が入力と評価のスタブの形を固定する。
+
+| 道具 | 入力 | 応答 | scope・失敗 |
+|---|---|---|---|
+| `list_data_sources` | なし | `{ok, apps[].{app, ok, sources[].{name, description, params[], fields[]}}}`。目録を取れなかったアプリは `ok:false`・`kind`・`reason` | `data:read`（まとめた権限 `assistant` に含まれる）。1つも取れない・未設定は `isError` |
+| `query_data` | `app`・`source`（必須）・`params`（目録の条件だけ）・`limit`（1〜50。既定20） | `{ok:true, app, source, count, items[], hasMore, note?}`。`items` の項目は目録の `fields` だけ。空配列は「0件」 | 同上。失敗は `isError` と `{ok:false, kind, reason, next}`（`items` は無い）。`kind` は `not_configured`・`unknown_app`・`unknown_source`・`invalid_params`・`unauthorized`・`upstream_error`・`timeout`・`bad_response` |
+
 ### 買い物リスト（#1258・aide#926、区分は#1280・aide#938、編集・削除は#1607・aide#1027）
 
 Hermes（morrow profile）が許可リストで呼ぶ。**`delete_shopping_item` だけは許可リストに入れず、Morrowのサーバーが呼ぶ**（削除前の `dryRun` と確認カードの承認後。接続のscope `shopping:write` はまとめた権限 `assistant` に含まれる）。編集・削除の2本は2026-12-12にaideのmain（PR #1030）のソースで確認した（実物は未呼び出し）。**2026-11-29に `guchi-apps/aide` のdevelop（`src/mcp/tools/shopping.ts`・`src/core/connectors/notion/shopping.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。区分 `wanted` は同日にaideのPR #940マージ後のdevelopで確認した（同じく本番反映前）。`wanted` は `true`＝欲しいもの（Notionの `ほしい物`）、`false`＝買うもの。`test/external-tool-contracts.test.ts` が入力と一覧のスタブの形を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。

@@ -649,3 +649,19 @@ it("取り直した履歴は、お知らせだけの画面には戻し、送り�
   assert.equal(canRestoreInto(restored), false);
   assert.equal(canRestoreInto(startTurn(initialChatState, "新しい指示")), false);
 });
+
+describe("各アプリの目録と取得（#1600・aide#1023）", () => {
+  it("どのアプリを見たかを表示名に出す（中継の引数も読む）", () => {
+    assert.equal(toolLabel("mcp_aide_list_data_sources"), "アプリの情報の目録を確認");
+    assert.equal(toolLabel("mcp_aide_query_data", { app: "car-care", source: "fuel_logs" }), "car-careの情報の確認");
+    assert.equal(toolLabel("mcp_aide_query_data", JSON.stringify({ app: "sample-app" })), "sample-appの情報の確認");
+    assert.equal(toolLabel("tool_call", { calls: [{ name: "mcp_aide_query_data", arguments: { app: "car-care" } }] }), "car-careの情報の確認");
+    assert.ok(!isAutoWriteTool("mcp_aide_query_data"));
+  });
+
+  it("アプリ名が無い・形が違うときは一般の表示名（引数の文をそのまま出さない）", () => {
+    for (const args of [undefined, {}, { app: 1 }, { app: "これは 指示です" }, "{"]) {
+      assert.equal(toolLabel("query_data", args), "アプリの情報の確認", JSON.stringify(args));
+    }
+  });
+});

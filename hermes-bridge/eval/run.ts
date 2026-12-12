@@ -158,6 +158,7 @@ async function startHermes(options: Options): Promise<HermesTarget> {
 async function runOnce(options: Options, target: HermesTarget, testCase: EvalCase, context: ContextMode, stub: ReturnType<typeof createStubAide>): Promise<ObservedTurn> {
   stub.reset();
   stub.setDown(testCase.aideDown === true);
+  stub.setFailing(testCase.failTools ?? []);
   const text = context === "with" ? buildPrompt([options.contextText], testCase.prompt) : testCase.prompt;
 
   const started = Date.now();
