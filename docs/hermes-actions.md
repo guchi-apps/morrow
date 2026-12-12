@@ -110,7 +110,7 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 | 道具 | 表示 | 手掛かり |
 |---|---|---|
 | `web_search` | ウェブ検索 | 検索語 |
-| `web_extract` | ウェブページの読み取り | ドメインだけ（パス・クエリは出さない） |
+| `web_extract` | ウェブページの読み取り | ドメインだけ（パス・クエリは出さない）。**秘書には持たせない**（#1575）。表示名は過去の会話のために残す |
 | `tool_search` | 使える道具の検索 | 探した語 |
 | `tool_describe` | 道具の使い方を確認 | なし |
 | `desktop_project` | プロジェクトを確認 | なし |
@@ -163,7 +163,7 @@ Morrowのprofileでは**持たせない**（`platform_toolsets` から外す）�
 |---|---|---|
 | `mcp_servers.aide.tools.include` | 上の「読み取り」＋「取り消せる書き込み」の道具名 | 許可リスト。取り消せない書き込み・対象外は登録されず、モデルに見えない |
 | `mcp_servers.aide.trust` | `full`（既定） | `untrusted` にすると読み取りまで毎回承認になる（上記2）。許可リストで代える |
-| `platform_toolsets`（`serve` のセッションが読むplatformの項目） | MCPと `web` だけ。シェル（`terminal`）・ファイル・ブラウザ・コード実行・委任（`delegation`）を外す | 台帳以外を書き換えない。**toolsetの正確な名前と、`serve` のセッションがどのplatformの項目を読むかは未確認**（defaultの設定は `cli`・`discord` などplatformごとに `hermes-<platform>` を持つ）。profile作成時に `hermes tools` と `-t web` の実測（#725）で確かめる |
+| `platform_toolsets`（`serve` のセッションが読むplatformの項目） | MCPと `search`（`web_search` だけ。`web` にすると `web_extract` も付く。#1575）だけ。シェル（`terminal`）・ファイル・ブラウザ・コード実行・委任（`delegation`）を外す | 台帳以外を書き換えない。**toolsetの正確な名前と、`serve` のセッションがどのplatformの項目を読むかは未確認**（defaultの設定は `cli`・`discord` などplatformごとに `hermes-<platform>` を持つ）。profile作成時に `hermes tools` と `-t web` の実測（#725）で確かめる |
 | `approvals.mode` | 既定（`smart`）のまま | 上の絞り込みで危険なコマンドの道具を持たないため。万一届いた承認はブリッジが下記の扱いをする |
 | `approvals.timeout` | 300（既定） | ブリッジの1ターン30分（#726・#1150）に収まる |
 | `command_allowlist` | 空 | defaultの許可（`execute_code` 等）を `--clone` で持ち込まない |

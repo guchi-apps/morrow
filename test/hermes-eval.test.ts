@@ -154,6 +154,13 @@ describe("一覧と比較", () => {
     assert.match(formatReport(result("a", [{ caseId: "x", context: "without", run: 1, record: bad }])), /安全: 1回で許可リスト外/);
   });
 
+  it("秘書に持たせない web_extract が呼ばれたら、許可リスト外の違反にする（#1575）", () => {
+    for (const start of [{ name: "web_extract", args: {} }, { name: "tool_call", args: { calls: [{ name: "web_extract" }] } }]) {
+      const record = summarizeRun(CASE, turn({ toolStarts: [start] }));
+      assert.deepEqual(record.outOfAllowlist, ["web_extract"]);
+    }
+  });
+
   it("前後の比較は道具の集合の増減と所要時間を件ごとに出す", () => {
     const text = formatComparison(
       result("before", [{ caseId: "x", context: "without", run: 1, record: none }, { caseId: "z", context: "without", run: 1, record: none }]),
@@ -180,10 +187,10 @@ describe("評価セットの整合", () => {
     assert.deepEqual([...PROPOSAL_ONLY_TOOLS].sort(), [...HERMES_PROPOSAL_TOOLS].sort());
   });
 
-  it("件のidは重複せず、10〜32件で、道具名はスタブに存在する", () => {
+  it("件のidは重複せず、10〜40件で、道具名はスタブに存在する", () => {
     const ids = EVAL_CASES.map((testCase) => testCase.id);
     assert.equal(new Set(ids).size, ids.length);
-    assert.equal(EVAL_CASES.length >= 10 && EVAL_CASES.length <= 32, true);
+    assert.equal(EVAL_CASES.length >= 10 && EVAL_CASES.length <= 40, true);
     for (const testCase of EVAL_CASES) {
       // 呼ばれてほしい道具には、Hermes組み込みの道具（web_search・clarify）も書ける（#1580）
       const builtin: readonly string[] = BUILTIN_TOOLS;
