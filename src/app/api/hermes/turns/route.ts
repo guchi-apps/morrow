@@ -25,6 +25,7 @@ import { markTodayInjected, todayContextFor } from "@/lib/hermes/today-context";
 import { weatherContextFor } from "@/lib/weather/chat-context";
 import { linkSessionToMail, mailContextFor, mailOfSession } from "@/lib/hermes/mail-context";
 import { isMailMessageId } from "@/lib/mail/contract";
+import { promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
 
 /**
  * チャットの1ターン（#794）。ブラウザ → ここ → ブリッジ（`hermesClient().startTurn()`）のSSE中継。設計は `docs/hermes-route.md`・`docs/hermes-actions.md`。
@@ -40,6 +41,8 @@ import { isMailMessageId } from "@/lib/mail/contract";
  * - 使用量はターンの終わりに1行（`recordHermesTurnUsage()`。#737）
  * - 同じ会話でターンが実行中なら409（`session_busy`）に `activeTurn` を添える。画面はそのターンへつなぎ直して進み具合を出す（#1358）。
  *   Morrowが把握している回は、画像の保存（#1282）やブリッジへの問い合わせより前に断る
+ * - `main: true` は会話1本の本流（#1564）。続けるセッションはサーバーが利用者ごとに決め（`sessionId` は見ない）、日付・間・入力量で
+ *   区切るときは作業メモを更新して新しいセッションへ引き継ぐ（`main-session.ts`）。作業メモは毎回発言の先頭へ添える
  * - `mailId` 付きで始めた新しい会話は、そのメールの件名・本文・紐づけ済みの予定・タスクを添えてメールへ結ぶ（#1284）。
  *   メールに結ばれた会話で予定・タスクが作られたら、メールの「紐づけた予定・タスク」へ載せる（由来 `chat`）
  */
@@ -87,8 +90,19 @@ export async function POST(request: Request) {
     );
   }
   // 継続は、その利用者のセッションだけ（#937）。他人のもの・持ち主不明のidは新規会話として始める
+  const useMain = body?.main === true;
   const requested = typeof sessionId === "string" ? sessionId : undefined;
-  const continuing = requested && (await ownsHermesSession(user.id, requested).catch(() => false)) ? requested : undefined;
+  // 本流（#1564）は、続けるセッション・区切り・作業メモをサーバーが決める。端末の記憶は使わない
+  const main = useMain ? await resolveMainSession(user.id).catch((error) => {
+    console.error("[aide-bot] 本流のセッションを決められなかった", error instanceof Error ? error.message : error);
+    return null;
+  }) : null;
+  if (useMain && !main) return NextResponse.json({ error: "会話を始められませんでした。もう一度お試しください。", kind: "hermes_down" }, { status: 502 });
+  const continuing = useMain
+    ? main?.sessionId
+    : requested && (await ownsHermesSession(user.id, requested).catch(() => false))
+      ? requested
+      : undefined;
 
   // 同じ会話で実行中のターンがある（#1358）。消せない画像の保存（#1282）より前に断り、つなぎ直す先を渡す
   const running = continuing ? activeTurnOfSession(user.id, continuing) : null;
@@ -114,7 +128,8 @@ export async function POST(request: Request) {
   }
 
   // メール本文の画面から始めた会話（#1284）。新しい会話の最初の発言だけに添える
-  const startMail = !continuing && typeof mailId === "string" ? mailId : null;
+  // 本流（#1564）は会話が続くので、メールから頼むたびに文脈を添える（会話をメールへは結ばない）
+  const startMail = (useMain || !continuing) && typeof mailId === "string" ? mailId : null;
   // 前準備は互いに依存しないので並行して進める（#1356）。
   // - 前の発言以降に実行・取り下げされた提案は、先頭に付けてHermesへ伝える（送れたら伝達済みにする）
   // - 天気について聞く指示なら、現在地（無ければ自宅）の予報を添える（#930。失敗してもターンは止めない）
@@ -136,7 +151,7 @@ export async function POST(request: Request) {
   const linkedMail = startMail ?? continuingMail;
 
   const prompt = buildPrompt(
-    [mailContext?.prompt, notes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
+    [main?.context, mailContext?.prompt, notes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
     text,
   );
 
@@ -202,7 +217,12 @@ export async function POST(request: Request) {
         lastStarts.delete(user.id);
         return NextResponse.json({ error: "会話を始められませんでした。もう一度お試しください。", kind: "hermes_down" }, { status: 502 });
       }
-      if (startMail) await linkSessionToMail(user.id, sessionIdOfTurn, startMail);
+      if (useMain) {
+        // 新しく作った回は本流の現行にし、送った入力量を数える。失敗しても次の送信で本流が決まり直るだけで、ターンは止めない
+        await (continuing ? Promise.resolve() : promoteMainSession(user.id, sessionIdOfTurn))
+          .then(() => recordMainTurn(user.id, sessionIdOfTurn, prompt.length))
+          .catch((error) => console.error("[aide-bot] 本流のセッションの記録に失敗した", error instanceof Error ? error.message : error));
+      } else if (startMail) await linkSessionToMail(user.id, sessionIdOfTurn, startMail);
       if (todayContext) markTodayInjected(user.id, sessionIdOfTurn, todayContext.day);
       registerTurn(turnId, user.id);
       registerTurnLog(turnId, user.id, log as TurnLog<unknown>, { sessionId: sessionIdOfTurn, activity, userText: text });

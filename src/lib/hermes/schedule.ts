@@ -84,7 +84,7 @@ async function runSchedule(row: HermesSchedule, options: { now: Date; key: strin
     if (first.done || first.value.type !== "turn") throw new HermesError("bad_response", "ターンの開始が届かなかった");
     ({ turnId, sessionId } = first.value.data);
     if (!(await claimHermesSession(user.id, sessionId))) throw new HermesError("bad_response", "別の利用者のセッションが返った");
-    await db.hermesSession.update({ where: { sessionId: sessionId.slice(0, 128) }, data: { scheduleId: row.id } });
+    await db.hermesSession.update({ where: { sessionId: sessionId.slice(0, 128) }, data: { scheduleId: row.id, kind: "schedule" } });
     registerTurn(turnId, user.id);
     registerTurnLog(turnId, user.id, log as TurnLog<unknown>, { sessionId, activity, userText: row.prompt });
     log.push(first.value);

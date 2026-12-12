@@ -80,6 +80,7 @@ model User {
   mailAnalyses          MailAnalysisResult[]
   hermesProposals       HermesProposal[]
   hermesSessions        HermesSession[]
+  chatWorkNote          ChatWorkNote?
   hermesActionLogs      HermesActionLog[]
 }
 
@@ -602,9 +603,26 @@ model HermesSession {
   mailMessageId String? @db.VarChar(320)
   /// 定期実行（#1363）が始めた会話の定期実行id。設定を消しても会話は残るので外部キーにしない。
   scheduleId    String? @db.VarChar(40)
+  /// 会話の種類（#1564）。`main`＝利用者が話す本流の裏のセッション（利用者ごとに1本だけ現行）、`schedule`＝定期実行、
+  /// `archive`＝区切り済み・従来の会話。既存の行は移行時に `archive`。
+  kind          String   @default("archive") @db.VarChar(16)
+  /// 最後にターンを始めた時刻（区切りの「間が空いた」判定）。
+  lastTurnAt    DateTime?
+  /// このセッションへ送った入力の文字数の累計（区切りの「入力量」判定。本文は持たない）。
+  inputChars    Int      @default(0)
 
   @@index([userId])
   @@index([userId, mailMessageId])
+  @@index([userId, kind, createdAt])
+}
+
+/// 作業メモ（#1564。#732の例外）。直前までの会話・作業を要約した短い文で、区切った裏のセッションへ毎回引き継ぐ。
+/// 利用者ごとに1行・区切りのたびに上書き・30日更新が無ければ `/api/mail/cron` が削除する。件名・金額・ID類は要約に書かせない。
+model ChatWorkNote {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body      String   @db.Text
+  updatedAt DateTime @updatedAt
 }
 
 model HermesProposal {
