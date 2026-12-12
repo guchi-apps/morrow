@@ -423,9 +423,9 @@ export async function sweepProposals(now = new Date()): Promise<{ expired: numbe
 // ---- Hermesへの伝言 ----
 
 /** 次の発言の先頭に付ける、実行・取り下げの結果。送れたら `markNotesReported()` で伝達済みにする。 */
-export async function pendingHermesNotes(userId: string, sessionId: string): Promise<{ text: string; ids: string[] }> {
+export async function pendingHermesNotes(userId: string, sessionIds: string[]): Promise<{ text: string; ids: string[] }> {
   const rows = await db.hermesProposal.findMany({
-    where: { userId, sessionId: sessionId.slice(0, 128), reportedAt: null, status: { in: ["done", "cancelled", "failed", "expired"] } },
+    where: { userId, sessionId: { in: sessionIds.map((id) => id.slice(0, 128)) }, reportedAt: null, status: { in: ["done", "cancelled", "failed", "expired"] } },
     orderBy: { createdAt: "asc" },
     take: 20,
   });

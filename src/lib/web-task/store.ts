@@ -288,10 +288,10 @@ export async function listWebTaskIds(userId: string, sessionId: string): Promise
  * 次の発言の先頭で秘書へ伝える結果。答えを読み直せなかった回は伝達済みにせず、次の回でもう一度試す。
  * 失敗しても発言は止めない。
  */
-export async function pendingWebNotes(userId: string, sessionId: string): Promise<{ text: string; ids: string[] }> {
+export async function pendingWebNotes(userId: string, sessionIds: string | string[]): Promise<{ text: string; ids: string[] }> {
   try {
     const rows = await db.webTask.findMany({
-      where: { userId, sessionId: sessionId.slice(0, 128), reportedAt: null, status: { in: ["done", "unconfirmed", "failed", "cancelled"] } },
+      where: { userId, sessionId: { in: (Array.isArray(sessionIds) ? sessionIds : [sessionIds]).map((id) => id.slice(0, 128)) }, reportedAt: null, status: { in: ["done", "unconfirmed", "failed", "cancelled"] } },
       orderBy: { createdAt: "asc" },
       take: 5,
     });

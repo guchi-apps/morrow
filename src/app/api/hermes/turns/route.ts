@@ -26,7 +26,7 @@ import { weatherContextFor } from "@/lib/weather/chat-context";
 import { linkSessionToMail, mailContextFor, mailOfSession } from "@/lib/hermes/mail-context";
 import { isMailMessageId } from "@/lib/mail/contract";
 import { markWebNotesReported, pendingWebNotes } from "@/lib/web-task/store";
-import { currentMainSession, lockMainSession, promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
+import { currentMainSession, lockMainSession, mainSessionIds, promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
 
 /**
  * チャットの1ターン（#794）。ブラウザ → ここ → ブリッジ（`hermesClient().startTurn()`）のSSE中継。設計は `docs/hermes-route.md`・`docs/hermes-actions.md`。
@@ -142,8 +142,9 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   // 待つ間に先の送信がターンを始めていた
   const startedMeanwhile = main?.sessionId ? activeTurnOfSession(user.id, main.sessionId) : null;
   if (startedMeanwhile) return sessionBusy(startedMeanwhile);
-  // 区切った回は、前のセッション宛ての伝言も新しいセッションへ渡す
-  const notesSession = continuing ?? main?.previousSessionId;
+  // 本流は、区切り前のセッション宛ての伝言も渡す。区切った後に承認・取り下げた分が残らないようにする（#1586）
+  const notesSessions = main ? await mainSessionIds(user.id).catch(() => []) : [];
+  if (continuing) notesSessions.push(continuing);
 
   // 利用者が「Issueに貼る」をオンにした回だけ、画像をIssueDeckへ保存する（#1282）。失敗したら送らない（画像の欠けたIssueを作らせない）
   let issueUrls: string[] = [];
@@ -166,9 +167,9 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   const [mail, continuingMail, notes, webNotes, weatherContext, todayContext] = await Promise.all([
     startMail ? mailContextFor(user, startMail) : null,
     continuing ? mailOfSession(user.id, continuing) : null,
-    notesSession ? pendingHermesNotes(user.id, notesSession) : { text: "", ids: [] as string[] },
+    notesSessions.length > 0 ? pendingHermesNotes(user.id, notesSessions) : { text: "", ids: [] as string[] },
     // ウェブを読む作業役の結果（#1574）は、次の発言で1回だけ秘書へ伝える
-    notesSession ? pendingWebNotes(user.id, notesSession) : { text: "", ids: [] as string[] },
+    notesSessions.length > 0 ? pendingWebNotes(user.id, notesSessions) : { text: "", ids: [] as string[] },
     weatherContextFor(user.id, text, parseChatLocation(body?.location)),
     todayContextFor(user.id, continuing, text),
   ]);
