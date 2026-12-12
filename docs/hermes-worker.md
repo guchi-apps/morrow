@@ -179,7 +179,7 @@ Hermes v0.22.5、モデル `gpt-6-luna`、`hermes chat --oneshot`。
 
 秘書の依頼は `morrow_propose_action` の `tool: "read_web_page"`（`args` は `{page}`（`"list"` は一覧を聞くだけで依頼に数えない）・`{from:"message"}`・`{messageId}`）。
 提案（`HermesProposal`）には入れず、確認待ちの件数にも数えない。
-Morrowが依頼を受けるのは道具の結果（`tool.complete`）が届いてからで、道具が断った呼び出し（一覧に無いidなど）は「1回の返答につき1件」に数えない（#1605。秘書の呼び直しを受けるため）。
+Morrowが依頼を受けるのは道具の結果（`tool.complete`）が届いてからで、道具が断った呼び出し（一覧に無いidなど）は「1回の返答につき1件」に数えない（#1605。秘書の呼び直しを受けるため）。呼び出しと結果はHermesの `tool_id`（ブリッジが `toolId` として渡す）で対応させる（#1618。**ブリッジの更新が要る**。古いブリッジでは呼んだ順）。
 
 ### subpcでの反映（人の作業。main反映後）
 
