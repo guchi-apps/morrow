@@ -5,8 +5,9 @@ import { jstDayKey } from "@/lib/day-key";
 import { getMail, type MailUser } from "@/lib/mail/aide-client";
 import { getStoredAnalysis, saveAnalysis, storedAnalysisIds } from "@/lib/mail/analysis-store";
 import { acquireMailCodex, currentMailCodex, someoneWaitsForMailCodex } from "@/lib/mail/codex-lock";
-import { analysisCacheKey, buildAnalyzePrompt, freshValue, parseAnalyzeReply, putCache, sanitizeImportantLinks, sanitizeLinkSuggestions, type AnalyzedMail, type CacheEntry, type MailAnalysis } from "@/lib/mail/analyze-core";
+import { analysisCacheKey, buildAnalyzePrompt, freshValue, parseAnalyzeReply, putCache, sanitizeEventCalendars, sanitizeImportantLinks, sanitizeLinkSuggestions, type AnalyzedMail, type CacheEntry, type MailAnalysis } from "@/lib/mail/analyze-core";
 import { mailLinkCandidates, resolveLinkPicks } from "@/lib/mail/body-links";
+import { eventCalendarChoices } from "@/lib/mail/calendars";
 import type { MailDetail, MailFailureKind } from "@/lib/mail/contract";
 import { linksForMessage, scheduleCandidates, taskCandidates } from "@/lib/mail/link";
 import { linkKey, mailDatesOf, orderCandidatesForPrompt, type LinkCandidate } from "@/lib/mail/link-core";
@@ -145,7 +146,9 @@ async function run(user: MailUser, messageId: string, key: string, refresh: bool
     const startedAt = now.getTime();
     const body = plainBody(message.text, message.html);
     const dates = mailDatesOf(`${message.subject}\n${body.slice(0, BODY_LIMIT)}`, jstDayKey(now));
-    const candidates = await linkCandidatesFor(user.id, messageId, dates, refresh);
+    // 予定の保存先の候補（#1632）。取れなかった回は候補なしで分析し、予定の保存先は画面で選ぶ
+    const [candidates, calendarResult] = await Promise.all([linkCandidatesFor(user.id, messageId, dates, refresh), eventCalendarChoices(user.id, refresh)]);
+    const calendars = calendarResult.ok ? calendarResult.calendars : [];
     const links = mailLinkCandidates(message.html, message.text);
     const result = await runLlmRecorded({
       userId: user.id,
@@ -160,11 +163,12 @@ async function run(user: MailUser, messageId: string, key: string, refresh: bool
         today: jstDayKey(now),
         candidates,
         links,
+        calendars,
       }),
       timeoutMs: ANALYZE_TIMEOUT_MS,
     });
     // 紐づけの提案は渡した候補で検証し、題名などを候補の値へ置き換えたものを保存する（読み直すときは候補が無い。#1029）
-    const reply = sanitizeImportantLinks(sanitizeLinkSuggestions(result.messages.at(-1) ?? result.text, candidates), links);
+    const reply = sanitizeEventCalendars(sanitizeImportantLinks(sanitizeLinkSuggestions(result.messages.at(-1) ?? result.text, candidates), links), calendars);
     const parsed = parseAnalyzeReply(reply);
     if (!parsed) {
       console.error("[aide-bot] メールの分析の返答を読めなかった");

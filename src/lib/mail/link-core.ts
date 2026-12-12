@@ -263,6 +263,27 @@ export function parseCalendarChoices(json: unknown): CalendarChoice[] {
   return [...seen].map(([id, name]) => ({ id, name })).slice(0, CALENDAR_CHOICE_MAX);
 }
 
+/**
+ * 保存先の候補を探す期間（#1632）。`list_events` は1回14日まで（`days` 1〜14）なので、過去2週間と今日からの2週間を
+ * 別々に引いて合わせる。予定のあるカレンダーしか見えないため、期間を広げて取りこぼしを減らす。
+ */
+export const CALENDAR_CHOICE_WINDOWS = [
+  { offsetDays: -14, days: 14 },
+  { offsetDays: 0, days: 14 },
+] as const;
+
+/** 2回ぶんの候補を、先に見つかった順でidの重複を除いてまとめる。 */
+export function mergeCalendarChoices(lists: CalendarChoice[][]): CalendarChoice[] {
+  const seen = new Set<string>();
+  const out: CalendarChoice[] = [];
+  for (const choice of lists.flat()) {
+    if (seen.has(choice.id)) continue;
+    seen.add(choice.id);
+    out.push(choice);
+  }
+  return out;
+}
+
 /** タスクの一覧（`list_tasks`）の配列を探す。形が少し違っても読めるよう、よくある置き場所を順に見る。 */
 function taskRows(json: unknown): Record<string, unknown>[] {
   const root = record(json);

@@ -180,6 +180,9 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
   const alreadyLinked = card?.kind === "event" && !createAnyway ? linked : null;
 
   const f = (card?.fields ?? {}) as Record<string, string | number | null>;
+  // 保存先の候補があるときは選ぶまで登録しない。省くとDaySpanの既定の保存先（使っていないカレンダー）に入る（#1632）
+  const calendarChoices = calendars ?? [];
+  const needsCalendar = card?.kind === "event" && calendarChoices.length > 0 && !f.calendarId;
   const meta = card ? KIND_META[card.kind] : null;
   const title =
     card?.kind === "link"
@@ -364,13 +367,18 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
                 </Field>
                 <Field label="保存先カレンダー" className="col-span-2">
                   <select className={input} value={String(f.calendarId ?? "")} onChange={(e) => onEdit("event", "calendarId", e.target.value)}>
-                    <option value="">既定の保存先（DaySpan）</option>
-                    {(calendars ?? []).map((c) => (
+                    {/* 候補が取れたときは既定の保存先を選ばせない（#1632）。取れなかった・取得中だけ既定で登録できる */}
+                    <option value="" disabled={calendarChoices.length > 0}>
+                      {calendarChoices.length > 0 ? "選んでください" : calendars === null ? "既定の保存先（DaySpan。候補を読み込み中）" : "既定の保存先（DaySpan）"}
+                    </option>
+                    {f.calendarId && !calendarChoices.some((c) => c.id === f.calendarId) && <option value={String(f.calendarId)}>{calendars === null ? "読み込み中…" : "（候補に無いカレンダー）"}</option>}
+                    {calendarChoices.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
                     ))}
                   </select>
+                  {needsCalendar && <p className="mt-1 text-[0.6875rem] text-danger">保存先のカレンダーを選んでください。</p>}
                 </Field>
                 <Field label="メモ" className="col-span-2">
                   <textarea rows={2} className={textarea} value={String(f.memo ?? "")} onChange={(e) => onEdit("event", "memo", e.target.value)} />
@@ -472,7 +480,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
             <>
               <button
                 type="button"
-                disabled={running || outcome?.done === true}
+                disabled={running || outcome?.done === true || needsCalendar}
                 onClick={() => onRun(card)}
                 className="rounded-[10px] bg-accent px-3 py-2.5 text-sm font-bold text-accent-foreground transition-opacity disabled:opacity-50"
               >

@@ -6,6 +6,7 @@ import { issueImageArgs } from "@/lib/hermes/issue-image-core";
 import { nextTaskDateValue } from "@/lib/mail/task-date";
 import { buildToolArgs, normalizeProposal, parseShoppingDeletePreview, readHermesOutcome } from "@/lib/hermes/proposal-core";
 import { MAIL_VIEWS } from "@/lib/mail/contract";
+import { CALENDAR_CHOICE_WINDOWS } from "@/lib/mail/link-core";
 import { applyMailListOp, type MailListOp } from "@/lib/mail/list-ops";
 import { normalizeSuggestion, toolCallFor } from "@/lib/mail/suggest-core";
 import { importArgs, normalizeUtilityBill } from "@/lib/mail/utility-bill-core";
@@ -449,6 +450,9 @@ describe("読み取りの呼び出し（引数は入力の範囲内）", () => {
   });
   it("メールのサブスク提案の照合（#884。引数なし＝解約済みを除く全件）", () => {
     assertValid("list_subscriptions", {});
+  });
+  it("予定の保存先の候補（過去2週間と今日からの2週間を2回に分けて引く。#1632）", () => {
+    for (const range of CALENDAR_CHOICE_WINDOWS) assertValid("list_events", { ...range });
   });
   it("メールの紐づけ候補（予定は前後2週間・タスクは期限・予定日・日付なしの未完了。#1211）", () => {
     assertValid("list_events", { offsetDays: -7, days: 14 });

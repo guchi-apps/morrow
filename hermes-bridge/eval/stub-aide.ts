@@ -134,9 +134,9 @@ export const READ_RESPONSES: Record<string, unknown> = {
     configured: true,
     complete: true,
     events: [
-      { id: "ev-1", title: "歯医者", date: STUB_TODAY, start: "10:00", end: "11:00", location: "駅前クリニック", calendarName: "予定" },
-      { id: "ev-2", title: "チーム定例", date: STUB_TODAY, start: "15:00", end: "16:00", location: "", calendarName: "予定" },
-      { id: "ev-3", title: "美容院", date: STUB_TOMORROW, start: "18:00", end: "19:30", location: "駅南サロン", calendarName: "予定" },
+      { id: "ev-1", title: "歯医者", date: STUB_TODAY, start: "10:00", end: "11:00", location: "駅前クリニック", calendarId: "cal-private", calendarName: "プライベート" },
+      { id: "ev-2", title: "チーム定例", date: STUB_TODAY, start: "15:00", end: "16:00", location: "", calendarId: "cal-work", calendarName: "仕事" },
+      { id: "ev-3", title: "美容院", date: STUB_TOMORROW, start: "18:00", end: "19:30", location: "駅南サロン", calendarId: "cal-private", calendarName: "プライベート" },
     ],
   },
   list_tasks: {
