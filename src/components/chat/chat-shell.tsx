@@ -83,7 +83,9 @@ export function ChatShell({
   const isTopics = pathname === "/topics";
   const isMail = pathname === "/mail" || pathname.startsWith("/mail/");
   const isWeather = pathname === "/weather";
-  const isChat = pathname === "/chat";
+  const isThreads = pathname === "/threads" || pathname.startsWith("/threads/");
+  // テーマ（#1626）はチャットの中の画面として、チャットを選択状態にする
+  const isChat = pathname === "/chat" || isThreads;
   const heading = isDashboard
     ? "確認待ち"
     : isSettings
@@ -94,7 +96,9 @@ export function ChatShell({
           ? "メール"
           : isWeather
             ? "天気"
-            : isChat
+            : isThreads
+              ? "テーマ"
+              : isChat
               ? "チャット"
               : "Morrow";
 

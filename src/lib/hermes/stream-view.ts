@@ -366,8 +366,12 @@ export function dayBreaks(items: readonly ChatItem[]): Map<number, string> {
   return breaks;
 }
 
-/** 通知などで指定されたセッション（#1614）の、移動先の項目。定期実行はカード、会話はその最後の項目。 */
-export function focusItemId(items: readonly ChatItem[], sessionId: string): number | null {
+/**
+ * 通知などで指定されたセッション（#1614）の、移動先の項目。定期実行はカード、会話はその最後の項目。
+ * `at`（テーマの「会話の中で見る」。#1626）があれば、その時刻の発言だけ。
+ */
+export function focusItemId(items: readonly ChatItem[], sessionId: string, at: number | null = null): number | null {
+  if (at !== null) return items.find((item) => item.kind === "user" && item.sessionId === sessionId && item.at === at)?.id ?? null;
   return items.findLast((item) => "sessionId" in item && item.sessionId === sessionId)?.id ?? null;
 }
 

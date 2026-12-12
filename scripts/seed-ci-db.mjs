@@ -496,6 +496,19 @@ async function main() {
       { userId: user.id, title: "引き落とし前の確認", prompt: "今週の引き落としと残高を確認してください。", daysMask: 0b0000010, hour: 8, minute: 30, lastRunAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000), lastStatus: "failed", lastError: "Hermesに届きません（DeskMiniが止まっている可能性があります）。" },
     ],
   });
+
+  // 会話のテーマ（#1626）のダミー。発言の本文はHermesの履歴にあるので、画面の中身は同じidと時刻を返すブリッジのスタブが要る。
+  // 一覧の画面はこれだけで確かめられる。チャットの入口は TYPESAFE_API_KEY があるときだけ出る
+  await db.chatThread.deleteMany({ where: { userId: user.id } });
+  await db.chatTurnMark.deleteMany({ where: { userId: user.id } });
+  const threadBase = Date.now() - 3 * 24 * 60 * 60 * 1000;
+  for (const [index, title] of ["旅行の持ち物", "部屋の掃除の段取り"].entries()) {
+    const at = [0, 1].map((n) => new Date(threadBase + index * 24 * 60 * 60 * 1000 + n * 60 * 1000));
+    await db.chatThread.create({
+      data: { userId: user.id, title, lastAt: at[1], marks: { create: at.map((time) => ({ userId: user.id, sessionId: "seed-thread-session", at: time })) } },
+    });
+  }
+  console.log("[aide-bot] 会話のテーマのダミーを2件投入しました");
 }
 
 main()

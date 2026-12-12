@@ -306,6 +306,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
     // 提案（家計簿の元メールidの補完など）には、この発言に添えたメールだけを使う。続きの発言へは広げない
     mailId: linkedMail,
     proposalMailId: useMain ? startMail : linkedMail,
+    markMain: useMain,
     markMailId: useMain ? startMail : null,
     activity,
     userText: text,

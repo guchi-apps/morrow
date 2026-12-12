@@ -82,6 +82,7 @@ model User {
   hermesSessions        HermesSession[]
   chatTurnMarks         ChatTurnMark[]
   chatWorkNote          ChatWorkNote?
+  chatThreads           ChatThread[]
   webTasks              WebTask[]
   hermesActionLogs      HermesActionLog[]
 }
@@ -633,10 +634,29 @@ model ChatTurnMark {
   at            DateTime
   /// その発言に添えたメール（`/mail/<id>`）。件名・本文は持たない。
   mailMessageId String?  @db.VarChar(320)
+  /// その発言のテーマ（#1626）。テーマを消すと外れる。
+  threadId      String?
+  thread        ChatThread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
   createdAt     DateTime @default(now())
 
   @@unique([userId, sessionId, at])
   @@index([userId, mailMessageId])
+  @@index([threadId, at])
+}
+
+/// 会話の発言をまとめる「テーマ」（#1626）。持つのは名前だけで、発言の本文は持たない。名前は会話由来の文面をDBに持つ例外（#732）で、
+/// 利用者の削除・テーマの削除・365日動きが無い、で消える。
+model ChatThread {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String   @db.VarChar(64)
+  createdAt DateTime @default(now())
+  /// そのテーマの最後の発言の時刻（Hermesの時刻）。
+  lastAt    DateTime
+  marks     ChatTurnMark[]
+
+  @@index([userId, lastAt])
 }
 
 model ChatWorkNote {
