@@ -24,6 +24,7 @@ import {
   nextMailCursor,
   parseTriageReply,
   selectCandidates,
+  splitImportantMails,
   toTriageItems,
   type NeededMail,
 } from "@/lib/mail/triage-core";
@@ -211,7 +212,7 @@ async function check(user: CheckUser, now: Date): Promise<MailCheckResult> {
     if (decision.needed) {
       // 認証コードは件名・冒頭から取り出して通知にだけ載せる（#1135。保存しない）
       const code = extractSecurityCode(message.subject, message.snippet);
-      needed.push({ id: message.id, from: message.from, subject: message.subject, reason: decision.reason, code });
+      needed.push({ id: message.id, from: message.from, subject: message.subject, reason: decision.reason, code, cardAlert: raw.cardUsage === true });
     }
   }
   // 1回に載せきれなかった分は、判定を省いたものとして記録する（溜まった分で通知が溢れないように）
@@ -231,13 +232,20 @@ async function check(user: CheckUser, now: Date): Promise<MailCheckResult> {
 
   let delivered = 0;
   if (needed.length > 0) {
-    const pushes = composeMailPushes(needed, MAIL_NOTICE_KIND);
-    // 1通ずつ送る（#1134）。届いた件数は端末×通知の合算ではなく、1通でも届いたかで見る
-    const results = await Promise.all(pushes.map((push) => sendPushToUser(user.id, push, { kind: "mail-notice" })));
-    delivered = Math.max(...results);
-    // メール単位の「知らせた印」。個別通知の分はその通知の結果、「ほか◯通」に回った分は最後の1本の結果（レビュー指摘）
+    // 重要なメール（カードの高額利用・認証コード付き。#1563）は睡眠中でも保留せず送る。混ざる回は分けて送る
+    const { important, normal } = splitImportantMails(needed);
+    const results: number[] = [];
     const deliveredById = new Map<string, number>();
-    needed.forEach((mail, index) => deliveredById.set(mail.id, results[Math.min(index, results.length - 1)] ?? 0));
+    for (const [group, urgent] of [[important, true], [normal, false]] as const) {
+      if (group.length === 0) continue;
+      const pushes = composeMailPushes([...group], MAIL_NOTICE_KIND);
+      // 1通ずつ送る（#1134）。届いた件数は端末×通知の合算ではなく、1通でも届いたかで見る
+      const groupResults = await Promise.all(pushes.map((push) => sendPushToUser(user.id, push, { kind: "mail-notice", urgent })));
+      results.push(...groupResults);
+      // メール単位の「知らせた印」。個別通知の分はその通知の結果、「ほか◯通」に回った分は最後の1本の結果（レビュー指摘）
+      group.forEach((mail, index) => deliveredById.set(mail.id, groupResults[Math.min(index, groupResults.length - 1)] ?? 0));
+    }
+    delivered = Math.max(...results);
     // 記録にはコードを含めない（#1135）。コードを外した通知の見出しを使う
     const recordPushes = composeMailPushes(needed.map((mail) => ({ ...mail, code: null })), MAIL_NOTICE_KIND);
     // 送信の試行が終わったので確定する。端末が無い・オフで届かなかった回は notifiedAt=null のまま判定済みにする
