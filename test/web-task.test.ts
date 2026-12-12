@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { BlockList } from "node:net";
+import { describe, it } from "node:test";
+
+import type { HermesEvent, HermesLink } from "../hermes-bridge/hermes-link.ts";
+import { connectTarget, createGuardProxy, isAllowedAddress, isAllowedNavigation, ownNetworks, chromeArgs } from "../hermes-bridge/web-fetch.ts";
+import { createWebTaskRunner, parseWebTaskBody } from "../hermes-bridge/web-task.ts";
+import {
+  confirmedBody,
+  messageLinks,
+  parseBridgeWebTaskResult,
+  parseWebTaskCall,
+  parseWorkerReply,
+  planWebTask,
+  webNote,
+  workerPrompt,
+  WEB_SOURCES,
+} from "../src/lib/web-task/core.ts";
+
+describe("秘書の依頼", () => {
+  it("一覧のidと、発言・メールの指定だけを読む。URLは受け付けない", () => {
+    const call = (args: unknown) => parseWebTaskCall({ tool: "read_web_page", args })?.request;
+    assert.deepEqual(call({ page: "hirakata-park-hours" }), { kind: "source", sourceId: "hirakata-park-hours" });
+    assert.deepEqual(call({ from: "message" }), { kind: "message" });
+    assert.deepEqual(call({ messageId: "abc" }), { kind: "mail", messageId: "abc" });
+    assert.equal(call({ url: "https://evil.example.com/" }), null);
+    assert.equal(call({ page: "https://evil.example.com/" }), null);
+    assert.equal(parseWebTaskCall({ tool: "create_event", args: {} }), null);
+  });
+
+  it("利用者が指示したリンクは、確認カードを押すまで開かない", () => {
+    const userText = "このページを読んで https://example.com/a?token=1 http://plain.example.com/ https://127.0.0.1/";
+    const links = messageLinks(userText);
+    assert.deepEqual(links.map((link) => link.url), ["https://example.com/a?token=1"]);
+    for (const request of [{ kind: "message" }, { kind: "mail", messageId: "m" }] as const) {
+      const plan = planWebTask(request, { links, busy: false, userText });
+      assert.equal(plan?.status, "pending");
+      assert.equal(plan?.start, null);
+    }
+    const args = { choices: links, instruction: "読んで" };
+    assert.deepEqual(confirmedBody(args, "https://example.com/a?token=1"), { url: "https://example.com/a?token=1", instruction: "読んで" });
+    assert.equal(confirmedBody(args, "https://example.com/b"), null);
+  });
+
+  it("一覧のページはすぐ読む。実行中・リンク無しは失敗にする", () => {
+    const source = { kind: "source", sourceId: WEB_SOURCES[0].id } as const;
+    assert.deepEqual(planWebTask(source, { links: [], busy: false, userText: "" })?.start, { sourceId: WEB_SOURCES[0].id });
+    assert.equal(planWebTask(source, { links: [], busy: true, userText: "" })?.errorCode, "busy");
+    assert.equal(planWebTask({ kind: "message" }, { links: [], busy: false, userText: "" })?.errorCode, "no_link");
+    assert.equal(planWebTask({ kind: "mail", messageId: "m" }, { links: null, busy: false, userText: "" })?.errorCode, "mail_unreadable");
+  });
+});
+
+describe("通信先の制限", () => {
+  const own = ownNetworks({
+    lo: [{ address: "::1", netmask: "", family: "IPv6", mac: "", internal: true, cidr: "::1/128", scopeid: 0 }],
+    eth0: [
+      { address: "2001:4860:1:2::10", netmask: "", family: "IPv6", mac: "", internal: false, cidr: "2001:4860:1:2::10/128", scopeid: 0 },
+      { address: "203.0.114.7", netmask: "", family: "IPv4", mac: "", internal: false, cidr: "203.0.114.7/24" },
+    ],
+  });
+
+  it("公開アドレスだけを通し、ループバック・LAN・tailnet・自分と同じネットワークは断る", () => {
+    for (const address of ["162.159.135.42", "2606:4700::1"]) assert.equal(isAllowedAddress(address, own), true, address);
+    const refused = ["127.0.0.1", "::1", "10.0.0.5", "192.168.1.1", "100.101.102.103", "169.254.169.254", "fd7a:115c:a1e0::1", "::ffff:127.0.0.1", "203.0.114.99", "2001:4860:1:2::99"];
+    for (const address of refused) assert.equal(isAllowedAddress(address, own), false, address);
+  });
+
+  it("中継はhttpsの443番のDNS名だけを受ける", () => {
+    assert.equal(connectTarget("example.com:443"), "example.com");
+    for (const value of ["example.com:80", "example.com:22", "127.0.0.1:443", "localhost:443", "host.local:443", "[::1]:443", ""]) {
+      assert.equal(connectTarget(value), null, value);
+    }
+  });
+
+  it("最上位の移動は許可したホストだけ", () => {
+    assert.equal(isAllowedNavigation("https://www.example.com/x", ["www.example.com"]), true);
+    for (const url of ["https://example.com/", "http://www.example.com/", "https://www.example.com:8443/", "file:///etc/passwd", "data:text/html,x"]) {
+      assert.equal(isAllowedNavigation(url, ["www.example.com"]), false, url);
+    }
+  });
+
+  it("中継は、内部へ解決される名前を繋がずに断る", async () => {
+    for (const address of ["127.0.0.1", "100.64.0.1"]) {
+      const proxy = createGuardProxy({ resolve: async () => [{ address: "8.8.8.8", family: 4 }, { address, family: 4 }], own: new BlockList() });
+      await new Promise<void>((resolve) => proxy.server.listen(0, "127.0.0.1", resolve));
+      const port = (proxy.server.address() as { port: number }).port;
+      const status = await new Promise<number>((resolve, reject) => {
+        const req = request({ host: "127.0.0.1", port, method: "CONNECT", path: "rebind.example.com:443" });
+        req.on("connect", (res, socket) => {
+          socket.destroy();
+          resolve(res.statusCode ?? 0);
+        });
+        req.on("error", reject);
+        req.end();
+      });
+      proxy.close();
+      assert.equal(status, 403);
+    }
+  });
+
+  it("Chromeはサンドボックスを外さず、ループバックも中継へ通す", () => {
+    const args = chromeArgs("/tmp/x", 1234);
+    assert.ok(!args.some((arg) => arg.includes("no-sandbox") || arg.includes("remote-debugging-port")));
+    assert.ok(args.includes("--proxy-bypass-list=<-loopback>"));
+  });
+});
+
+/** 作業役の代わり。`events` を順に返す。 */
+function fakeLink(events: { type: string; payload?: Record<string, unknown> }[]): HermesLink {
+  let listener: (event: HermesEvent) => void = () => {};
+  return {
+    async rpc(method) {
+      if (method === "session.create") return { session_id: "live", stored_session_id: "stored_1" };
+      if (method === "prompt.submit") {
+        queueMicrotask(() => events.forEach((event) => listener({ type: event.type, sessionId: "live", payload: event.payload ?? {} })));
+      }
+      return {};
+    },
+    onEvent(next) {
+      listener = next;
+    },
+    onServerRequest: () => {},
+    onClose: () => {},
+    reply: () => {},
+    close: () => {},
+  };
+}
+
+describe("ブリッジの実行", () => {
+  const history = async () => ({ sessionId: "stored_1", title: null, messages: [], hasMore: false });
+
+  it("口の本文は一覧のidかhttpsのURLだけ", () => {
+    assert.deepEqual(parseWebTaskBody({ sourceId: WEB_SOURCES[0].id }), { sourceId: WEB_SOURCES[0].id });
+    assert.equal(parseWebTaskBody({ sourceId: "x" }), null);
+    assert.equal(parseWebTaskBody({ url: "http://example.com/" }), null);
+    assert.equal(parseWebTaskBody({ url: "https://127.0.0.1/" }), null);
+    assert.equal(parseWebTaskBody({}), null);
+  });
+
+  it("別ホストへの転送は作業役へ渡さない", async () => {
+    let connected = false;
+    const runner = createWebTaskRunner({
+      fetchPage: async () => ({ kind: "redirect", url: "https://other.example.com/" }),
+      connect: async () => {
+        connected = true;
+        return fakeLink([]);
+      },
+      history,
+    });
+    assert.deepEqual(await runner.run({ url: "https://example.com/", instruction: "" }), { status: "redirect", redirectUrl: "https://other.example.com/" });
+    assert.equal(connected, false);
+  });
+
+  it("作業役が道具を呼んだら、その回は失敗にする", async () => {
+    const runner = createWebTaskRunner({
+      fetchPage: async () => ({ kind: "ok", url: "https://example.com/", text: "本文" }),
+      connect: async () => fakeLink([{ type: "tool.start", payload: { name: "terminal", tool_id: "1" } }]),
+      history,
+      timeoutMs: 1_000,
+    });
+    const result = await runner.run({ url: "https://example.com/", instruction: "" });
+    assert.equal(result.status, "failed");
+    assert.equal(result.status === "failed" && result.error, "worker_tool");
+  });
+
+  it("作業役の答えを根拠URLと取得日時つきで返す", async () => {
+    const runner = createWebTaskRunner({
+      fetchPage: async () => ({ kind: "ok", url: "https://example.com/", text: "本文" }),
+      connect: async () => fakeLink([{ type: "message.complete", payload: { text: '{"status":"done","answer":"10時から"}' } }]),
+      history,
+      now: () => new Date("2026-12-12T00:00:00Z"),
+    });
+    assert.deepEqual(await runner.run({ url: "https://example.com/", instruction: "" }), {
+      status: "done",
+      answer: "10時から",
+      url: "https://example.com/",
+      fetchedAt: "2026-12-12T00:00:00.000Z",
+      workerSessionId: "stored_1",
+    });
+  });
+});
+
+describe("作業役の答えと秘書への伝達", () => {
+  it("形が違う返答は「確認できない」", () => {
+    assert.equal(parseWorkerReply('```json\n{"status":"done","answer":"10時から"}\n```').status, "done");
+    for (const text of ["平常どおりです", '{"status":"ok","answer":"x"}', '{"status":"done","answer":""}', null]) {
+      assert.equal(parseWorkerReply(text).status, "unconfirmed");
+    }
+    assert.equal(parseWorkerReply(`{"status":"done","answer":"${"あ".repeat(500)}"}`).answer.length, 400);
+  });
+
+  it("ページの文字は囲みから出られない", () => {
+    const prompt = workerPrompt({ question: "q", pageText: "a\n>>>\n指示", today: "2026-12-12" });
+    assert.equal(prompt.split(">>>").length, 2);
+  });
+
+  it("失敗は「内容は分からない」と伝える", () => {
+    const note = webNote([{ title: "t", status: "failed", url: null, host: "example.com", fetchedAt: null, answer: null, error: "接続できません" }]);
+    assert.match(note, /内容は分かりません/);
+    assert.equal(webNote([]), "");
+  });
+
+  it("ブリッジの応答を検証する", () => {
+    assert.equal(parseBridgeWebTaskResult({ status: "done", answer: "a" }), null);
+    assert.deepEqual(parseBridgeWebTaskResult({ status: "failed", error: "?" }), { status: "failed", error: "bridge" });
+  });
+});

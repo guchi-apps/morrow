@@ -16,6 +16,8 @@ export type RelayEvent =
   | { type: "proposal"; data: { proposal: ProposalView } }
   /** 活動記録カード（#1466）の呼び出し。状態はカードが自分で読むので、手掛かりだけを持つ。 */
   | { type: "activity_card"; data: ActivityCardRequest }
+  /** ウェブの読み取りのカード（#1574）。状態はカードが自分で読むので、idだけを持つ。 */
+  | { type: "web_task"; data: { taskId: string } }
   /** Morrowが発言へ添えたもの（受信メールの参照など。#813）を知らせる1行。 */
   | { type: "notice"; data: { text: string } }
   /**
@@ -26,7 +28,7 @@ export type RelayEvent =
   /** 画面に出さない動き（思考・道具の途中経過）があった印（#1358。中身は持たない）。「最後の動き」を進めるだけ。 */
   | { type: "activity"; data: Record<string, never> };
 
-export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType | "proposal" | "activity_card" | "notice" | "answered" | "activity">([
+export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType | "proposal" | "activity_card" | "web_task" | "notice" | "answered" | "activity">([
   "turn",
   "message.delta",
   "tool.start",
@@ -38,6 +40,7 @@ export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<BridgeEventType | 
   "error",
   "proposal",
   "activity_card",
+  "web_task",
   "notice",
   "answered",
   "activity",
@@ -80,6 +83,7 @@ export type ChatItem =
     }
   | { kind: "proposal"; id: number; proposal: ProposalView }
   | { kind: "activity_card"; id: number; request: ActivityCardRequest }
+  | { kind: "web_task"; id: number; taskId: string }
   | {
       kind: "approval";
       id: number;
@@ -232,6 +236,14 @@ export function restoreFromHistory(
   }
   if (items.length === 0) return { ...state, sessionId };
   return { ...state, sessionId, items: [...items, ...state.items], nextId };
+}
+
+/** 履歴を戻したあと、その会話のウェブの読み取りのカードを末尾へ足す（#1574。すでにあるものは足さない）。 */
+export function restoreWebTasks(state: ChatState, taskIds: readonly string[]): ChatState {
+  return taskIds.reduce((next, taskId) => {
+    if (next.items.some((item) => item.kind === "web_task" && item.taskId === taskId)) return next;
+    return push(next, (id) => ({ kind: "web_task", id, taskId }));
+  }, state);
 }
 
 function push(state: ChatState, item: (id: number) => ChatItem): ChatState {
@@ -441,6 +453,11 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
     case "proposal": {
       if (state.items.some((item) => item.kind === "proposal" && item.proposal.id === event.data.proposal.id)) return state;
       return push(closeAssistant(state), (id) => ({ kind: "proposal", id, proposal: event.data.proposal }));
+    }
+
+    case "web_task": {
+      if (state.items.some((item) => item.kind === "web_task" && item.taskId === event.data.taskId)) return state;
+      return push(closeAssistant(state), (id) => ({ kind: "web_task", id, taskId: event.data.taskId }));
     }
 
     case "activity_card": {

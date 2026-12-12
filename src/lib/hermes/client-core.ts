@@ -17,6 +17,7 @@ import {
   isPathSafeSessionId,
   type TurnRequestBody,
 } from "./contract.ts";
+import { parseBridgeWebTaskResult, parseWorkerReply, type BridgeWebTaskBody, type BridgeWebTaskResult, type WorkerReply } from "../web-task/core.ts";
 import { readBridgeEvents } from "./sse.ts";
 import { AIDE_LOGIN_FLOW_ID_PATTERN, isAideHealth, isSafeAuthUrl } from "./aide-health.ts";
 import {
@@ -125,6 +126,9 @@ async function failureOf(response: Response): Promise<HermesError> {
 
 /** `/health` を待つ上限（ブリッジの `mcp.servers.test` の上限15秒＋余裕）。 */
 const AIDE_HEALTH_TIMEOUT_MS = 20 * 1000;
+
+/** ウェブの読み取り1回を待つ上限（ブリッジのページ取得30秒＋作業役90秒＋余裕。#1574）。 */
+const WEB_TASK_TIMEOUT_MS = 150 * 1000;
 
 export type AideHealthResult = NonNullable<AideActionBody["aide"]> | null;
 
@@ -253,6 +257,25 @@ export function createHermesClient(config: HermesClientConfig) {
         throw new HermesError("bad_response", "ブリッジの/healthの形が不正");
       }
       return body as HealthBody;
+    },
+
+    /** ウェブのページを作業役に読ませる（#1574）。終わるまで待つ（最大150秒）。 */
+    async runWebTask(body: BridgeWebTaskBody, signal?: AbortSignal): Promise<BridgeWebTaskResult> {
+      const response = await request("/web-tasks", { method: "POST", body, signal, timeoutMs: WEB_TASK_TIMEOUT_MS });
+      if (!response.ok) throw await failureOf(response);
+      const parsed = parseBridgeWebTaskResult(await response.json().catch(() => null));
+      if (!parsed) throw new HermesError("bad_response", "ブリッジのウェブ読み取りの応答が不正");
+      return parsed;
+    },
+
+    /** 作業役の答えを読み直す（#1574。MorrowのDBには持たない）。消えていれば `no_session`。 */
+    async webTaskAnswer(workerSessionId: string, signal?: AbortSignal): Promise<WorkerReply> {
+      if (!isPathSafeSessionId(workerSessionId)) throw new HermesError("bad_request", "セッションidの形が正しくない");
+      const response = await request(`/web-tasks/${encodeURIComponent(workerSessionId)}`, { method: "GET", signal });
+      if (!response.ok) throw await failureOf(response);
+      const body = await response.json().catch(() => null);
+      if (body === null) throw new HermesError("bad_response", "ブリッジの答えの形が不正");
+      return parseWorkerReply(JSON.stringify(body));
     },
 
     /** AIDEのMCPを張り直す（#1240。Hermesの `reload.mcp`）。張り直した後の状態を返す（判定できなければ null）。 */

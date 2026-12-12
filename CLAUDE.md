@@ -455,14 +455,17 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - `GET /api/hermes/main` が現行のセッションidを返す。ブリッジの履歴は `include_compacted=true` を付けて読む（Hermes `bf0203a794` の `hermes_cli/web_routers/sessions.py` が受けることはコードで確認。圧縮が起きた会話での実物の確認は未実施。効くには subpc のブリッジの更新が要る）
 - **画面（1本化・日付区切り・通知カード・設定の「過去の会話」）は未実装**（旧UIは `main` を送らず従来どおり動く）
 
-### 重い処理は別の作業役に任せる（#1567。設計のみ・未実装）
+### 重い処理は別の作業役に任せる（#1567。土台は#1574で実装）
 
-ウェブのページを読むような処理は、秘書とは別の「作業役」に任せる。詳細・試験結果は `docs/hermes-worker.md`。実装するときは必ず読む。
+ウェブのページを読むような処理は、秘書とは別の「作業役」に任せる。詳細・試験結果は `docs/hermes-worker.md`。変えるときは必ず読む。
+依頼は `morrow_propose_action` の `read_web_page`、記録は `WebTask`、取得は `hermes-bridge/web-fetch.ts`、profileは `morrow-worker`（`hermes-bridge/worker/`）。
+`src/lib/web-task/core.ts` はブリッジも読むので `@/` を使わず、`node:net` を引くので画面の部品からは `import type` だけにする。
 
 - **作業役のモデルに道具を持たせない**（専用profile・別の `hermes serve`）。ページを開くのはブリッジのコードで、行き先は一覧のid（段階1・確認なし）か、Morrowが利用者の発言・メールのリンク番号から取り出したURL（段階2・毎回確認カード）だけ。**秘書の書いたURLは使わない。** 入力・ログイン・購入は作らない
 - 通信は公開アドレスのhttpsに限る。**`--no-sandbox` は付けない**（Hermesの `browser` 道具は自動で付けるので使わない）。`web_extract` も使わない
 - 根拠のURLと取得日時はコードが記録する。答えの本文はMorrowのDBに持たない
-- 作業役の実装後に、秘書の `web_extract` を外す（別Issue）
+- 秘書の `web_extract` を外すのは別Issue（それまでは秘書がページを直接読める経路が残る）
+- **ブリッジの更新・`bridge.env`・SOULの反映・掃除のcronは人の作業**
 
 ### Hermesに任せる操作の範囲と承認（#727。設計のみ・未実装）
 

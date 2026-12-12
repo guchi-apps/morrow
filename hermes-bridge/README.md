@@ -18,6 +18,9 @@ pnpm hermes-bridge   # node hermes-bridge/server.ts
 | `MORROW_HERMES_BRIDGE_ALLOWED_IPS` | 許可する送信元（`X-Forwarded-For`）をカンマ区切りで。**空なら全部403** |
 
 API: `GET /health`（#1158から、Hermesの `mcp.servers.status` を読んでAIDEの道具の読み込み状態 `aide` も返す）・`POST /turns`（SSE）・`POST /turns/<id>/approval`（`once`・`deny` だけ）・`POST /turns/<id>/interrupt`・`GET /sessions/<id>/messages?limit=N`（#752。直近N件・既定50・上限100）・`PUT /sessions/<id>/title`（#1347。会話全体の要約を題名にする。Hermes RESTのPATCH）。
+
+ウェブを読む口（#1574。`docs/hermes-worker.md`）: `POST /web-tasks`（`{sourceId}` か `{url, instruction}`。終わるまで待つ。同時に1本）・`GET /web-tasks/<作業役のセッションid>`。
+`HERMES_WORKER_URL`・`HERMES_WORKER_SESSION_TOKEN`（作業役の `hermes serve`）が無ければ503 `feature_disabled`。Chromeのコマンド名は `MORROW_WEB_CHROME`（既定 `google-chrome-stable`）。
 記憶（#1155）: `GET /memory/pending`（保留。`<HERMES_HOME>/pending/memory/*.json` を読み、7日超は消す）・`POST /memory/pending/<id>/approve|discard`（`command.dispatch` の `memory approve|reject <id>`。`arg` は `pending`・`approve`・`reject`＋8桁hexだけ）・`GET /memory/entries`（`memories/{USER,MEMORY}.md` を `\n§\n` で分けて返す）・`DELETE /memory/entries`（`{ target, text }`。全文が一致した1項目だけをファイルから外す）。
 
 スキル（#1154）: `GET /skills/pending`（保留。`<HERMES_HOME>/pending/skills/*.json` を読み、7日超は消す。`?diff=0` は差分なし、`?diff=<id>` はその1件だけ差分を取る。#1368）・`POST /skills/pending/<id>/approve|discard`（Hermesの `command.dispatch` の `skills approve|reject <id>` へ。`arg` は `pending`・`diff`・`approve`・`reject`＋8桁hexだけ通す）・`GET /skills/installed`・`DELETE /skills/installed/<name>`（同梱スキルは409）。

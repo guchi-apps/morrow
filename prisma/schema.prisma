@@ -81,6 +81,7 @@ model User {
   hermesProposals       HermesProposal[]
   hermesSessions        HermesSession[]
   chatWorkNote          ChatWorkNote?
+  webTasks              WebTask[]
   hermesActionLogs      HermesActionLog[]
 }
 
@@ -763,5 +764,45 @@ model SecretaryEvent {
 
   @@unique([userId, dedupeKey])
   @@index([userId, type, occurredAt])
+  @@index([createdAt])
+}
+
+/// ウェブを読む作業役への依頼の記録（#1574。`docs/hermes-worker.md`）。**答えの本文・ページの文字は持たない**
+/// （作業役のHermesセッションが正）。30日で `/api/mail/cron` が消す。
+model WebTask {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// 秘書の会話のセッションid。
+  sessionId       String    @db.VarChar(128)
+  /// ストリームの道具呼び出しのid（同じ `tool.start` を二度取り込まない）。
+  callId          String    @db.VarChar(128)
+  /// source（一覧の公式ページ）| link（利用者が指示したリンク。確認が要る）。
+  kind            String    @db.VarChar(16)
+  /// 一覧のid（kind=source）。
+  sourceId        String?   @db.VarChar(64)
+  /// pending | running | done | unconfirmed | failed | cancelled | expired。
+  status          String    @db.VarChar(16)
+  /// 開くURL・依頼の文。**確認待ちと実行中だけ**持ち、確定したらnull。
+  args            Json?
+  /// 読んだページのホスト名。
+  host            String?   @db.VarChar(253)
+  /// 読んだURL。一覧のページ（kind=source）だけ残す。
+  url             String?   @db.VarChar(1000)
+  /// 作業役のセッションid（答えを読み直す先）。
+  workerSessionId String?   @db.VarChar(128)
+  errorCode       String?   @db.VarChar(32)
+  fetchedAt       DateTime?
+  /// 次の発言の先頭でHermesへ伝えた時刻。
+  reportedAt      DateTime?
+  expiresAt       DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, sessionId, callId])
+  @@index([userId, sessionId])
+  @@index([userId, status])
   @@index([createdAt])
 }

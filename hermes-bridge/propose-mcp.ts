@@ -13,6 +13,18 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 
 export const PROPOSE_TOOL_NAME = "morrow_propose_action";
 export const PROPOSE_RESULT_TEXT = "提案を出しました。利用者の確認を待っています。実行済みとは言わないこと。";
+/** ウェブの読み取り（#1574）。確認が要るかは依頼の出どころで違う。結果はこのターンには返らない。 */
+export const WEB_SOURCE_RESULT_TEXT =
+  "読み取りを受け付けました。確認は要りません。結果はこの返答には入らず、画面のカードに出ます。「読んでいるのでカードを見てください」とだけ短く伝え、内容を推測して言わないこと。";
+export const WEB_LINK_RESULT_TEXT =
+  "リンクを開く依頼を受け付けました。利用者が画面のカードでURLを確かめて押すまで開きません。結果はこの返答には入りません。内容を推測して言わないこと。";
+
+function resultTextOf(args: unknown): string {
+  const call = isRecord(args) ? args : {};
+  if (call.tool !== "read_web_page") return PROPOSE_RESULT_TEXT;
+  const inner = isRecord(call.args) ? call.args : {};
+  return typeof inner.page === "string" ? WEB_SOURCE_RESULT_TEXT : WEB_LINK_RESULT_TEXT;
+}
 
 const PROPOSE_TOOL = {
   name: PROPOSE_TOOL_NAME,
@@ -20,7 +32,7 @@ const PROPOSE_TOOL = {
     "取り消せない操作（予定の削除・家計簿の登録・サブスクの登録や更新など）、GitHubのIssueの作成（create_issue）、" +
     "受信メールのアーカイブ（archive_mail。args は {messageIds: [メールのid]}、20通まで）、" +
     "受信メールと既存の予定・移動・タスクの紐づけ（link_mail。args は {messageId, kind: event|travel|task, targetId, date, calendarId}）を、" +
-    "実行せずに利用者へ提案する。" +
+    "実行せずに利用者へ提案する。ウェブのページを作業役に読ませる依頼（read_web_page）もここから出す。" +
     "この道具は何も実行しない。利用者がMorrowの画面で値を確認して承認したときに、Morrowが実行する。",
   inputSchema: {
     type: "object",
@@ -62,7 +74,7 @@ export function proposeMcpResponse(message: unknown): Record<string, unknown> | 
       if (params.name !== PROPOSE_TOOL_NAME) {
         return { jsonrpc: "2.0", id, error: { code: -32602, message: "知らない道具" } };
       }
-      return reply({ content: [{ type: "text", text: PROPOSE_RESULT_TEXT }], isError: false });
+      return reply({ content: [{ type: "text", text: resultTextOf(params.arguments) }], isError: false });
     }
     default:
       return { jsonrpc: "2.0", id, error: { code: -32601, message: "対応していないメソッド" } };

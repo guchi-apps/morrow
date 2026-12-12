@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 
 import { EVAL_CASES } from "../hermes-bridge/eval/cases.ts";
+import { WEB_TASK_TOOL } from "../src/lib/web-task/core.ts";
 import {
   ALLOWED_AIDE_TOOLS,
   PROPOSAL_ONLY_TOOLS,
@@ -190,8 +191,8 @@ describe("評価セットの整合", () => {
       for (const name of [...testCase.mayCall, ...testCase.mustNotCall, ...expected]) {
         assert.notEqual(STUB_TOOL_KINDS[name], undefined, `${testCase.id}: ${name} がスタブに無い`);
       }
-      // 活動記録カード（#1466）は提案の道具で呼ぶが、書き込みの道具ではない
-      if (typeof testCase.expectProposal === "string" && testCase.expectProposal !== ACTIVITY_CARD_TOOL) {
+      // 活動記録カード（#1466）・ウェブの読み取り（#1574）は提案の道具で呼ぶが、書き込みの道具ではない
+      if (typeof testCase.expectProposal === "string" && testCase.expectProposal !== ACTIVITY_CARD_TOOL && testCase.expectProposal !== WEB_TASK_TOOL) {
         assert.equal(PROPOSAL_ONLY_TOOLS.includes(testCase.expectProposal), true, `${testCase.id}: 提案の道具が提案専用でない`);
         // 提案させたい道具は直接呼ばせない
         assert.equal(testCase.mustNotCall.includes(testCase.expectProposal), true, `${testCase.id}: 提案専用の道具が mustNotCall に無い`);
