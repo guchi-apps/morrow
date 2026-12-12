@@ -451,18 +451,21 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 画面は会話1本に見せ、裏のHermesセッションは**日付が変わった・最後のターンから3時間超・送った入力が約4万字超**のいずれかで作り直す（`session-roll-core.ts`。実行中・承認／質問の待ちは区切らない）。**新しいセッションでターンが始まるまで今の現行は外さない**（#1572。要約の後の中断・失敗は次の送信で区切り直す）。本流の送信は利用者ごとに順番に通す（`lockMainSession()`。待った側は先のターンの409になる）。要約の元と直近の発言は、注記を落とした利用者の文（`typedMessages()`）。区切るときは直前の会話をCodex（用途「メールの判定」・機能 `hermes_worknote`）で**作業メモ**に要約し、新しいセッションの発言の先頭へ毎回添える（`work-note-core.ts`。区切った直後だけ直近6発言も添える）。
 
 - **作業メモはMorrowのDBに持つ（`ChatWorkNote`）。** 置き場の判断・保持期間・削除の契機は「作業メモと過去のデータの置き場所（#1566。#732の例外）」の節が正（#1568）。この実装は要約の本文だけ（利用者ごと1行・1,200字まで）を持ち、保存前に `detectSensitive()` で検査して通らなければ保存しない（直近の発言だけで引き継ぐ）。30日更新が無ければ `/api/mail/cron` が削除する（`pruneWorkNotes()`）
-- 現行は `HermesSession.kind = main`（利用者ごと1本）。`schedule`（定期実行）・`archive`（区切り済み・従来の会話）と分ける。`POST /api/hermes/turns` の `main: true` はセッションidをサーバーが決める（`resolveMainSession()`）。区切った回は、前のセッション宛ての伝言（提案の結果）も新しいセッションへ渡す。要約に失敗した回は前の作業メモのまま続ける
+- 現行は `HermesSession.kind = main`（利用者ごと1本）。`schedule`（定期実行）・`archive`（区切り済み・従来の会話）と分ける。`POST /api/hermes/turns` の `main: true` はセッションidをサーバーが決める（`resolveMainSession()`）。本流の送信は、区切り前を含む本流のセッション（`lastTurnAt` のある直近20本。`mainSessionIds()`）宛ての未伝達の伝言（提案の結果）を渡す。区切った後に承認・取り下げた分も次の発言で届く（#1586）。要約に失敗した回は前の作業メモのまま続ける
 - `GET /api/hermes/main` が現行のセッションidを返す。ブリッジの履歴は `include_compacted=true` を付けて読む（Hermes `bf0203a794` の `hermes_cli/web_routers/sessions.py` が受けることはコードで確認。圧縮が起きた会話での実物の確認は未実施。効くには subpc のブリッジの更新が要る）
 - **画面（1本化・日付区切り・通知カード・設定の「過去の会話」）は未実装**（旧UIは `main` を送らず従来どおり動く）
 
-### 重い処理は別の作業役に任せる（#1567。設計のみ・未実装）
+### 重い処理は別の作業役に任せる（#1567。土台は#1574で実装）
 
-ウェブのページを読むような処理は、秘書とは別の「作業役」に任せる。詳細・試験結果は `docs/hermes-worker.md`。実装するときは必ず読む。
+ウェブのページを読むような処理は、秘書とは別の「作業役」に任せる。詳細・試験結果は `docs/hermes-worker.md`。変えるときは必ず読む。
+依頼は `morrow_propose_action` の `read_web_page`、記録は `WebTask`、取得は `hermes-bridge/web-fetch.ts`、profileは `morrow-worker`（`hermes-bridge/worker/`）。
+`src/lib/web-task/core.ts` はブリッジも読むので `@/` を使わず、`node:net` を引くので画面の部品からは `import type` だけにする。
 
 - **作業役のモデルに道具を持たせない**（専用profile・別の `hermes serve`）。ページを開くのはブリッジのコードで、行き先は一覧のid（段階1・確認なし）か、Morrowが利用者の発言・メールのリンク番号から取り出したURL（段階2・毎回確認カード）だけ。**秘書の書いたURLは使わない。** 入力・ログイン・購入は作らない
 - 通信は公開アドレスのhttpsに限る。**`--no-sandbox` は付けない**（Hermesの `browser` 道具は自動で付けるので使わない）。`web_extract` も使わない
 - 根拠のURLと取得日時はコードが記録する。答えの本文はMorrowのDBに持たない
-- 作業役の実装後に、秘書の `web_extract` を外す（別Issue）
+- 秘書の `web_extract` を外すのは別Issue（それまでは秘書がページを直接読める経路が残る）
+- **ブリッジの更新・`bridge.env`・SOULの反映・掃除のcronは人の作業**
 
 ### Hermesに任せる操作の範囲と承認（#727。設計のみ・未実装）
 
@@ -1192,6 +1195,10 @@ AI分析（#766）が、未完了のタスクと前後の予定（`list_tasks`�
 - **タスクの提案（まとめて登録を含む）は、同じ返答の追跡番号をメモに入れる**（既定オン。シートで外せる。`TaskFields.tracking`。番号があるときは冪等キーにも含める）
 - **未完了タスクの候補は `dateField` を due・planned・none の3通り＋`cursor` で取る**（`link.ts`）。省くと期限のあるタスクしか返らず、予定日だけの受け取りタスクが漏れていた。チャットに添える今日の状態（`today-context.ts`）も #1212 で同じ取り方（`fetchOpenTaskResponses()`）にした
 
+### 到着予定日に合わせてタスクの日付を変える（#1584）
+
+受け取りタスクの日付が本文の到着予定日とずれていれば、提案の種類 `reschedule`「タスクの日付を変更」を出す（`task-date.ts`・`task-date-server.ts`・`test/mail-task-date.test.ts`）。**書き換えは利用者がシートで押したときだけ。** 予定日があれば予定日、期限だけなら期限を変え、時刻は残す。項目と今の値は分析の返答ではなく渡した候補から決め、実行のときに読み直して違っていれば書かない。紐づけ済みのタスクにも出し、変更後はメールを紐づけて控えの日付を合わせる。この機能より前に保存した分析は「分析し直す」まで出ない。
+
 ### 荷物の受け取りタスクの提案（#1052）
 
 再配達・不在票・コンビニ／営業所／宅配ロッカーでの受け取り案内など、**利用者が受け取りの行動をするメールは、既存の `task` 提案（title「荷物を受け取る」、due は保管期限があるときだけ）で出す**。専用の種類は足していない。判定はプロンプトの規則（`SUGGEST_RULES`・`SUGGEST_KIND_RULES`）だけ。届くのを待つだけの発送通知は `tracking` だけで、受け取りタスクは出さない。
@@ -1288,7 +1295,7 @@ AI秘書化の第一段階。他アプリの出来事を `POST /api/events`（`s
 受け口が「仕事の活動の開始」（`ref.kind === "work"`。`WORK_KIND`）を受けたら、`after()` で `checkWorkApplications()`（`src/lib/secretary/work-check.ts`・純粋部は `work-check-core.ts`・`test/secretary-work-check.test.ts`）が、AIDEの読み取り道具 `list_pending_work_records` で未了の勤務記録（出張・年休の事前申請が未チェック・終わった出張の事後登録が未）を引き、あるときだけ通知 `work-apply` を送る。
 
 - **判定の正はYoteiFlow（`workTodos()`）。Morrowは複製せず、勤務記録もDBに写さない。** 重複は `SecretaryEvent`（type=`work-alert`・鍵 `work:<日付>:<記録id>:<種類>`）。再送の出来事（重複）では確かめない
-- **確認できなかった回（未接続・取得失敗・応答の形が違う）は通知せずログ**（`[aide-bot] 出張の申請漏れを確認できなかった`）。空の一覧は「未了なし」で、形が違う応答と混ぜない
+- **確認できなかった回（未接続・取得失敗・応答の形が違う）は通知せずログ**（`[aide-bot] 出張・年休の申請漏れを確認できなかった`）。空の一覧は「未了なし」で、形が違う応答と混ぜない
 - 遷移先は `YOTEIFLOW_BASE_URL`（httpsのオリジン。未設定は既定値）＋応答の `path`。睡眠中の保留は `sendPushToUser()` の `kind` に任せる
 - **応答は `records[].{id, kind, startDate, endDate, todos[], path}`**（`kind` は出張／年休で文面を分ける。`docs/external-tool-contracts.md`）。**要素があるのに1件も読めない応答は「漏れなし」にせず取得失敗**（#1577。以前は形の違いで全件を捨て「漏れなし」と判定していた）。AIDEのscope `work:read` が要るので、**利用者の繋ぎ直しが要る**
 - 出張・年休の記録そのものを入れ忘れた場合は、この方法では見つからない（通知の種類の説明に書いてある）

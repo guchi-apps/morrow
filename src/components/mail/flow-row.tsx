@@ -8,6 +8,7 @@ import { differingInvoiceAmount, registeredSummary } from "@/lib/mail/subscripti
 import type { SubscriptionMatch } from "@/lib/mail/subscription-match-core";
 import type { MailLinkRef } from "@/lib/mail/flow-group";
 import { LINK_KIND_META, linkTargetLabel } from "@/lib/mail/link-core";
+import { TASK_DATE_LABELS } from "@/lib/mail/task-date";
 import { CARRIER_LABELS } from "@/lib/mail/tracking-link";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +42,7 @@ export function FlowRowButton({ card, recommended, registered, receipt = null, m
         <span className="flex flex-wrap items-center gap-1.5 font-bold">
           {title}
           {recommended && <span className="rounded-full bg-accent px-2 py-0.5 text-[0.625rem] font-bold text-accent-foreground">おすすめ</span>}
-          {registered && <span className="rounded-full bg-fair-surface px-2 py-0.5 text-[0.625rem] font-bold text-fair">{card.kind === "link" ? "紐づけ済み" : card.kind === "tracking" ? "タスクに追加済み" : card.kind === "note" ? "メモに保存済み" : "登録済み"}</span>}
+          {registered && <span className="rounded-full bg-fair-surface px-2 py-0.5 text-[0.625rem] font-bold text-fair">{card.kind === "link" ? "紐づけ済み" : card.kind === "tracking" ? "タスクに追加済み" : card.kind === "note" ? "メモに保存済み" : card.kind === "reschedule" ? "日付を変更済み" : "登録済み"}</span>}
           {found && (
             <span className="rounded-full bg-fair-surface px-2 py-0.5 text-[0.625rem] font-bold text-fair">
               {found.length === 1 ? "定期払いに登録あり" : `定期払いに候補${found.length}件`}
@@ -85,6 +86,8 @@ function cardPreview(card: Suggestion): string {
         ? [card.fields.name, card.fields.amount !== null ? `${card.fields.amount.toLocaleString("ja-JP")}${card.fields.currency === "USD" ? "ドル" : "円"}` : null, card.fields.cycle === "YEARLY" ? "毎年" : "毎月"]
         : card.kind === "task"
           ? [card.fields.title, card.fields.due ? `期限 ${day(card.fields.due)}${card.fields.dueTime ? ` ${card.fields.dueTime}` : ""}` : null]
+          : card.kind === "reschedule"
+            ? [card.fields.title, `${TASK_DATE_LABELS[card.fields.field]} ${day(card.fields.from) ?? "なし"} → ${day(card.fields.date) ?? "未入力"}`]
           : card.kind === "tracking"
             ? [card.fields.carrier ? CARRIER_LABELS[card.fields.carrier] : null, card.fields.number]
             : card.kind === "link"

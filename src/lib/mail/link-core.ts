@@ -94,7 +94,7 @@ export function normalizeLinkTarget(body: Record<string, unknown> | null): LinkT
   return { kind, targetId, calendarId, title, dateText: dateOf(body.dateText) };
 }
 
-export type LinkCandidate = LinkTarget & { time: string | null; /** このメールに紐づけ済み（分析のプロンプト用。#1435） */ linked?: boolean };
+export type LinkCandidate = LinkTarget & { time: string | null; /** タスクだけ: 期限と予定日（分析が日付のずれを見る。#1584） */ due?: string | null; planned?: string | null; /** このメールに紐づけ済み（分析のプロンプト用。#1435） */ linked?: boolean };
 
 /** `list_events` の応答から、紐づけの候補になる予定を集める（複数日。活動記録・中止は除く）。`max` は画面に出す件数の上限。 */
 export function parseEventCandidates(json: unknown, max = CANDIDATE_MAX): LinkCandidate[] {
@@ -280,7 +280,7 @@ export function parseTaskRows(json: unknown): OpenTaskRow[] {
 }
 
 function taskCandidateOf(row: OpenTaskRow): LinkCandidate {
-  return { kind: "task", targetId: row.id, calendarId: null, title: row.title, dateText: row.due ?? row.planned, time: null };
+  return { kind: "task", targetId: row.id, calendarId: null, title: row.title, dateText: row.due ?? row.planned, time: null, due: row.due, planned: row.planned };
 }
 
 /** `list_tasks` の応答から、紐づけの候補になるタスクを集める。 */

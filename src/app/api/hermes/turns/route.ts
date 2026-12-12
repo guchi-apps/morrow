@@ -25,7 +25,8 @@ import { markTodayInjected, todayContextFor } from "@/lib/hermes/today-context";
 import { weatherContextFor } from "@/lib/weather/chat-context";
 import { linkSessionToMail, mailContextFor, mailOfSession } from "@/lib/hermes/mail-context";
 import { isMailMessageId } from "@/lib/mail/contract";
-import { currentMainSession, lockMainSession, promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
+import { markWebNotesReported, pendingWebNotes } from "@/lib/web-task/store";
+import { currentMainSession, lockMainSession, mainSessionIds, promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
 
 /**
  * チャットの1ターン（#794）。ブラウザ → ここ → ブリッジ（`hermesClient().startTurn()`）のSSE中継。設計は `docs/hermes-route.md`・`docs/hermes-actions.md`。
@@ -141,8 +142,9 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   // 待つ間に先の送信がターンを始めていた
   const startedMeanwhile = main?.sessionId ? activeTurnOfSession(user.id, main.sessionId) : null;
   if (startedMeanwhile) return sessionBusy(startedMeanwhile);
-  // 区切った回は、前のセッション宛ての伝言も新しいセッションへ渡す
-  const notesSession = continuing ?? main?.previousSessionId;
+  // 本流は、区切り前のセッション宛ての伝言も渡す。区切った後に承認・取り下げた分が残らないようにする（#1586）
+  const notesSessions = main ? await mainSessionIds(user.id).catch(() => []) : [];
+  if (continuing) notesSessions.push(continuing);
 
   // 利用者が「Issueに貼る」をオンにした回だけ、画像をIssueDeckへ保存する（#1282）。失敗したら送らない（画像の欠けたIssueを作らせない）
   let issueUrls: string[] = [];
@@ -162,10 +164,12 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   // - 前の発言以降に実行・取り下げされた提案は、先頭に付けてHermesへ伝える（送れたら伝達済みにする）
   // - 天気について聞く指示なら、現在地（無ければ自宅）の予報を添える（#930。失敗してもターンは止めない）
   // - 予定・タスクなど今日の状態を聞く指示なら、取得済みの値を添える（#1149。同じ会話・同じ日は一度だけ。失敗してもターンは止めない）
-  const [mail, continuingMail, notes, weatherContext, todayContext] = await Promise.all([
+  const [mail, continuingMail, notes, webNotes, weatherContext, todayContext] = await Promise.all([
     startMail ? mailContextFor(user, startMail) : null,
     continuing ? mailOfSession(user.id, continuing) : null,
-    notesSession ? pendingHermesNotes(user.id, notesSession) : { text: "", ids: [] as string[] },
+    notesSessions.length > 0 ? pendingHermesNotes(user.id, notesSessions) : { text: "", ids: [] as string[] },
+    // ウェブを読む作業役の結果（#1574）は、次の発言で1回だけ秘書へ伝える
+    notesSessions.length > 0 ? pendingWebNotes(user.id, notesSessions) : { text: "", ids: [] as string[] },
     weatherContextFor(user.id, text, parseChatLocation(body?.location)),
     todayContextFor(user.id, continuing, text),
   ]);
@@ -179,7 +183,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   const linkedMail = startMail ?? continuingMail;
 
   const prompt = buildPrompt(
-    [main?.context, mailContext?.prompt, notes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
+    [main?.context, mailContext?.prompt, notes.text, webNotes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
     text,
   );
 
@@ -210,6 +214,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
     return NextResponse.json({ error: failure.message, kind: failure.kind }, { status: failure.status });
   }
   await markNotesReported(user.id, notes.ids);
+  await markWebNotesReported(user.id, webNotes.ids);
 
   // ブリッジのストリームはブラウザの接続と無関係に読み切る（#1000）。画面が離れても（iOSで別アプリへ移るなど）ターンは続き、
   // 戻った画面は `turns/<id>/events` で続きを受ける。止めるのは「止める」と1ターンの上限だけ
@@ -274,7 +279,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
     lastStarts.delete(user.id);
     return NextResponse.json({ error: "Hermesとの接続が途中で切れました。", kind: "hermes_down" }, { status: 502 });
   }
-  void pumpTurn({ events: rest, log, userId: user.id, userEmail: user.email, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn, mailId: linkedMail, activity });
+  void pumpTurn({ events: rest, log, userId: user.id, userEmail: user.email, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn, mailId: linkedMail, activity, userText: text });
 
   return new Response(streamOf(log, 0), {
     headers: {

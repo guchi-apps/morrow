@@ -89,6 +89,15 @@ export async function fillRfcMessageId(userId: string, messageId: string, rfcMes
   }
 }
 
+/** Morrowからタスクの日付を変えた回に、紐づけの控えの日付を合わせる（#1584）。失敗は黙って捨てる。 */
+export async function updateLinkedTaskDate(userId: string, targetId: string, dateText: string | null): Promise<void> {
+  try {
+    await db.mailLink.updateMany({ where: { userId, kind: "task", targetId }, data: { dateText } });
+  } catch (error) {
+    console.error("[aide-bot] メールの紐づけの日付の更新に失敗した", error instanceof Error ? error.name : error);
+  }
+}
+
 /** 紐づけを外す。自分の行だけ。外せたらtrue。 */
 export async function removeMailLink(userId: string, id: string): Promise<boolean> {
   try {

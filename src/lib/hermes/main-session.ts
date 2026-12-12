@@ -26,8 +26,6 @@ export interface MainResolution {
   context: string | null;
   /** 区切った理由（区切っていなければnull）。 */
   rolled: RollReason | null;
-  /** 区切った回の、区切る前のセッション。そこ宛ての伝言を新しいセッションへ渡す。 */
-  previousSessionId?: string;
 }
 
 /** 現行の本流セッション（無ければnull）。 */
@@ -37,6 +35,23 @@ export async function currentMainSession(userId: string) {
     orderBy: { createdAt: "desc" },
     select: { sessionId: true, createdAt: true, lastTurnAt: true, inputChars: true },
   });
+}
+
+/** 伝言を集める本流のセッションの数。提案の承認待ちは1時間で切れるので、直近の分で足りる。 */
+const NOTE_SESSION_LIMIT = 20;
+
+/**
+ * 本流でターンを始めたことのあるセッション（区切り済みを含む。新しい順）。区切った後に確定した提案の結果を、
+ * 次の発言で伝えるために使う（#1586）。従来の会話・定期実行は `lastTurnAt` が付かないので混ざらない。
+ */
+export async function mainSessionIds(userId: string): Promise<string[]> {
+  const rows = await db.hermesSession.findMany({
+    where: { userId, lastTurnAt: { not: null } },
+    orderBy: { lastTurnAt: "desc" },
+    take: NOTE_SESSION_LIMIT,
+    select: { sessionId: true },
+  });
+  return rows.map((row) => row.sessionId);
 }
 
 /**
@@ -57,7 +72,6 @@ export async function resolveMainSession(userId: string, now: Date = new Date())
     sessionId: undefined,
     context: buildWorkNoteContext(await getWorkNote(userId), result.recent),
     rolled: reason,
-    previousSessionId: current.sessionId,
   };
 }
 

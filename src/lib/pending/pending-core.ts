@@ -92,7 +92,7 @@ export function completeTaskKey(taskId: string, version: string): string {
 // ---- メールで対応する（#1422） ----
 
 /** 載せる提案の種類。サブスク一覧を開く・発送状況の追跡だけのメールは載せない（画面が埋まるため）。 */
-export const PENDING_MAIL_KINDS = ["task", "event", "payment", "link", "note"] as const;
+export const PENDING_MAIL_KINDS = ["task", "event", "payment", "link", "note", "reschedule"] as const;
 type PendingMailKind = (typeof PENDING_MAIL_KINDS)[number];
 
 const PENDING_MAIL_LABELS: Record<PendingMailKind, string> = {
@@ -101,6 +101,7 @@ const PENDING_MAIL_LABELS: Record<PendingMailKind, string> = {
   payment: "家計簿へ取り込む",
   link: "予定・タスクに紐づける",
   note: "メモに残す",
+  reschedule: "タスクの日付を変更",
 };
 
 /** 受信からこの日数以内のメールだけを載せる。 */
