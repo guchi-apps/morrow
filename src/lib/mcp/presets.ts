@@ -61,8 +61,10 @@ export type McpPreset = {
    *
    * AIDEは `tasks:write` などを付与していないトークンでは該当の道具を断る（`requiredScopes`）。
    * 求めずに繋ぐとscopeが空のトークンになり、メールの提案の「タスクを作る」（`create_task`）が
-   * 必ず失敗していた。**Morrowのサーバーが実際に呼ぶ道具の分だけ**を挙げる（広げない）。
-   * scopeはトークンの更新では変わらないので、ここを変えたら利用者の繋ぎ直しが要る。
+   * 必ず失敗していた。AIDEのまとめた権限 `assistant`（#1599・aide#1022）を求め、そこに含まれない
+   * 敏感な読み取り・取り消せない操作の権限は、**Morrowのサーバーが実際に呼ぶ道具の分だけ**を個別に挙げる。
+   * scopeはトークンの更新では変わらないので、個別のscopeを足したら利用者の繋ぎ直しが要る
+   * （`assistant` に含まれる権限はAIDE側の一覧に足されれば、繋ぎ直さずに効く）。
    */
   scopes?: string[];
 };
@@ -72,16 +74,11 @@ export const MCP_PRESETS: McpPreset[] = [
     id: "aide",
     label: "AIDE",
     url: "https://aide.gucchii.com/mcp",
-    // メールの提案の「タスクを作る」（`create_task`。#689・#788）と、メールの紐づけの候補の
-    // 「未完了のタスク」（`list_tasks`。#834・#922）。AIDEは読み取りにも `tasks:read` を求め、`tasks:write` では読めない。
-    // 予定・家計簿・天気などはscope不要。
-    // 電気・ガスの請求のクラシオへの反映（#1100）は `kurashio-bills:read`（契約候補・保存済みの確認）と
-    // `kurashio-bills:write`（登録）。足した後は利用者のAIDEの繋ぎ直しが要る。
-    // 給与明細PDFの取り込み（`preview_salary` など。#1170）は `salary-agent:read`（解析・承認状態・読み戻し）と
-    // `salary-agent:write`（保存）。これも繋ぎ直しが要る。
-    // 移動のメモの読み書き（`get_travel`・`append_travel_note` など。#1435）は `travel:read`・`travel:write`。これも繋ぎ直しが要る。
-    // 出張・年休の申請漏れの確認（`list_pending_work_records`。#1556・#1577）は `work:read`。これも繋ぎ直しが要る。
-    scopes: ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write", "travel:read", "travel:write", "activity:read", "activity:write", "work:read"],
+    // `assistant` はタスク・移動・買い物リスト・活動記録の読み書きと、勤務記録・勤務の報告・光熱費の読み取りを含む
+    // （一覧の正はAIDEの `ASSISTANT_INCLUDED_SCOPES`。`docs/external-tool-contracts.md`）。
+    // 含まれないので個別に挙げるもの: 電気・ガスの請求の登録（`kurashio-bills:write`。#1100）と、
+    // 給与明細PDFの取り込み（`salary-agent:read`・`salary-agent:write`。#1170）。
+    scopes: ["assistant", "kurashio-bills:write", "salary-agent:read", "salary-agent:write"],
     description: "資産と固定費・部屋の状態・VPS・DeskMini・Mac miniの稼働・今日の見通し・開発状況",
     provides: [
       "いまの室温・湿度・CO2（get_room_sensors）とエアコンの運転状態（get_aircon_status）",

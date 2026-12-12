@@ -32,6 +32,8 @@ export type IssuedTokens = {
   refreshToken: string | null;
   /** 期限が返らなかった場合はnull。その場合は期限切れの判定をせず、401で気付く。 */
   expiresAt: Date | null;
+  /** 付与されたscope（空白区切り）。応答に無ければnull。 */
+  scope: string | null;
 };
 
 /** 相手のサーバーが返した文言をそのまま画面へ出すためのエラー。 */
@@ -221,7 +223,10 @@ function toTokens(payload: Record<string, unknown> | null): IssuedTokens {
       ? new Date(Date.now() + expiresIn * 1000)
       : null;
 
-  return { accessToken, refreshToken: str(payload, "refresh_token"), expiresAt };
+  // ログに出すので、scope名に使う印字文字だけを残す
+  const scope = str(payload, "scope")?.replace(/[^\x20-\x7e]/g, "").trim().slice(0, 500) || null;
+
+  return { accessToken, refreshToken: str(payload, "refresh_token"), expiresAt, scope };
 }
 
 async function postToken(

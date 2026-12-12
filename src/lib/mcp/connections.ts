@@ -245,6 +245,11 @@ export async function completeConnection(params: {
     },
   });
 
+  // 付与されたscopeはDBに持たないので、ログにscope名だけを残す（#1599。トークンは出さない）
+  console.info(
+    `[mcp] 認可されたscope（${findPreset(connection.url)?.id ?? "custom"}）: ${tokens.scope ?? "応答に無し"}`,
+  );
+
   return { label: connection.label };
 }
 

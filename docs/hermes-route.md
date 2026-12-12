@@ -420,6 +420,22 @@ AIDEの道具を1本も読み込まず、チャットは「接続中」のまま
 - **既定profileのトークンファイルを写さない。** リフレッシュトークンを2つのprofileで使い回すと、片方が更新した時点でもう片方が失効しうる
 - **AIDEの道具が読み込まれているかは #1158 から画面に出る。** ブリッジの `/health` が Hermes の `mcp.servers.status`（キャッシュ済みの状態を読むだけで、接続も認証も始めない）を1回呼び、`aide`（`ok`／`connecting`／`unavailable`）を返す（判定は `src/lib/hermes/aide-health.ts`）。実測（2026-11-23）: 正常時は `aide: connected / tools 33`。**#1240から、`ok`・`connecting` 以外（`failed`・`configured`・道具0本）は `mcp.servers.test` で実際に繋いで確かめてから決める**——Hermesは使われていない間にMCPを畳み、次の利用で張り直すので、`configured`（このプロセスで未接続）だけでは切れていると言えない（2026-11-28 21:55 JSTは `/health` の0.3秒後に35本を登録していたのに赤帯が出た）。繋げれば `ok`、トークンが無い・認証で断られたら `login_required`、それ以外は `unavailable`、確かめられなければ何も出さない。`login_required`・`unavailable` のとき、チャットは赤帯で上の「直し方」のボタンを出す。`connecting`・判定できない回・ブリッジが古い回（項目なし）は何も出さない。エラーの文面はブラウザへ渡さない。**ブリッジを更新するまで画面には出ない**（`scripts/update-hermes-bridge.sh`）
 
+## AIDEの権限と繋ぎ直し（まとめた権限 `assistant`。#1599・aide#1022）
+
+AIDEの `assistant` を持つトークンは、AIDE側の一覧にある権限をまとめて使える（中身は `docs/external-tool-contracts.md`「まとめた権限 `assistant`」）。**一覧に権限が足されても、繋ぎ直さずに効く。**
+
+- Hermesは `mcp_servers.aide.oauth.scope` を指定しなければ、認可サーバーの `scopes_supported` を全部求める（Hermes `bf0203a794` の `tools/mcp_oauth.py` とMCP SDKの順。AIDEは401の `WWW-Authenticate` と保護リソースのメタデータでscopeを指定していない。2026-12-12に確認）。そのため **profileの設定は変えず、1回繋ぎ直すだけで `assistant` が付く**。`oauth.scope` は指定しない
+- 使える道具はこれまでどおり profileの `tools.include` で決まる。権限が増えても道具は増えない
+- 以下の各節の「繋ぎ直す」は、その道具を足した当時の手順。`assistant` を持つトークンでは、`assistant` に含まれる権限のための繋ぎ直しは要らない。含まれない権限（`mail:read`・給与・取り消せない操作など）を足すときは今も要る
+
+`assistant` を付けるための繋ぎ直し（人の作業）:
+
+| # | 作業 | 確認 |
+|---|---|---|
+| 1 | Morrowの本番反映の後、設定の接続からAIDEを繋ぎ直す | 認可画面に「まとめた権限」の中身が出る。VPSのPM2のログに `[mcp] 認可されたscope（aide）: assistant …` |
+| 2 | subpcで `hermes -p morrow mcp login aide` | `mcp-tokens/aide.json` の `scope` に `assistant`（値そのものは見ない） |
+| 3 | 既存の機能を使う | チャットで予定・タスクを聞ける。移動のメモが読める。仕事の開始後に申請漏れの確認が失敗していない（ログ） |
+
 ## 画像の添付（#1157）
 
 チャット（`/chat`）の入力欄から写真を最大4枚まで添付し、Hermesに読み取らせる（レシート→家計簿、チラシ→予定・タスク、手書きメモ→タスクなど。登録は従来どおり確認カードを通る）。PDFは対象外（音声入力は入力欄の文字にするだけで、Hermesへは文字として届く。#1313）。
@@ -515,7 +531,7 @@ Morrowは改名前の名前が残りうる入力（承認待ちの提案の行�
 
 ## 買い物リスト（#1258・aide#926）
 
-AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。MorrowのAIDE接続（`presets.ts`）にscopeは足さない（Morrowのサーバーは呼ばない。HermesはAIDEの `scopes_supported` を全部求める）。
+AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。Morrowのサーバーはこれらの道具を呼ばない（scopeはまとめた権限 `assistant` に含まれる。下の「AIDEの権限と繋ぎ直し」）。
 
 ### 手作業（人の作業。AIDEの本番反映の後、この順で）
 
@@ -575,7 +591,7 @@ AIDEの `add_shopping_item` に区分 `wanted`（必須）が増え、一覧と�
 
 ## 活動記録（#1287・aide#939）
 
-AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`stop_activity`・`update_running_activity`・`update_activity_record` で、YoteiFlowの活動記録を扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。MorrowのAIDE接続（`presets.ts`）にscopeは足さない（Morrowのサーバーは呼ばない。HermesはAIDEの `scopes_supported` を全部求める）。
+AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`stop_activity`・`update_running_activity`・`update_activity_record` で、YoteiFlowの活動記録を扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。Morrowのサーバーはこれらの道具を呼ばない（scopeはまとめた権限 `assistant` に含まれる。下の「AIDEの権限と繋ぎ直し」）。
 
 ### 手作業（人の作業。YoteiFlow → AIDE の順で本番へ出した後、この順で）
 
