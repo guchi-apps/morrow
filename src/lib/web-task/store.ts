@@ -19,7 +19,6 @@ import {
   planWebTask,
   WEB_TASK_FAILURES,
   webNote,
-  webSourceOf,
   type BridgeWebTaskBody,
   type BridgeWebTaskResult,
   type LinkChoice,
@@ -64,10 +63,14 @@ function argsOf(row: WebTask): StoredArgs {
 }
 
 function titleOf(row: WebTask): string {
-  return row.kind === "source" ? (webSourceOf(row.sourceId)?.label ?? "公式ページ") : "指示されたリンク";
+  return row.kind === "source" ? "公式ページ" : "指示されたリンク";
 }
 
-async function sweep(userId: string, now = new Date()): Promise<void> {
+/** 答えを読み直せないまま取得からこの時間が過ぎたら、諦めて秘書へそう伝える。 */
+const ANSWER_GIVE_UP_MS = 24 * 60 * 60 * 1000;
+
+/** 期限切れの確認待ちと中断した実行のURL・依頼の文を消す。`userId` が無ければ全利用者。 */
+async function sweep(userId?: string, now = new Date()): Promise<void> {
   await db.webTask.updateMany({
     where: { userId, status: "pending", expiresAt: { lt: now } },
     data: { status: "expired", args: Prisma.DbNull },
@@ -90,14 +93,20 @@ function codeOf(error: unknown): WebTaskFailureCode {
   return "bridge";
 }
 
-async function notify(row: WebTask): Promise<void> {
+/** `recheck` は転送先が別のサイトで、もう一度の確認を待つ回。 */
+async function notify(row: WebTask, recheck: boolean): Promise<void> {
   if (Date.now() - (lastSeen.get(row.id) ?? 0) < WATCHING_MS) return;
   try {
     if (!(await isPushKindEnabled(row.userId, "hermes-reply"))) return;
     await sendPushToUser(
       row.userId,
       // 本文に結果は載せない（配信サービスを通るため）
-      { title: "ウェブの読み取りが終わりました", body: "チャットを開いて、結果を確かめてください。", url: `/chat?session=${encodeURIComponent(row.sessionId)}`, tag: "hermes-reply" },
+      {
+        ...(recheck
+          ? { title: "ウェブの読み取りに確認が必要です", body: "別のサイトへ転送されました。チャットを開いて、URLを確かめてください。" }
+          : { title: "ウェブの読み取りが終わりました", body: "チャットを開いて、結果を確かめてください。" }),
+        url: `/chat?session=${encodeURIComponent(row.sessionId)}`, tag: "hermes-reply",
+      },
       { kind: "hermes-reply" },
     );
   } catch (error) {
@@ -144,7 +153,7 @@ async function execute(row: WebTask, body: BridgeWebTaskBody): Promise<void> {
     };
   }
   const updated = await db.webTask.updateMany({ where: { id: row.id, status: "running" }, data });
-  if (updated.count === 1) await notify(row);
+  if (updated.count === 1) await notify(row, data.status === "pending");
 }
 
 function start(row: WebTask, body: BridgeWebTaskBody): void {
@@ -237,29 +246,28 @@ export async function cancelWebTask(userId: string, id: string): Promise<WebTask
   return { ok: true, view: (await getWebTask(userId, id))! };
 }
 
-/** 作業役の答えを読み直す。読めなければ null。 */
-async function answerOf(row: WebTask): Promise<string | null> {
-  if ((row.status !== "done" && row.status !== "unconfirmed") || !row.workerSessionId) return null;
+/** 作業役の答えを読み直す。読めなければ null。`gone` は作業役の会話が無く、何度読んでも読めない回。 */
+async function answerOf(row: WebTask): Promise<{ answer: string | null; gone: boolean }> {
+  if ((row.status !== "done" && row.status !== "unconfirmed") || !row.workerSessionId) return { answer: null, gone: false };
   try {
-    return (await (await hermesClient()).webTaskAnswer(row.workerSessionId, AbortSignal.timeout(8_000))).answer;
-  } catch {
-    return null;
+    return { answer: (await (await hermesClient()).webTaskAnswer(row.workerSessionId, AbortSignal.timeout(8_000))).answer, gone: false };
+  } catch (error) {
+    return { answer: null, gone: error instanceof HermesError && error.kind === "no_session" };
   }
 }
 
-async function viewOf(row: WebTask): Promise<WebTaskView> {
+async function viewOf(row: WebTask, read?: { answer: string | null }): Promise<WebTaskView> {
   const args = argsOf(row);
-  const source = row.kind === "source" ? webSourceOf(row.sourceId) : null;
   return {
     id: row.id,
     kind: row.kind === "source" ? "source" : "link",
     status: row.status as WebTaskStatus,
     title: titleOf(row),
-    url: row.url ?? (row.status === "running" ? (source?.url ?? args.url ?? null) : null),
+    url: row.url ?? (row.status === "running" ? (args.url ?? null) : null),
     host: row.host,
     choices: row.status === "pending" ? (args.choices ?? []) : [],
     redirected: row.status === "pending" && args.redirected === true,
-    answer: await answerOf(row),
+    answer: (read ?? (await answerOf(row))).answer,
     fetchedAt: row.fetchedAt?.toISOString() ?? null,
     error: row.errorCode && isFailureCode(row.errorCode) ? WEB_TASK_FAILURES[row.errorCode] : null,
   };
@@ -273,19 +281,20 @@ export async function getWebTask(userId: string, id: string): Promise<WebTaskVie
   return viewOf(row);
 }
 
-/** その会話の直近24時間の依頼（古い順）。画面の復元に使う。 */
-export async function listWebTaskIds(userId: string, sessionId: string): Promise<string[]> {
+/** その会話の直近24時間の依頼（古い順）。画面の復元に使う。`createdAt` はカードを戻す位置を決める。 */
+export async function listWebTasks(userId: string, sessionId: string): Promise<{ id: string; createdAt: number }[]> {
   const rows = await db.webTask.findMany({
     where: { userId, sessionId: sessionId.slice(0, 128), createdAt: { gt: new Date(Date.now() - LIST_WINDOW_MS) } },
     orderBy: { createdAt: "asc" },
     take: 20,
-    select: { id: true },
+    select: { id: true, createdAt: true },
   });
-  return rows.map((row) => row.id);
+  return rows.map((row) => ({ id: row.id, createdAt: row.createdAt.getTime() }));
 }
 
 /**
  * 次の発言の先頭で秘書へ伝える結果。答えを読み直せなかった回は伝達済みにせず、次の回でもう一度試す。
+ * 作業役の会話が消えた回と、取得から24時間読めない回は、読めなかったことを伝えて終える。
  * 失敗しても発言は止めない。
  */
 export async function pendingWebNotes(userId: string, sessionIds: string | string[]): Promise<{ text: string; ids: string[] }> {
@@ -295,12 +304,18 @@ export async function pendingWebNotes(userId: string, sessionIds: string | strin
       orderBy: { createdAt: "asc" },
       take: 5,
     });
-    const items: (WebNoteItem & { id: string })[] = [];
-    for (const row of rows) {
-      const view = await viewOf(row);
-      if ((view.status === "done" || view.status === "unconfirmed") && view.answer === null) continue;
-      items.push(view);
-    }
+    // 並べて読む（直列だと1件ごとの待ちが積み上がって発言が遅れる）
+    const views = await Promise.all(
+      rows.map(async (row) => {
+        const read = await answerOf(row);
+        const view = await viewOf(row, read);
+        if ((view.status !== "done" && view.status !== "unconfirmed") || view.answer !== null) return view;
+        const since = (row.fetchedAt ?? row.createdAt).getTime();
+        if (!read.gone && Date.now() - since < ANSWER_GIVE_UP_MS) return null;
+        return { ...view, status: "failed" as const, error: "読み取った答えを読み直せませんでした。" };
+      }),
+    );
+    const items: (WebNoteItem & { id: string })[] = views.filter((view) => view !== null);
     return { text: webNote(items), ids: items.map((item) => item.id) };
   } catch (error) {
     console.error("[aide-bot] ウェブの読み取りの結果を添えられなかった", error instanceof Error ? error.message : error);
@@ -313,7 +328,9 @@ export async function markWebNotesReported(userId: string, ids: string[], now = 
   await db.webTask.updateMany({ where: { userId, id: { in: ids }, reportedAt: null }, data: { reportedAt: now } });
 }
 
-/** 30日より古い記録を消す（`/api/mail/cron`）。 */
+/** 期限切れ・中断の掃除と、30日より古い記録の削除（`/api/mail/cron`）。 */
 export async function pruneWebTasks(now = new Date()): Promise<void> {
+  // 画面を開かない利用者の期限切れURLもここで消す
+  await sweep(undefined, now);
   await db.webTask.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - RETENTION_MS) } } });
 }

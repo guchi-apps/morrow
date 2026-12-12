@@ -461,10 +461,10 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 依頼は `morrow_propose_action` の `read_web_page`、記録は `WebTask`、取得は `hermes-bridge/web-fetch.ts`、profileは `morrow-worker`（`hermes-bridge/worker/`）。
 `src/lib/web-task/core.ts` はブリッジも読むので `@/` を使わず、`node:net` を引くので画面の部品からは `import type` だけにする。
 
-- **作業役のモデルに道具を持たせない**（専用profile・別の `hermes serve`）。ページを開くのはブリッジのコードで、行き先は一覧のid（段階1・確認なし）か、Morrowが利用者の発言・メールのリンク番号から取り出したURL（段階2・毎回確認カード）だけ。**秘書の書いたURLは使わない。** 入力・ログイン・購入は作らない
+- **作業役のモデルに道具を持たせない**（専用profile・別の `hermes serve`）。ページを開くのはブリッジのコードで、行き先は一覧のid（段階1・確認なし。**一覧はリポジトリに置かずsubpcの `~/.config/morrow-hermes/web-sources.json`**。特定の地域の施設名をコード・文書へ書かない）か、Morrowが利用者の発言・メールのリンク番号から取り出したURL（段階2・毎回確認カード）だけ。**秘書の書いたURLは使わない。** 入力・ログイン・購入は作らない
 - 通信は公開アドレスのhttpsに限る。**`--no-sandbox` は付けない**（Hermesの `browser` 道具は自動で付けるので使わない）。`web_extract` も使わない
 - 根拠のURLと取得日時はコードが記録する。答えの本文はMorrowのDBに持たない
-- 秘書の `web_extract` を外すのは別Issue（それまでは秘書がページを直接読める経路が残る）
+- 秘書は `web_search` だけを持つ（toolset `search`。`web` にすると `web_extract` も付く。#1575）。profileの変更は人の作業で、`hermes-bridge/check-web-tools.sh` で確かめる。定期実行はページ本文を読めない
 - **ブリッジの更新・`bridge.env`・SOULの反映・掃除のcronは人の作業**
 
 ### Hermesに任せる操作の範囲と承認（#727。設計のみ・未実装）
@@ -1283,7 +1283,7 @@ AI分析（#766）が、未完了のタスクと前後の予定（`list_tasks`�
 
 AI秘書化の第一段階。他アプリの出来事を `POST /api/events`（`src/app/api/events/route.ts`）で受け、**睡眠中だけ**通知を止めて起床時にまとめて届ける。移動中・仕事中は止めない（来た時点で届く）。書き込みはしない（知らせて提案するだけ）。
 
-- **認証は送り元ごとの共有トークン**（`EVENT_SOURCE_TOKENS`。いまは `yoteiflow` → `YOTEIFLOW_EVENTS_TOKEN`。issue-deckの共有トークンで、発行は人の作業。`check-shared-tokens.sh` には入れない）。未設定・不一致は401（区別して返さない）。本文の `source` は通ったトークンの送り元と一致が必要。ログインを通さない公開経路だが、`/api/*` はmiddlewareが素通しなので `public-paths.ts` は触らない。受け取り先は `HERMES_PROFILE_OWNER_EMAIL` の利用者で、許可（#513）も確かめる（確かめられなければ503）
+- **認証は送り元ごとの共有トークン**（`EVENT_SOURCE_TOKENS`。いまは `yoteiflow` → `YOTEIFLOW_MORROW_EVENTS_TOKEN`。送る側のYoteiFlowと同じ名前にする〔#1601〕。issue-deckの共有トークンで、発行は人の作業。`check-shared-tokens.sh` には入れない）。未設定・不一致は401（区別して返さない）。本文の `source` は通ったトークンの送り元と一致が必要。ログインを通さない公開経路だが、`/api/*` はmiddlewareが素通しなので `public-paths.ts` は触らない。受け取り先は `HERMES_PROFILE_OWNER_EMAIL` の利用者で、許可（#513）も確かめる（確かめられなければ503）
 - 受けるのは `{ source, type, eventId, occurredAt, ref }` だけ。`type` は `activity.started`／`activity.stopped`。`ref.kind === "sleep"` を睡眠とみなす。**`ref.name` は読み捨てる**。`source`＋`eventId` で重複を除く（再送は200で `duplicate: true`）。検証は純粋な `src/lib/secretary/events-core.ts`（`test/secretary-events.test.ts`）
 - **`SecretaryEvent`** は種類・重複防止の鍵・時刻・相手のid・通知した時刻・読んだ時刻だけで、件名・題名・本文を持たない（#732）。90日で `/api/mail/cron` が掃除する。`type` は受けた出来事に加えて `held`（保留した通知。`pushKind` に種類だけ）（`pushed` は #1563 で積むのをやめた。既存の行は90日で消える）
 - **止める場所は `sendPushToUser()` の1か所**。第3引数 `{ kind, urgent? }`（`PushKind`）を渡した送信だけが対象で（`urgent` は保留しない。メールのカードの高額利用・認証コード付きだけが使う）、睡眠中を保留し `held` を積み（1日の上限は無い。#1563）、**1を返す**（0だと送信失敗と読まれて再試行される）。種類の無い送信（「試しに送る」・まとめ通知そのもの `sendPushImmediately()`）は止めない。**新しい通知の種類を足すときは、`kind` を渡すこと**。判定に失敗した回は送る側へ倒す。起床の合図が届かなかった回は、保留がある間だけ `/api/briefing` が `get_activity_status` で睡眠の終了を確かめて流す（読めない・名前が違い判定できない回は12時間の上限に任せる。`docs/external-tool-contracts.md`）

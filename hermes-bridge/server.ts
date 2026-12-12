@@ -30,6 +30,7 @@ import { TurnLimiter } from "./limits.ts";
 import { createProposeMcpServer } from "./propose-mcp.ts";
 import { NoSessionError, openSession, runTurn, type TurnHandle } from "./turn.ts";
 import { createPageFetcher } from "./web-fetch.ts";
+import { loadWebSources } from "./web-sources.ts";
 import { createWebTaskRunner, parseWebTaskBody, type WebTaskRunner } from "./web-task.ts";
 
 /**
@@ -559,6 +560,7 @@ function main(): void {
   const webTasks =
     workerUrl && workerToken
       ? createWebTaskRunner({
+          sources: loadWebSources,
           fetchPage: createPageFetcher({ chrome: process.env.MORROW_WEB_CHROME }),
           connect: () => connectHermes({ url: workerUrl, token: workerToken, timeoutMs: 3_000 }),
           history: createHistoryReader({ url: workerUrl, token: workerToken, timeoutMs: 5_000 }),

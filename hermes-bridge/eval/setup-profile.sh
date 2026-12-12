@@ -8,6 +8,10 @@
 #   hermes-bridge/eval/setup-profile.sh            # 作る・作り直す
 #   STUB_PORT=19131 PROPOSE_PORT=19132 hermes-bridge/eval/setup-profile.sh
 #
+# morrowへ反映する前の変更は、評価用profileにだけ当てて比べられる（#1575）。
+#   HERMES_EVAL_SOUL=hermes-bridge/profile/SOUL.md   # SOUL.mdをこのファイルにする
+#   HERMES_EVAL_WEB_TOOLSET=search                   # platform_toolsets.cli の web／search をこの値にする（web か search）
+#
 # **morrow profile には書き込まない**（読むだけ）。評価用profileのAIDEのOAuthトークン・セッション・記憶は空のまま。
 set -euo pipefail
 
@@ -61,7 +65,35 @@ PY
 chmod 600 "$DST_DIR/config.yaml"
 
 # SOUL.md は元の現在の内容に揃える（記憶・セッション・OAuthトークンは写さない）
-if [ -f "$SRC_DIR/SOUL.md" ]; then cp "$SRC_DIR/SOUL.md" "$DST_DIR/SOUL.md"; fi
+SOUL_FILE="${HERMES_EVAL_SOUL:-$SRC_DIR/SOUL.md}"
+if [ -n "${HERMES_EVAL_SOUL:-}" ] && [ ! -f "$SOUL_FILE" ]; then echo "setup-profile: $SOUL_FILE が無い" >&2; exit 2; fi
+if [ -f "$SOUL_FILE" ]; then cp "$SOUL_FILE" "$DST_DIR/SOUL.md"; fi
+if [ -n "${HERMES_EVAL_WEB_TOOLSET:-}" ]; then
+  python3 - "$DST_DIR/config.yaml" "$HERMES_EVAL_WEB_TOOLSET" <<'PY'
+import re
+import sys
+
+path, toolset = sys.argv[1], sys.argv[2]
+if toolset not in ("web", "search"):
+    sys.exit("setup-profile: HERMES_EVAL_WEB_TOOLSET は web か search")
+lines = open(path, encoding="utf-8").read().splitlines()
+in_platforms = in_cli = False
+replaced = 0
+for i, line in enumerate(lines):
+    if re.match(r"^\S", line):
+        in_platforms, in_cli = line.startswith("platform_toolsets:"), False
+    elif in_platforms and re.match(r"^  [A-Za-z0-9_-]+:", line):
+        in_cli = line.startswith("  cli:")
+    elif in_cli:
+        m = re.match(r"^(\s*- )(web|search)\s*$", line)
+        if m:
+            lines[i] = m.group(1) + toolset
+            replaced += 1
+if replaced != 1:
+    sys.exit("setup-profile: platform_toolsets.cli の web／search を置き換えられない")
+open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+PY
+fi
 mkdir -p "$DST_DIR/memories"
 : > "$DST_DIR/memories/MEMORY.md"
 : > "$DST_DIR/memories/USER.md"

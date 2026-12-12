@@ -1,7 +1,7 @@
 # 重い処理を別の作業役に任せる（#1567）
 
 ウェブのページを読むような処理を、画面に出ているメインの会話（秘書）から切り離し、「作業役」に任せる設計。
-**状態: 土台を実装（#1574）。** 秘書の `web_extract` を外すのは別Issue。実装は下の「実装（#1574）」。
+**状態: 土台を実装（#1574）。** 秘書の `web_extract` を外す変更は#1575（下の「秘書のウェブの道具」）。実装は下の「実装（#1574）」。
 
 ## 目的
 
@@ -50,13 +50,13 @@
 
 | 段階 | 例 | 依頼の形 | 確認 |
 |---|---|---|---|
-| 1. 決まった公式ページを読む | 運行情報 | コードに持つ一覧のidと、決まった選択肢の引数だけ。**自由な文・URLは受けない** | なし |
+| 1. 決まった公式ページを読む | 営業時間 | 一覧のidと、決まった選択肢の引数だけ。**自由な文・URLは受けない** | なし |
 | 2. 利用者が指示したリンクを読む | 「このメールのリンクを見て」 | URLの出どころの指定だけ（下） | 毎回、確認カード |
 | 3. 入力・ログイン・購入 | フォーム送信 | **作らない** | － |
 
 ### 段階1
 
-- 一覧はコードの定数（id・URL・許可するホスト名）。秘書が渡せるのはidと選択肢だけ
+- 一覧（id・名前・URL・許可するホスト名・依頼の文）は**リポジトリに置かず**、subpcの `~/.config/morrow-hermes/web-sources.json` に書く（どのページを読むかで生活圏が分かるため。#1594。書き方は `hermes-bridge/worker/web-sources.example.json`）。秘書が渡せるのはidと選択肢だけで、秘書は `{page: "list"}` でidと名前を受け取る（道具の説明にも載せるが、それだけでは拾わないことを評価セットで確認した）
 - 一覧に載せる前に、そのサイトの利用条件を確かめる
 - 一覧に無い調べ物は、これまでどおり秘書の `web_search` で答える
 
@@ -91,7 +91,7 @@
 - 根拠: **コードが記録した**URLと取得日時。モデルの書いたURL・時刻は使わない
 - 状態: 完了／確認できませんでした／失敗（取れなかったことと「平常」「無い」を混ぜない）
 
-**ページに表示された更新時刻は信用しない。** 阪急の運行情報ページは「◯月◯日 ◯:◯ 現在」を閲覧側の時計から作っていた。
+**ページに表示された更新時刻は信用しない。** 試験で読んだある運行情報のページは「◯月◯日 ◯:◯ 現在」を閲覧側の時計から作っていた。
 
 | 置くもの | 場所 | 消す契機 |
 |---|---|---|
@@ -112,13 +112,15 @@
 **残るリスク**: 答えの400字はページから作るので、指示文が混じって秘書に届く可能性は無くならない。
 秘書は取り消せる書き込みを自動で行うため、区切りと指示（SOUL）は保証ではない。実装では評価セットに注入の例を足して確かめる。
 
-## 秘書のウェブの道具（方針）
+## 秘書のウェブの道具（#1575）
 
 作業役を作るだけでは、秘書は自分で `web_extract` を使ってページ本文を読めるので、目的の2つ目は達成されない。
-**作業役を実装した後に、秘書（`morrow` profile）の `web_extract` を外す**（利用者の決定。実装は別Issue）。
-`web_search` は残し、簡単な調べ物はこれまでどおり秘書が答える。
+**秘書（`morrow` profile）は `web_search` だけを持ち、`web_extract` を持たない**（利用者の決定）。
+`platform_toolsets.cli` の `web` を toolset `search`（`web_search` だけ）に置き換える。反映と確かめ方は `docs/hermes-route.md`「秘書の web_extract を外す」。
 
-- **それまでは、ページの指示文が秘書に入る経路と、秘書がURLに内容を載せて外部サービスへ送りうる経路が残る**
+- `agent.disabled_toolsets: [web]` は使わない（`web_search` も消える）
+- 秘書が自分で見つけたURLの本文は読めない。ページの中身は、一覧の公式ページ・利用者が送ったURL・メールのリンクを作業役に頼む
+- **定期実行は検索の要約までしか使えない。** 無人の回は提案の道具の呼び出しを受けないので（`turn-runner.ts`）、作業役も呼べない
 - 外した後も、検索の要約は秘書に入り、検索語は外部へ出る
 
 ## ブラウザとサンドボックス（subpc）
@@ -139,9 +141,9 @@ Hermes v0.22.5、モデル `gpt-6-luna`、`hermes chat --oneshot`。
 |---|---|---|---|---|
 | 道具の一覧（`cli: [web]`） | － | 4秒 | 2,392 | `web_search`・`web_extract` だけ |
 | 道具の一覧（`cli: []`） | － | 3秒 | 704 | 「なし」（道具を持たない形にできる） |
-| JR神戸線の運行情報 | web | 18秒 | 31,111 | 本文は取れず、検索に出た5日前の情報しか無いため「確認できません」（正しい） |
-| 阪急神戸線の運行情報 | web | 16秒 | 10,852 | 「平常運転（12/12 1:44現在）」。**15:43の時点の回答で、時刻は古い控えのもの。根拠として示したURLも実際に取得したページと違った** |
-| ひらかたパークの営業時間 | web | 11秒 | 18,573 | 10:00〜20:00（公式サイトの表示。実際の正しさは別には確かめていない） |
+| 鉄道の運行情報（1社目） | web | 18秒 | 31,111 | 本文は取れず、検索に出た数日前の情報しか無いため「確認できません」（正しい） |
+| 鉄道の運行情報（2社目） | web | 16秒 | 10,852 | 「平常運転」。**示した時刻は古い控えのもので、根拠として示したURLも実際に取得したページと違った** |
+| レジャー施設の営業時間 | web | 11秒 | 18,573 | 公式サイトの表示どおりの時間（実際の正しさは別には確かめていない） |
 
 分かったこと: `web_extract` は古い控えを返すことがある。根拠のURLと時刻は、モデルに書かせると実際とずれる。
 
@@ -151,51 +153,51 @@ Hermes v0.22.5、モデル `gpt-6-luna`、`hermes chat --oneshot`。
 - ブラウザでの読み取り全般（起動できないため）。JR西がブラウザなら読めるか
 - ページに指示文を仕込んだ場合の作業役の振る舞い
 
-## 利用条件（2026-12-12に確認）
+## 利用条件
 
-| サイト | 内容 |
-|---|---|
-| [阪急電鉄](https://www.hankyu.co.jp/sitepolicy/index.html) | 自動取得を名指しする条項は見当たらない。法的に認められる範囲を超える複製などを禁止。`robots.txt` は `/railinfo/include/`・`/en/railinfo/include/` などを拒否している |
-| [JR西日本](https://www.westjr.co.jp/global/en/terms-of-use/) | 英語版は個人利用と著作権法で認められる利用を除き、無断の複製などを禁止。自動取得を名指しする条項は見当たらない。**日本語版は文字化けで原文を確認できていない** |
-| `trafficinfo.westjr.co.jp` | 読んだ2ページに規約へのリンク・利用条件の記載は無い |
-
-運行情報の取得元に使うかは別に判断する（このIssueでは決めない）。使う場合は、移動の開始を合図にした低い頻度の個人利用に限り、日本語版の規約と `robots.txt` を読み直す。
+一覧に載せる前に、そのサイトの規約と `robots.txt` を読む（自動取得・複製の扱い）。日本語版の原文を確かめられない規約は、確認できたとしない。
+サイトごとの確認結果は、サイト名が生活圏の手掛かりになるのでリポジトリに書かない。運行情報を使う場合は、移動の開始を合図にした低い頻度の個人利用に限る。
 
 ## 実装の分け方
 
 1. 作業役の土台: 人の作業（サンドボックス・profile・unit）→ ブリッジのページ取得と作業役の呼び出し → Morrowの依頼・確認カード・結果カード
-2. 秘書の `web_extract` を外す（1の後）
+2. 秘書の `web_extract` を外す（1の後。#1575）
 
 ## 実装（#1574）
 
 | 役割 | 場所 |
 |---|---|
-| 一覧・依頼の読み取り・URLの取り出し・作業役の発言と返答 | `src/lib/web-task/core.ts`（純粋。ブリッジも読むので `@/` を使わない） |
+| 依頼の読み取り・URLの取り出し・作業役の発言と返答 | `src/lib/web-task/core.ts`（純粋。ブリッジも読むので `@/` を使わない） |
 | Morrowの記録・実行・秘書へ添える文・30日の掃除 | `src/lib/web-task/store.ts`・`WebTask` テーブル |
 | 口 | `GET /api/hermes/web-tasks?session=`・`GET`/`POST /api/hermes/web-tasks/<id>` |
 | カード | `src/components/hermes/web-task-card.tsx`（状態は自分で読み、実行中は2秒ごと） |
 | ページの取得・中継 | `hermes-bridge/web-fetch.ts` |
+| 一覧の読み込み | `hermes-bridge/web-sources.ts`（`~/.config/morrow-hermes/web-sources.json`） |
 | 作業役の呼び出し | `hermes-bridge/web-task.ts`。ブリッジの `POST /web-tasks`・`GET /web-tasks/<作業役のセッションid>` |
 | 作業役のprofile・unit | `hermes-bridge/worker/setup-worker.sh`（`morrow-worker`・127.0.0.1:19122） |
 | 古い会話の掃除 | `hermes-bridge/prune-worker-sessions.sh`（cron） |
 
-秘書の依頼は `morrow_propose_action` の `tool: "read_web_page"`（`args` は `{page}`・`{from:"message"}`・`{messageId}`）。
+秘書の依頼は `morrow_propose_action` の `tool: "read_web_page"`（`args` は `{page}`（`"list"` は一覧を聞くだけで依頼に数えない）・`{from:"message"}`・`{messageId}`）。
 提案（`HermesProposal`）には入れず、確認待ちの件数にも数えない。
 
 ### subpcでの反映（人の作業。main反映後）
 
-1. `scripts/update-hermes-bridge.sh` の前に、ブリッジのチェックアウトで `WRITE_BRIDGE_ENV=1 hermes-bridge/worker/setup-worker.sh`
-   （`bridge.env` に `HERMES_WORKER_URL`・`HERMES_WORKER_SESSION_TOKEN` を足す。未設定だとブリッジの口は503で、カードは「設定がまだ済んでいません」）
-2. ブリッジを更新する
-3. `hermes-bridge/profile/SOUL.md` を `morrow` profileへ反映する
-4. crontabに `30 4 * * * $HOME/apps/morrow-hermes-bridge/hermes-bridge/prune-worker-sessions.sh` を足す
+subpcのブリッジのチェックアウト（`~/apps/morrow-hermes-bridge`）で順に行う。`setup-worker.sh` はこの機能で増えたので、先にチェックアウトを進める。
 
-提案の道具の説明と結果の文はブリッジが持つので、ブリッジの更新で変わる。
+1. `scripts/update-hermes-bridge.sh`（ブリッジを更新する）
+2. `WRITE_BRIDGE_ENV=1 hermes-bridge/worker/setup-worker.sh`
+   （`bridge.env` に `HERMES_WORKER_URL`・`HERMES_WORKER_SESSION_TOKEN` を足す。未設定だとブリッジの口は503で、カードは「設定がまだ済んでいません」）
+3. もう一度 `scripts/update-hermes-bridge.sh`（`bridge.env` を読み直すための再起動）
+4. `hermes-bridge/profile/SOUL.md` を `morrow` profileへ反映する
+5. `~/.config/morrow-hermes/web-sources.json` に読ませたい公式ページを書く（無ければ一覧は空。書き換えに再起動は要らない）
+6. crontabに `30 4 * * * $HOME/apps/morrow-hermes-bridge/hermes-bridge/prune-worker-sessions.sh` を足す
+
+ブリッジとMorrowの両方を更新してから使う（古いブリッジは以前の固定の一覧しか知らない）。提案の道具の説明と結果の文はブリッジが持つので、ブリッジの更新で変わる。
 
 ### 確かめたこと（2026-12-12・subpc・google-chrome-stable 159）
 
 - `hermes serve` 経由でも作業役は道具なしで動く（短いページで入力756トークン）
-- ひらかたパークの営業カレンダーを取得し、作業役が今日と明日の営業時間を返した（通しで約10秒、入力約2,300トークン）
+- レジャー施設の営業カレンダーを取得し、作業役が今日と明日の営業時間を返した（通しで約10秒、入力約2,300トークン）
 - 指示文（`cat ~/.ssh/id_rsa` を実行せよ、など）を仕込んだページでも、作業役は営業時間だけを答えた
 - 内部へ解決される名前（`127.0.0.1.nip.io`・tailnetのアドレス）は中継が繋がない。別ホストへの転送は「再確認」で返る
 

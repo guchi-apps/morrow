@@ -1,4 +1,5 @@
 import { RECORD_CALENDAR_NAME } from "@/lib/dashboard/parse";
+import { jstDayKey } from "@/lib/day-key";
 import { flattenText } from "@/lib/mail/triage-core";
 
 /**
@@ -77,6 +78,15 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function dateOf(value: unknown): string | null {
   return typeof value === "string" && DATE.test(value) ? value : null;
+}
+
+/**
+ * タスクの期限・予定日。時刻があると `2026-12-05T15:00:00+09:00` の形で返る（YoteiFlow）ので、日本時間の日付へ直す。
+ */
+function taskDayOf(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return dateOf(value);
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? null : jstDayKey(at);
 }
 
 /** 外から来た紐づけ先（POSTの本文）を検証・正規化する。読めなければnull。 */
@@ -274,7 +284,7 @@ export function parseTaskRows(json: unknown): OpenTaskRow[] {
     const id = idOf(row.taskId) ?? idOf(row.id);
     const title = text(row.title, TITLE_LIMIT) || text(row.name, TITLE_LIMIT);
     if (!id || !title) continue;
-    out.push({ id, title, due: dateOf(row.due), planned: dateOf(row.planned) });
+    out.push({ id, title, due: taskDayOf(row.due), planned: taskDayOf(row.planned) });
   }
   return out;
 }

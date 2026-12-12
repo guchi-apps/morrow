@@ -99,6 +99,9 @@ export async function pumpTurn(options: {
           // ウェブの読み取りの依頼（#1574）は提案ではない。URLは引数から取らず、カードのidだけを画面へ渡す
           const web = parseWebTaskCall(event.data.args);
           if (web) {
+            if (web.list) continue;
+            // 秘書の道具の結果はここより前に返るので、カードを出せない回は画面へ知らせる
+            let dropped = !web.request ? "依頼の形が正しくありません" : webTaskReceived ? "受け付けるのは1回の返答につき1件です" : null;
             if (web.request && !webTaskReceived) {
               webTaskReceived = true;
               try {
@@ -110,10 +113,13 @@ export async function pumpTurn(options: {
                   userText: options.userText ?? "",
                 });
                 if (taskId) log.push({ type: "web_task", data: { taskId } });
+                else dropped = "依頼を記録できませんでした";
               } catch (error) {
                 console.error("[aide-bot] ウェブの読み取りの依頼を受けられなかった", error instanceof Error ? error.message : error);
+                dropped = "依頼を記録できませんでした";
               }
             }
+            if (dropped) log.push({ type: "notice", data: { text: `ウェブの読み取りの依頼を1件受け付けませんでした（${dropped}）。` } });
             continue;
           }
           // 提案は確認カードにして流す。生の呼び出し（引数）はブラウザへ渡さない
