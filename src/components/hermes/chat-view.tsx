@@ -75,6 +75,7 @@ import {
   RELAY_EVENT_TYPES,
   removeNotice,
   restoreFromHistory,
+  restoreWebTasks,
   sentImageSrc,
   startTurn,
   updateProposal,
@@ -438,6 +439,14 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
                 return next;
               });
               setResumed(messages.some((m) => m.text.trim() !== ""));
+              // ウェブの読み取りのカードはDBの記録から戻す（#1574）
+              void fetch(`/api/hermes/web-tasks?session=${encodeURIComponent(remembered)}`, { cache: "no-store" })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((body: { ids?: string[] } | null) => {
+                  const ids = body?.ids ?? [];
+                  if (ids.length > 0) setChat((s) => (s.sessionId === remembered ? restoreWebTasks(s, ids) : s));
+                })
+                .catch(() => {});
               // この会話で前の指示がまだ実行中なら、つなぎ直して状況を出す（#1358）
               const active = activeTurnOf(data.activeTurn);
               if (active) attachRef.current(active);

@@ -25,6 +25,7 @@ import { markTodayInjected, todayContextFor } from "@/lib/hermes/today-context";
 import { weatherContextFor } from "@/lib/weather/chat-context";
 import { linkSessionToMail, mailContextFor, mailOfSession } from "@/lib/hermes/mail-context";
 import { isMailMessageId } from "@/lib/mail/contract";
+import { markWebNotesReported, pendingWebNotes } from "@/lib/web-task/store";
 import { currentMainSession, lockMainSession, promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
 
 /**
@@ -162,10 +163,12 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   // - 前の発言以降に実行・取り下げされた提案は、先頭に付けてHermesへ伝える（送れたら伝達済みにする）
   // - 天気について聞く指示なら、現在地（無ければ自宅）の予報を添える（#930。失敗してもターンは止めない）
   // - 予定・タスクなど今日の状態を聞く指示なら、取得済みの値を添える（#1149。同じ会話・同じ日は一度だけ。失敗してもターンは止めない）
-  const [mail, continuingMail, notes, weatherContext, todayContext] = await Promise.all([
+  const [mail, continuingMail, notes, webNotes, weatherContext, todayContext] = await Promise.all([
     startMail ? mailContextFor(user, startMail) : null,
     continuing ? mailOfSession(user.id, continuing) : null,
     notesSession ? pendingHermesNotes(user.id, notesSession) : { text: "", ids: [] as string[] },
+    // ウェブを読む作業役の結果（#1574）は、次の発言で1回だけ秘書へ伝える
+    notesSession ? pendingWebNotes(user.id, notesSession) : { text: "", ids: [] as string[] },
     weatherContextFor(user.id, text, parseChatLocation(body?.location)),
     todayContextFor(user.id, continuing, text),
   ]);
@@ -179,7 +182,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   const linkedMail = startMail ?? continuingMail;
 
   const prompt = buildPrompt(
-    [main?.context, mailContext?.prompt, notes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
+    [main?.context, mailContext?.prompt, notes.text, webNotes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
     text,
   );
 
@@ -210,6 +213,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
     return NextResponse.json({ error: failure.message, kind: failure.kind }, { status: failure.status });
   }
   await markNotesReported(user.id, notes.ids);
+  await markWebNotesReported(user.id, webNotes.ids);
 
   // ブリッジのストリームはブラウザの接続と無関係に読み切る（#1000）。画面が離れても（iOSで別アプリへ移るなど）ターンは続き、
   // 戻った画面は `turns/<id>/events` で続きを受ける。止めるのは「止める」と1ターンの上限だけ
@@ -274,7 +278,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
     lastStarts.delete(user.id);
     return NextResponse.json({ error: "Hermesとの接続が途中で切れました。", kind: "hermes_down" }, { status: 502 });
   }
-  void pumpTurn({ events: rest, log, userId: user.id, userEmail: user.email, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn, mailId: linkedMail, activity });
+  void pumpTurn({ events: rest, log, userId: user.id, userEmail: user.email, profileOwner: isHermesProfileOwner(user), turnId, sessionId: sessionIdOfTurn, mailId: linkedMail, activity, userText: text });
 
   return new Response(streamOf(log, 0), {
     headers: {
