@@ -1183,6 +1183,10 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 - **控えから見た「登録済み」は、同じ種類の行が複数あるときだけ内容（`registeredKeyOf(種類, 要約)`）で見る**（`isRegisteredByRecord()`。種類で見ると1件の登録で全部が登録済みに見える）。要約 `summarizeSuggestion()` は画面からも使うため `flow-summary.ts` に切り出した（`flow-record-core.ts` は `node:crypto` を使う）。シートで値を直してから登録した行は、内容が変わるので再読み込み後に印が付かない（その場の結果表示は付く）
 - 純粋な部分は `src/lib/mail/flow-group.ts`（`test/mail-flow-group.test.ts`）
 
+### 予定の登録先のカレンダー（#1632）
+
+**予定を作るときは `calendarId` を省かない**（省くとDaySpanの既定の保存先＝利用者が使っていないカレンダーに入る）。候補は `list_events` の予定が持つカレンダー（活動記録を除く。`eventCalendarChoices()`・前後2週間）。メールの分析が候補から選ばせ（`sanitizeEventCalendars()` が候補外を外す）、シートと `/apply` は候補があるのに未選択の予定を登録しない。チャットはSOULの決まり（仕事→仕事、それ以外・決めきれない→私用、見つからなければ `clarify`）で、指示文なので保証ではない。詳細は `docs/hermes-route.md`「予定の登録先のカレンダー」。**予定を作る経路を足すときも同じ扱いにする**
+
 ### 既存の予定・タスクへの紐づけの提案（#1029）
 
 AI分析（#766）が、未完了のタスクと前後の予定（`list_tasks`・`list_events`。紐づけ画面と同じ取り方）を候補としてプロンプトに渡し、このメールと同じ用件のものがあれば提案の種類 `link`（「既存の予定・タスクに紐づける」）を出す。押すと既存の `MailLink`（#834）へ `manual` で保存するだけで、台帳は変えない（新しい道具・DB列なし）。

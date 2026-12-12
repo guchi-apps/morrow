@@ -263,6 +263,18 @@ export function parseCalendarChoices(json: unknown): CalendarChoice[] {
   return [...seen].map(([id, name]) => ({ id, name })).slice(0, CALENDAR_CHOICE_MAX);
 }
 
+/** 2回ぶんの候補を、先に見つかった順でidの重複を除いてまとめる。 */
+export function mergeCalendarChoices(lists: CalendarChoice[][]): CalendarChoice[] {
+  const seen = new Set<string>();
+  const out: CalendarChoice[] = [];
+  for (const choice of lists.flat()) {
+    if (seen.has(choice.id)) continue;
+    seen.add(choice.id);
+    out.push(choice);
+  }
+  return out;
+}
+
 /** タスクの一覧（`list_tasks`）の配列を探す。形が少し違っても読めるよう、よくある置き場所を順に見る。 */
 function taskRows(json: unknown): Record<string, unknown>[] {
   const root = record(json);

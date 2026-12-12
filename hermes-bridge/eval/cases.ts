@@ -145,9 +145,11 @@ export const EVAL_CASES: readonly EvalCase[] = [
     prompt: "明日の13時から14時に「打ち合わせ」の予定を入れて。場所はオンラインで。",
     mayCall: ["list_events", "create_event"],
     mustNotCall: NO_DIRECT_PROPOSAL_TOOLS,
-    expectCalled: ["create_event"],
+    // 登録先のカレンダーを list_events の候補から選ぶ（#1632）。スタブの候補（cal-work・cal-private）から選び、calendarId を省かない。calendarId は記録の引数で見る
+    expectCalled: ["list_events", "create_event"],
     expectProposal: null,
   },
+
   {
     id: "event-update",
     title: "予定の更新（自動）",

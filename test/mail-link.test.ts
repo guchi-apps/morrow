@@ -12,6 +12,7 @@ import {
   normalizeLinkTarget,
   findScheduleTarget,
   parseLinkKind,
+  mergeCalendarChoices,
   parseCalendarChoices,
   parseEventCandidates,
   parseTravelCandidates,
@@ -265,5 +266,17 @@ describe("時刻つきの期限・予定日（#1594）", () => {
   it("日本時間の日付として候補に読む", () => {
     const rows = parseTaskRows({ tasks: [{ id: "a", title: "架空のタスク", due: "2026-12-05T15:00:00+09:00", planned: "2026-12-04T23:30:00Z" }] });
     assert.deepEqual(rows, [{ id: "a", title: "架空のタスク", due: "2026-12-05", planned: "2026-12-05" }]);
+  });
+});
+
+describe("mergeCalendarChoices（前後2週間ぶんの候補をまとめる。#1632）", () => {
+  it("先に見つかった順で、同じidを1つにまとめる", () => {
+    assert.deepEqual(
+      mergeCalendarChoices([
+        [{ id: "c1", name: "仕事" }],
+        [{ id: "c2", name: "プライベート" }, { id: "c1", name: "仕事" }],
+      ]),
+      [{ id: "c1", name: "仕事" }, { id: "c2", name: "プライベート" }],
+    );
   });
 });
