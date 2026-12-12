@@ -29,7 +29,8 @@ export type UsageFeature =
   | "mail_search_query"
   | "mail_search_rank"
   | "hermes_chat"
-  | "hermes_title";
+  | "hermes_title"
+  | "hermes_worknote";
 
 /** 使用量APIに出す機能名（ops-dashboardの画面にそのまま載る）。 */
 export const USAGE_FEATURE_LABELS: Record<UsageFeature, string> = {
@@ -52,6 +53,7 @@ export const USAGE_FEATURE_LABELS: Record<UsageFeature, string> = {
   mail_search_rank: "メール検索の並べ替え",
   hermes_chat: "Hermesのチャット",
   hermes_title: "会話の題名（要約）",
+  hermes_worknote: "会話の作業メモ（要約）",
 };
 
 /**
@@ -108,6 +110,7 @@ export const USAGE_FEATURE_BUCKETS: Record<UsageFeature, UsageBucket> = {
   mail_search_rank: "mail",
   hermes_chat: "hermes_chat",
   hermes_title: "hermes_chat",
+  hermes_worknote: "hermes_chat",
 };
 
 export function usageBucketOf(feature: string): UsageBucket {

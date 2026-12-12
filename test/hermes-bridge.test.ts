@@ -761,7 +761,7 @@ describe("HermesのRESTから履歴を読む（#752）", () => {
       ],
     });
     assert.deepEqual(hermes.seen.map((r) => r.token), ["hermes-token", "hermes-token"]);
-    assert.equal(hermes.seen[1].path, "/api/sessions/s-morrow/messages?limit=41&order=latest&inline_images=false");
+    assert.equal(hermes.seen[1].path, "/api/sessions/s-morrow/messages?limit=41&order=latest&inline_images=false&include_compacted=true");
   });
 
   it("Morrow以外のセッション（Discordなど）は中身を読まずに「無い」と同じ扱い", async () => {
