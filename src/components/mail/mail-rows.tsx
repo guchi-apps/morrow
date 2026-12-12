@@ -90,19 +90,15 @@ export function MailRows({ messages: listed, inTrash, nowMs, back, inboxView, in
   }, [waiting, polls, router, refreshPages]);
   // 押した行（#699）。本文の画面へ移るまでの一瞬、押したことが分かるよう色を付ける
   const [opening, setOpening] = useState<string | null>(null);
-  const { archiveRow, notice, queued } = useMailAction();
+  const { archiveRow, notice } = useMailAction();
   const now = new Date(nowMs);
 
   return (
     <div className="flex flex-col">
-      {queued > 0 && (
-        <p role="status" className="flex items-center gap-2 border-b border-border px-4 py-2.5 text-xs text-muted md:px-7">
-          <span aria-hidden className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-border border-t-emerald-500" />
-          アーカイブ中…（残り{queued}通）
-        </p>
-      )}
-      {/* 失敗は処理中でも隠さない（本文の画面から裏で流した失敗を含む。#1023） */}
-      <div className="px-4 py-2 empty:hidden md:px-7">{(queued === 0 || notice?.error) && <MailNotice notice={notice} />}</div>
+      {/* 処理中はヘッダー右上に出す（#1635）。行を使うのは失敗だけ（本文の画面から裏で流した失敗を含む。#1023） */}
+      <div className="px-4 py-2 empty:hidden md:px-7">
+        <MailNotice notice={notice} />
+      </div>
 
       {messages.length > 0 && (
       <ul className="border-b border-border">
