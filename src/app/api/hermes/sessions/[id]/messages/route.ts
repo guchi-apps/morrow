@@ -7,13 +7,10 @@ import { HermesError } from "@/lib/hermes/client-core";
 import { SESSION_ID_PATTERN } from "@/lib/hermes/contract";
 import { describeHermesError } from "@/lib/hermes/errors";
 import { ownsHermesSession } from "@/lib/hermes/session-owner";
-import { activeTurnOfSession } from "@/lib/hermes/turn-pump";
 
 /**
- * 会話の履歴（#929）。チャット画面が開いたとき、端末に覚えたセッションidの前回の会話を取り直す。
- * ブリッジの `GET /sessions/<id>/messages`（#752）を中継するだけで、Morrowは保存しない。
- * この会話で実行中のターンがあれば `activeTurn` を添え、画面はそこへつなぎ直して進み具合を出す（#1358）。
- * `?active=1` は実行中のターンだけを返す（#1367。会話を表示済みの画面が、履歴を読み直さずに確かめる）。
+ * 1つの会話の履歴（#929）。「過去の会話」の画面（#1614）が読む。ブリッジの `GET /sessions/<id>/messages`（#752）を
+ * 中継するだけで、Morrowは保存しない。`?before=<epochミリ秒>` はそれより前の発言。
  */
 
 export const dynamic = "force-dynamic";
@@ -34,16 +31,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     return NextResponse.json({ error: failure.message, kind: failure.kind }, { status: failure.status });
   }
 
-  if (new URL(request.url).searchParams.get("active") === "1") {
-    return NextResponse.json({ activeTurn: activeTurnOfSession(user.id, id) });
-  }
+  // 古い方への読み足し（#1614。過去の会話の画面）
+  const rawBefore = new URL(request.url).searchParams.get("before");
+  const before = rawBefore !== null && /^\d{1,15}$/.test(rawBefore) ? Number(rawBefore) : undefined;
 
   try {
-    // 履歴を読んでいる間にターンが終わると、最終回答が履歴にも `activeTurn` にも無くなる。読む前の分も控え、
-    // 終わっていても溜め（終了後10分）を受け直させる（#1372）
-    const before = activeTurnOfSession(user.id, id);
-    const history = await (await hermesClient()).history(id);
-    return NextResponse.json({ messages: history.messages, hasMore: history.hasMore, activeTurn: activeTurnOfSession(user.id, id) ?? before });
+    const history = await (await hermesClient()).history(id, { before });
+    return NextResponse.json({ messages: history.messages, hasMore: history.hasMore });
   } catch (error) {
     // 画面は「読み込めませんでした」としか出さないので、原因の切り分け用にログへ残す（#1145。古いブリッジが履歴APIを持たず
     // 404 `not_found`→`bad_response` になっていたのが、画面からもログからも見えなかった）。会話の本文・トークンは含まない

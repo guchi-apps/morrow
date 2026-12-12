@@ -7,6 +7,7 @@ import {
   buildAnalyzePrompt,
   freshValue,
   parseAnalyzeReply,
+  sanitizeEventCalendars,
   sanitizeLinkSuggestions,
   putCache,
   type CacheEntry,
@@ -187,5 +188,49 @@ describe("移動・予定のメモの提案（#1435）", () => {
     const out = JSON.parse(sanitizeLinkSuggestions(reply([{ kind: "link", fields: { kind: "travel", targetId: "t1", title: "x" } }], "link"), [travel])) as { suggestions: unknown[]; recommended: string | null };
     assert.deepEqual(out.suggestions, []);
     assert.equal(out.recommended, null);
+  });
+});
+
+describe("予定の保存先の選択（#1632）", () => {
+  const calendars = [
+    { id: "cal-work", name: "仕事" },
+    { id: "cal-private", name: "プライベート" },
+  ];
+  const base = { from: "a@example.com", subject: "件名", body: "本文", receivedDate: null, today: "2026-12-12" };
+
+  it("候補があるときだけ、選び方と候補の一覧をプロンプトに載せる", () => {
+    const withChoices = buildAnalyzePrompt({ ...base, calendars });
+    assert.match(withChoices, /予定の保存先の選び方/);
+    assert.match(withChoices, /"id":"cal-work","name":"仕事"/);
+    assert.match(withChoices, /私用のカレンダーを選ぶ/);
+    assert.doesNotMatch(buildAnalyzePrompt(base), /予定の保存先の選び方/);
+  });
+
+  it("候補にあるidは残し、候補に無いid・作られたidは null にする", () => {
+    const reply = JSON.stringify({
+      summary: "要約",
+      suggestions: [
+        { kind: "event", fields: { title: "飲み会", date: "2026-12-20", calendarId: "cal-private" } },
+        { kind: "event", fields: { title: "会議", date: "2026-12-21", calendarId: "primary" } },
+        { kind: "event", fields: { title: "通院", date: "2026-12-22" } },
+        { kind: "task", fields: { title: "支払う" } },
+      ],
+    });
+    const out = JSON.parse(sanitizeEventCalendars(reply, calendars)) as { suggestions: { kind: string; fields: Record<string, unknown> }[] };
+    assert.deepEqual(
+      out.suggestions.map((s) => s.fields.calendarId),
+      ["cal-private", null, null, undefined],
+    );
+    assert.equal(out.suggestions[3]!.fields.title, "支払う");
+  });
+
+  it("候補を取れなかった回は、モデルの書いたidをすべて外す", () => {
+    const reply = JSON.stringify({ suggestions: [{ kind: "event", fields: { title: "x", date: "2026-12-20", calendarId: "cal-work" } }] });
+    const out = JSON.parse(sanitizeEventCalendars(reply, [])) as { suggestions: { fields: Record<string, unknown> }[] };
+    assert.equal(out.suggestions[0]!.fields.calendarId, null);
+  });
+
+  it("JSONとして読めない返答はそのまま返す", () => {
+    assert.equal(sanitizeEventCalendars("壊れた返答", calendars), "壊れた返答");
   });
 });

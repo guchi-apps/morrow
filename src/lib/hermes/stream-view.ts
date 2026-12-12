@@ -1,8 +1,10 @@
 import type { ActivityCardRequest } from "../activity/core.ts";
+import { jstDayKey } from "../day-key.ts";
 import { parseClarifyQuestions, type BridgeEvent, type BridgeEventType, type ClarifyAnswer, type ClarifyQuestion, type HermesUsage } from "./contract.ts";
 import { stripImageMarkers } from "./image-core.ts";
 import { stripAttachments } from "./prompt-attachment.ts";
 import type { ProposalView } from "./proposal-core.ts";
+import type { TimelineCursor, TimelineEntry, TimelineMail } from "./timeline-core.ts";
 import { argLines, isAutoWriteTool, knownToolKey, resultFailed, resultSummary, toolHint, toolLabel, type ArgLine, type ResultSummary } from "./tool-labels.ts";
 
 /**
@@ -60,8 +62,14 @@ export type ChatItem =
       imageSrcs?: string[];
       /** 送った時刻（epochミリ秒。履歴はHermesの時刻）。つなぎ直しで今のターンの発言を見分ける（#1372）。 */
       at?: number | null;
+      /** 履歴から戻した発言の裏のセッション（通知の位置へ移るのに使う。#1614）。 */
+      sessionId?: string;
+      /** この発言に添えたメール（#1614）。 */
+      mail?: TimelineMail;
     }
-  | { kind: "assistant"; id: number; text: string; done: boolean }
+  | { kind: "assistant"; id: number; text: string; done: boolean; at?: number | null; sessionId?: string }
+  /** 定期実行の結果（#1614）。`text` がnullは実行中、または読めなかった。 */
+  | { kind: "schedule"; id: number; sessionId: string; at: number; title: string | null; text: string | null; running: boolean }
   | {
       kind: "tool";
       id: number;
@@ -135,6 +143,8 @@ export type ChatState = {
    * `error` イベントから立てる。切断などで終わった回・実行中は null。新しいターンの開始で消す。
    */
   turnEnd?: "complete" | "interrupted" | "error" | null;
+  /** 会話1本（#1614）でこれより前を読み足す位置。nullは最初まで読んだ。 */
+  older?: TimelineCursor | null;
 };
 
 export const initialChatState: ChatState = { items: [], sessionId: null, turnId: null, running: false, nextId: 1, activityAt: null };
@@ -206,15 +216,7 @@ export function correctTurnTimes(
   return { ...state, items, turnStartedAt: now - info.startedAgoMs, activityAt: lastActivity, signalAt: lastActivity };
 }
 
-/**
- * 取り直した履歴を、いまの画面へ戻してよいか（#1367）。送り始めた・別の会話を開いた画面には混ぜない。
- * お知らせだけの画面（送れなかった・指示を入力欄へ戻した）には戻す（戻さないと会話が消えたままになる）。
- */
-export function canRestoreInto(state: ChatState): boolean {
-  return state.sessionId === null && !state.running && state.items.every((item) => item.kind === "notice");
-}
-
-/** 前回の会話の履歴（#929）を並びへ戻す。発言の文だけで、道具のチップ・結果カードは復元しない。 */
+/** 1つの会話の履歴（#929）を並びへ戻す（「過去の会話」#1614）。発言の文だけで、道具のチップ・結果カードは復元しない。 */
 export function restoreFromHistory(
   state: ChatState,
   sessionId: string,
@@ -252,6 +254,127 @@ export function restoreWebTasks(state: ChatState, tasks: ReadonlyArray<{ id: str
   }, state);
 }
 
+/** 会話1本の履歴の1件を、画面の項目にする。空の発言はnull。 */
+function itemOfEntry(entry: TimelineEntry, id: number): ChatItem | null {
+  if (entry.type === "schedule") {
+    const { sessionId, at, title, text, running } = entry;
+    return { kind: "schedule", id, sessionId, at, title, text, running };
+  }
+  const base = { sessionId: entry.sessionId, ...(typeof entry.at === "number" ? { at: entry.at } : {}) };
+  if (entry.role === "assistant") return entry.text.trim() === "" ? null : { kind: "assistant", id, text: entry.text, done: true, ...base };
+  const { text, images } = stripImageMarkers(stripAttachments(entry.text));
+  if (text.trim() === "" && images === 0) return null;
+  return { kind: "user", id, text, ...(images > 0 ? { images } : {}), ...(entry.mail ? { mail: entry.mail } : {}), ...base };
+}
+
+function itemsOfEntries(entries: readonly TimelineEntry[], firstId: number): { items: ChatItem[]; nextId: number } {
+  let nextId = firstId;
+  const items: ChatItem[] = [];
+  for (const entry of entries) {
+    const item = itemOfEntry(entry, nextId);
+    if (!item) continue;
+    items.push(item);
+    nextId += 1;
+  }
+  return { items, nextId };
+}
+
+/** 会話1本の古いページ（#1614）を先頭へ足す。開いた直後の末尾のページにも使う。 */
+export function prependTimeline(state: ChatState, entries: readonly TimelineEntry[], older: TimelineCursor | null): ChatState {
+  const shown = new Set(state.items.flatMap((item) => (item.kind === "schedule" ? [item.sessionId] : [])));
+  const fresh = entries.filter((entry) => entry.type !== "schedule" || !shown.has(entry.sessionId));
+  const { items, nextId } = itemsOfEntries(fresh, state.nextId);
+  return { ...state, items: [...items, ...state.items], nextId, older };
+}
+
+/**
+ * 末尾のページが届く前に送っていた指示（#1614）から後を外す（画面にもう出ている分を二重にしない）。
+ * `text` は送った文、`sentAt` は送った時刻。
+ */
+export function beforeSent(entries: readonly TimelineEntry[], text: string, sentAt: number): TimelineEntry[] {
+  const index = entries.findLastIndex(
+    (entry) =>
+      entry.type === "message" &&
+      entry.role === "user" &&
+      userTextOf(entry.text) === userTextOf(text) &&
+      (entry.at === null || entry.at >= sentAt - TURN_START_TOLERANCE_MS),
+  );
+  return index < 0 ? [...entries] : entries.slice(0, index);
+}
+
+/**
+ * アプリへ戻ったときに、末尾のページの新しい分（別の端末で送った発言・届いた定期実行）だけを足す（#1614）。
+ * 手元の道具のチップ・カードは残す。手元の発言がページに1つも無い（離れている間に進みすぎた）ときは取り直した並びにする。
+ */
+export function mergeLatest(state: ChatState, entries: readonly TimelineEntry[], older: TimelineCursor | null): ChatState {
+  if (state.running) return state;
+  const users = state.items.filter((item) => item.kind === "user");
+  const isKnownUser = (entry: TimelineEntry) =>
+    entry.type === "message" &&
+    entry.role === "user" &&
+    users.some(
+      (user) =>
+        userTextOf(user.text) === userTextOf(entry.text) &&
+        (typeof user.at !== "number" || entry.at === null || Math.abs(user.at - entry.at) <= TURN_START_TOLERANCE_MS),
+    );
+  const userEntries = entries.filter((entry) => entry.type === "message" && entry.role === "user");
+  if (users.length === 0 || (userEntries.length > 0 && !userEntries.some(isKnownUser))) {
+    if (entries.length === 0) return state;
+    const { items, nextId } = itemsOfEntries(entries, state.nextId);
+    return { ...state, items, nextId, older };
+  }
+
+  let next = state;
+  let lastKnown = -1;
+  entries.forEach((entry, index) => {
+    if (isKnownUser(entry)) lastKnown = index;
+  });
+  // 定期実行のカードは個別に足す・中身を新しくする
+  for (const entry of entries) {
+    if (entry.type !== "schedule") continue;
+    const index = next.items.findIndex((item) => item.kind === "schedule" && item.sessionId === entry.sessionId);
+    if (index >= 0) {
+      next = replaceAt(next, index, itemOfEntry(entry, next.items[index].id) as ChatItem);
+      continue;
+    }
+    const after = next.items.findIndex((item) => "at" in item && typeof item.at === "number" && item.at > entry.at);
+    const items = next.items.slice();
+    items.splice(after < 0 ? items.length : after, 0, itemOfEntry(entry, next.nextId) as ChatItem);
+    next = { ...next, items, nextId: next.nextId + 1 };
+  }
+  const tail = entries.slice(lastKnown + 1).filter((entry) => entry.type === "message");
+  const firstNewUser = tail.findIndex((entry) => entry.type === "message" && entry.role === "user");
+  // 手元が自分の発言で終わっていれば、その返答も足す。それ以外は、知らない発言から後だけ（返答を二重に出さない）
+  const lastMessage = next.items.findLast((item) => item.kind === "user" || item.kind === "assistant");
+  const from = lastMessage?.kind === "user" && lastKnown >= 0 ? 0 : firstNewUser;
+  if (from < 0) return next;
+  const { items, nextId } = itemsOfEntries(tail.slice(from), next.nextId);
+  return items.length === 0 ? next : { ...next, items: [...next.items, ...items], nextId };
+}
+
+/** 日付の区切り（#1614）を入れる位置。項目のid → その日の鍵（日本時間）。時刻の無い項目は直前と同じ日とみなす。 */
+export function dayBreaks(items: readonly ChatItem[]): Map<number, string> {
+  const breaks = new Map<number, string>();
+  let current: string | null = null;
+  for (const item of items) {
+    const at = "at" in item && typeof item.at === "number" ? item.at : null;
+    if (at === null) continue;
+    const day = jstDayKey(new Date(at));
+    if (day !== current) breaks.set(item.id, day);
+    current = day;
+  }
+  return breaks;
+}
+
+/**
+ * 通知などで指定されたセッション（#1614）の、移動先の項目。定期実行はカード、会話はその最後の項目。
+ * `at`（テーマの「会話の中で見る」。#1626）があれば、その時刻の発言だけ。
+ */
+export function focusItemId(items: readonly ChatItem[], sessionId: string, at: number | null = null): number | null {
+  if (at !== null) return items.find((item) => item.kind === "user" && item.sessionId === sessionId && item.at === at)?.id ?? null;
+  return items.findLast((item) => "sessionId" in item && item.sessionId === sessionId)?.id ?? null;
+}
+
 function push(state: ChatState, item: (id: number) => ChatItem): ChatState {
   return { ...state, items: [...state.items, item(state.nextId)], nextId: state.nextId + 1 };
 }
@@ -265,11 +388,17 @@ function replaceAt(state: ChatState, index: number, item: ChatItem): ChatState {
 /**
  * 利用者の指示を送った（接続できたあと）。`images` は枚数か、送った画像の `data:` URL の並び（#1219。画面に出す）。
  */
-export function startTurn(state: ChatState, text: string, now: number = Date.now(), images: number | readonly string[] = 0): ChatState {
+export function startTurn(
+  state: ChatState,
+  text: string,
+  now: number = Date.now(),
+  images: number | readonly string[] = 0,
+  mail: TimelineMail | null = null,
+): ChatState {
   const srcs = typeof images === "number" ? [] : [...images];
   const count = typeof images === "number" ? images : srcs.length;
   return {
-    ...push(state, (id) => ({ kind: "user", id, text, at: now, ...(count > 0 ? { images: count } : {}), ...(srcs.length > 0 ? { imageSrcs: srcs } : {}) })),
+    ...push(state, (id) => ({ kind: "user", id, text, at: now, ...(mail ? { mail } : {}), ...(count > 0 ? { images: count } : {}), ...(srcs.length > 0 ? { imageSrcs: srcs } : {}) })),
     running: true,
     turnId: null,
     activityAt: now,

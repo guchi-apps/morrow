@@ -3,48 +3,15 @@ import { describe, it } from "node:test";
 
 import {
   clearChatSnapshot,
-  clearSessionId,
   loadChatSnapshot,
-  loadSessionId,
   saveChatSnapshot,
-  saveSessionId,
   saveUnsentText,
   takeUnsentText,
-  type StorageLike,
 } from "@/lib/hermes/session-memory";
 import { buildPrompt, stripAttachments } from "@/lib/hermes/prompt-attachment";
-import { addNotice, applyEvent, initialChatState, restoreFromHistory, startTurn } from "@/lib/hermes/stream-view";
+import { addNotice, applyEvent, initialChatState, restoreFromHistory, startTurn, type ChatState } from "@/lib/hermes/stream-view";
 
-function fakeStorage(): StorageLike & { data: Map<string, string> } {
-  const data = new Map<string, string>();
-  return {
-    data,
-    getItem: (k) => data.get(k) ?? null,
-    setItem: (k, v) => void data.set(k, v),
-    removeItem: (k) => void data.delete(k),
-  };
-}
-
-describe("チャットの前回の会話の記憶（#929）", () => {
-  it("保存したidを同じ利用者だけが読める", () => {
-    const s = fakeStorage();
-    saveSessionId(s, "u1", "sess-1");
-    assert.equal(loadSessionId(s, "u1"), "sess-1");
-    assert.equal(loadSessionId(s, "u2"), null);
-  });
-
-  it("消すと読めない・壊れた値や不正なidは無視する", () => {
-    const s = fakeStorage();
-    saveSessionId(s, "u1", "sess-1");
-    clearSessionId(s);
-    assert.equal(loadSessionId(s, "u1"), null);
-    s.setItem("morrow-chat-session", "{oops");
-    assert.equal(loadSessionId(s, "u1"), null);
-    saveSessionId(s, "u1", "..");
-    assert.equal(loadSessionId(s, "u1"), null);
-    assert.equal(loadSessionId(null, "u1"), null);
-  });
-
+describe("チャットの控えと履歴の復元（#929・#976）", () => {
   it("履歴を発言の並びへ戻す（空の発言は捨て、0件ならidだけ持つ）", () => {
     const restored = restoreFromHistory(initialChatState, "sess-1", [
       { role: "user", text: "予定は？" },
@@ -73,7 +40,7 @@ describe("チャットの前回の会話の記憶（#929）", () => {
 
   it("画面遷移の控えは同じ利用者だけが読め、実行中の印と答えを待つ承認は落とす（#976）", () => {
     clearChatSnapshot();
-    let state = restoreFromHistory(initialChatState, "sess-1", [{ role: "user", text: "予定は？" }]);
+    let state = { ...restoreFromHistory(initialChatState, "sess-1", [{ role: "user", text: "予定は？" }]), older: null } as ChatState;
     state = startTurn(state, "続き");
     state = applyEvent(state, { type: "approval", data: { requestId: "r1", command: "x", description: null } } as never);
     state = addNotice(state, "info", "メモ");
@@ -89,10 +56,11 @@ describe("チャットの前回の会話の記憶（#929）", () => {
     assert.equal(loadChatSnapshot("u1"), null);
   });
 
-  it("会話が空・セッションidが無い状態は控えない", () => {
+  it("会話が空・セッションidが無い・過去を読み終えていない状態は控えない", () => {
     clearChatSnapshot();
     saveChatSnapshot("u1", initialChatState);
     saveChatSnapshot("u1", addNotice(initialChatState, "info", "x"));
+    saveChatSnapshot("u1", restoreFromHistory(initialChatState, "sess-1", [{ role: "user", text: "予定は？" }]));
     assert.equal(loadChatSnapshot("u1"), null);
   });
 });

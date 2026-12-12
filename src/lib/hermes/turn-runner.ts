@@ -12,6 +12,7 @@ import { summarizeSessionTitleSoon } from "@/lib/hermes/session-summary";
 import type { RelayEvent } from "@/lib/hermes/stream-view";
 import { isAutoWriteTool, isProposeTool, knownToolKey, resultFailed } from "@/lib/hermes/tool-labels";
 import { releaseTurn } from "@/lib/hermes/turn-owners";
+import { recordTurnMark } from "@/lib/hermes/turn-mark";
 import { expireTurnLog, TurnActivity, TurnLog } from "@/lib/hermes/turn-pump";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
 import { sendPushToUser } from "@/lib/push/subscriptions";
@@ -55,8 +56,14 @@ export async function pumpTurn(options: {
   /** 最初の `turn` イベントは呼び出し側で処理済み（#1005）。無ければnull。 */
   turnId: string | null;
   sessionId: string;
-  /** 会話が結ばれたメール（#1284）。作った予定・タスクをここへ紐づける。無ければnull。 */
+  /** 会話が結ばれたメール（#1284）・直前に添えたメール（#1614）。作った予定・タスクをここへ紐づける。無ければnull。 */
   mailId: string | null;
+  /** 提案の補完（家計簿の元メールidなど）に使うメール。省略時は `mailId`。 */
+  proposalMailId?: string | null;
+  /** 本流の発言か（#1614・#1626）。ターンの後に、添えたメールとテーマを発言へ結ぶ。 */
+  markMain?: boolean;
+  /** 本流でこの発言に添えたメール（#1614）。 */
+  markMailId?: string | null;
   /** 実行中の表示の時刻（#1358）。 */
   activity: TurnActivity;
   /** このターンで利用者が打った文（#1574。リンクの依頼はここからURLを取り出す）。 */
@@ -66,6 +73,7 @@ export async function pumpTurn(options: {
 }): Promise<void> {
   const { events, log, userId, turnId, profileOwner, activity } = options;
   const unattendedRun = options.unattended;
+  const proposalMailId = options.proposalMailId === undefined ? options.mailId : options.proposalMailId;
   let blockedTool: string | null = null;
   let lastActivityEvent = 0;
   const user = { id: userId };
@@ -143,7 +151,7 @@ export async function pumpTurn(options: {
                 callId: `${turnId ?? "turn"}:${toolCount}`,
                 name: event.data.name,
                 args: event.data.args,
-                mailId: options.mailId,
+                mailId: proposalMailId,
               });
               if (proposal) {
                 proposalsCreated += 1;
@@ -218,6 +226,8 @@ export async function pumpTurn(options: {
       expireTurnLog(turnId);
     }
     log.finish();
+    // 中断・失敗の回も、送った発言はHermesに残るので印を付ける
+    if (options.markMain && currentSessionId && options.userText) await recordTurnMark(user.id, currentSessionId, options.userText, options.markMailId ?? null);
     // 会話の題名を会話全体の要約へ付け直す（#1347）。待たない。中断・失敗の回は対象外
     if (ending === "complete" && currentSessionId) summarizeSessionTitleSoon(user.id, currentSessionId);
     if (proposalsCreated > 0) await notifyPending(user.id, proposalsCreated);

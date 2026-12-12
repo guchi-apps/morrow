@@ -4,7 +4,6 @@ import { ListChecks, Mail, MessageSquare, Newspaper, Settings, Sun } from "lucid
 import Link from "next/link";
 
 import { AppLogo } from "@/components/brand/app-icon";
-import { SessionList } from "@/components/hermes/session-list";
 import { cn } from "@/lib/utils";
 
 import { AccountMenu } from "./account-menu";
@@ -34,16 +33,13 @@ type Props = {
   appVersion: string;
   /** メールの未読件数バッジ（#877）。AIDE待ちなので `Suspense` で後から流れてくる。 */
   mailBadgeSlot?: React.ReactNode;
-  /** 会話の履歴（#1228）が見えているか（PCの帯はlg以上、ドロワーは開いている間）。 */
-  historyActive: boolean;
   onNavigate?: () => void;
 };
 
 /**
  * 左のメニュー。PCでは常に見えている左の帯、スマホではドロワーの中身として同じものを使う。
  *
- * 上から各画面へのリンク、Hermesのチャットの会話の履歴（#1228。profileの持ち主だけ）、利用者名と設定の1行。
- * 指が届きやすい下側に履歴を置く（#1301）。
+ * 上から各画面へのリンク、下端に利用者名と設定の1行（#1301）。会話は1本なので会話の一覧は置かない（#1614）。
  */
 export function ConversationRail({
   isDashboardActive,
@@ -58,7 +54,6 @@ export function ConversationRail({
   userLabel,
   showHermesProfile = false,
   appVersion,
-  historyActive,
   mailBadgeSlot,
   onNavigate,
 }: Props) {
@@ -154,18 +149,7 @@ export function ConversationRail({
         </Link>
       </nav>
 
-      {showHermesProfile ? (
-        <section aria-label="会話の履歴" className="flex min-h-[7.5rem] flex-1 flex-col">
-          <h2 aria-hidden="true" className="px-5 pb-1 pt-2.5 text-[0.6875rem] text-muted">
-            会話の履歴
-          </h2>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
-            <SessionList active={historyActive} onNavigate={onNavigate} />
-          </div>
-        </section>
-      ) : (
-        <div className="min-h-0 flex-1" />
-      )}
+      <div className="min-h-0 flex-1" />
 
       {/* 下端の1行（#1301）。左は利用者名（押すとログアウト）、右は設定のアイコン。 */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-2.5 pb-[calc(var(--app-bottom-inset)+0.5rem)] pt-2">

@@ -82,6 +82,11 @@ export async function promoteMainSession(userId: string, sessionId: string): Pro
   await db.hermesSession.updateMany({ where: { userId, sessionId: id, scheduleId: null }, data: { kind: "main" } });
 }
 
+/** 現行の本流がHermesに無かった（#1614）。現行から外し、次の送信で新しいセッションを作らせる。 */
+export async function demoteMainSession(userId: string, sessionId: string): Promise<void> {
+  await db.hermesSession.updateMany({ where: { userId, kind: "main", sessionId: sessionId.slice(0, 128) }, data: { kind: "archive" } });
+}
+
 /** 送った入力の分だけ累計し、最後のターンの時刻を進める。 */
 export async function recordMainTurn(userId: string, sessionId: string, inputChars: number, now: Date = new Date()): Promise<void> {
   await db.hermesSession.updateMany({

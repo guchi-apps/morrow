@@ -6,7 +6,7 @@ import { HEADER_ACTIONS_ID, HEADER_STATUS_ID } from "@/components/chat/header-ac
 import { isSettingsPath } from "@/components/settings/settings-sections";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -32,12 +32,6 @@ type Props = {
 
 /** PCの帯（lg以上）が出ているか。会話の履歴は見えているときだけ取りに行く（#1228）。 */
 const WIDE_QUERY = "(min-width: 1024px)";
-function subscribeWide(listener: () => void): () => void {
-  const query = window.matchMedia(WIDE_QUERY);
-  query.addEventListener("change", listener);
-  return () => query.removeEventListener("change", listener);
-}
-
 /**
  * 画面の外枠。メニュー（PCは常設の帯、スマホはドロワー）と上部の見出しを持つ。
  *
@@ -69,7 +63,6 @@ export function ChatShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   useVisualViewportFit();
   const pendingCount = usePendingCount();
-  const isWide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_QUERY).matches, () => false);
   // 右スワイプで開き、左スワイプで閉じる（#1245。干渉する場所は `swipe-drawer-rule.ts` で除く）。触っている間だけ指に追従する開き具合が入る。
   const drawerRef = useRef<HTMLDivElement>(null);
   const dragProgress = useSwipeDrawer({
@@ -90,7 +83,9 @@ export function ChatShell({
   const isTopics = pathname === "/topics";
   const isMail = pathname === "/mail" || pathname.startsWith("/mail/");
   const isWeather = pathname === "/weather";
-  const isChat = pathname === "/chat";
+  const isThreads = pathname === "/threads" || pathname.startsWith("/threads/");
+  // テーマ（#1626）はチャットの中の画面として、チャットを選択状態にする
+  const isChat = pathname === "/chat" || isThreads;
   const heading = isDashboard
     ? "確認待ち"
     : isSettings
@@ -101,7 +96,9 @@ export function ChatShell({
           ? "メール"
           : isWeather
             ? "天気"
-            : isChat
+            : isThreads
+              ? "テーマ"
+              : isChat
               ? "チャット"
               : "Morrow";
 
@@ -155,7 +152,6 @@ export function ChatShell({
           userLabel={userLabel}
           showHermesProfile={showHermesProfile}
           appVersion={appVersion}
-          historyActive={isWide}
           mailBadgeSlot={mailBadgeSlot}
         />
       </aside>
@@ -199,7 +195,6 @@ export function ChatShell({
               userLabel={userLabel}
               showHermesProfile={showHermesProfile}
               appVersion={appVersion}
-          historyActive={drawerOpen}
           mailBadgeSlot={mailBadgeSlot}
               onNavigate={() => setDrawerOpen(false)}
             />

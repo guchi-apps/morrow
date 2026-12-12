@@ -315,9 +315,10 @@ export function createBridgeServer(options: BridgeOptions): Server {
     }
   }
 
-  /** `GET /sessions/<id>/messages?limit=N`（#752）。Morrowのセッションだけを、表示に要る項目に絞って返す。 */
-  async function handleHistory(res: ServerResponse, sessionId: string, rawLimit: string | null): Promise<void> {
+  /** `GET /sessions/<id>/messages?limit=N&before=MS`（#752・#1614）。Morrowのセッションだけを、表示に要る項目に絞って返す。 */
+  async function handleHistory(res: ServerResponse, sessionId: string, rawLimit: string | null, rawBefore: string | null): Promise<void> {
     if (!isPathSafeSessionId(sessionId)) return sendError(res, 400, "bad_request");
+    if (rawBefore !== null && !/^\d{1,15}$/.test(rawBefore)) return sendError(res, 400, "bad_request");
     let limit = HISTORY_DEFAULT_LIMIT;
     if (rawLimit !== null) {
       if (!/^\d{1,3}$/.test(rawLimit)) return sendError(res, 400, "bad_request");
@@ -326,7 +327,7 @@ export function createBridgeServer(options: BridgeOptions): Server {
     }
     if (!options.history) return sendError(res, 503, "hermes_down");
     try {
-      sendJson(res, 200, await options.history(sessionId, limit));
+      sendJson(res, 200, await options.history(sessionId, limit, rawBefore === null ? undefined : Number(rawBefore)));
     } catch (error) {
       if (error instanceof HistoryNotFoundError) return sendError(res, 404, "no_session");
       console.error("[morrow-hermes-bridge] 履歴の取得に失敗した", error instanceof Error ? error.message : error);
@@ -515,7 +516,7 @@ export function createBridgeServer(options: BridgeOptions): Server {
         } catch {
           return sendError(res, 400, "bad_request");
         }
-        return handleHistory(res, sessionId, url.searchParams.get("limit"));
+        return handleHistory(res, sessionId, url.searchParams.get("limit"), url.searchParams.get("before"));
       }
       const titleMatch = /^\/sessions\/([^/]+)\/title$/.exec(url.pathname);
       if (req.method === "PUT" && titleMatch) {

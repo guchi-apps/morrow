@@ -1,4 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
+
+import { PALETTE_COOKIE, resolvePalette } from "@/lib/palette";
 
 import "./globals.css";
 
@@ -32,9 +35,12 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // 配色（#1634）は端末ごとのCookie。サーバーで付けて、開いた瞬間から選んだ色で出す。
+  const palette = resolvePalette((await cookies()).get(PALETTE_COOKIE)?.value);
+
   return (
-    <html lang="ja" className="overflow-hidden overscroll-none">
+    <html lang="ja" data-palette={palette} className="overflow-hidden overscroll-none">
       <body className="h-[var(--app-height)] overflow-hidden overscroll-none antialiased">
         <div aria-hidden="true" className="ios-status-bar-blur-fix" />
         {children}

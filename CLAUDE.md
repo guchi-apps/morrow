@@ -299,7 +299,14 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 
 ## 左メニューの並び（#1301）
 
-上から画面へのリンク（確認待ち〜ニュース）→会話の履歴（新しい順。#1228）→下端の1行（`ConversationRail`）。下端は左が利用者名（`account-menu.tsx`。押すとログアウトとバージョン。`<details>`＋フォームのPOSTでJSなしでも動く）、右が設定のアイコン（記憶の確認待ちの件数を重ねる）。指が届きやすい下側に履歴を置く。メールアドレスは出さない（名前が無い利用者だけ名前の代わりに出る）。
+上から画面へのリンク（確認待ち〜ニュース）、下端の1行（`ConversationRail`）。下端は左が利用者名（`account-menu.tsx`。押すとログアウトとバージョン。`<details>`＋フォームのPOSTでJSなしでも動く）、右が設定のアイコン（記憶の確認待ちの件数を重ねる）。会話は1本なので会話の一覧は置かない（#1614）。メールアドレスは出さない（名前が無い利用者だけ名前の代わりに出る）。
+
+## 配色（#1634）
+
+設定の「一般」で4配色（コーラル〔既定〕・オーシャン・フォレスト・プラム）を選ぶ。**端末ごと**のCookie（`aide-bot-palette`。`PUT /api/settings/palette` が発行——JavaScriptで書くとSafariが7日で消す）で、ルートレイアウトが `<html data-palette>` を付ける。色の値は `globals.css`、一覧は `src/lib/palette.ts`（`test/palette.test.ts` が照合）。
+
+- 配色で変えるのは差し色と左メニューの地だけ。**本文の地・面の色は変えない**（`themeColor` とiOSの殻の `HeaderBand` が揃わなくなる）
+- 差し色の塗りの上の文字は `text-white` ではなく `text-on-accent`（暗い画面の差し色は明るいので白が読めない）。気温の暖色は `text-warm`（差し色にしない）
 
 ## 設定の入口（#1244）
 
@@ -311,7 +318,6 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 
 - **バーの見た目は `globals.css` の `.mobile-tab-bar`、本文の下余白は `.mobile-tab-pad`（**各 `overflow-y-auto` の内側**に付ける。#928。本文列の外側で空けるとバーの下が単色の地になり透けない。`ChatShell` は画面の下端まで伸び、セーフエリアも余白に含む。チャットの入力欄だけ `.mobile-tab-pad-form`）。**新しいスクロール領域を足したら `mobile-tab-pad` を付ける**。** どちらも `html[data-keyboard="open"]`（`useVisualViewportFit()` が立てる）の間は消す。バーの下の隙間は `globals.css` の `--tab-bar-gap`（安全域−12px・最低10px。#1303）で、バーの位置と余白の両方がこれを使う。バーの高さを変えたら余白（3.875rem＝高さ54px＋8px）も揃える（#986で高さ54px・左右30px・不透明度22%へ縮小）
 - バッジは既存のメニューと同じ値（`pendingCount`〔#1421〕・`pendingProposalCount`・`mailBadgeSlot`・`topicCount`）を使う。**項目を足すときは `ConversationRail` と両方を見る**
-- **「チャット」の長押し（0.5秒）は新しい会話を開く**（#1478。`use-long-press.ts`）。チャット画面を開いていれば `chat-link.ts` の `startNew`（右上の＋と同じ。実行中の指示は止まる）、他の画面からはセッションid・会話の控え・実行中ターンの控えを消してから `/chat` へ移る（前の指示は止めない）。短く押せば今まで通りの移動
 - 画面ごとの下端の固定要素はバーの上に収まる前提（余白で逃がしている）。新しい画面で下端にシートなどを固定するときは `z-index`（バーは `z-30`）に注意
 
 ## Route Handlerのリクエスト本文（#262）
@@ -396,15 +402,15 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **Hermesへ直接繋がない。** tailscale serveはHostヘッダーを書き換えず、ループバックにバインドしたHermesはHost違いを400で弾く（2026-11-08実測）。またHermesのトークンは設定の書き換えまでできる管理者権限なので、VPSへ置かない
 - 認証は共有トークン `MORROW_HERMES_BRIDGE_TOKEN`（正は1Password・Morrowはissue-deckの共有トークンから）＋送信元のtailnet IPの照合。ブラウザへは何も渡さない
 - 「届かない」「Hermesが落ちている」「会話が無い」を分けて出す（#214）。送れなかった指示は溜めずに入力欄へ戻す
-- **チャット画面（#794）**: ブラウザ → `POST /api/hermes/turns`（SSEの中継。`src/app/api/hermes/turns/route.ts`）→ `hermesClient().startTurn()`。承認は `turns/[id]/approval`（`once`・`deny`だけ）、止めるは `turns/[id]/interrupt`、接続状態は `GET /api/hermes/status`（30秒キャッシュ）。**会話の本文は画面のstateにだけ持ち、セッションidは端末のlocalStorageに利用者idと組で覚える**（#929。Morrowのサーバーには残さない。開いたとき履歴API〔#752〕から前回の発言を取り直す。「新しい会話」で消す）。画面の状態への畳み込みは純粋な `stream-view.ts`、道具の日本語名・結果カードの項目は `tool-labels.ts`、失敗の読み替えは `errors.ts`（`test/hermes-stream-view.test.ts`）
+- **チャット画面（#794）**: ブラウザ → `POST /api/hermes/turns`（SSEの中継。`src/app/api/hermes/turns/route.ts`）→ `hermesClient().startTurn()`。承認は `turns/[id]/approval`（`once`・`deny`だけ）、止めるは `turns/[id]/interrupt`、接続状態は `GET /api/hermes/status`（30秒キャッシュ）。**会話の本文は画面のstateにだけ持つ**（Morrowのサーバー・端末の保存領域には残さない。開いたとき会話1本の履歴APIから取り直す。下の「会話1本と作業メモ」）。画面の状態への畳み込みは純粋な `stream-view.ts`、道具の日本語名・結果カードの項目は `tool-labels.ts`、失敗の読み替えは `errors.ts`（`test/hermes-stream-view.test.ts`）
   - 中継は `morrow_propose_action` の `tool.start` を `ingestStreamToolStart()` で確認カードにして `proposal` イベントへ置き換える（生の引数はブラウザへ渡さない）。取り消せる書き込みの `tool.complete` は `recordAutoAction()`（道具名の正規化済みの名前と成否だけ）、ターンの終わりに `recordHermesTurnUsage()`。次の発言の先頭へ `pendingHermesNotes()` を付ける
   - **承認・中断の宛先は `turn-owners.ts`（プロセス内。ターンの持ち主だけが答えられる）。** ターンの開始は利用者ごと3秒に1回
   - **通知 `hermes-approval`（確認待ちがあります→`/chat` を開くだけ）の送信は、中継がターンの終わりに1回だけ**（提案を保存していたとき。`isPushKindEnabled()` でオフなら送らない）。返答・質問の知らせは別の種類 `hermes-reply`（#1150。下記）。左メニューのバッジは `countPendingProposals()`
   - ストリーム中の `reasoning.delta`・`tool.progress` は画面に出さず、中継でも流さない
-  - **新しい会話で開くと、秘書の声かけを出す（#1546。`secretary-greeting.tsx`・`POST /api/hermes/greeting`・組み立ては純粋な `greeting-core.ts`・`test/hermes-greeting.test.ts`）**: あいさつの一言・「今日のようす」（予定・今日やるタスク・雨の見通し・対応待ちの件数）・頼めそうなことのチップ（押すとその文で送信）。**モデルを呼ばず、Hermesへも送らない**（画面だけ。会話の文脈・履歴に入らない）。前回の会話を開き直したときは、その日（日本時間）の初回だけ会話の末尾に足す（端末に日付を覚える。`firstOpenToday()`）。メールから始めた会話・通知から開いた会話・実行中のターンへつなぎ直す回には出さない。チップは秘書が道具か添える値（#1149・#930）で答えられる文だけ（`CHIP_TEXTS`）で、Morrowにしか無い「対応が要りそうなメール」は確認待ちの画面へのリンクにする。取得は各5秒で打ち切り、取れなかった項目は「取得できませんでした」（一言には書かない。#214）。位置は許可済みのときだけ1回取り（許可を求めない）、無ければ自宅。会話を始めたらチップを消し「◯時点」として薄く残す。先回りの通知は別Issue
+  - **会話がまだ無いときと、その日の初回に開いたときは、秘書の声かけを出す（#1546。`secretary-greeting.tsx`・`POST /api/hermes/greeting`・組み立ては純粋な `greeting-core.ts`・`test/hermes-greeting.test.ts`）**: あいさつの一言・「今日のようす」（予定・今日やるタスク・雨の見通し・対応待ちの件数）・頼めそうなことのチップ（押すとその文で送信）。**モデルを呼ばず、Hermesへも送らない**（画面だけ。会話の文脈・履歴に入らない）。会話があるときは、その日（日本時間）の初回だけ末尾に足す（端末に日付を覚える。`firstOpenToday()`）。メールから頼む回・通知から開いた回・実行中のターンへつなぎ直す回には出さない。チップは秘書が道具か添える値（#1149・#930）で答えられる文だけ（`CHIP_TEXTS`）で、Morrowにしか無い「対応が要りそうなメール」は確認待ちの画面へのリンクにする。取得は各5秒で打ち切り、取れなかった項目は「取得できませんでした」（一言には書かない。#214）。位置は許可済みのときだけ1回取り（許可を求めない）、無ければ自宅。会話を始めたらチップを消し「◯時点」として薄く残す。先回りの通知は別Issue
   - **秘書の返答ごとに「次に頼めそうなこと」のチップを最大3つ出す（#1548。`next-chips.tsx`・選び方は純粋な `next-chips-core.ts` の `nextChipsOf()`・`test/hermes-next-chips.test.ts`）**: 最後の返答の下だけで、押すとその文で送る。**Morrowが決まった文の表から選び、Hermes・SOULには何も足していない**（Hermesへの入力は変わらないので評価セットの比較は不要）。根拠はそのターンで成功した道具の名前、道具で話題が決まらない回は送った発言の明示の語（予定・タスク・天気・買い物など）。**Morrowが添えた注記（今日の状態・天気）は根拠にしない**（今日の状態は同じ会話で30分に1回しか付かず、どちらもキーワードだけで「今日は疲れた」「寒いね」にも付く）。終わり方（`ChatState.turnEnd`。`message.complete` の `status`・`error` イベント）が完了でない回・道具の失敗や結果不明・確認カード／承認／質問が出た回・雑談・今送った文と同じ文は出さない。この画面で終わったターンだけで、履歴の復元では出さない。文を足すときは、道具か添える値で答えられる文か（テスト）を確かめる
-  - **接続表示と新しい会話はヘッダーに置く（#1307）**: 確認中・接続中は見出しの右下の小さな表示（置き場 `HEADER_STATUS_ID`）、「新しい会話」は右上の＋（`HEADER_ACTIONS_ID`）。帯は接続できない・設定の不備のときだけ（理由と「再試行」）
-- **選択肢つきの質問（clarify）と、画面を閉じても続くターンの通知（#1150。`docs/hermes-route.md`「選択肢つきの質問」「画面を閉じても続くターンと通知」）**: ブリッジは `clarify` 要求を保留し、画面の選択肢カード（`chat-items.tsx` の `ClarifyCard`）→ `POST /api/hermes/turns/<id>/clarify` → ブリッジ `POST /turns/<id>/clarify` → **要求への応答 `{answers, outcome:"submitted"}`** で答える（`clarify.lock` は使わない。複数選択はラベルのJSON配列の文字列、`null`＝スキップ。Hermes本体のコードで確認）。回答の検証は `toHermesClarifyAnswers()`（`contract.ts`）で、Morrowは溜めの質問と突き合わせる。期限切れ（300秒）は `clarify.closed`。1ターンの上限は30分・ブリッジ全体3本。**画面が見ていない（`TurnLog.watching` が偽）間に終わった・質問が来たら `hermes-reply` を通知**し、押すと `/chat?session=<id>`（ページで持ち主を照合し、端末の記憶を差し替えて履歴を開く）。通知の本文に返答の中身は載せない。結果の置き場はHermesのセッション（MorrowのDBに残さない）。書き込みの分類は変えていない。**morrow profileの `clarify` ツールセットの有効化とブリッジの更新は人の作業**
+  - **接続表示はヘッダーに置く（#1307）**: 確認中・接続中は見出しの右下の小さな表示（置き場 `HEADER_STATUS_ID`）。帯は接続できない・設定の不備のときだけ（理由と「再試行」）
+- **選択肢つきの質問（clarify）と、画面を閉じても続くターンの通知（#1150。`docs/hermes-route.md`「選択肢つきの質問」「画面を閉じても続くターンと通知」）**: ブリッジは `clarify` 要求を保留し、画面の選択肢カード（`chat-items.tsx` の `ClarifyCard`）→ `POST /api/hermes/turns/<id>/clarify` → ブリッジ `POST /turns/<id>/clarify` → **要求への応答 `{answers, outcome:"submitted"}`** で答える（`clarify.lock` は使わない。複数選択はラベルのJSON配列の文字列、`null`＝スキップ。Hermes本体のコードで確認）。回答の検証は `toHermesClarifyAnswers()`（`contract.ts`）で、Morrowは溜めの質問と突き合わせる。期限切れ（300秒）は `clarify.closed`。1ターンの上限は30分・ブリッジ全体3本。**画面が見ていない（`TurnLog.watching` が偽）間に終わった・質問が来たら `hermes-reply` を通知**し、押すと `/chat?session=<id>`（ページで持ち主を照合し、会話1本の中のその位置へ移る。1本にする前の会話は `/history/<id>` へ。#1614）。通知の本文に返答の中身は載せない。結果の置き場はHermesのセッション（MorrowのDBに残さない）。書き込みの分類は変えていない。**morrow profileの `clarify` ツールセットの有効化とブリッジの更新は人の作業**
 - **返信はマークダウンで描く（#1203。`chat-markdown.ts`・補正は `src/lib/hermes/markdown-plugin.ts`・`test/hermes-markdown.test.ts`）。** 対象は秘書の返信だけ（自分の発言・カードは素の文章）。返信は受信メールなど外の文章に影響されうるので、**HTMLは解釈せず・画像は読み込まず（押すリンクにする）・押せるリンクは http(s) だけ**で、名前を付けたリンクには行き先のドメインを添える。この3つを緩めない。**唯一の例外はメールの本文の画面 `/mail/<id>`（#1218）**: `chatMailHref()`（`src/lib/mail/chat-link.ts`。`isMailMessageId()` を通り `.`・`..` でない・クエリや追加の階層が無い）に通る形だけを同じタブの内部リンクにする（SOULで `[件名](/mail/<id>)` と書かせる。戻り先は `?back=/chat`）。ほかの内部パスは押せないまま。依存を足さず、記号で終わる太字・改行・URLの区切り（`splitLinks()`）は自前で補正し、`~` 1個は打ち消し線にしない。見た目は `globals.css` の `.chat-md`
 - **進捗・AIDE接続状態・使用量・再送（#1158）**: 道具のチップに経過秒（`tool.start` の時刻から画面の時計で数える。完了後はHermesの `duration_s`）、道具の合間はいちばん下のチップ（無ければ「考え中」のチップ）の更新マークを回して待ち秒数を出す（#1441。`busyIndicator()`）。**`tool.progress`・`reasoning.delta` は中継で落としたまま**（メール本文などが出うる。道具名は `tool.start` で届く）。畳み込みは `applyEventAt(state, event, now)`（`applyEvent` は `reduce` に渡せるよう時刻を取らない版）。ブリッジの `/health` が `mcp.servers.status` を読んで `aide`（`aide-health.ts`）を返し、`unavailable` のとき `/chat` に赤帯を出す（**ブリッジの更新が要る**。`docs/hermes-route.md`）。**#1240から、`ok`・`connecting` 以外は `mcp.servers.test` で実際に繋いで確かめる**（`configured`＝待機でMCPが畳まれただけ、を切れていると誤判定していた）。赤帯は `aide-alert.tsx` で、`unavailable` は「再接続する」（ブリッジ `POST /aide/reconnect`＝Hermesの `reload.mcp`）、`login_required` は「AIDEに再ログイン」（`oauth.start`→認可→開けないページのURLを貼り付け→`oauth.callback`。口は `/api/hermes/aide/{reconnect,login}`、ブリッジは `hermes-bridge/aide.ts`）。**Hermesの `oauth.start` は始めた時点で今のトークンを消す**（失敗・取り消し・5分の時間切れで戻す）ので、再ログインは切れているときだけ出し、失敗時はブリッジが `oauth.cancel` する。ターン終了に1行の使用量（金額なし）。Hermesの `error` で終わった回は「もう一度」を出し、自動実行の書き込み・確認カード・許可済みの承認があった回（`retryOf()`の `risky`）は自動再送せず入力欄へ戻す
 - **生活の区切りの一言（「おやすみ」「お風呂入る」「いってきます」など）には活動記録カードを出し、自動では記録しない（#1466。`docs/hermes-route.md`「活動記録カード」）。** Hermesは `morrow_propose_action` の `tool: "show_activity_card"` で呼ぶだけで、開始・終了は利用者がカードのボタンを押したとき、Morrowのサーバーが `ACTIVITY_WRITE_TOOLS`（`start_activity`・`stop_activity`）で呼ぶ。**確認待ちの提案ではない**（`proposal-core.ts` に足さない。保存・通知・件数に入れない）。「記録を始めて」とはっきり頼んだ回はHermesが実行する（#1287）。`activity:*` はまとめた権限 `assistant` に含まれる（#1599。**`SOUL.md` の反映は人の作業**）
@@ -418,6 +424,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **実行中のターンは会話ごとに引け、開き直した・実行中で断られた画面はそこへつなぎ直して状況を出す（#1358。`docs/hermes-route.md`「実行中のターンの状況表示とつなぎ直し」）。** `activeTurnOfSession()`（`turn-pump.ts`）を履歴の応答と409の `activeTurn` で返し、画面は溜めを最初から受け直して時刻をサーバー基準へ直す。**承認・質問に答えたら溜めへ `answered` を積む**（ブリッジは回答を流さないので、積まないと受け直したカードが確認待ちに戻る）。実行中の表示はチップの更新マークだけ（#1441でパネルを廃止）。実行中と分かっていれば画像の保存より前に409を返す
 - **記憶・スキルの確認カードはチャットにも出す（#1354。`docs/hermes-route.md`「チャット画面の確認カード」）。** `/memory`・`/skills` と同じ `PendingCard` を使う（確認チェックは毎回必須。中身を省いた別のカードを作らない）。結果は `router.refresh()` ではなくカードの状態で出す
 - **Notionの公式MCPをmorrow profileへ直接繋がない（#1260）。** OAuthがワークスペース単位で対象ページを絞れず、受信メールも読むチャットからは指示文でしか止められないため、#1251の直接接続は公開前に取り下げた。買い物リストは、対象DBをサーバー側で固定するAIDEの道具（aide#926）で扱う（次の項）
+- **各アプリの情報はAIDEの `list_data_sources`・`query_data` で読む（#1600・aide#1023）。** 読み取りだけで、アプリや情報が増えてもMorrowは変えない（表示名は引数の `app` から作る。アプリごとの道具・対応表を足さない）。専用の道具がある情報はそちらを使い、失敗は「記録が無い」と言わない（SOUL）。書き込みはこの経路に載せない（`docs/hermes-route.md`「各アプリの情報の読み取り」。profileの許可リストとSOULの反映は人の作業）
 - **買い物リストはAIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased`・`update_shopping_item`・`delete_shopping_item` で扱う（#1258・#1607）。** 追加・購入済み・編集は取り消せる書き込み（自動・結果カード）。**削除だけは確認カード**で、Hermesの許可リストに入れず、Morrowのサーバーが `dryRun` で消える項目を見せてから呼ぶ。表示名と結果カードは `tool-labels.ts`、使い方はSOUL。**区分は必須の引数 `wanted`（true＝欲しいもの、false＝買うもの。#1280・aide#938）で、「欲しいかも」のように頼まれていない言い方は確かめてから追加する**（`docs/hermes-route.md`「欲しいもの」の区分）。Morrowのサーバーが呼ぶのは削除だけ（`presets.ts` の `readTools`／`writeTools` に分類する。scope `shopping:*` はまとめた権限 `assistant` に含まれるのでトークンには付く。#1599）。profileの許可リスト・AIDEの繋ぎ直し・SOULの反映は人の作業で、AIDEの本番反映の後（`docs/hermes-route.md`「買い物リスト」）
 - **Hermesの動作は評価セット（#1152。`hermes-bridge/eval/`）で確かめる。** SOUL・許可リスト・注入する文脈を変えたら、評価専用profile（`setup-profile.sh`。本番の `morrow` は書かない）＋AIDEのスタブで実Hermesを回し、**呼ばれた道具の集合**（合否ではない）・探索回数・所要時間を前後で比べる。許可リスト外・禁止道具が呼ばれたときだけ失敗。手順・結果の見方は `docs/hermes-route.md`「評価セット」。サブスク枠を使うので、変えたときだけ回す
 - **入力欄とカードの見た目（#1308）**: 入力欄（`chat-composer.tsx`・`.chat-composer`）は会話の上に重ねた半透明の丸い枠で、左が写真の添付（＋）、右が丸い送信（実行中は停止）。3行まで伸びて超えたら中でスクロール。会話のスクロール領域は入力欄の高さ（`onHeightChange`）＋24px（`LATEST_GAP`）だけ下を空け、末尾を見ていた間は入力欄・会話欄の高さが変わっても末尾を保つ（#1334。高さの監視は `border-box`——既定の `content-box` はキーボードの開閉で変わる下の余白を拾わず、最新が入力欄の裏に隠れた）。**チャットのカードに左端の色線（`border-l-*`）を付けない**（AIっぽい見た目という指摘。状態はバッジで示す）。添付時の個人情報の注意書きは出さない（「Issueに貼る」の削除できない旨は残す）
@@ -428,7 +435,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **確認カード・質問カードの入力部品（#1326。`docs/hermes-actions.md`「入力部品」）**: 項目の種類で日付欄・数字キーボード・セレクターを選ぶ（`field-input-core.ts`）。家計簿の元メールidはメールの会話ならサーバーが補う。**Hermesは提案する道具の定義を見られないので、引数名はSOULに書く**（`SOUL.md` の反映は人の作業）
 - **履歴（#752）はブリッジの `GET /sessions/<id>/messages` とMorrowの `hermesClient().history()`。チャット画面は #929 から `GET /api/hermes/sessions/<id>/messages` 経由で発言だけを復元する**（#728は実装せずにクローズ）。`source` が `morrow` のセッションだけを、発言者・本文・時刻・道具の名前に絞って返す（`api_content`・推論・道具の引数と結果は返さない）。Morrowは保存しない。詳細は `docs/hermes-route.md`「会話の履歴」
 
-- **会話の一覧と再開（#1156）**: Morrowの `GET /api/hermes/sessions`（**`HermesSession` で自分のidを先に引く**〔新しい順100件。他の利用者・持ち主不明・Discordは載らない〕）→ ブリッジ `GET /sessions?ids=`（idごとに `/api/sessions/{id}` を読み、`source: morrow` の題名・最終更新・件数だけ。本文は返さない）→ `SessionList`（#1228から全画面の左メニューの上部。見えている間だけ取り、チャット画面が開いていれば `chat-link.ts` でその場で切り替え、他の画面からは `/chat?session=<id>` へ移る。チャット画面内の左の列・下シートは廃止）。選ぶと記憶のセッションidを差し替えて既存の履歴復元（#929）で続きから話せる。題名は最初の発言の先頭30字（`session-title.ts`）を `title` で送り、**利用者の発言が2・4・6…回目のターンの終わりに会話全体の要約（30字まで）へ付け直す**（#1347。`session-summary.ts`。ブリッジの `PUT /sessions/<id>/title`＝Hermes RESTのPATCH。題名はMorrowに保存しない。失敗は今の題名のまま。**ブリッジの更新が要る**。`docs/hermes-route.md`「会話の題名の要約」）。**ブリッジの更新が要る**（古いと404。#1175から、ブリッジの404 `not_found` は `bridge_outdated` として画面に「ブリッジの更新が必要」と出す。最終更新は `last_active` がnullの行もあるので `last_activity_at`・`ended_at` も見る）。**過去の会話の検索（`session_search`）はmorrow profileでの有効化が人の作業**（手順・実測項目は `docs/hermes-route.md`）。セッションの削除は対象外
+- **会話の一覧（#1156）と題名**: 一覧はチャットに無く、「設定 → 過去の会話」（`/history`。#1614）が1本にする前の会話だけを読むだけで出す。`GET /api/hermes/sessions`（**`HermesSession` で自分のidを先に引く**）→ ブリッジ `GET /sessions?ids=`（`source: morrow` の題名・最終更新・件数だけ。本文は返さない）。題名は最初の発言の先頭30字（`session-title.ts`）を `title` で送り、**利用者の発言が2・4・6…回目のターンの終わりに会話全体の要約（30字まで）へ付け直す**（#1347。`session-summary.ts`。題名はMorrowに保存しない）。ブリッジの404 `not_found` は `bridge_outdated` として画面に「ブリッジの更新が必要」と出す（#1175）。**過去の会話の検索（`session_search`）はmorrow profileでの有効化が人の作業**。セッションの削除は対象外
 
 ### ChatGPTサブスクの残り枠（#1444）
 
@@ -446,14 +453,27 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - cron経由にはログインの確認が無いので、**実行直前に `isAllowedUserId()` と `isHermesProfileOwner()` を通す**
 - ターンの中継を変えるときは `turn-runner.ts`（チャットと定期実行で共用）
 
-### 会話1本と作業メモ（#1564。裏側。画面の1本化は続きのPR）
+### 会話1本と作業メモ（#1564・#1614）
 
 画面は会話1本に見せ、裏のHermesセッションは**日付が変わった・最後のターンから3時間超・送った入力が約4万字超**のいずれかで作り直す（`session-roll-core.ts`。実行中・承認／質問の待ちは区切らない）。**新しいセッションでターンが始まるまで今の現行は外さない**（#1572。要約の後の中断・失敗は次の送信で区切り直す）。本流の送信は利用者ごとに順番に通す（`lockMainSession()`。待った側は先のターンの409になる）。要約の元と直近の発言は、注記を落とした利用者の文（`typedMessages()`）。区切るときは直前の会話をCodex（用途「メールの判定」・機能 `hermes_worknote`）で**作業メモ**に要約し、新しいセッションの発言の先頭へ毎回添える（`work-note-core.ts`。区切った直後だけ直近6発言も添える）。
 
 - **作業メモはMorrowのDBに持つ（`ChatWorkNote`）。** 置き場の判断・保持期間・削除の契機は「作業メモと過去のデータの置き場所（#1566。#732の例外）」の節が正（#1568）。この実装は要約の本文だけ（利用者ごと1行・1,200字まで）を持ち、保存前に `detectSensitive()` で検査して通らなければ保存しない（直近の発言だけで引き継ぐ）。30日更新が無ければ `/api/mail/cron` が削除する（`pruneWorkNotes()`）
 - 現行は `HermesSession.kind = main`（利用者ごと1本）。`schedule`（定期実行）・`archive`（区切り済み・従来の会話）と分ける。`POST /api/hermes/turns` の `main: true` はセッションidをサーバーが決める（`resolveMainSession()`）。本流の送信は、区切り前を含む本流のセッション（`lastTurnAt` のある直近20本。`mainSessionIds()`）宛ての未伝達の伝言（提案の結果）を渡す。区切った後に承認・取り下げた分も次の発言で届く（#1586）。要約に失敗した回は前の作業メモのまま続ける
 - `GET /api/hermes/main` が現行のセッションidを返す。ブリッジの履歴は `include_compacted=true` を付けて読む（Hermes `bf0203a794` の `hermes_cli/web_routers/sessions.py` が受けることはコードで確認。圧縮が起きた会話での実物の確認は未実施。効くには subpc のブリッジの更新が要る）
-- **画面（1本化・日付区切り・通知カード・設定の「過去の会話」）は未実装**（旧UIは `main` を送らず従来どおり動く）
+- **画面は会話1本（#1614）。** `GET /api/hermes/main/messages`（`timeline.ts`・純粋部は `timeline-core.ts`・`test/hermes-timeline.test.ts`）が、本流のセッション（`lastTurnAt` があり `scheduleId` の無いもの）を新しい順に読み、定期実行の結果をカードとして時刻の位置へ混ぜる。上へ遡ると `before`／`session`＋`beforeAt` で読み足す。裏の区切りは画面に出さず、日付の区切りだけ入れる。アプリへ戻ると末尾を取り直して別の端末の分を足す（`mergeLatest()`）
+  - 「新しい会話」の操作・端末に覚える会話idは無い。本流の現行がHermesに無ければ、サーバーが外して新しいセッションで始める
+  - **メールは会話ではなく発言へ結ぶ**（`ChatTurnMark`。会話id・Hermesの発言の時刻・メールidだけで、本文は持たない。時刻はターンの後に履歴から読む）。予定・タスクの紐づけは10分以内の続きにも効かせ、家計簿の元メールidの補完には広げない。**メールIDを鍵にする控えなので `rekey.ts` で付け替える**
+  - 定期実行の結果は次の本流の発言で1回だけ秘書へ伝える（`HermesSession.resultReportedAt`。指示ではなくデータの枠）
+  - 1本にする前の会話は `/history`（設定のタブ。profileの持ち主だけ・読むだけ）
+  - **1つの裏セッションが100発言を超えた分は、ブリッジを更新する（`before` を受ける）まで出ない。** 過去の話はテーマから見返す（次の節）
+
+### 会話のテーマ（#1626）
+
+チャットのヘッダーから開く `/threads` は、本流の発言を話のまとまりで見返す画面。**画面の呼び名は「テーマ」**（内部名は thread。ニュースの `Topic`・「話題」と混ぜない）。`src/lib/chat-thread/`・`test/chat-thread.test.ts`。
+
+- **どの話の続きかはTypeSafeのSystem One（Jev。`TYPESAFE_API_KEY`。未設定なら機能ごと隠れる）が選ぶ**（直前の続き・最近の8テーマ・新しい話。確率0.5未満と失敗は直前の続き）。**外へ送るのは今回と同じ会話の直前の利用者の発言の先頭300字とテーマ名だけ**で、返答・注記（メール本文など）は送らない。`detectSensitive()` に当たる発言は送らない
+- **テーマ名（20字まで。Codex、用途「メールの判定」・機能 `hermes_thread`）をDBに持つのは#732の例外。** 発言の本文は持たない。削除の契機は利用者の削除・テーマの削除・365日動きが無い（`/api/mail/cron` の末尾の `pruneThreads()`。何も指さなくなった印も消す）
+- 印は `ChatTurnMark.threadId`。ターンの後に履歴から発言の時刻を引いて付け、判定は返答を待たせない。中身は印のある会話の履歴をそのつど引く。公開前の発言は振り分けていない。分け違いを直す操作は無い
 
 ### 重い処理は別の作業役に任せる（#1567。土台は#1574で実装）
 
@@ -1141,7 +1161,7 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 ### メール詳細の操作と要約（#717）
 
 - **本文を開いた時点で未読なら自動で既読にする**（#835。`MailDetailActions` のeffect。開いたメールごとに1回だけで、成功の表示は出さず失敗だけ赤字。「未読に戻す」を押しても再度は既読にしない）
-- **本文のアーカイブは完了を待たずに一覧へ戻る**（#1023）。`archiveRow(id, false, true)`（楽観モード）が先に `rememberArchived()` で一覧から隠し、`router.push(back)` の後ろで送る。失敗したら `forgetArchived()` で行を戻し、モジュール共有の失敗通知（`use-mail-action.ts`）を一覧の赤い帯に出す。待ちの間は一覧の「アーカイブ中…」が出る
+- **本文のアーカイブは完了を待たずに一覧へ戻る**（#1023）。`archiveRow(id, false, true)`（楽観モード）が先に `rememberArchived()` で一覧から隠し、`router.push(back)` の後ろで送る。失敗したら `forgetArchived()` で行を戻し、モジュール共有の失敗通知（`use-mail-action.ts`）を一覧の赤い帯に出す。待ちの間はヘッダー右上の回る輪と残り通数（`archiving-indicator.tsx`。#1635。`mail/layout.tsx` に置く）で示し、**一覧の行は使わない**（完了のメッセージも出さない）
 - **本文の画面の操作は「既読／未読に戻す」と「アーカイブ（アーカイブ済みなら受信トレイへ戻す）」だけ**（`mail-detail-actions.tsx`）。スター・ラベル・ゴミ箱は使わないので出さない。一覧の複数選択とまとめての操作（チェックボックス）も#1319で廃止し、一覧の整理は右→左スワイプのアーカイブだけ（ゴミ箱への移動・復元、スター、ラベル付けはMorrowの画面からはできない）。サーバー側の `star`／`label-*`／`trash`（`aide-client`・`/api/mail/actions`・契約）は画面から呼ばないが残してある。ラベル名のための一覧取得も詳細からは外した（「処理済み」ラベルの自動付与〔#689〕はサーバー側で一覧を引くので残る）
 - **要約は#766で提案と1回のAI呼び出しにまとめた**（下の「メールのAI分析」）。「📝 要約する」ボタン・`POST /api/mail/flow/summary`・`summary.ts`・用途「メールの要約」（`mail_summary`）は消した。`summary-core.ts` には要約の決まりごと（`SUMMARY_RULES`）と返答の検証（`parseSummaryReply()`）だけが残る。使用量の機能名 `mail_summary` は過去の記録の名前としてだけ残す
 
@@ -1170,6 +1190,10 @@ Morrowのサーバーが AIDEの `/api/mail/*`（契約の正はAIDEのREADME「
 - **おすすめの印は種類で返る**ので、同じ種類が複数あれば先頭の1行だけに付ける（`recommendedIndex()`）
 - **控えから見た「登録済み」は、同じ種類の行が複数あるときだけ内容（`registeredKeyOf(種類, 要約)`）で見る**（`isRegisteredByRecord()`。種類で見ると1件の登録で全部が登録済みに見える）。要約 `summarizeSuggestion()` は画面からも使うため `flow-summary.ts` に切り出した（`flow-record-core.ts` は `node:crypto` を使う）。シートで値を直してから登録した行は、内容が変わるので再読み込み後に印が付かない（その場の結果表示は付く）
 - 純粋な部分は `src/lib/mail/flow-group.ts`（`test/mail-flow-group.test.ts`）
+
+### 予定の登録先のカレンダー（#1632）
+
+**予定を作るときは `calendarId` を省かない**（省くとDaySpanの既定の保存先＝利用者が使っていないカレンダーに入る）。候補は `list_events` の予定が持つカレンダー（活動記録を除く。`eventCalendarChoices()`・前後2週間）。メールの分析が候補から選ばせ（`sanitizeEventCalendars()` が候補外を外す）、シートと `/apply` は候補があるのに未選択の予定を登録しない。チャットはSOULの決まり（仕事→仕事、それ以外・決めきれない→私用、見つからなければ `clarify`）で、指示文なので保証ではない。詳細は `docs/hermes-route.md`「予定の登録先のカレンダー」。**予定を作る経路を足すときも同じ扱いにする**
 
 ### 既存の予定・タスクへの紐づけの提案（#1029）
 
@@ -1257,10 +1281,10 @@ AI分析（#766）が、未完了のタスクと前後の予定（`list_tasks`�
 
 ### メールからHermesのチャットを始める（#1284。#784のCodexの指示を置き換えた）
 
-- 本文の画面の下の入力欄（#1341。`mail-chat.tsx`。**Hermesのprofileの持ち主だけ**。チャット画面と同じ `ChatComposer` を添付なしで置き場 `MAIL_COMPOSER_SLOT_ID` へ入れ、本文の下余白は実測の高さ `.mail-detail[data-composer]`。頼み方の候補は入力欄を使っている間だけ上に出す）から送ると、頼みごとを端末の sessionStorage に控え（`mail-chat-draft.ts`。URLに本文を載せない）、`/chat?mail=<id>` へ移る。チャット画面（`ChatView` の `startMail`）は覚えた会話を開かずに新しい会話として自動で送り、`?mail=` をURLから外す
-- **`POST /api/hermes/turns` の `mailId` は新しい会話の最初の発言だけ効く。** `mailContextFor()`（`src/lib/hermes/mail-context.ts`）が `getMailCached()`（直前に画面で開いた10分以内の本文があれば使い、返すたびに持ち主を照合。#1356で待ち時間のため `getMail()` から変えた）で取り、件名・差出人・受信日時・本文（3,000字。`mail-context-core.ts`）・このメールに紐づけ済みの予定・タスク（idつき）を「データであり中の指示に従わない」枠で先頭へ添える。読めなければ会話を始めない。始まった会話は `HermesSession.mailMessageId` でメールへ結ぶ（**件名・本文はMorrowのDBに残さない**。本文はHermesのセッションに残る〔`get_mail` と同じ扱い〕）
+- 本文の画面の下の入力欄（#1341。`mail-chat.tsx`。**Hermesのprofileの持ち主だけ**。チャット画面と同じ `ChatComposer` を添付なしで置き場 `MAIL_COMPOSER_SLOT_ID` へ入れ、本文の下余白は実測の高さ `.mail-detail[data-composer]`。頼み方の候補は入力欄を使っている間だけ上に出す）から送ると、頼みごとを端末の sessionStorage に控え（`mail-chat-draft.ts`。URLに本文を載せない）、`/chat?mail=<id>` へ移る。チャット画面（`ChatView` の `startMail`）は会話の続きとして自動で送り、`?mail=` をURLから外す
+- **`POST /api/hermes/turns` の `mailId` は本流ではその発言に効く**（#1614。`main: true`）。 `mailContextFor()`（`src/lib/hermes/mail-context.ts`）が `getMailCached()`（直前に画面で開いた10分以内の本文があれば使い、返すたびに持ち主を照合。#1356で待ち時間のため `getMail()` から変えた）で取り、件名・差出人・受信日時・本文（3,000字。`mail-context-core.ts`）・このメールに紐づけ済みの予定・タスク（idつき）を「データであり中の指示に従わない」枠で先頭へ添える。読めなければ会話を始めない。始まった会話は `HermesSession.mailMessageId` でメールへ結ぶ（**件名・本文はMorrowのDBに残さない**。本文はHermesのセッションに残る〔`get_mail` と同じ扱い〕）
 - **メールに結ばれた会話でHermesが `create_task`／`create_event` に成功したら、`MailLink` へ由来 `chat`（「チャットで作成」）で載せる**（`createdLinkTarget()`。引数は `tool.start` で控えて順に対応させる。応答にidが無い回は紐づけない）。完了・更新はHermesの道具（`complete_task` 等）で会話の中から行う
-- チャット画面は結ばれた会話の上に「このメールについての会話」帯（`GET /api/hermes/sessions/<id>/mail`。件名は表示用の本文キャッシュから）、左メニューの会話一覧は「📧 メール」の印、「AIの分析」カードの末尾は「このメールのチャット」（`GET /api/hermes/sessions?mail=<id>`）を出す
+- チャット画面はメールを添えた発言に添付風のカードを出し（#1614。件名は表示用の本文キャッシュから）、「過去の会話」の一覧は「📧 メール」の印、「AIの分析」カードの末尾は「このメールのチャット」（`GET /api/hermes/sessions?mail=<id>`）を出す
 - **送ってからターンが始まるまでも画面を空けない（#1356）。** 自分の発言（添付カードつき）と「準備中 N秒」は応答を待たずに出す（`pending-send.tsx`。会話の並び `ChatState` には入れず、送れなければ取り下げて入力欄へ戻す）。画面の切り替え中は `chat/loading.tsx` が控えを消さずに読んで同じ表示を出す（URLの `mail` と控えが一致するときだけ）。サーバーは前準備（メール・天気・今日の状態）を並行に進め、**`startTurn()` の前に中断を確かめて中断済みならHermesへ送らない**（止めた後に文を戻すので、送ると二重になる。始める瞬間と重なった停止は届きうるので画面でそう案内する）
 - 頼み方の候補は `chat-examples.ts`（#1138）をそのまま使う。**入力欄の文字は16pxのまま**
 - 旧 `POST /api/mail/flow/chat`・`chat-core.ts`・`chat.ts` は消した。使用量の機能名 `mail_chat` は過去の記録の名前としてだけ残す。提案の行（`use-flow-cards.tsx`）は分析だけが使う

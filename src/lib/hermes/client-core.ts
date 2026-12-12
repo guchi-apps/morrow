@@ -332,9 +332,11 @@ export function createHermesClient(config: HermesClientConfig) {
      * 会話の履歴（#752）。直近 `limit` 件（既定50・上限100）を古い順で返す。**受け取って表示するだけで、保存しない。**
      * 会話が無い・Morrowのセッションではない場合は `no_session`。
      */
-    async history(sessionId: string, options: { limit?: number; signal?: AbortSignal } = {}): Promise<HistoryBody> {
+    async history(sessionId: string, options: { limit?: number; before?: number; signal?: AbortSignal } = {}): Promise<HistoryBody> {
       const limit = Math.min(HISTORY_MAX_LIMIT, Math.max(1, Math.trunc(options.limit ?? HISTORY_DEFAULT_LIMIT)));
-      const response = await request(`/sessions/${encodeURIComponent(sessionId)}/messages?limit=${limit}`, {
+      // `before`（#1614）を知らない古いブリッジは無視して直近を返すので、呼び出し側でも時刻で絞る
+      const before = options.before === undefined ? "" : `&before=${Math.trunc(options.before)}`;
+      const response = await request(`/sessions/${encodeURIComponent(sessionId)}/messages?limit=${limit}${before}`, {
         method: "GET",
         signal: options.signal,
       });

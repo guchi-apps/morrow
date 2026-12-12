@@ -17,12 +17,15 @@ import { SESSION_SOURCE } from "./turn.ts";
 /** セッションが無い・Morrowのセッションではない（区別せず同じ404）。 */
 export class HistoryNotFoundError extends Error {}
 
-export type HistoryReader = (sessionId: string, limit: number) => Promise<HistoryBody>;
+/** `before`（epochミリ秒）は、その時刻より前の発言だけを返す（#1614。1つの会話が `limit` を超えた分の読み足し）。 */
+export type HistoryReader = (sessionId: string, limit: number, before?: number) => Promise<HistoryBody>;
 
 /** 1件の本文の上限（`POST /turns` の本文の上限と同じ）。 */
 const MAX_MESSAGE_TEXT = 20_000;
 /** Hermesの1ページの上限（RESTの `limit` の上限）。 */
 const HERMES_PAGE_MAX = 500;
+/** `before` を指定した回に、新しい方から読み進めるページ数の上限。 */
+const HERMES_MAX_PAGES = 5;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -98,7 +101,7 @@ export function createHistoryReader(options: {
     return { status: response.status, body };
   }
 
-  return async (sessionId, limit) => {
+  return async (sessionId, limit, before) => {
     // パスへ埋め込むので、呼び出し側（server.ts）の検証に頼らずここでも断る
     if (!isPathSafeSessionId(sessionId)) throw new HistoryNotFoundError("セッションidの形が不正");
     const id = encodeURIComponent(sessionId);
@@ -109,14 +112,26 @@ export function createHistoryReader(options: {
     if (detail.body.source !== SESSION_SOURCE) throw new HistoryNotFoundError("Morrowのセッションではない");
 
     // 道具の結果の行などを落とすので、表示する件数より多めに読む
-    const pageSize = Math.min(HERMES_PAGE_MAX, Math.max(1, Math.min(limit, HISTORY_MAX_LIMIT)) * 4 + 1);
-    const page = await getJson(`/api/sessions/${id}/messages?limit=${pageSize}&order=latest&inline_images=false&include_compacted=true`);
-    if (page.status === 404) throw new HistoryNotFoundError("セッションが無い");
-    if (page.status !== 200 || !isRecord(page.body) || !Array.isArray(page.body.messages)) {
-      throw new Error(`履歴の取得に失敗した（HTTP ${page.status}）`);
+    const pageSize = before === undefined ? Math.min(HERMES_PAGE_MAX, Math.max(1, Math.min(limit, HISTORY_MAX_LIMIT)) * 4 + 1) : HERMES_PAGE_MAX;
+    // `before` の回は、新しい方から順に遡って集める（Hermesの `latest` の `offset` は新しい側から数える）
+    let rows: unknown[] = [];
+    let kept = { messages: [] as HistoryMessage[], truncated: false };
+    let more = false;
+    for (let index = 0; index < (before === undefined ? 1 : HERMES_MAX_PAGES); index += 1) {
+      const page = await getJson(
+        `/api/sessions/${id}/messages?limit=${pageSize}&order=latest&inline_images=false&include_compacted=true${index > 0 ? `&offset=${index * pageSize}` : ""}`,
+      );
+      if (page.status === 404) throw new HistoryNotFoundError("セッションが無い");
+      if (page.status !== 200 || !isRecord(page.body) || !Array.isArray(page.body.messages)) {
+        throw new Error(`履歴の取得に失敗した（HTTP ${page.status}）`);
+      }
+      rows = [...page.body.messages, ...rows];
+      more = page.body.messages.length >= pageSize;
+      const target = before === undefined ? rows : rows.filter((row) => isRecord(row) && typeof row.timestamp === "number" && Math.round(row.timestamp * 1000) < before);
+      kept = projectHistory(target, limit);
+      if (!more || kept.messages.length >= limit) break;
     }
-    const { messages, truncated } = projectHistory(page.body.messages, limit);
     const title = typeof detail.body.title === "string" && detail.body.title !== "" ? detail.body.title.slice(0, 200) : null;
-    return { sessionId, title, messages, hasMore: truncated || page.body.messages.length >= pageSize };
+    return { sessionId, title, messages: kept.messages, hasMore: kept.truncated || more };
   };
 }

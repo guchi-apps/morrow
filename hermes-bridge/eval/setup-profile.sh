@@ -11,6 +11,7 @@
 # morrowへ反映する前の変更は、評価用profileにだけ当てて比べられる（#1575）。
 #   HERMES_EVAL_SOUL=hermes-bridge/profile/SOUL.md   # SOUL.mdをこのファイルにする
 #   HERMES_EVAL_WEB_TOOLSET=search                   # platform_toolsets.cli の web／search をこの値にする（web か search）
+#   HERMES_EVAL_EXTRA_TOOLS="query_data"             # mcp_servers.aide.tools.include へ足す道具（空白区切り）
 #
 # **morrow profile には書き込まない**（読むだけ）。評価用profileのAIDEのOAuthトークン・セッション・記憶は空のまま。
 set -euo pipefail
@@ -92,6 +93,38 @@ for i, line in enumerate(lines):
 if replaced != 1:
     sys.exit("setup-profile: platform_toolsets.cli の web／search を置き換えられない")
 open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+PY
+fi
+if [ -n "${HERMES_EVAL_EXTRA_TOOLS:-}" ]; then
+  python3 - "$DST_DIR/config.yaml" "$HERMES_EVAL_EXTRA_TOOLS" <<'PY'
+import re
+import sys
+
+path, extra = sys.argv[1], sys.argv[2].split()
+lines = open(path, encoding="utf-8").read().splitlines()
+in_mcp = False
+server = None
+for i, line in enumerate(lines):
+    if re.match(r"^\S", line):
+        in_mcp, server = line.startswith("mcp_servers:"), None
+    elif in_mcp:
+        m = re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line)
+        if m:
+            server = m.group(1)
+    if in_mcp and server == "aide" and re.match(r"^\s+include:\s*$", line):
+        item = re.match(r"^(\s*- )(\S+)", lines[i + 1])
+        if not item:
+            break
+        have = set()
+        for following in lines[i + 1 :]:
+            m = re.match(r"^\s*- (\S+)", following)
+            if not m:
+                break
+            have.add(m.group(1))
+        lines[i + 1 : i + 1] = [item.group(1) + name for name in extra if name not in have]
+        open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+        sys.exit(0)
+sys.exit("setup-profile: mcp_servers.aide.tools.include が見つからない")
 PY
 fi
 mkdir -p "$DST_DIR/memories"

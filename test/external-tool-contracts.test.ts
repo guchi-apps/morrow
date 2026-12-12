@@ -6,13 +6,14 @@ import { issueImageArgs } from "@/lib/hermes/issue-image-core";
 import { nextTaskDateValue } from "@/lib/mail/task-date";
 import { buildToolArgs, normalizeProposal, parseShoppingDeletePreview, readHermesOutcome } from "@/lib/hermes/proposal-core";
 import { MAIL_VIEWS } from "@/lib/mail/contract";
+import { CALENDAR_CHOICE_WINDOWS } from "@/lib/mail/link-core";
 import { applyMailListOp, type MailListOp } from "@/lib/mail/list-ops";
 import { normalizeSuggestion, toolCallFor } from "@/lib/mail/suggest-core";
 import { importArgs, normalizeUtilityBill } from "@/lib/mail/utility-bill-core";
 import { salaryCommitArgs, salaryPreviewArgs } from "@/lib/mail/salary-core";
 import { cardConfirmArgs } from "@/lib/mail/withdrawal-core";
 
-import { READ_RESPONSES } from "../hermes-bridge/eval/stub-aide.ts";
+import { QUERY_VEHICLES_RESPONSE, READ_RESPONSES } from "../hermes-bridge/eval/stub-aide.ts";
 
 /**
  * 外部ツール（AIDE MCP）の入力契約（#854）。正は `docs/external-tool-contracts.md`。
@@ -37,6 +38,13 @@ type Prop = {
 type Schema = { props: Record<string, Prop>; required?: readonly string[] };
 
 const SCHEMAS: Record<string, Schema> = {
+  // #1600・aide#1023。**Morrowのサーバーは呼ばない**（Hermesが呼ぶ）。2026-12-12にguchi-apps/aideのdevelop
+  // （`src/mcp/tools/app-data.ts` の inputSchema）のソースで確認（本番反映前で実物は未呼び出し）
+  list_data_sources: { props: {} },
+  query_data: {
+    props: { app: { type: "string" }, source: { type: "string" }, params: { type: "object" }, limit: { type: "integer", min: 1, max: 50 } },
+    required: ["app", "source"],
+  },
   // #1151。**Morrowのサーバーは呼ばない**（Hermesがmorrow profileの許可リストで呼ぶ）。2026-11-24にaide#905の実装
   // （guchi-apps/aide PR #906・`src/mcp/tools/mail.ts` の inputSchema。developへマージ済み）のソースで確認（実物は未呼び出し）
   search_mail: {
@@ -443,6 +451,9 @@ describe("読み取りの呼び出し（引数は入力の範囲内）", () => {
   it("メールのサブスク提案の照合（#884。引数なし＝解約済みを除く全件）", () => {
     assertValid("list_subscriptions", {});
   });
+  it("予定の保存先の候補（過去2週間と今日からの2週間を2回に分けて引く。#1632）", () => {
+    for (const range of CALENDAR_CHOICE_WINDOWS) assertValid("list_events", { ...range });
+  });
   it("メールの紐づけ候補（予定は前後2週間・タスクは期限・予定日・日付なしの未完了。#1211）", () => {
     assertValid("list_events", { offsetDays: -7, days: 14 });
     for (const dateField of ["due", "planned", "none"]) {
@@ -765,6 +776,34 @@ describe("AIDEのメール一覧の表示（#1412）", () => {
     for (const [op, labels] of Object.entries(after) as [MailListOp, string[]][]) {
       const matches = AIDE_MAIL_VIEW_LABELS["unread"]!.every((label) => labels.includes(label));
       assert.equal(applyMailListOp([row], "unread", op, new Set(["a"])).length, matches ? 1 : 0, op);
+    }
+  });
+});
+
+describe("Hermesが呼ぶ各アプリの目録と取得（#1600・aide#1023）", () => {
+  it("入力", () => {
+    assertValid("list_data_sources", {});
+    assertValid("query_data", { app: "car-care", source: "maintenance_logs", params: { from: "2026-01-01" }, limit: 5 });
+    assert.notDeepEqual(violations(SCHEMAS.query_data, { app: "car-care" }), []);
+    assert.notDeepEqual(violations(SCHEMAS.query_data, { app: "car-care", source: "vehicles", limit: 51 }), []);
+    assert.notDeepEqual(violations(SCHEMAS.list_data_sources, { app: "car-care" }), []);
+  });
+
+  it("評価のスタブの応答は契約の形（返す項目は目録の fields の中だけ）", () => {
+    const catalog = READ_RESPONSES.list_data_sources as {
+      ok: unknown;
+      apps: { app: string; ok: boolean; sources: { name: string; params: unknown[]; fields: { name: string }[] }[] }[];
+    };
+    assert.equal(catalog.ok, true);
+    type Data = { ok: unknown; app: string; source: string; count: number; items: object[]; hasMore: unknown };
+    for (const data of [READ_RESPONSES.query_data as Data, QUERY_VEHICLES_RESPONSE as Data]) {
+      assert.equal(data.ok, true);
+      const source = catalog.apps.find((a) => a.app === data.app)?.sources.find((s) => s.name === data.source);
+      assert.ok(source, data.source);
+      assert.equal(data.count, data.items.length);
+      assert.equal(typeof data.hasMore, "boolean");
+      const fields = new Set(source.fields.map((f) => f.name));
+      for (const item of data.items) for (const key of Object.keys(item)) assert.ok(fields.has(key), key);
     }
   });
 });

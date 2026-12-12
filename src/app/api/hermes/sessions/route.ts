@@ -8,15 +8,14 @@ import { HermesError } from "@/lib/hermes/client-core";
 import { SESSION_LIST_MAX_LIMIT } from "@/lib/hermes/contract";
 import { describeHermesError } from "@/lib/hermes/errors";
 import { mailIdsOfSessions, sessionsOfMail } from "@/lib/hermes/mail-context";
-import { scheduledSessionIds } from "@/lib/hermes/schedule-store";
 import { isMailMessageId } from "@/lib/mail/contract";
 
 /**
  * 会話の一覧（#1156）。**`HermesSession`（#937）で自分のidを先に引き**、ブリッジの `GET /sessions?ids=`
  * （Morrowのセッションの題名・最終更新・件数）へ渡して返す。他の利用者・持ち主不明のセッションは載せない。
- * 自分のidは作成が新しい順に100件まで（それより古い会話は一覧に出ない）。
  * Morrowは会話の本文を保存しない（題名・件数もここを通るだけ）。
- * メールから始めた会話（#1284）には `mailId` を添える。`?mail=<メールID>` なら、そのメールに結ばれた会話だけを返す（メール本文の画面の一覧）。
+ * クエリが無ければ、会話を1本にする前の会話（#1614。「過去の会話」。本流・定期実行は会話の中に出る）を作成が新しい順に100件まで。
+ * `?mail=<メールID>` なら、そのメールの話をした会話（メール本文の画面の一覧）。
  */
 
 export const dynamic = "force-dynamic";
@@ -38,23 +37,18 @@ export async function GET(request: Request) {
     }
     // 持ち主での絞り込みを先に行う（件数で切ってから絞ると、他の利用者・持ち主不明の会話に枠を取られて自分の会話が欠ける）
     const owned = await db.hermesSession.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, lastTurnAt: null, scheduleId: null },
       orderBy: { createdAt: "desc" },
       take: SESSION_LIST_MAX_LIMIT,
       select: { sessionId: true },
     });
     const ids = owned.map((row) => row.sessionId);
-    const [sessions, mailIds, scheduled] = await Promise.all([
+    const [sessions, mailIds] = await Promise.all([
       (await hermesClient()).listSessions(ids),
       mailIdsOfSessions(user.id, ids).catch(() => new Map<string, string>()),
-      scheduledSessionIds(user.id, ids).catch(() => new Set<string>()),
     ]);
     return NextResponse.json({
-      sessions: sessions.map((session) => ({
-        ...session,
-        ...(mailIds.has(session.sessionId) ? { mailId: mailIds.get(session.sessionId) } : {}),
-        ...(scheduled.has(session.sessionId) ? { scheduled: true } : {}),
-      })),
+      sessions: sessions.map((session) => ({ ...session, ...(mailIds.has(session.sessionId) ? { mailId: mailIds.get(session.sessionId) } : {}) })),
     });
   } catch (error) {
     const kind = error instanceof HermesError ? error.kind : "unreachable";

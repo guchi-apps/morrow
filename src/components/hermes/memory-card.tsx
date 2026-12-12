@@ -158,7 +158,7 @@ export function MemoryView({
         <h2 className="text-lg font-medium">記憶</h2>
         <p className="mt-1 text-xs text-muted">
           Hermesが「次からも覚えておく」と判断した内容です。自動で登録する設定なら確認に通る案はそのまま保存し、それ以外は確認待ちに残ります。
-          保存・削除は<strong>新しい会話から</strong>効きます（会話の途中では反映されません）。違う内容は下の一覧から消せます。
+          保存・削除は<strong>時間を空けた後の発言から</strong>効きます（3時間以上空くか日付が変わると反映されます）。違う内容は下の一覧から消せます。
         </p>
       </div>
 

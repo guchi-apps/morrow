@@ -6,6 +6,7 @@ import { applyMailAction, getMail, listMail, type MailUser } from "@/lib/mail/ai
 import type { MailFailureKind } from "@/lib/mail/contract";
 import { recordStatusOf } from "@/lib/mail/flow-record-core";
 import { saveFlowRecord } from "@/lib/mail/flow-record";
+import { eventCalendarChoices } from "@/lib/mail/calendars";
 import { addMailLink, linksForMessage, lookupLinkTarget, taskCandidates } from "@/lib/mail/link";
 import { createdIdFrom, findCreatedEvent, findCreatedTask, LINK_KIND_META, linkKey, type LinkTarget } from "@/lib/mail/link-core";
 import type { ConnectedServer } from "@/lib/mcp/connections";
@@ -71,6 +72,13 @@ export async function applyFlow(user: MailUser, messageId: string, suggestion: S
 
   const server = await connectedServerFor(user.id, "aide");
   if (!server) return { ok: false, kind: "unconfigured", message: "AIDEが接続されていません。設定の接続から繋いでください。" };
+
+  // 保存先を省くとDaySpanの既定の保存先（使っていないカレンダー）に入る（#1632）。選べる候補があるのに未選択なら登録しない。
+  // 候補を取れなかったときだけ、従来どおり既定の保存先で登録する（画面も既定の選択肢を出す）
+  if (call.tool === "create_event" && !call.args.calendarId) {
+    const calendars = await eventCalendarChoices(user.id);
+    if (calendars.ok && calendars.calendars.length > 0) return { ok: false, kind: "invalid", message: "保存先のカレンダーを選んでください。" };
+  }
 
   let outcome: FlowOutcome;
   /** 紐づけ用: 作成の応答、または重複確認で引いた予定の一覧（#834） */
