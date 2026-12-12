@@ -24,6 +24,7 @@ import {
   type LinkChoice,
   type WebNoteItem,
   type WebTaskFailureCode,
+  type WebTaskKind,
   type WebTaskRequest,
   type WebTaskStatus,
   type WebTaskView,
@@ -33,7 +34,8 @@ import {
  * ウェブを読む作業役への依頼（#1574。`docs/hermes-worker.md`）。**サーバー専用。**
  *
  * - **利用者が指示したリンクは、確認カードを押すまで開かない**（`pending`。開くのは `confirmWebTask()` だけ）
- * - **URLは秘書に書かせない。** 利用者の発言か、今のメール本文からコードが取り出す
+ * - **URLは秘書に書かせない。** 利用者の発言か、今のメール本文からコードが取り出す。秘書がURLを書けるのは検索で見つけたページだけで、
+ *   同じターンの `web_search` の結果に出たURLと一致しなければ開かない（#1608）
  * - 答えの本文はDBに持たない（作業役のセッションから都度読む）。URL全体・依頼の文は確認待ちと実行中だけ
  */
 
@@ -62,8 +64,14 @@ function argsOf(row: WebTask): StoredArgs {
   };
 }
 
+function kindOf(row: WebTask): WebTaskKind {
+  return row.kind === "source" || row.kind === "search" ? row.kind : "link";
+}
+
+const TITLES: Record<WebTaskKind, string> = { source: "公式ページ", link: "指示されたリンク", search: "検索で見つけたページ" };
+
 function titleOf(row: WebTask): string {
-  return row.kind === "source" ? "公式ページ" : "指示されたリンク";
+  return TITLES[kindOf(row)];
 }
 
 /** 答えを読み直せないまま取得からこの時間が過ぎたら、諦めて秘書へそう伝える。 */
@@ -130,7 +138,7 @@ async function execute(row: WebTask, body: BridgeWebTaskBody): Promise<void> {
   let data: Prisma.WebTaskUpdateManyMutationInput;
   if (result.status === "redirect") {
     // 利用者が指示したリンクだけ、行き先を出してもう一度確認する。一覧のページは許可ホストの外へは行かない
-    const next = row.kind === "link" ? openableUrl(result.redirectUrl) : null;
+    const next = kindOf(row) !== "source" ? openableUrl(result.redirectUrl) : null;
     data = next
       ? {
           status: "pending",
@@ -146,7 +154,7 @@ async function execute(row: WebTask, body: BridgeWebTaskBody): Promise<void> {
       status: result.status,
       host: url?.host.slice(0, 253) ?? null,
       // リンクはURLを残さない（使い切りの鍵が入りうる）
-      url: row.kind === "source" && url ? url.href.slice(0, 1000) : null,
+      url: kindOf(row) === "source" && url ? url.href.slice(0, 1000) : null,
       workerSessionId: result.workerSessionId.slice(0, 128),
       fetchedAt: new Date(result.fetchedAt),
       args: Prisma.DbNull,
@@ -183,6 +191,8 @@ export async function ingestWebTask(input: {
   request: WebTaskRequest;
   /** このターンで利用者が打った文。 */
   userText: string;
+  /** 同じターンの `web_search` の結果に出たURL（#1608）。 */
+  searchLinks?: readonly LinkChoice[];
 }): Promise<string | null> {
   const { user, request } = input;
   if (!input.sessionId) return null;
@@ -195,7 +205,7 @@ export async function ingestWebTask(input: {
   const links =
     request.kind === "message" ? messageLinks(input.userText) : request.kind === "mail" ? await mailChoices(user, request.messageId) : [];
   const busy = request.kind === "source" && (await isBusy(user.id));
-  const plan = planWebTask(request, { links, busy, userText: input.userText });
+  const plan = planWebTask(request, { links, busy, userText: input.userText, searchLinks: input.searchLinks });
   if (!plan) return null;
   let row: WebTask;
   try {
@@ -224,7 +234,7 @@ export async function confirmWebTask(userId: string, id: string, url: string): P
   await sweep(userId);
   const row = await db.webTask.findFirst({ where: { id, userId } });
   if (!row) return { ok: false, status: 404, message: "依頼が見つかりません。" };
-  if (row.status !== "pending" || row.kind !== "link") return { ok: false, status: 409, message: "この依頼は処理済みです。" };
+  if (row.status !== "pending" || kindOf(row) === "source") return { ok: false, status: 409, message: "この依頼は処理済みです。" };
   const args = argsOf(row);
   const body = confirmedBody({ choices: args.choices ?? [], instruction: args.instruction }, url);
   const choice = args.choices?.find((c) => c.url === url);
@@ -260,7 +270,7 @@ async function viewOf(row: WebTask, read?: { answer: string | null }): Promise<W
   const args = argsOf(row);
   return {
     id: row.id,
-    kind: row.kind === "source" ? "source" : "link",
+    kind: kindOf(row),
     status: row.status as WebTaskStatus,
     title: titleOf(row),
     url: row.url ?? (row.status === "running" ? (args.url ?? null) : null),

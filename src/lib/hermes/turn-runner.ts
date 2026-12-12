@@ -15,7 +15,15 @@ import { releaseTurn } from "@/lib/hermes/turn-owners";
 import { expireTurnLog, TurnActivity, TurnLog } from "@/lib/hermes/turn-pump";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
 import { sendPushToUser } from "@/lib/push/subscriptions";
-import { createWebTaskGate, parseWebTaskCall, type WebTaskReceipt } from "@/lib/web-task/core";
+import {
+  createWebTaskGate,
+  parseWebTaskCall,
+  SEARCH_LINKS_MAX,
+  searchResultLinks,
+  WEB_SEARCH_TOOL,
+  type LinkChoice,
+  type WebTaskReceipt,
+} from "@/lib/web-task/core";
 import { ingestWebTask } from "@/lib/web-task/store";
 
 /**
@@ -65,6 +73,8 @@ export async function pumpTurn(options: {
   let proposalsCreated = 0;
   /** ウェブの読み取りの依頼（#1574）。道具の結果を見てから受ける。 */
   const webGate = createWebTaskGate();
+  /** このターンの `web_search` の結果に出たURL（#1608）。秘書が書いたURLは、ここにあるものだけ確認カードに出す。 */
+  const searchLinks: LinkChoice[] = [];
   const receiveWebTask = async (receipt: WebTaskReceipt | null) => {
     if (!receipt) return;
     let dropped = "dropped" in receipt ? receipt.dropped : null;
@@ -76,6 +86,7 @@ export async function pumpTurn(options: {
           callId: `${turnId ?? "turn"}:${receipt.seq}`,
           request: receipt.request,
           userText: options.userText ?? "",
+          searchLinks,
         });
         if (taskId) log.push({ type: "web_task", data: { taskId } });
         else dropped = "依頼を記録できませんでした";
@@ -146,6 +157,12 @@ export async function pumpTurn(options: {
       }
 
       if (event.type === "tool.complete") {
+        if (event.data.name === WEB_SEARCH_TOOL) {
+          for (const link of searchResultLinks(event.data.result)) {
+            if (searchLinks.length >= SEARCH_LINKS_MAX) break;
+            if (!searchLinks.some((known) => known.url === link.url)) searchLinks.push(link);
+          }
+        }
         if (isProposeTool(event.data.name)) {
           await receiveWebTask(webGate.completed(resultFailed(event.data.result)));
           continue;
