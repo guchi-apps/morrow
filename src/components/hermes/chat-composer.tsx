@@ -154,7 +154,7 @@ export function ChatComposer({
               aria-pressed={speech.state !== "idle"}
               aria-label={speech.state === "idle" ? "音声で入力" : "聞き取りを止める"}
               title={speech.state === "idle" ? "音声で入力" : "聞き取りを止める"}
-              className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40 ${speech.state === "idle" ? "text-muted hover:bg-foreground/5" : "chat-mic-on bg-accent text-white"}`}
+              className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40 ${speech.state === "idle" ? "text-muted hover:bg-foreground/5" : "chat-mic-on bg-accent text-on-accent"}`}
             >
               <Mic className="size-5" aria-hidden="true" />
             </button>
@@ -164,7 +164,7 @@ export function ChatComposer({
             disabled={!busy && (restoring || attachments?.busy || empty)}
             aria-label={busy ? "止める" : "送信"}
             title={busy ? "止める" : "送信"}
-            className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white disabled:bg-foreground/10 disabled:text-muted ${busy ? "bg-red-600" : "bg-accent"}`}
+            className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full disabled:bg-foreground/10 disabled:text-muted ${busy ? "bg-red-600 text-white" : "bg-accent text-on-accent"}`}
           >
             {busy ? <Square className="size-3.5 fill-current" aria-hidden="true" /> : <ArrowUp className="size-5" aria-hidden="true" />}
           </button>

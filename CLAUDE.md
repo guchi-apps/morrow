@@ -301,6 +301,13 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
 
 上から画面へのリンク（確認待ち〜ニュース）、下端の1行（`ConversationRail`）。下端は左が利用者名（`account-menu.tsx`。押すとログアウトとバージョン。`<details>`＋フォームのPOSTでJSなしでも動く）、右が設定のアイコン（記憶の確認待ちの件数を重ねる）。会話は1本なので会話の一覧は置かない（#1614）。メールアドレスは出さない（名前が無い利用者だけ名前の代わりに出る）。
 
+## 配色（#1634）
+
+設定の「一般」で4配色（コーラル〔既定〕・オーシャン・フォレスト・プラム）を選ぶ。**端末ごと**のCookie（`aide-bot-palette`。`PUT /api/settings/palette` が発行——JavaScriptで書くとSafariが7日で消す）で、ルートレイアウトが `<html data-palette>` を付ける。色の値は `globals.css`、一覧は `src/lib/palette.ts`（`test/palette.test.ts` が照合）。
+
+- 配色で変えるのは差し色と左メニューの地だけ。**本文の地・面の色は変えない**（`themeColor` とiOSの殻の `HeaderBand` が揃わなくなる）
+- 差し色の塗りの上の文字は `text-white` ではなく `text-on-accent`（暗い画面の差し色は明るいので白が読めない）。気温の暖色は `text-warm`（差し色にしない）
+
 ## 設定の入口（#1244）
 
 左メニューの入口は下端の「設定」アイコン1つ（#1301）で、一般（`/settings`）・モデル（`/models`）・スキル（`/skills`）・記憶（`/memory`）は画面上部の共通タブ（`SettingsTabs`。`ChatShell` がこの4画面でだけ出す）で切り替える。**URLは分けたまま**（通知の遷移先を変えない）。項目の表は `src/components/settings/settings-sections.ts` に1つ——設定の画面を足すときはここへ。スキル・記憶はHermes profileの持ち主だけに出す。記憶の確認待ちの件数は「設定」と「記憶」タブに出し、承認・却下は `PENDING_REVIEWED_EVENT` で取り直す。

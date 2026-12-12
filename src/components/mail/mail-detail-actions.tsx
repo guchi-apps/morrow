@@ -53,7 +53,7 @@ export function MailDetailActions({ id, unread, inInbox, inTrash, back }: Props)
   const button =
     "pointer-events-auto flex h-[46px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-sm font-bold disabled:opacity-50";
   const secondary = `chat-composer w-[136px] ${button}`;
-  const primary = `w-[164px] border border-accent bg-accent text-white shadow-lg transition-colors hover:bg-accent/90 ${button}`;
+  const primary = `w-[164px] border border-accent bg-accent text-on-accent shadow-lg transition-colors hover:bg-accent/90 ${button}`;
   const icon = "size-[18px]";
 
   return (

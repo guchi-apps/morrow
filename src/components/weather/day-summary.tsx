@@ -48,7 +48,7 @@ function NextDay({ day, hidden }: { day: DaySummary; hidden: boolean }) {
         <Condition text={day.condition} />
       </span>
       <span className="whitespace-nowrap text-[0.8125rem] tabular-nums">
-        <b className="text-accent">{temp(day.max)}</b>
+        <b className="text-warm">{temp(day.max)}</b>
         <span className="mx-1 text-muted">/</span>
         <b className="text-topic">{temp(day.min)}</b>
       </span>
@@ -138,7 +138,7 @@ export function DaySummaryPanel({
                 </div>
               </div>
               <p className="text-[0.9375rem] tabular-nums">
-                <b className="text-accent">{temp(summary.max)}</b>
+                <b className="text-warm">{temp(summary.max)}</b>
                 <Diff diff={summary.maxDiff} />
                 <span className="mx-1.5 text-muted">/</span>
                 <b className="text-topic">{temp(summary.min)}</b>

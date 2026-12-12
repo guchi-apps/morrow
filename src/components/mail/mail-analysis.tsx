@@ -298,7 +298,7 @@ function ElapsedChip() {
     const timer = setInterval(() => setElapsed((Date.now() - started) / 1000), 1000);
     return () => clearInterval(timer);
   }, []);
-  return <span className="rounded-full bg-accent px-2.5 py-0.5 font-bold text-white">AIが分析中 {elapsedLabel(elapsed)}</span>;
+  return <span className="rounded-full bg-accent px-2.5 py-0.5 font-bold text-on-accent">AIが分析中 {elapsedLabel(elapsed)}</span>;
 }
 
 /** 重要なリンク（#1276）。行き先を確かめられるようにドメインを添える。押したときだけ新しいタブで開く。 */

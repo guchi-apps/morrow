@@ -141,7 +141,7 @@ export function ReviewActions({
           type="button"
           disabled={busy !== null || blocked || !confirmed}
           onClick={() => void act("approve")}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-white disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-xs font-medium text-on-accent disabled:opacity-40"
         >
           {busy === "approve" ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <Check className="size-3.5" aria-hidden="true" />}
           {approveLabel}

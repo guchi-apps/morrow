@@ -90,8 +90,8 @@ const BAND_CLASS: Record<HourCell["placeKind"], string> = {
 
 /** 昨日比の矢印（#1109）。暑い側は暖色、寒い側は寒色、同じくらいは灰色。 */
 const DIFF_ARROW: Record<DiffLevel, { Icon: typeof ArrowUp; label: string; className: string }> = {
-  "much-warmer": { Icon: ArrowUp, label: "昨日よりかなり暑い", className: "text-accent" },
-  warmer: { Icon: ArrowUpRight, label: "昨日よりやや暑い", className: "text-accent" },
+  "much-warmer": { Icon: ArrowUp, label: "昨日よりかなり暑い", className: "text-warm" },
+  warmer: { Icon: ArrowUpRight, label: "昨日よりやや暑い", className: "text-warm" },
   same: { Icon: ArrowRight, label: "昨日と同じくらい", className: "text-muted" },
   colder: { Icon: ArrowDownRight, label: "昨日よりやや寒い", className: "text-topic" },
   "much-colder": { Icon: ArrowDown, label: "昨日よりかなり寒い", className: "text-topic" },
