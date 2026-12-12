@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { splitImportantMails } from "@/lib/mail/triage-core";
 import {
-  DAILY_PUSH_LIMIT,
   composeWakeSummary,
+  currentSleepStart,
   countByKind,
   eventDedupeKey,
   isSleeping,
-  jstDayStart,
   parseEventBody,
+  wakeFromStatus,
 } from "@/lib/secretary/events-core";
 
 const now = new Date("2026-12-11T12:00:00Z");
@@ -57,8 +58,28 @@ test("まとめ通知の文面。保留が無ければ作らない", () => {
   assert.equal(composeWakeSummary(countByKind(["mail-notice"]))?.url, "/mail");
 });
 
-test("1日の区切りは日本時間の0時", () => {
-  assert.equal(jstDayStart(new Date("2026-12-11T20:00:00Z")).toISOString(), "2026-12-11T15:00:00.000Z");
-  assert.equal(jstDayStart(new Date("2026-12-11T10:00:00Z")).toISOString(), "2026-12-10T15:00:00.000Z");
-  assert.ok(DAILY_PUSH_LIMIT > 0);
+test("睡眠の開始を取り出す。睡眠中でなければnull", () => {
+  assert.equal(currentSleepStart([row("activity.started", "2026-12-11T11:00:00Z", true)], now)?.toISOString(), "2026-12-11T11:00:00.000Z");
+  assert.equal(currentSleepStart([row("activity.started", "2026-12-11T11:00:00Z", false)], now), null);
+});
+
+test("AIDEの活動状況から起きたかを決める（#1563）", () => {
+  const start = new Date("2026-12-11T11:00:00Z");
+  assert.equal(wakeFromStatus(null, start), "awake");
+  assert.equal(wakeFromStatus({ title: "睡眠", startedAt: "2026-12-11T11:00:00Z" }, start), "asleep");
+  assert.equal(wakeFromStatus({ title: "仕事", startedAt: "2026-12-11T11:50:00Z" }, start), "awake");
+  // 名前を変えた睡眠かもしれない（開始が近い）→ 判定できない
+  assert.equal(wakeFromStatus({ title: "仮眠", startedAt: "2026-12-11T11:02:00Z" }, start), "unknown");
+  assert.equal(wakeFromStatus({ title: "仕事", startedAt: "不正" }, start), "unknown");
+});
+
+test("重要なメール（カードの高額利用・認証コード）は分けて送る（#1563）", () => {
+  const mails = [
+    { id: "a", code: null, cardAlert: false },
+    { id: "b", code: "123456", cardAlert: false },
+    { id: "c", code: null, cardAlert: true },
+  ];
+  const { important, normal } = splitImportantMails(mails);
+  assert.deepEqual(important.map((m) => m.id), ["b", "c"]);
+  assert.deepEqual(normal.map((m) => m.id), ["a"]);
 });

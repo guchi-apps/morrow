@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { countApnsDevices, sendApnsToUser, usersWithApnsDevices } from "@/lib/push/apns";
 import type { PushKind } from "@/lib/push/kinds";
 import { deviceLabelFromUserAgent } from "@/lib/push/subscriptions-core";
-import { decidePush, recordHeld, recordPushed } from "@/lib/secretary/events";
+import { decidePush, recordHeld } from "@/lib/secretary/events";
 import { VAPID_SUBJECT, isPushConfigured, pushPrivateKey, pushPublicKey } from "@/lib/push/config";
 
 /**
@@ -138,12 +138,12 @@ function ensureVapid(): void {
 export async function sendPushToUser(
   userId: string,
   payload: PushPayload,
-  options: { kind?: PushKind } = {},
+  options: { kind?: PushKind; /** 睡眠中でも保留せず送る（重要な通知。#1563） */ urgent?: boolean } = {},
 ): Promise<number> {
-  // 通知の種類が分かる送信は、睡眠中・1日の上限超えなら送らず保留する（#1555。保留は種類だけ積み、
+  // 通知の種類が分かる送信は、睡眠中なら送らず保留する（1日の上限は設けない。`urgent` は保留しない。#1563）（#1555。保留は種類だけ積み、
   // 起床の出来事でまとめて1通届ける）。**止める場所はここ1か所**。種類の無い送信（試しに送る・まとめ通知そのもの）は止めない。
   // 保留は呼び出し側から見て「受け付けた」ので1を返す（0だと送信失敗と読まれて再試行・二重に積まれる）。
-  if (options.kind) {
+  if (options.kind && !options.urgent) {
     const decision = await decidePush(userId);
     if (decision !== "send") {
       try {
@@ -155,12 +155,10 @@ export async function sendPushToUser(
     }
   }
 
-  const delivered = await sendPushImmediately(userId, payload);
-  if (options.kind && delivered > 0) await recordPushed(userId, options.kind);
-  return delivered;
+  return sendPushImmediately(userId, payload);
 }
 
-/** 保留・上限の判定を通さずに送る。まとめ通知（起床時）の送信に使う。 */
+/** 保留の判定を通さずに送る。まとめ通知（起床時）の送信に使う。 */
 export async function sendPushImmediately(userId: string, payload: PushPayload): Promise<number> {
   // Web PushとAPNs（iOSアプリ。#475）は互いに独立。片方の失敗・未設定でもう片方を止めない
   const [web, apns] = await Promise.all([
