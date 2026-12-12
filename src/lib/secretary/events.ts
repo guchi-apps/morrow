@@ -105,7 +105,9 @@ export async function flushHeld(userId: string, send: Send, now = new Date()): P
   const ids = rows.map((row) => row.id);
   const claimed = await db.secretaryEvent.updateMany({ where: { id: { in: ids }, notifiedAt: null }, data: { notifiedAt: now } });
   if (claimed.count !== ids.length) {
-    // 他の呼び出しが先に取った行が混ざっていた。取れた分は戻さず、相手に任せる
+    // 他の呼び出しが先に取った行が混ざっていた。自分が取れた分（今回の時刻の印）は戻して、
+    // 誰にも送られないまま通知済みになるのを防ぐ（残りは次の起動か相手が送る）
+    await db.secretaryEvent.updateMany({ where: { id: { in: ids }, notifiedAt: now }, data: { notifiedAt: null } });
     return "none";
   }
 
