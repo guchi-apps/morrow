@@ -343,13 +343,13 @@ export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
             type="button"
             disabled={busy || blocked || (noteTool && (!view.noteTarget || noteNext === "")) || (needsDeletePreview(view.tool) && !view.preview) || (view.tool === "link_mail" && !view.linkTarget) || unseenMail}
             onClick={() => send("execute")}
-            className={`rounded-lg px-4 py-2 text-white disabled:opacity-45 ${view.danger ? "bg-red-600" : "bg-accent"}`}
+            className={`rounded-lg px-4 py-2 disabled:opacity-45 ${view.danger ? "bg-red-600 text-white" : "bg-accent text-on-accent"}`}
           >
             {view.tool === "create_schedule" ? "定期実行を登録する" : view.danger ? "削除する" : issue ? (busy ? "作成しています…" : "イシューを作成する") : view.tool === "link_mail" ? (busy ? "紐づけています…" : "紐づける") : view.mails ? (busy ? "アーカイブしています…" : "アーカイブする") : noteTool ? (busy ? "置き換えています…" : "置き換える") : "実行"}
           </button>
         ) : null}
         {view.canRetry ? (
-          <button type="button" disabled={busy} onClick={() => send("execute")} className="rounded-lg bg-accent px-4 py-2 text-white disabled:opacity-45">
+          <button type="button" disabled={busy} onClick={() => send("execute")} className="rounded-lg bg-accent px-4 py-2 text-on-accent disabled:opacity-45">
             もう一度実行
           </button>
         ) : null}

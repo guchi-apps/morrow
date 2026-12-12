@@ -942,7 +942,7 @@ export function RainRadar({
                 </button>
               </div>
               <div className="flex shrink-0 gap-1.5 px-4 pb-2" role="group" aria-label="重ねて表示するもの">
-                <span className="inline-flex h-8 items-center gap-1 rounded-full border border-accent bg-accent px-3 text-xs font-semibold text-white">
+                <span className="inline-flex h-8 items-center gap-1 rounded-full border border-accent bg-accent px-3 text-xs font-semibold text-on-accent">
                   <CloudRain className="size-3.5" aria-hidden="true" />
                   雨雲
                 </span>
@@ -952,7 +952,7 @@ export function RainRadar({
                   onClick={() => setShowThunder((value) => !value)}
                   className={cn(
                     "inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                    showThunder ? "border-accent bg-accent text-white" : "border-border bg-surface text-foreground hover:bg-rail-active",
+                    showThunder ? "border-accent bg-accent text-on-accent" : "border-border bg-surface text-foreground hover:bg-rail-active",
                   )}
                 >
                   <Zap className="size-3.5" aria-hidden="true" />

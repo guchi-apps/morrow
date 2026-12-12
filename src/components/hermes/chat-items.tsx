@@ -211,7 +211,7 @@ export function UserMessage({ text, images, imageSrcs, mail }: { text: string; i
       <SentImages srcs={imageSrcs} count={images} />
       {text && (
         // 右寄せの縦並びでは `break-words` が最小幅を縮めず、長いURLが左へはみ出す（#1230）
-        <div className="max-w-full whitespace-pre-wrap wrap-anywhere rounded-2xl rounded-br-sm bg-accent px-3.5 py-2 text-sm text-white">{text}</div>
+        <div className="max-w-full whitespace-pre-wrap wrap-anywhere rounded-2xl rounded-br-sm bg-accent px-3.5 py-2 text-sm text-on-accent">{text}</div>
       )}
     </div>
   );
@@ -297,7 +297,7 @@ function ApprovalCard({
       )}
       {item.status === "waiting" && (
         <div className="mt-2.5 flex flex-wrap gap-2">
-          <button type="button" disabled={busy || !turnId} onClick={() => answer("once")} className="rounded-lg bg-accent px-4 py-2 text-white disabled:opacity-45">
+          <button type="button" disabled={busy || !turnId} onClick={() => answer("once")} className="rounded-lg bg-accent px-4 py-2 text-on-accent disabled:opacity-45">
             1回だけ許可
           </button>
           <button type="button" disabled={busy || !turnId} onClick={() => answer("deny")} className="rounded-lg border border-border px-4 py-2 disabled:opacity-45">
@@ -486,7 +486,7 @@ function ClarifyCard({
       {waiting && (
         <div className="mt-2.5 flex flex-wrap gap-2">
           {!single && (
-            <button type="button" disabled={disabled || unpicked} onClick={() => void send(collected())} className="rounded-lg bg-accent px-4 py-2 text-white disabled:opacity-45">
+            <button type="button" disabled={disabled || unpicked} onClick={() => void send(collected())} className="rounded-lg bg-accent px-4 py-2 text-on-accent disabled:opacity-45">
               答える
             </button>
           )}

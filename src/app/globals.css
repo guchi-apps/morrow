@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
-:root {
+/*
+ * 配色（#1634）。差し色と左メニューの地だけを `<html data-palette>` で切り替える（下の「配色」の節）。
+ * `[data-palette-preview]` は設定の選択カードが、いまの配色に関係なく各配色の色を出すためのもの。
+ */
+:root,
+[data-palette-preview="coral"] {
   --background: #f6f7f9;
   --surface: #ffffff;
   --foreground: #0f172a;
@@ -17,6 +22,10 @@
   --rail-active: #e7e2e1;
   --accent-surface: #fbe7e2;
   --accent-foreground: #ffffff;
+  /* 差し色の塗りの上に置く文字（自分の吹き出し・送信ボタンなど）。コーラルは暗い画面でも白のまま */
+  --on-accent: #ffffff;
+  /* 気温の「最高」「昨日より暑い」。差し色を青にしても最低気温の青と混ざらないよう、配色で変えない */
+  --warm: #c8503c;
   /* 話題（#144）のチップ。用件（accent）と見分けるための落ち着いた青灰。 */
   --topic: #3b5b7d;
   --topic-surface: #e8eef5;
@@ -50,7 +59,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root,
+  [data-palette-preview="coral"] {
     --background: #131314;
     --surface: #1e1f20;
     --foreground: #e3e3e3;
@@ -63,6 +73,7 @@
     --rail-active: #2a2b2d;
     --accent-surface: #3d1f18;
     --accent-foreground: #3a120a;
+    --warm: #ff8262;
     --topic: #9dbbe0;
     --topic-surface: #1b2530;
     --rain: #6aa9ff;
@@ -84,6 +95,69 @@
   }
 }
 
+/* 配色（#1634）。足すときは `src/lib/palette.ts` と、下の明るい側・暗い側の両方へ（`test/palette.test.ts` が照合する） */
+:root[data-palette="ocean"],
+[data-palette-preview="ocean"] {
+  --accent: #2563ad;
+  --accent-surface: #e2edf9;
+  --rail: #eef2f7;
+  --rail-active: #dde6f0;
+  --accent-foreground: #ffffff;
+  --on-accent: #ffffff;
+}
+
+:root[data-palette="forest"],
+[data-palette-preview="forest"] {
+  --accent: #2c7a52;
+  --accent-surface: #e0f1e7;
+  --rail: #eef4f0;
+  --rail-active: #dee9e2;
+  --accent-foreground: #ffffff;
+  --on-accent: #ffffff;
+}
+
+:root[data-palette="plum"],
+[data-palette-preview="plum"] {
+  --accent: #7a4fb5;
+  --accent-surface: #efe7fa;
+  --rail: #f3f0f7;
+  --rail-active: #e8e1f0;
+  --accent-foreground: #ffffff;
+  --on-accent: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="ocean"],
+  [data-palette-preview="ocean"] {
+    --accent: #7fb5f5;
+    --accent-surface: #162a44;
+    --rail: #0b0f14;
+    --rail-active: #252e39;
+    --accent-foreground: #07203f;
+    --on-accent: #07203f;
+  }
+
+  :root[data-palette="forest"],
+  [data-palette-preview="forest"] {
+    --accent: #76cc9c;
+    --accent-surface: #14301f;
+    --rail: #0b100d;
+    --rail-active: #253029;
+    --accent-foreground: #062a16;
+    --on-accent: #062a16;
+  }
+
+  :root[data-palette="plum"],
+  [data-palette-preview="plum"] {
+    --accent: #c3a3f7;
+    --accent-surface: #2b1f42;
+    --rail: #0f0c13;
+    --rail-active: #2e2936;
+    --accent-foreground: #23104a;
+    --on-accent: #23104a;
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);
@@ -97,6 +171,8 @@
   --color-rail-active: var(--rail-active);
   --color-accent-surface: var(--accent-surface);
   --color-accent-foreground: var(--accent-foreground);
+  --color-on-accent: var(--on-accent);
+  --color-warm: var(--warm);
   --color-rain: var(--rain);
   --color-rain-foreground: var(--rain-foreground);
   --color-warn-advisory: var(--warn-advisory);
