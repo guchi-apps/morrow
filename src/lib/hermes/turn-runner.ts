@@ -12,7 +12,7 @@ import { summarizeSessionTitleSoon } from "@/lib/hermes/session-summary";
 import type { RelayEvent } from "@/lib/hermes/stream-view";
 import { isAutoWriteTool, isProposeTool, knownToolKey, resultFailed } from "@/lib/hermes/tool-labels";
 import { releaseTurn } from "@/lib/hermes/turn-owners";
-import { recordMailTurnMark } from "@/lib/hermes/turn-mark";
+import { recordTurnMark } from "@/lib/hermes/turn-mark";
 import { expireTurnLog, TurnActivity, TurnLog } from "@/lib/hermes/turn-pump";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
 import { sendPushToUser } from "@/lib/push/subscriptions";
@@ -60,7 +60,9 @@ export async function pumpTurn(options: {
   mailId: string | null;
   /** 提案の補完（家計簿の元メールidなど）に使うメール。省略時は `mailId`。 */
   proposalMailId?: string | null;
-  /** 本流でこの発言に添えたメール（#1614）。ターンの後に発言へ結ぶ。 */
+  /** 本流の発言か（#1614・#1626）。ターンの後に、添えたメールとテーマを発言へ結ぶ。 */
+  markMain?: boolean;
+  /** 本流でこの発言に添えたメール（#1614）。 */
   markMailId?: string | null;
   /** 実行中の表示の時刻（#1358）。 */
   activity: TurnActivity;
@@ -225,7 +227,7 @@ export async function pumpTurn(options: {
     }
     log.finish();
     // 中断・失敗の回も、送った発言はHermesに残るので印を付ける
-    if (options.markMailId && currentSessionId && options.userText) await recordMailTurnMark(user.id, currentSessionId, options.userText, options.markMailId);
+    if (options.markMain && currentSessionId && options.userText) await recordTurnMark(user.id, currentSessionId, options.userText, options.markMailId ?? null);
     // 会話の題名を会話全体の要約へ付け直す（#1347）。待たない。中断・失敗の回は対象外
     if (ending === "complete" && currentSessionId) summarizeSessionTitleSoon(user.id, currentSessionId);
     if (proposalsCreated > 0) await notifyPending(user.id, proposalsCreated);

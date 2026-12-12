@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { ChatView } from "@/components/hermes/chat-view";
 import { getCurrentUser } from "@/lib/auth-user";
+import { threadsEnabled } from "@/lib/chat-thread/jev";
 import { db } from "@/lib/db";
 import { SESSION_ID_PATTERN } from "@/lib/hermes/contract";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
@@ -16,7 +17,7 @@ import { isMailMessageId } from "@/lib/mail/contract";
 
 export const dynamic = "force-dynamic";
 
-export default async function ChatPage({ searchParams }: { searchParams: Promise<{ session?: string | string[]; mail?: string | string[] }> }) {
+export default async function ChatPage({ searchParams }: { searchParams: Promise<{ session?: string | string[]; at?: string | string[]; mail?: string | string[] }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   // 共有morrow profileは持ち主だけが使える（#1181）
@@ -35,6 +36,8 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const owned = target && target.userId === user.id ? target : null;
   if (sessionParam && owned && owned.lastTurnAt === null && owned.scheduleId === null) redirect(`/history/${encodeURIComponent(sessionParam)}`);
   const focusSessionId = owned ? sessionParam : null;
+  // テーマの「会話の中で見る」（#1626）。その発言の時刻
+  const focusAt = focusSessionId && typeof query.at === "string" && /^\d{1,15}$/.test(query.at) ? Number(query.at) : null;
 
   // メール本文の画面から頼む（#1284。`/chat?mail=<id>`）。添付カードの件名を取る（持ち主の照合込み。取れなければ件名なし）
   const mailParam = typeof query.mail === "string" && isMailMessageId(query.mail) && !focusSessionId ? query.mail : null;
@@ -52,6 +55,8 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
       userId={user.id}
       initialPending={pending}
       focusSessionId={focusSessionId}
+      focusAt={focusAt}
+      showThreads={threadsEnabled()}
       startMail={startMail}
     />
   );

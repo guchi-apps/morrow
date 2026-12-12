@@ -31,7 +31,8 @@ export type UsageFeature =
   | "hermes_chat"
   | "hermes_title"
   | "hermes_worknote"
-  | "hermes_web_task";
+  | "hermes_web_task"
+  | "hermes_thread";
 
 /** 使用量APIに出す機能名（ops-dashboardの画面にそのまま載る）。 */
 export const USAGE_FEATURE_LABELS: Record<UsageFeature, string> = {
@@ -56,6 +57,7 @@ export const USAGE_FEATURE_LABELS: Record<UsageFeature, string> = {
   hermes_title: "会話の題名（要約）",
   hermes_worknote: "会話の作業メモ（要約）",
   hermes_web_task: "ウェブを読む作業役",
+  hermes_thread: "会話のテーマ分け",
 };
 
 /**
@@ -114,6 +116,7 @@ export const USAGE_FEATURE_BUCKETS: Record<UsageFeature, UsageBucket> = {
   hermes_title: "hermes_chat",
   hermes_worknote: "hermes_chat",
   hermes_web_task: "hermes_chat",
+  hermes_thread: "hermes_chat",
 };
 
 export function usageBucketOf(feature: string): UsageBucket {

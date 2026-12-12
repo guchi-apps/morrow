@@ -1,11 +1,12 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { ListTree, Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
-import { useHeaderStatusSlot } from "@/components/chat/header-actions";
+import { HEADER_ICON_BUTTON, useHeaderSlot, useHeaderStatusSlot } from "@/components/chat/header-actions";
 import { ChatComposer } from "@/components/hermes/chat-composer";
 import { ChatItemView, ThinkingChip } from "@/components/hermes/chat-items";
 import { ChatReviews } from "@/components/hermes/chat-reviews";
@@ -100,6 +101,10 @@ type Props = {
   initialPending: ProposalView[];
   /** 開いたときに移る位置（#1614。通知の `/chat?session=<id>`）。サーバーが会話1本の中にあると確かめた値だけが渡る。 */
   focusSessionId?: string | null;
+  /** その会話の中の、どの発言へ移るか（テーマの「会話の中で見る」。#1626）。 */
+  focusAt?: number | null;
+  /** テーマの一覧への入口をヘッダーに出す（#1626）。 */
+  showThreads?: boolean;
   /**
    * メール本文の画面から頼む（#1284。`/chat?mail=<id>`）。サーバーが持ち主を確かめたメールだけが渡る。
    * メールの画面で書いた頼みごと（`mail-chat-draft.ts`）があれば自動で送り、その発言に `mailId` を付ける。
@@ -221,7 +226,7 @@ function interruptStorage(): InterruptStorage | null {
   }
 }
 
-export function ChatView({ userId, initialPending, focusSessionId, startMail }: Props) {
+export function ChatView({ userId, initialPending, focusSessionId, focusAt, showThreads, startMail }: Props) {
   // 控えがあれば取り直しを待たず即表示する。画面を離れるとこのコンポーネントは捨てられるため
   const [{ snapshot, resumeFrom }] = useState(() => {
     const saved = loadChatSnapshot(userId);
@@ -305,6 +310,7 @@ export function ChatView({ userId, initialPending, focusSessionId, startMail }: 
   const attachments = useImageAttachments();
   const router = useRouter();
   const statusSlot = useHeaderStatusSlot();
+  const headerSlot = useHeaderSlot();
   // リンクから開いた本文でアーカイブすると、完了を待たずにここへ戻る。失敗はここでも知らせる（#1218）
   const { notice: mailNotice } = useMailAction();
 
@@ -329,6 +335,7 @@ export function ChatView({ userId, initialPending, focusSessionId, startMail }: 
     try {
       const url = new URL(window.location.href);
       url.searchParams.delete("session");
+      url.searchParams.delete("at");
       window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     } catch {
       // URLを書き換えられなくても表示は変わらない
@@ -591,20 +598,21 @@ export function ChatView({ userId, initialPending, focusSessionId, startMail }: 
   useEffect(() => {
     const target = focusRef.current;
     if (!target || restoring || olderState === "loading") return;
-    const id = focusItemId(chat.items, target);
+    const id = focusItemId(chat.items, target, focusAt ?? null);
     if (id !== null) {
       focusRef.current = null;
       atBottomRef.current = false;
       scrollRef.current?.querySelector(`[data-chat-item="${id}"]`)?.scrollIntoView({ block: "center" });
       return;
     }
-    if (chat.older && focusPagesRef.current < 5 && olderState === "idle") {
+    // 発言を指定した回（テーマから）は、古い発言のことがあるので深めに遡る
+    if (chat.older && focusPagesRef.current < (focusAt == null ? 5 : 20) && olderState === "idle") {
       focusPagesRef.current += 1;
       // 描画の後で読み足す（効果の中で状態を直接変えない）
       const timer = window.setTimeout(() => void loadOlder(), 0);
       return () => window.clearTimeout(timer);
     }
-  }, [chat.items, chat.older, restoring, olderState, loadOlder, focusSessionId]);
+  }, [chat.items, chat.older, restoring, olderState, loadOlder, focusSessionId, focusAt]);
 
   // つなぎ直したターン（#1358）の受け直しが追いついた。時刻をサーバー基準へ直し、確認カードをいまの状態へ揃える
   // （溜めの提案は送出時点の内容で、実行・取り下げ済みでも「確認待ち」に見えるため）
@@ -988,6 +996,16 @@ export function ChatView({ userId, initialPending, focusSessionId, startMail }: 
 
       {/* ChatGPTサブスクの残り枠（#1444） */}
       <ChatgptQuotaGauge running={busy} />
+
+      {/* 話のテーマの一覧（#1626） */}
+      {showThreads &&
+        headerSlot &&
+        createPortal(
+          <Link href="/threads" aria-label="テーマから見返す" title="テーマから見返す" className={HEADER_ICON_BUTTON}>
+            <ListTree className="size-4" aria-hidden="true" />
+          </Link>,
+          headerSlot,
+        )}
 
       {connection !== "ok" && connection !== "unknown" && (
         <div
