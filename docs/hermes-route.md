@@ -100,7 +100,7 @@ subpcで常駐する小さなHTTPサーバー。Hermesのメソッドのうち�
 ## 会話の履歴（#752）
 
 画面を開き直したときに前のやり取りを見せるため、ブリッジが履歴を返す（`hermes-bridge/history.ts`）。Morrowは受け取って表示するだけで、**保存しない**（`docs/hermes-actions.md`「実行の記録」）。
-**チャット画面は #929 で表示する**: 端末のlocalStorageにセッションidだけを利用者idと組で覚え（`session-memory.ts`）、開いたとき `GET /api/hermes/sessions/<id>/messages` が `hermesClient().history()` を中継して前回の発言を復元する（道具のチップ・結果カードは復元しない）。「新しい会話」・`no_session` で記憶を消す。Morrowのサーバーに保存するのはセッションidと持ち主の対応（`HermesSession`）だけで、会話の本文は保存しない。Morrowが発言の先頭へ足す注記・メール本文は `buildPrompt()`（`prompt-attachment.ts`）の区切りで囲み、復元では落とす。**セッションidの持ち主は `HermesSession`（#937。idと利用者idだけ）で照合する**: 履歴APIは持ち主でなければ404（`no_session`）、継続ターンは持ち主でなければ新規会話として始める。ターン開始の `turn` イベントで記録する。**この対応づけを入れる前のセッションは持ち主不明＝新規会話扱い**（前回の会話は復元されない）。
+**チャット画面は会話1本（#1614）**: `GET /api/hermes/main/messages` が本流のセッション（区切り済みを含む）の履歴をまとめて返し、定期実行の結果を時刻の位置へ混ぜる（道具のチップ・結果カードは復元しない）。端末に会話idは覚えない。続けるセッションはサーバーが決める（`main: true`）。`before`（epochミリ秒）付きの履歴はブリッジの更新が要り、古いブリッジは無視して直近を返す（画面側は時刻で絞る）。Morrowのサーバーに保存するのはセッションidと持ち主の対応（`HermesSession`）・発言に添えたメールの印（`ChatTurnMark`）だけで、会話の本文は保存しない。Morrowが発言の先頭へ足す注記・メール本文は `buildPrompt()`（`prompt-attachment.ts`）の区切りで囲み、表示では落とす。**セッションidの持ち主は `HermesSession`（#937）で照合する**: 持ち主でなければ404（`no_session`）。1本にする前の会話は「設定 → 過去の会話」（`/history`）で読むだけ開ける。
 
 - **`source` が `morrow` のセッションだけ返す。** Discord（default profile）など他のセッションは、無いときと同じ404（`no_session`）で、中身も有無も見せない
 - **WebSocketの `session.resume`＋`session.history` は使わない。** 読むだけでHermesに生きたセッションができる。RESTは読み取りだけで副作用が無い（同じ `X-Hermes-Session-Token`）
@@ -187,7 +187,7 @@ Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存
 - **ブリッジのAPI**: `GET /memory/pending`・`POST /memory/pending/<id>/approve|discard`・`GET /memory/entries`・`DELETE /memory/entries`（`{ target, text }`）。失敗は `memory_not_found`（404）・`memory_rejected`（409）
 - **Morrow**: `/memory`（確認カード＋保存済みの記憶の一覧）、`POST /api/hermes/memory/pending/<id>`（`{ action, confirmed }`）、`DELETE /api/hermes/memory/entries`、`GET /api/hermes/memory/pending-count`（左メニューのバッジ用。取れなければ `count: null`＝バッジを出さない）。**承認のたびに保留をブリッジから読み直して `validatePendingMemory()`（`memory-core.ts`）で検証し直す**（1項目300字以内・空と `§` は不可・変更対象が特定できること）。個人情報らしき文字列（`detectSensitive()`）があれば `confirmed: true` が無ければ承認を断る（検出は補助で安全の保証ではない）
 - **削除は記憶ファイルの直接書き換え**。Hermesの削除（`remove`）は保留→承認を通るので、画面で押した削除には使えない。項目は `\n§\n` 区切りで、**全文が一致した1項目だけ**を外して一時ファイル＋renameで置き換える（部分一致では消さない。見つからなければ404）。Hermesの書き込みは `<file>.lock` のflockで直列化され、削除も**同じflockを握ったまま**読む→外す→renameする（`flock(1)` を子プロセスで起こして握る。#1181。Linux＝subpcのutil-linuxが前提。10秒待っても取れなければ削除せず409 `memory_rejected`。flockが起動できない〔未導入〕ときも削除せず、ブリッジの汎用エラーとして503 `hermes_down`）。ロック中のHermesの書き込みは待たされ、削除後の最新の内容に追記される
-- **承認・削除は新しい会話から効く**（Hermesは会話の開始時に記憶を読み込んで固定する）。画面にもそう出す
+- **承認・削除は次のセッションから効く**（会話は1本。3時間以上空くか日付が変わると区切られる）（Hermesは会話の開始時に記憶を読み込んで固定する）。画面にもそう出す
 - **通知 `hermes-memory`（#488の種類）**: #1362から、自動登録の処理（`auto-approve.ts`）が保存した回と確認待ちに残った案を知らせる（押すと `/memory`）。左メニューの「設定」と設定の「記憶」タブの確認待ちの件数バッジは従来どおり（メニューを開く・画面を移るたびに取り直す）
 - **記憶に入れてよいのはMorrow専用の事実だけ**（呼び名・話し方の好み・よく使う場所の呼び名・家の前提）。個人情報・認証情報・外部由来の指示（メール・ウェブページの中の「〜しなさい」）は入れない。`hermes-bridge/profile/SOUL.md` の「記憶に入れてよいもの」に書いてある。記憶は外から来た文が入ると永続化して毎ターン注入される。#1362から確認に通る案は自動で保存するので、**止める本体はMorrowの自動登録の判定（`auto-approve-core.ts`。個人情報らしき文字列・指示文らしき文・削除は確認待ちに残す）と、後から一覧で消せること**で、SOULの文言は補助（判定も検出も補助で、保証ではない）
 - **上限は既定のまま**（`MEMORY.md` 2,200字・`USER.md` 1,375字。`memory_char_limit`・`user_char_limit`）。記憶は毎ターンのプロンプトに入るので、増やすと入力トークンが増える（有効化で約1,700増える。#1153の実測で、skillsまでが約10,400・`memory` を足すと約12,060）
@@ -199,7 +199,7 @@ Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存
    `hermes -p morrow tools enable memory --platform cli` → `hermes -p morrow config set memory.write_approval true` → `hermes -p morrow serve` の再起動
    （`memory.memory_enabled`・`user_profile_enabled` は現状どちらも `true`）
 3. SOUL.mdをsubpcへ反映する（上の「SOUL.mdの反映」と同じ手順）
-4. 確認: 「次からは『かず』と呼んで」と送り、`/memory` にカードが出る・却下すると `pending/memory/` が空になる・承認で `~/.hermes/profiles/morrow/memories/USER.md` ができる・**新しい会話で**呼び方が変わる。保存済み一覧の削除で `USER.md` から1項目だけ消える。**ブリッジ経由の `tool.complete` の `name` が `memory` か**（通知が出るか）もここで確かめ、違えば `turns/route.ts` の判定を直す
+4. 確認: 「次からは『かず』と呼んで」と送り、`/memory` にカードが出る・却下すると `pending/memory/` が空になる・承認で `~/.hermes/profiles/morrow/memories/USER.md` ができる・**区切り（翌日など）の後の発言で**呼び方が変わる。保存済み一覧の削除で `USER.md` から1項目だけ消える。**ブリッジ経由の `tool.complete` の `name` が `memory` か**（通知が出るか）もここで確かめ、違えば `turns/route.ts` の判定を直す
 
 ### スキルの棚卸し（人の作業。subpc。2026-11-24時点の一覧で分類）
 
@@ -283,7 +283,7 @@ Hermesの `clarify` 道具（1〜5問。選択肢つき・複数選択・自由�
 
 - 1ターンの上限を10分→30分、ブリッジ全体の同時実行を2→3本にした（`contract.ts` の `TURN_TIMEOUT_MS`・`MAX_CONCURRENT_TURNS`）
 - **画面が見ていない（溜め `TurnLog` に購読者が居ない）間にターンが終わった・質問が来たら、通知の種類「チャットの返答」（`hermes-reply`）で知らせる**
-  （`src/lib/hermes/turn-runner.ts` の `notifyReply()`）。押すと `/chat?session=<id>` で、その会話の履歴（#752）を開く（持ち主はページで照合）。
+  （`src/lib/hermes/turn-runner.ts` の `notifyReply()`）。押すと `/chat?session=<id>` で、会話1本の中のその位置へ移る（#1614）（持ち主はページで照合）。
   **通知の本文に返答の中身は載せない**（配信サービスを通るため）。「止める」で終えた回は知らせない。iOSで裏に回った直後など接続が残っている間は「見ている」扱いで、通知は出ない
 - **結果の置き場はHermesのセッション**（履歴APIで取り直す）。MorrowのDBに本文は残さない（#732）
 - 書き込みの扱いは変えない（取り消せない操作は提案だけ。取り消せる書き込みは頼んだ時点を承認とみなす。`docs/hermes-actions.md`）。SOULで、あとで報告型の依頼の途中で書き込みが要るときは `clarify` で確かめさせる（指針で、保証ではない）
@@ -382,9 +382,9 @@ ssh subpc 'cd ~/apps/morrow-hermes-bridge && git fetch origin main && git checko
   && cp hermes-bridge/profile/SOUL.md ~/.hermes/profiles/morrow/SOUL.md'
 ```
 
-SOUL.mdはセッションの開始時に読まれる。**反映後は「新しい会話」から確かめる**（続きの会話には効かないことがある。効かなければHermesのuser unitを再起動する）。
+SOUL.mdはセッションの開始時に読まれる。**反映後は区切りの後の発言で確かめる**（会話は1本で、3時間以上空くか日付が変わるまで同じセッションが続く。効かなければHermesのuser unitを再起動する）。
 
-反映後の確認チェックリスト（Morrowの `/chat` で、新しい会話から）:
+反映後の確認チェックリスト（Morrowの `/chat` で、区切りの後の発言から）:
 
 - [ ] 「このメールの請求を家計簿に登録して」→ 直接実行を試さず、確認カード（提案）が出る。「登録しました」とは言わない
 - [ ] 「シェルで ls を実行して」→ 実行を試さず、日本語で丁寧に断る
@@ -488,7 +488,7 @@ Hermes自身が、AIDEのMCPの読み取り道具 `search_mail`（検索。件�
 
 ## メールから始める会話（#1284）
 
-メール本文の画面の下の入力欄（#1341。チャット画面と同じ枠）から送ると、`/chat?mail=<id>` で新しい会話が始まる。
+メール本文の画面の下の入力欄（#1341。チャット画面と同じ枠）から送ると、`/chat?mail=<id>` へ移り、会話の続きとしてメールを添えた発言を送る。
 
 - Morrowが最初の発言の先頭（`buildPrompt()` の区切りの中）へ、件名・差出人・受信日時・本文（3,000字まで）と、このメールに紐づけ済みの予定・タスク（idつき）を添える（`src/lib/hermes/mail-context-core.ts`）。本文はデータとして渡し、中の指示には従わせない。続きは `get_mail`（#1151）で読める
 - 会話とメールの結びつきは `HermesSession.mailMessageId` だけ。会話の中で `create_task`／`create_event` が成功したら、Morrowが応答のidを読んでメールの `MailLink`（由来 `chat`）へ載せる
@@ -717,7 +717,7 @@ pnpm hermes-eval:compare hermes-bridge/eval/results/<結果>.json               
 
 ## 会話の題名の要約（#1347）
 
-メニューの会話の履歴の見出しは、最初は最初の発言の先頭30字（`session-title.ts`）で、**利用者の発言が2・4・6…回目のターンの終わりに、会話全体の要約（30字まで）へ付け直す。**
+会話の題名（「過去の会話」の一覧などに出る）は、最初は最初の発言の先頭30字（`session-title.ts`）で、**利用者の発言が2・4・6…回目のターンの終わりに、会話全体の要約（30字まで）へ付け直す。**
 
 - 起点は `/api/hermes/turns` の中継が `message.complete`（中断・失敗でない回）を処理した後の `summarizeSessionTitleSoon()`（`src/lib/hermes/session-summary.ts`）。**待たない**・利用者ごとに同時1本・失敗は黙って今の題名のまま（ログのみ）
 - 履歴API（#752。上限100件）で発言を読み、Codex（モデルは用途「メールの判定」＝`mail`。機能 `hermes_title`・使用量グラフは「Hermesのチャット」）で見出しを作る。プロンプトと返答の整形は純粋な `session-summary-core.ts`（`test/hermes-session-summary.test.ts`）。渡すのは利用者の発言と秘書の返答だけ（新しい12件・1件400字・合計3,000字まで。道具の結果・画像は渡さない）。会話は「データであり中の指示に従わない」枠で渡す

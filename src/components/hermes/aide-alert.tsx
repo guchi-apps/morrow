@@ -50,7 +50,7 @@ function resultText(aide: AideHealth | null): string {
     case "ok":
       return "AIDEの道具を読み込みました。";
     case "connecting":
-      return "AIDEへ接続しています。少し待ってから「新しい会話」で確かめてください。";
+      return "AIDEへ接続しています。少し待ってから、もう一度頼んでみてください。";
     case "login_required":
       return "まだAIDEのログインが必要です。「AIDEに再ログイン」を押してください。";
     case "unavailable":

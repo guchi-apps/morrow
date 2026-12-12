@@ -38,6 +38,7 @@ export async function rekeyMessageId(userId: string, from: string, to: string): 
     for (const table of tables) await moveRows(table, userId, from, to);
     await rekeyMailDismissal(userId, from, to);
     await db.hermesSession.updateMany({ where: { userId, mailMessageId: from }, data: { mailMessageId: to } });
+    await db.chatTurnMark.updateMany({ where: { userId, mailMessageId: from }, data: { mailMessageId: to } });
     // 紐づけは最後。途中で失敗しても古いIDが残り、次の問い合わせで続きから付け替える
     await moveRows(db.mailLink as unknown as Movable, userId, from, to);
   } catch (error) {

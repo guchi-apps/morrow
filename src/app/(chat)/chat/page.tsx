@@ -2,16 +2,16 @@ import { redirect } from "next/navigation";
 
 import { ChatView } from "@/components/hermes/chat-view";
 import { getCurrentUser } from "@/lib/auth-user";
+import { db } from "@/lib/db";
 import { SESSION_ID_PATTERN } from "@/lib/hermes/contract";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { mailHeaderFor } from "@/lib/hermes/mail-context";
 import { listProposals, withMails } from "@/lib/hermes/proposals";
 import { isMailMessageId } from "@/lib/mail/contract";
-import { ownsHermesSession } from "@/lib/hermes/session-owner";
 
 /**
- * チャット（#794）。Hermes Agentへ指示する窓口。会話の本文は画面のstate（と端末に覚えたセッションidからの履歴の取り直し。#929）にあり、ここで渡すのは
- * 利用者idと前の会話から残っている確認待ち（`HermesProposal`）だけ。接続状態は画面が `/api/hermes/status` で取る。
+ * チャット（#794）。Hermes Agentへ指示する窓口。会話は1本（#1614）で、本文は画面が履歴APIから取る。ここで渡すのは
+ * 利用者idと残っている確認待ち（`HermesProposal`）、通知から開いた位置、メールから頼むときのメールだけ。
  */
 
 export const dynamic = "force-dynamic";
@@ -24,14 +24,20 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
     return <p className="p-6 text-sm text-muted">Hermesのチャットは、profileの持ち主だけが使えます。</p>;
   }
 
-  // 通知「Hermesの返答が届きました」から開いた会話（#1150）。自分のセッションだけ渡す（他人のid・形の違う値は無視）
+  // 通知などの `?session=`（#1150）。会話1本の中にある会話（本流・定期実行）はその位置へ移り、それより前の会話は
+  // 「過去の会話」で開く（#1614）。他人のid・形の違う値は無視
   const query = await searchParams;
   const requested = query.session;
-  const sessionParam = typeof requested === "string" && SESSION_ID_PATTERN.test(requested) ? requested : null;
-  const openSessionId = sessionParam && (await ownsHermesSession(user.id, sessionParam).catch(() => false)) ? sessionParam : null;
+  const sessionParam = typeof requested === "string" && SESSION_ID_PATTERN.test(requested) && !/^\.+$/.test(requested) ? requested : null;
+  const target = sessionParam
+    ? await db.hermesSession.findUnique({ where: { sessionId: sessionParam }, select: { userId: true, lastTurnAt: true, scheduleId: true } }).catch(() => null)
+    : null;
+  const owned = target && target.userId === user.id ? target : null;
+  if (sessionParam && owned && owned.lastTurnAt === null && owned.scheduleId === null) redirect(`/history/${encodeURIComponent(sessionParam)}`);
+  const focusSessionId = owned ? sessionParam : null;
 
-  // メール本文の画面から始める会話（#1284。`/chat?mail=<id>`）。帯に出す件名を取る（持ち主の照合込み。取れなければ件名なし）
-  const mailParam = typeof query.mail === "string" && isMailMessageId(query.mail) && !openSessionId ? query.mail : null;
+  // メール本文の画面から頼む（#1284。`/chat?mail=<id>`）。添付カードの件名を取る（持ち主の照合込み。取れなければ件名なし）
+  const mailParam = typeof query.mail === "string" && isMailMessageId(query.mail) && !focusSessionId ? query.mail : null;
   const startMail = mailParam ? await mailHeaderFor(user, mailParam) : null;
 
   const proposals = await listProposals(user.id);
@@ -41,11 +47,11 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
 
   return (
     <ChatView
-      // メールから始める会話は、同じ画面のまま移ってきても新しく作り直す（#1284）
+      // メールから頼む回は、同じ画面のまま移ってきても作り直す（#1284）
       key={startMail ? `mail:${startMail.id}` : "chat"}
       userId={user.id}
       initialPending={pending}
-      openSessionId={openSessionId}
+      focusSessionId={focusSessionId}
       startMail={startMail}
     />
   );

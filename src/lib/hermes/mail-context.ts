@@ -61,10 +61,16 @@ export async function mailIdsOfSessions(userId: string, sessionIds: string[]): P
   return new Map(rows.filter((row) => isMailMessageId(row.mailMessageId)).map((row) => [row.sessionId, row.mailMessageId as string]));
 }
 
-/** そのメールに結ばれた会話のid（作成が新しい順・最大20件）。 */
+/** そのメールの話をした会話のid（作成が新しい順・最大20件）。従来の会話に加え、本流でメールを添えた発言のある分（#1614）。 */
 export async function sessionsOfMail(userId: string, mailId: string): Promise<string[]> {
-  const rows = await db.hermesSession.findMany({
+  const marks = await db.chatTurnMark.findMany({
     where: { userId, mailMessageId: mailId },
+    orderBy: { at: "desc" },
+    take: 40,
+    select: { sessionId: true },
+  });
+  const rows = await db.hermesSession.findMany({
+    where: { userId, OR: [{ mailMessageId: mailId }, { sessionId: { in: marks.map((mark) => mark.sessionId) } }] },
     orderBy: { createdAt: "desc" },
     take: 20,
     select: { sessionId: true },

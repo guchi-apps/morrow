@@ -187,49 +187,6 @@
   display: none;
 }
 
-/* 下部ナビ「チャット」の長押し（#1478）。iOSのリンクプレビュー・文字選択を抑え、押している間はタブを膨らませる。
-   0.15秒待って0.35秒でたまる（合計は `use-long-press.ts` の `LONG_PRESS_MS`）ので、短く押した回は何も出ない。 */
-.tab-long-press {
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.tab-long-press[data-pressing] {
-  transform: scale(1.14);
-  background-color: color-mix(in srgb, var(--foreground) 14%, transparent);
-  transition:
-    transform 0.35s ease 0.15s,
-    background-color 0.35s ease 0.15s;
-}
-
-.new-chat-hint {
-  animation: new-chat-hint-in 0.12s ease 0.15s both;
-}
-
-.new-chat-hint-bar {
-  transform-origin: left;
-  animation: new-chat-hint-fill 0.35s linear 0.15s both;
-}
-
-@keyframes new-chat-hint-in {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes new-chat-hint-fill {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tab-long-press[data-pressing] {
-    transform: none;
-  }
-}
-
 /* 下部ナビのぶん、各スクロール領域の内側の下端を空ける（#928。下の隙間`--tab-bar-gap`＋高さ54px＋上の余裕8px。
    本文の外側で空けるとバーの下が単色の地になり透けないため、スクロール領域の中で取る）。 */
 .mobile-tab-pad {

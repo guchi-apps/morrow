@@ -1,19 +1,18 @@
 "use client";
 
-import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
-import { HEADER_ICON_BUTTON, useHeaderSlot, useHeaderStatusSlot } from "@/components/chat/header-actions";
+import { useHeaderStatusSlot } from "@/components/chat/header-actions";
 import { ChatComposer } from "@/components/hermes/chat-composer";
 import { ChatItemView, ThinkingChip } from "@/components/hermes/chat-items";
 import { ChatReviews } from "@/components/hermes/chat-reviews";
 import { ChatgptQuotaGauge } from "@/components/hermes/chatgpt-quota-gauge";
 import { NextChips } from "@/components/hermes/next-chips";
 import { SecretaryGreeting } from "@/components/hermes/secretary-greeting";
-import { jstDayKey } from "@/lib/day-key";
+import { dayLabel, jstDayKey } from "@/lib/day-key";
 import { firstOpenToday, markGreetedToday } from "@/lib/hermes/greeting-core";
 import { nextChipsOf } from "@/lib/hermes/next-chips-core";
 import { useImageAttachments } from "@/components/hermes/image-attach";
@@ -22,10 +21,8 @@ import { ProposalCard } from "@/components/hermes/proposal-card";
 import { MailNotice } from "@/components/mail/mail-notice";
 import { useMailAction } from "@/components/mail/use-mail-action";
 import { locateOnce } from "@/lib/geolocation";
-import { publishChatLink, resetChatLink } from "@/lib/hermes/chat-link";
 import { isAideHealth, type AideHealth } from "@/lib/hermes/aide-health";
 import { peekMailChatDraft, takeMailChatDraft } from "@/lib/hermes/mail-chat-draft";
-import { dateTimeLabel } from "@/lib/hermes/schedule-core";
 import { AideAlert } from "./aide-alert";
 import { describeHermesError, type ChatConnection } from "@/lib/hermes/errors";
 import type { ActiveTurnInfo } from "@/lib/hermes/turn-pump";
@@ -43,14 +40,10 @@ import type { ProposalView } from "@/lib/hermes/proposal-core";
 import { nextRestoreDelay, shouldRetryRestore } from "@/lib/hermes/restore-retry";
 import {
   browserStorage,
-  clearChatSnapshot,
   clearActiveTurn,
-  clearSessionId,
   loadChatSnapshot,
-  loadSessionId,
   saveActiveTurn,
   saveChatSnapshot,
-  saveSessionId,
   saveUnsentText,
   takeUnsentText,
   peekActiveTurn,
@@ -64,9 +57,13 @@ import {
   addNoticeOnce,
   answerApproval,
   attachTurn,
+  beforeSent,
   busyIndicator,
-  canRestoreInto,
   correctTurnTimes,
+  dayBreaks,
+  focusItemId,
+  mergeLatest,
+  prependTimeline,
   refreshProposals,
   answerClarify,
   applyEvent,
@@ -74,7 +71,6 @@ import {
   initialChatState,
   RELAY_EVENT_TYPES,
   removeNotice,
-  restoreFromHistory,
   restoreWebTasks,
   sentImageSrc,
   startTurn,
@@ -82,52 +78,51 @@ import {
   type ChatState,
   type RelayEvent,
 } from "@/lib/hermes/stream-view";
+import { timelineQuery, type TimelineCursor, type TimelinePage } from "@/lib/hermes/timeline-core";
 
 /**
  * チャット画面（#794）。Hermes Agentへ指示し、返答・道具の実行・確認カードを見る。
  *
- * 会話の本文はMorrowのサーバーに残さない。端末にはセッションidだけを覚え（#929。`session-memory.ts`）、開いたときに
- * Hermesの履歴（#752）から前回の発言を取り直す。「新しい会話」で記憶を消す。
+ * **会話は1本（#1614）。** どの裏のセッションを続けるかはサーバーが決め（`main: true`）、開くと区切りをまたいだ
+ * 末尾を `GET /api/hermes/main/messages` から出す。上へ遡ると古い分を読み足す。会話の本文はMorrowのサーバーに残さず、
+ * 端末にも保存しない（画面遷移の控えだけメモリに持つ。`session-memory.ts`）。
  * 画面を閉じてもターンはMorrowのサーバーで続く（#1000）。見ていない間に終わったら「返答が届きました」を通知し、
- * 押すと `?session=` でその会話を開く（#1150）。確認待ちは保存されているので、開き直せば承認できる。
- * 開き直した会話・送れなかった（実行中で断られた）会話に実行中のターンがあれば、そこへつなぎ直して状況を出す（#1358）。
- * 表示済みの会話も、画面遷移で戻った・アプリへ戻った・回線が戻ったときに実行中のターンを確かめる（#1367）。
+ * 押すと `?session=` でその位置へ移る（#1150）。確認待ちは保存されているので、開き直せば承認できる。
+ * 開いた会話・送れなかった（実行中で断られた）会話に実行中のターンがあれば、そこへつなぎ直して状況を出す（#1358）。
+ * 表示済みの画面も、画面遷移で戻った・アプリへ戻った・回線が戻ったときに末尾を取り直し（別の端末の分を足す）、
+ * 実行中のターンがあればつなぎ直す（#1367）。
  */
 
 type Props = {
-  /** 記憶したセッションidを利用者と結ぶ鍵（別の利用者のidを読まない）。 */
+  /** 画面遷移の控えを利用者と結ぶ鍵（別の利用者の控えを出さない）。 */
   userId: string;
   /** 前の会話から残っている確認待ち（開いた時点でDBにあるもの）。 */
   initialPending: ProposalView[];
+  /** 開いたときに移る位置（#1614。通知の `/chat?session=<id>`）。サーバーが会話1本の中にあると確かめた値だけが渡る。 */
+  focusSessionId?: string | null;
   /**
-   * 開く会話（#1150。通知「Hermesの返答が届きました」の `/chat?session=<id>`）。サーバーが持ち主を確かめた値だけが渡る。
-   * 端末に覚えた会話と違えば差し替えて、その会話の履歴を取り直す。
-   */
-  openSessionId?: string | null;
-  /**
-   * メール本文の画面から始める会話（#1284。`/chat?mail=<id>`）。サーバーが持ち主を確かめたメールだけが渡る。
-   * 新しい会話として開き、メールの画面で書いた頼みごと（`mail-chat-draft.ts`）があれば自動で送る。最初の発言に `mailId` を付ける。
+   * メール本文の画面から頼む（#1284。`/chat?mail=<id>`）。サーバーが持ち主を確かめたメールだけが渡る。
+   * メールの画面で書いた頼みごと（`mail-chat-draft.ts`）があれば自動で送り、その発言に `mailId` を付ける。
    */
   startMail?: MailBand | null;
 };
 
-/** 「このメールについての会話」帯（#1284）。件名が取れなければnull（リンクだけ出す）。 */
+/** 発言に添えるメール（#1284）。件名が取れなければnull（リンクだけ出す）。 */
 type MailBand = { id: string; subject: string | null; from: string | null };
 
-/** 定期実行（#1363）が始めた会話の帯。設定を消した後は名前がnull。 */
-type ScheduleBand = { title: string | null; startedAt: string };
-type SessionBands = { mail: MailBand | null; schedule: ScheduleBand | null };
+type TimelineResult =
+  | { ok: true; page: TimelinePage; activeTurn: unknown }
+  | { ok: false; status: number | null; kind: string | null; error: string | null };
 
-async function fetchSessionBands(sessionId: string, signal: AbortSignal): Promise<SessionBands> {
+/** 会話1本の1ページを取る（#1614）。`older` が無ければ末尾。 */
+async function fetchTimeline(older: TimelineCursor | null, signal?: AbortSignal): Promise<TimelineResult> {
   try {
-    const response = await fetch(`/api/hermes/sessions/${encodeURIComponent(sessionId)}/mail`, { cache: "no-store", signal });
-    const data = (await response.json().catch(() => null)) as { mail?: MailBand | null; schedule?: ScheduleBand | null } | null;
-    return {
-      mail: response.ok && data?.mail && typeof data.mail.id === "string" ? data.mail : null,
-      schedule: response.ok && data?.schedule && typeof data.schedule.startedAt === "string" ? data.schedule : null,
-    };
+    const response = await fetch(`/api/hermes/main/messages${older ? `?${timelineQuery(older)}` : ""}`, { cache: "no-store", signal });
+    const data = (await response.json().catch(() => null)) as (Partial<TimelinePage> & { activeTurn?: unknown; kind?: string; error?: string }) | null;
+    if (!response.ok || !Array.isArray(data?.entries)) return { ok: false, status: response.status, kind: data?.kind ?? null, error: data?.error ?? null };
+    return { ok: true, page: { entries: data.entries, next: data.next ?? null, currentSessionId: data.currentSessionId ?? null }, activeTurn: data.activeTurn };
   } catch {
-    return { mail: null, schedule: null };
+    return { ok: false, status: null, kind: null, error: null };
   }
 }
 
@@ -218,13 +213,6 @@ const RESUME_FAILED =
 const STREAM_LOST =
   "アプリを離れるなどで接続が切れ、実行が途中で止まりました。途中まで実行された可能性があるので、結果を確認してから送り直してください。";
 
-/** 画面遷移で戻ったときの控え（#976）。端末に覚えたセッションと同じ会話のときだけ使う。 */
-function snapshotFor(userId: string): ChatState | null {
-  const snapshot = loadChatSnapshot(userId);
-  if (!snapshot) return null;
-  return snapshot.sessionId && snapshot.sessionId === loadSessionId(browserStorage(), userId) ? snapshot : null;
-}
-
 function interruptStorage(): InterruptStorage | null {
   try {
     return window.sessionStorage;
@@ -233,24 +221,15 @@ function interruptStorage(): InterruptStorage | null {
   }
 }
 
-export function ChatView({ userId, initialPending, openSessionId, startMail }: Props) {
-  // 控えがあれば取り直さず即表示する。画面を離れるとこのコンポーネントは捨てられるため、戻るたびの履歴取得を避ける
+export function ChatView({ userId, initialPending, focusSessionId, startMail }: Props) {
+  // 控えがあれば取り直しを待たず即表示する。画面を離れるとこのコンポーネントは捨てられるため
   const [{ snapshot, resumeFrom }] = useState(() => {
-    // メールから始める会話（#1284）は、覚えた会話を開かずに新しい会話にする
-    if (startMail) {
-      clearSessionId(browserStorage());
-      clearChatSnapshot();
-      clearActiveTurn();
-      return { snapshot: null, resumeFrom: null };
-    }
-    // 通知から開いた会話を、覚えた会話より先に決める（控えは別の会話のものになるので使われず、履歴を取り直す）
-    if (openSessionId && openSessionId !== loadSessionId(browserStorage(), userId)) saveSessionId(browserStorage(), userId, openSessionId);
-    const saved = snapshotFor(userId);
+    const saved = loadChatSnapshot(userId);
     // 実行中のまま離れた会話は、続きを受け直せるときだけ実行中として開く（#1000）。受け直せなければ終わった扱い
     const active = saved?.running ? peekActiveTurn(userId, saved) : null;
     return { snapshot: saved && saved.running && !active ? endTurn(saved) : saved, resumeFrom: active };
   });
-  // 送信の準備中に画面を離れて送られなかった指示（#1376）。戻ったら入力欄へ戻して知らせる（メールから始める会話は控えを使わない）
+  // 送信の準備中に画面を離れて送られなかった指示（#1376）。戻ったら入力欄へ戻して知らせる（メールから頼む回は控えを使わない）
   const [unsent] = useState(() => {
     const text = takeUnsentText(userId);
     return startMail ? null : text;
@@ -264,13 +243,15 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const chatRef = useRef(chat);
   const [input, setInput] = useState(unsent ?? "");
   const [sending, setSending] = useState(false);
-  // 送っている途中の発言（#1356）。メールから始める会話は、控えがあれば開いた最初の描画から出す
+  // 送っている途中の発言（#1356）。メールから頼む回は、控えがあれば開いた最初の描画から出す
   const [outgoing, setOutgoing] = useState<Outgoing | null>(() => {
     const draft = startMail ? peekMailChatDraft(startMail.id) : null;
     return draft ? { text: draft.text, imageSrcs: [], label: MAIL_PREPARING_LABEL, since: Date.now() } : null;
   });
   const outgoingRef = useRef(outgoing);
-  // 「止める」で打ち切った送信（新しい会話・画面離脱の中断と区別する）
+  // 次の発言に添えるメール（#1284）。送れたら外す
+  const [attachMail, setAttachMail] = useState<MailBand | null>(startMail ?? null);
+  // 「止める」で打ち切った送信（画面離脱の中断と区別する）
   const stoppedRef = useRef<AbortController | null>(null);
   // 「止める」が受信の接続を閉じた（#1357）。受け直し（follow）は、これで閉じた回だけ実行中を終える（#1358）
   const releasedRef = useRef<AbortController | null>(null);
@@ -279,23 +260,22 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   // 道具・考え中の経過秒を動かす時計（実行中だけ1秒ごと。#1158）
   const [now, setNow] = useState(() => Date.now());
   const [pending, setPending] = useState(initialPending);
-  const [restoring, setRestoring] = useState(() => snapshot === null && loadSessionId(browserStorage(), userId) !== null);
+  // メールから頼む回は、履歴を待たずに送る（届いた履歴は前へ足す）
+  const [restoring, setRestoring] = useState(() => snapshot === null && !startMail);
   const [restoreFailed, setRestoreFailed] = useState(false);
-  const [resumed, setResumed] = useState(snapshot !== null);
-  // 秘書の声かけ（#1546）。値は作り直しの `key`（nullは出さない）。新しい会話と、その日に初めて開いたとき（前回の会話の末尾）に出す。
-  // メールから始めた会話・通知から開いた会話・実行中のターンへつなぎ直す回には出さない
+  const [olderState, setOlderState] = useState<"idle" | "loading" | "failed">("idle");
+  // 秘書の声かけ（#1546）。値は `key`（nullは出さない）。会話がまだ無いときと、その日に初めて開いたとき（末尾）に出す。
+  // メールから頼む回・通知から開いた回・実行中のターンへつなぎ直す回には出さない
   const [greetingKey, setGreetingKey] = useState<number | null>(() => {
-    if (startMail || openSessionId || resumeFrom) return null;
+    if (startMail || focusSessionId || resumeFrom) return null;
     const storage = browserStorage();
     const day = jstDayKey(new Date());
-    if (firstOpenToday(storage, userId, day)) {
-      markGreetedToday(storage, userId, day);
-      return 0;
-    }
-    return snapshot === null && loadSessionId(storage, userId) === null ? 0 : null;
+    if (!firstOpenToday(storage, userId, day)) return null;
+    markGreetedToday(storage, userId, day);
+    return 0;
   });
   const [greetingUnavailable, setGreetingUnavailable] = useState(false);
-  // 声かけを置く位置: この項目の後ろ（nullは先頭）。前回の会話の復元が終わってから決める（undefinedは未定）
+  // 声かけを置く位置: この項目の後ろ（nullは先頭）。会話の読み込みが終わってから決める（undefinedは未定）
   const [greetingAnchor, setGreetingAnchor] = useState<number | null | undefined>(undefined);
   const abortRef = useRef<AbortController | null>(null);
   const turnRef = useRef<string | null>(null);
@@ -304,28 +284,26 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const endedRef = useRef(false);
   // つなぎ直した（#1358）ターンの、時刻をサーバー基準へ直す位置（この数だけ受け直したら補正する）
   const correctionRef = useRef<ActiveTurnInfo | null>(null);
-  // つなぎ直し（下で定義）を、先に定義する履歴の復元・送信から呼ぶための口
+  // つなぎ直し（下で定義）を、先に定義する履歴の読み込み・送信から呼ぶための口
   const attachRef = useRef<(info: ActiveTurnInfo) => void>(() => {});
-  // 表示済みの会話で実行中のターンを確かめている問い合わせ（#1367）の中断口
+  // 表示済みの画面で末尾を取り直している問い合わせ（#1367）の中断口
   const checkAbortRef = useRef<AbortController | null>(null);
-  // 前回の会話の復元の中断口。復元中に「新しい会話」を選んだとき、遅れて届いた旧履歴で画面を上書きさせない（#936）
+  // 開いた直後の履歴の読み込みの中断口
   const restoreAbortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   // 会話に重ねた入力欄の高さ（#1308）。末尾が隠れないように同じだけ下を空ける
   const [composerHeight, setComposerHeight] = useState(0);
   // 末尾を見ているか。入力欄・会話欄の高さが変わった後も末尾を保つために、スクロールのたびに覚える（#1334）
   const atBottomRef = useRef(true);
-  // メールについての会話（#1284）。帯の中身と、それがどの会話のものか（"start" はメールから始めてまだidが無い会話）
-  const [mailBand, setMailBand] = useState<MailBand | null>(startMail ?? null);
-  const mailBandSessionRef = useRef<string | null>(startMail ? "start" : null);
-  // 定期実行（#1363）が始めた会話の帯。取得はメールの帯と同じ口
-  const [scheduleBand, setScheduleBand] = useState<ScheduleBand | null>(null);
-  // 最初の発言に付けるメールID（会話idが付く前だけ使う）
-  const startMailIdRef = useRef<string | null>(startMail?.id ?? null);
+  // 古い分を先頭へ足す前のスクロール位置（足した後も同じ発言が見えるように）
+  const prependRef = useRef<{ height: number; top: number } | null>(null);
+  const olderBusyRef = useRef(false);
+  // 通知などで移る先（#1614）。見つけて移るまで覚える
+  const focusRef = useRef<string | null>(focusSessionId ?? null);
+  const focusPagesRef = useRef(0);
 
   const attachments = useImageAttachments();
   const router = useRouter();
-  const headerSlot = useHeaderSlot();
   const statusSlot = useHeaderStatusSlot();
   // リンクから開いた本文でアーカイブすると、完了を待たずにここへ戻る。失敗はここでも知らせる（#1218）
   const { notice: mailNotice } = useMailAction();
@@ -338,8 +316,6 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     event.preventDefault();
     router.push(href);
   }
-  // メールに結ばれた会話では、最初の自分の発言にメールの添付カードを載せる（#1346）
-  const firstUserId = chat.items.find((item) => item.kind === "user")?.id;
   const busy = sending || chat.running;
   const sendBlocked = busy || restoring;
 
@@ -348,8 +324,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   }, [chat.turnId]);
 
   useEffect(() => {
-    // 通知から開いたときの `?session=` は、読み込み直しで再び差し替えないよう取り除く（#1150）
-    if (!openSessionId) return;
+    // 通知から開いたときの `?session=` は、読み込み直しで再び移らないよう取り除く（#1150）
+    if (!focusSessionId) return;
     try {
       const url = new URL(window.location.href);
       url.searchParams.delete("session");
@@ -357,7 +333,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     } catch {
       // URLを書き換えられなくても表示は変わらない
     }
-  }, [openSessionId]);
+  }, [focusSessionId]);
 
   useEffect(() => {
     chatRef.current = chat;
@@ -406,66 +382,56 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     };
   }, [applyStatus]);
 
-  // 前回の会話を取り直す（#929）。通信の揺れで落ちた回はやり直し（#976）、尽きたら読み直しボタンを出す
+  // ウェブの読み取りのカードはDBの記録から戻す（#1574）。直近24時間の分だけがある
+  const restoreCards = useCallback((entries: TimelinePage["entries"]) => {
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const ids = new Set(entries.flatMap((entry) => (entry.type === "message" && (entry.at ?? 0) > since ? [entry.sessionId] : [])));
+    for (const id of [...ids].slice(-5)) {
+      void fetch(`/api/hermes/web-tasks?session=${encodeURIComponent(id)}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((body: { tasks?: { id: string; createdAt: number }[] } | null) => {
+          const tasks = body?.tasks ?? [];
+          if (tasks.length > 0) setChat((s) => restoreWebTasks(s, tasks));
+        })
+        .catch(() => {});
+    }
+  }, []);
+
+  // 開いた直後に会話の末尾を読む（#929・#1614）。通信の揺れで落ちた回はやり直し（#976）、尽きたら読み直しボタンを出す
   const restore = useCallback(
-    async (remembered: string, controller: AbortController) => {
-      const storage = browserStorage();
+    async (controller: AbortController) => {
       try {
         for (let attempt = 0; ; attempt += 1) {
-          let kind: string | null = null;
-          try {
-            const response = await fetch(`/api/hermes/sessions/${encodeURIComponent(remembered)}/messages`, {
-              cache: "no-store",
-              signal: controller.signal,
+          const result = await fetchTimeline(null, controller.signal);
+          if (controller.signal.aborted) return;
+          if (result.ok) {
+            const { page } = result;
+            setChat((s) => {
+              // 読み込みを待つ間に送っていた指示から後は、画面にもう出ている
+              const sent = s.items.find((item) => item.kind === "user");
+              const current = sent?.kind === "user" ? { text: sent.text, at: sent.at ?? Date.now() } : null;
+              const waiting = outgoingRef.current;
+              const mine = current ?? (waiting ? { text: waiting.text, at: waiting.since } : null);
+              const entries = mine ? beforeSent(page.entries, mine.text, mine.at) : page.entries;
+              const next = { ...prependTimeline(s, entries, page.next), sessionId: s.sessionId ?? page.currentSessionId };
+              chatRef.current = next;
+              return next;
             });
-            const data = (await response.json().catch(() => null)) as {
-              messages?: { role: "user" | "assistant"; text: string; at?: number | null }[];
-              kind?: string;
-              activeTurn?: unknown;
-            } | null;
-            if (controller.signal.aborted) return;
-            if (response.ok && Array.isArray(data?.messages)) {
-              const messages = data.messages;
-              // 再試行を待つ間に送り始めた・別の会話になった画面には、この履歴もターンも混ぜない（#1367）
-              if (abortRef.current && !abortRef.current.signal.aborted) {
-                // 送信中。送れなければ読み直せるように、ボタンを残す
-                setRestoreFailed(true);
-                return;
-              }
-              if (!canRestoreInto(chatRef.current)) return;
-              setChat((s) => {
-                const next = canRestoreInto(s) ? restoreFromHistory(s, remembered, messages) : s;
-                chatRef.current = next;
-                return next;
-              });
-              setResumed(messages.some((m) => m.text.trim() !== ""));
-              // ウェブの読み取りのカードはDBの記録から戻す（#1574）
-              void fetch(`/api/hermes/web-tasks?session=${encodeURIComponent(remembered)}`, { cache: "no-store" })
-                .then((res) => (res.ok ? res.json() : null))
-                .then((body: { tasks?: { id: string; createdAt: number }[] } | null) => {
-                  const tasks = body?.tasks ?? [];
-                  if (tasks.length > 0) setChat((s) => (s.sessionId === remembered ? restoreWebTasks(s, tasks) : s));
-                })
-                .catch(() => {});
-              // この会話で前の指示がまだ実行中なら、つなぎ直して状況を出す（#1358）
-              const active = activeTurnOf(data.activeTurn);
-              if (active) attachRef.current(active);
-              return;
-            }
-            kind = data?.kind ?? (response.status >= 500 ? "server_error" : "failed");
-            if (kind === "no_session") {
-              clearSessionId(storage);
-              return;
-            }
-          } catch {
-            if (controller.signal.aborted) return;
+            // まだ会話が無ければ声かけを出す
+            if (page.entries.length === 0 && !startMail) setGreetingKey((key) => key ?? 0);
+            restoreCards(page.entries);
+            // 前の指示がまだ実行中なら、つなぎ直して状況を出す（#1358）
+            const active = activeTurnOf(result.activeTurn);
+            if (active) attachRef.current(active);
+            return;
           }
+          const kind = result.kind ?? (result.status === null ? null : result.status >= 500 ? "server_error" : "failed");
           const delay = shouldRetryRestore(kind) ? nextRestoreDelay(attempt) : null;
           if (delay === null) {
             setRestoreFailed(true);
             return;
           }
-          // 再試行を待つあいだは送信を止めない。新しい会話を始めたら、遅れて届いた履歴は上書きガードで捨てられる
+          // 再試行を待つあいだは送信を止めない
           setRestoring(false);
           await sleep(delay, controller.signal);
           if (controller.signal.aborted) return;
@@ -474,29 +440,26 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
         if (!controller.signal.aborted) setRestoring(false);
       }
     },
-    [],
+    [restoreCards, startMail],
   );
 
   const startRestore = useCallback(() => {
-    const remembered = loadSessionId(browserStorage(), userId);
     restoreAbortRef.current?.abort();
-    // 覚えたidが無いときは、読み込み中の表示を初期値の時点で出していない
-    if (!remembered) return;
     const controller = new AbortController();
     restoreAbortRef.current = controller;
-    void restore(remembered, controller);
-  }, [restore, userId]);
+    void restore(controller).finally(() => {
+      if (restoreAbortRef.current === controller) restoreAbortRef.current = null;
+    });
+  }, [restore]);
 
   const retryRestore = useCallback(() => {
-    // 送信中は読み直さない（送信を止めないし、履歴を混ぜない）
-    if (abortRef.current && !abortRef.current.signal.aborted) return;
     setRestoreFailed(false);
-    setRestoring(true);
+    setRestoring(!(abortRef.current && !abortRef.current.signal.aborted));
     startRestore();
   }, [startRestore]);
 
   useEffect(() => {
-    // 開いた直後の取り直し。画面の初期表示（読み込み中か）はuseStateの初期値で決めてある
+    // 開いた直後の読み込み。画面の初期表示（読み込み中か）はuseStateの初期値で決めてある
     if (snapshot === null) startRestore();
     return () => {
       restoreAbortRef.current?.abort();
@@ -557,13 +520,23 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     };
   }, [userId]);
 
-  useEffect(() => {
-    if (chat.sessionId) saveSessionId(browserStorage(), userId, chat.sessionId);
-  }, [chat.sessionId, userId]);
+  // 古い分を足した回は、見ていた発言の位置を保つ
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    const before = prependRef.current;
+    if (!element || !before) return;
+    element.scrollTop = before.top + (element.scrollHeight - before.height);
+  }, [chat.items]);
 
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
+    if (prependRef.current) {
+      prependRef.current = null;
+      return;
+    }
+    // 読み返している間は、取り直しでは動かさない（送った回・実行中は末尾へ）
+    if (!atBottomRef.current && !outgoing && !chat.running) return;
     element.scrollTop = element.scrollHeight;
     atBottomRef.current = true;
   }, [chat.items, chat.running, outgoing]);
@@ -583,6 +556,55 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     observer.observe(element);
     return () => observer.disconnect();
   }, [keepLatestVisible]);
+
+  // 古い分を読み足す（#1614）
+  const loadOlder = useCallback(async () => {
+    const cursor = chatRef.current.older;
+    if (!cursor || olderBusyRef.current) return;
+    olderBusyRef.current = true;
+    setOlderState("loading");
+    const result = await fetchTimeline(cursor);
+    olderBusyRef.current = false;
+    if (!result.ok) {
+      setOlderState("failed");
+      return;
+    }
+    setOlderState("idle");
+    const element = scrollRef.current;
+    if (element && result.page.entries.length > 0) prependRef.current = { height: element.scrollHeight, top: element.scrollTop };
+    atBottomRef.current = false;
+    setChat((s) => {
+      const next = prependTimeline(s, result.page.entries, result.page.next);
+      chatRef.current = next;
+      return next;
+    });
+  }, []);
+
+  // 通知などで指定された位置へ移る（#1614）。手元に無ければ、数ページまで遡って探す
+  useEffect(() => {
+    if (focusSessionId) {
+      focusRef.current = focusSessionId;
+      focusPagesRef.current = 0;
+    }
+  }, [focusSessionId]);
+
+  useEffect(() => {
+    const target = focusRef.current;
+    if (!target || restoring || olderState === "loading") return;
+    const id = focusItemId(chat.items, target);
+    if (id !== null) {
+      focusRef.current = null;
+      atBottomRef.current = false;
+      scrollRef.current?.querySelector(`[data-chat-item="${id}"]`)?.scrollIntoView({ block: "center" });
+      return;
+    }
+    if (chat.older && focusPagesRef.current < 5 && olderState === "idle") {
+      focusPagesRef.current += 1;
+      // 描画の後で読み足す（効果の中で状態を直接変えない）
+      const timer = window.setTimeout(() => void loadOlder(), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [chat.items, chat.older, restoring, olderState, loadOlder, focusSessionId]);
 
   // つなぎ直したターン（#1358）の受け直しが追いついた。時刻をサーバー基準へ直し、確認カードをいまの状態へ揃える
   // （溜めの提案は送出時点の内容で、実行・取り下げ済みでも「確認待ち」に見えるため）
@@ -702,30 +724,31 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     attachRef.current = attach;
   }, [attach]);
 
-  // 表示済みの会話でターンが実行中なら、つなぎ直す（#1367）。控えから開いた・受け直しを諦めた画面は、履歴を取り直さないため
-  const reattach = useCallback(async () => {
+  // 表示済みの画面の末尾を取り直し（#1367・#1614）、別の端末で進んだ分を足す。実行中のターンがあればつなぎ直す
+  const refresh = useCallback(async () => {
     const before = chatRef.current;
-    if (!before.sessionId || before.running || (abortRef.current && !abortRef.current.signal.aborted)) return;
+    if (before.running || restoreAbortRef.current || (abortRef.current && !abortRef.current.signal.aborted)) return;
     checkAbortRef.current?.abort();
     const controller = new AbortController();
     checkAbortRef.current = controller;
-    try {
-      const response = await fetch(`/api/hermes/sessions/${encodeURIComponent(before.sessionId)}/messages?active=1`, {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      const data = (await response.json().catch(() => null)) as { activeTurn?: unknown } | null;
-      const active = response.ok ? activeTurnOf(data?.activeTurn) : null;
-      // 問い合わせの間に画面が変わったら重ねない。溜めきれなかった回（userTextがnull）は受け直せない
-      if (!controller.signal.aborted && active && active.userText !== null && chatRef.current === before) attachRef.current(active);
-    } catch {
-      // 確かめられなければ表示はそのまま（次に戻ったときにもう一度確かめる）
-    }
-  }, []);
+    const result = await fetchTimeline(null, controller.signal);
+    // 確かめられなければ表示はそのまま（次に戻ったときにもう一度確かめる）。問い合わせの間に画面が変わったら重ねない
+    if (!result.ok || controller.signal.aborted || chatRef.current !== before) return;
+    const { page } = result;
+    setChat((s) => {
+      const next = { ...mergeLatest(s, page.entries, page.next), sessionId: page.currentSessionId ?? s.sessionId };
+      chatRef.current = next;
+      return next;
+    });
+    restoreCards(page.entries);
+    const active = activeTurnOf(result.activeTurn);
+    // 溜めきれなかった回（userTextがnull）は受け直せない
+    if (active && active.userText !== null) attachRef.current(active);
+  }, [restoreCards]);
 
   useEffect(() => {
     const check = () => {
-      if (document.visibilityState !== "hidden") void reattach();
+      if (document.visibilityState !== "hidden") void refresh();
     };
     // 画面遷移で戻った控えは、離れた後に始まった・受け直せなかったターンを知らない
     if (snapshot !== null && !resumeFrom) check();
@@ -736,7 +759,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       window.removeEventListener("online", check);
       checkAbortRef.current?.abort();
     };
-  }, [reattach, snapshot, resumeFrom]);
+  }, [refresh, snapshot, resumeFrom]);
 
   // 画面を離れている間も実行が続いていたターン（#1000）は、戻ったら続きから受け直す
   useEffect(() => {
@@ -760,7 +783,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     let started = false;
     // 応答を待たずに自分の発言を出す（#1356）。送れなければ取り下げて入力欄へ戻す
     const imageSrcs = sentImages.map((image) => sentImageSrc(image.data));
-    const label = !chat.sessionId && startMailIdRef.current ? MAIL_PREPARING_LABEL : SENDING_LABEL;
+    const mail = attachMail;
+    const label = mail ? MAIL_PREPARING_LABEL : SENDING_LABEL;
     setOutgoing((current) => ({ text, imageSrcs, label, since: current?.since ?? Date.now() }));
     const restoreInput = () => {
       setInput(text === IMAGE_ONLY_TEXT ? "" : text);
@@ -772,7 +796,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       const response = await fetch("/api/hermes/turns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(chat.sessionId ? { sessionId: chat.sessionId } : startMailIdRef.current ? { mailId: startMailIdRef.current } : {}), ...(location ? { location } : {}) }),
+        body: JSON.stringify({ text, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), main: true, ...(mail ? { mailId: mail.id } : {}), ...(location ? { location } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -783,11 +807,6 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
         const kind = data?.kind;
         const failure = kind && kind !== "invalid" && kind !== "rate_limited" ? describeHermesError(kind as HermesErrorKind) : null;
         if (failure?.connection) setConnection(failure.connection);
-        if (kind === "no_session") {
-          clearSessionId(browserStorage());
-          clearChatSnapshot();
-          setChat((s) => ({ ...s, sessionId: null }));
-        }
         // 同じ案内は積み重ねない（#1358。送るたびに赤字が増えていた）
         setChat((s) => addNoticeOnce(s, "error", data?.error ?? "送れませんでした。もう一度試してください。"));
         // 前の指示がまだ実行中。そのターンへつなぎ直して状況を出す（入力欄の文はそのまま。終わったら送れる）
@@ -800,19 +819,13 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       }
       started = true;
       setConnection("ok");
-      // 新しい会話が始まった。前の会話の取り直し（再試行待ち・失敗の案内）は終える（#1367）
-      if (!chat.sessionId) {
-        restoreAbortRef.current?.abort();
-        restoreAbortRef.current = null;
-        setRestoring(false);
-        setRestoreFailed(false);
-      }
       receivedRef.current = 0;
       endedRef.current = false;
       // ターンIDはヘッダーで本文より先に届く。最初のイベント前の「止める」でもinterruptを送れる（#1005）
       turnRef.current = readTurnIdHeader(response.headers);
       setOutgoing(null);
-      setChat((s) => startTurn(s, text, Date.now(), imageSrcs));
+      setChat((s) => startTurn(s, text, Date.now(), imageSrcs, mail));
+      setAttachMail(null);
       attachments.release(sentImages);
       try {
         await consume(response.body);
@@ -839,7 +852,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       } else if (!started && stoppedRef.current === controller) {
         // 応答の前に「止める」を押した。サーバーはターンを始めずに終えるが、始める瞬間と重なると届くことがある
         restoreInput();
-        setChat((s) => addNotice(s, "info", "止めました。指示が届いていた可能性があるので、会話の一覧を確かめてから送り直してください。"));
+        setChat((s) => addNotice(s, "info", "止めました。指示が届いていた可能性があるので、結果を確かめてから送り直してください。"));
       }
     } finally {
       setOutgoing(null);
@@ -848,7 +861,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
       setSending(false);
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [input, sendBlocked, chat.sessionId, consume, resume, applyStatus, attachments]);
+  }, [input, sendBlocked, attachMail, consume, resume, applyStatus, attachments]);
 
   const stop = useCallback(async () => {
     const controller = abortRef.current;
@@ -892,65 +905,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     }, 8000);
   }, []);
 
-  // 会話の切り替えの共通の後始末（新しい会話・過去の会話を開く）。実行中のターンを止め、復元中の取り直しを取り消す
-  const resetConversation = useCallback(() => {
-    // 実行中のターンは、止める操作と同じく先にinterruptを送る（接続を閉じるだけではサーバーが続ける。#1005）
-    const turnId = turnRef.current;
-    if (turnId && !endedRef.current) {
-      // 届くまで控えて再送する（画面を作り直しても続く）
-      const storage = interruptStorage();
-      addPendingInterrupt(storage, turnId);
-      startInterruptFlush(storage);
-    }
-    // 中断した受信の口は残さない。残すと、次に開いた会話の実行中ターンへつなぎ直せない（#1367）
-    abortRef.current?.abort();
-    abortRef.current = null;
-    turnRef.current = null;
-    correctionRef.current = null;
-    checkAbortRef.current?.abort();
-    // 復元中なら取り消す（中断された復元は結果を反映しないので、読み込み中の表示もここで閉じる）
-    restoreAbortRef.current?.abort();
-    restoreAbortRef.current = null;
-    setRestoring(false);
-    setRestoreFailed(false);
-    clearChatSnapshot();
-    setResumed(false);
-    setOutgoing(null);
-    chatRef.current = initialChatState;
-    setChat(initialChatState);
-    // メールの帯も外す（開き直した会話がメールのものなら、下の取得で出し直す）
-    setMailBand(null);
-    setScheduleBand(null);
-    mailBandSessionRef.current = null;
-    startMailIdRef.current = null;
-  }, []);
-
-  const newConversation = useCallback(() => {
-    resetConversation();
-    clearSessionId(browserStorage());
-    setGreetingKey((key) => (key ?? 0) + 1);
-    setGreetingUnavailable(false);
-    setGreetingAnchor(null);
-  }, [resetConversation]);
-
-  // 過去の会話を開く（#1156）。覚えるidを差し替えて、既存の履歴の復元で続きから話せる状態にする
-  const openConversation = useCallback(
-    (sessionId: string) => {
-      if (sessionId === chatRef.current.sessionId) {
-        void reattach();
-        return;
-      }
-      resetConversation();
-      setGreetingKey(null);
-      setGreetingAnchor(undefined);
-      saveSessionId(browserStorage(), userId, sessionId);
-      setRestoring(true);
-      startRestore();
-    },
-    [reattach, resetConversation, startRestore, userId],
-  );
-
-  // メールから始めた会話（#1284）: 画面で書いた頼みごとを自動で送り、URLの `?mail=` を外す（読み込み直しで再び新しい会話にしない）
+  // メールから頼む回（#1284）: 画面で書いた頼みごとを自動で送り、URLの `?mail=` を外す（読み込み直しで再び添えない）
   useEffect(() => {
     if (!startMail) return;
     try {
@@ -963,37 +918,17 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
     // 控えは取り出した時点で消えるので、送るのは1回だけ（開発時の効果の二重実行でも二重に送らない）
     const timer = window.setTimeout(() => {
       const draft = takeMailChatDraft(startMail.id);
-      if (draft) void send(draft);
+      if (!draft) return;
+      // 前の指示を実行中なら送れないので、入力欄へ置く
+      if (chatRef.current.running) {
+        setOutgoing(null);
+        setInput(draft);
+      } else void send(draft);
     }, 0);
     return () => window.clearTimeout(timer);
     // 開いた時点の1回だけ（sendの作り直しで再び送らない）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startMail]);
-
-  // 開いている会話が定期実行（#1363）・メールに結ばれていれば帯を出す（#1284）。メールから始めた会話は、idが付いたらその会話のものにする
-  useEffect(() => {
-    const sessionId = chat.sessionId;
-    if (!sessionId || mailBandSessionRef.current === sessionId) return;
-    if (mailBandSessionRef.current === "start") {
-      mailBandSessionRef.current = sessionId;
-      return;
-    }
-    mailBandSessionRef.current = sessionId;
-    const controller = new AbortController();
-    void fetchSessionBands(sessionId, controller.signal).then(({ mail, schedule }) => {
-      if (controller.signal.aborted || mailBandSessionRef.current !== sessionId) return;
-      setMailBand(mail);
-      setScheduleBand(schedule);
-    });
-    return () => controller.abort();
-  }, [chat.sessionId]);
-
-  // メニューの会話の履歴（#1228）へ、開いている会話と切り替え方を渡す。一覧は会話が変わった・実行が終わったときに取り直す
-  const listKey = `${chat.sessionId ?? ""}:${chat.running ? "run" : "idle"}`;
-  useEffect(() => {
-    publishChatLink({ currentId: chat.sessionId, busy, refreshKey: listKey, open: openConversation, startNew: newConversation });
-  }, [chat.sessionId, busy, listKey, openConversation, newConversation]);
-  useEffect(() => resetChatLink, []);
 
   const onProposalChange = useCallback((proposal: ProposalView) => setChat((s) => updateProposal(s, proposal)), []);
   const onRetry = useCallback(
@@ -1007,7 +942,7 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const onApproval = useCallback((requestId: string, choice: "once" | "deny") => setChat((s) => answerApproval(s, requestId, choice)), []);
   const onClarify = useCallback((requestId: string, answers: Record<string, ClarifyAnswer>) => setChat((s) => answerClarify(s, requestId, answers)), []);
 
-  // 声かけの位置は、前回の会話の復元が終わった時点の末尾に決める（その後の発言は声かけの下に続く）。描画中に1回だけ決める
+  // 声かけの位置は、会話の読み込みが終わった時点の末尾に決める（その後の発言は声かけの下に続く）。描画中に1回だけ決める
   if (greetingKey !== null && greetingAnchor === undefined && !restoring) setGreetingAnchor(chat.items.at(-1)?.id ?? null);
 
   // 失敗の通知の「もう一度」は、最後の項目で実行中でないときだけ出す（古い失敗から再送させない）
@@ -1019,6 +954,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
   const inChat = new Set(chat.items.flatMap((item) => (item.kind === "proposal" ? [item.proposal.id] : [])));
   const pendingShown = pending.filter((proposal) => !inChat.has(proposal.id));
   const empty = chat.items.length === 0 && pendingShown.length === 0 && !restoring && !outgoing;
+  const breaks = dayBreaks(chat.items);
+  const today = jstDayKey(new Date(now));
   // 声かけ（#1546）の後ろに会話が続いていなければ、チップを出す（会話を始めたら「◯時点」として薄く残す）
   // 返答ごとの「次に頼めそうなこと」（#1548）。送り始めたら消す
   const nextChips = outgoing ? null : nextChipsOf(chat);
@@ -1049,16 +986,8 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           statusSlot,
         )}
 
-      {/* ChatGPTサブスクの残り枠（#1444）。「新しい会話」の左に並ぶ */}
+      {/* ChatGPTサブスクの残り枠（#1444） */}
       <ChatgptQuotaGauge running={busy} />
-
-      {headerSlot &&
-        createPortal(
-          <button type="button" onClick={newConversation} className={HEADER_ICON_BUTTON} aria-label="新しい会話" title="新しい会話">
-            <Plus className="size-4" aria-hidden="true" />
-          </button>,
-          headerSlot,
-        )}
 
       {connection !== "ok" && connection !== "unknown" && (
         <div
@@ -1084,11 +1013,23 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
           onScroll={(event) => {
             const element = event.currentTarget;
             atBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+            if (element.scrollTop < 200 && olderState === "idle" && !focusRef.current) void loadOlder();
           }}
           className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 lg:px-7"
           style={{ paddingBottom: composerHeight + LATEST_GAP, scrollPaddingBottom: composerHeight + LATEST_GAP }}
         >
           <div className="mx-auto flex max-w-[760px] flex-col gap-2.5">
+            {chat.older && (
+              <button
+                type="button"
+                disabled={olderState === "loading"}
+                onClick={() => void loadOlder()}
+                className="flex items-center gap-1.5 self-center rounded-full border border-border px-3 py-1 text-xs text-muted hover:bg-rail-active disabled:opacity-60"
+              >
+                {olderState === "loading" && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}
+                {olderState === "loading" ? "読み込んでいます…" : olderState === "failed" ? "読み込めませんでした。もう一度" : "さらに前を表示"}
+              </button>
+            )}
             {greetingAnchor === null && greeting}
 
             {pendingShown.length > 0 && (
@@ -1106,58 +1047,50 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
 
             {empty && (greetingKey === null || greetingUnavailable) && (
               <p className="py-10 text-center text-sm text-muted">
-                {mailBand
+                {attachMail
                   ? "このメールについて頼みたいことを書いてください。内容の質問、タスク・予定の作成や完了などを頼めます。作ったタスク・予定はメールに紐づきます。"
                   : "秘書に頼みたいことを書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。"}
               </p>
             )}
 
-            {scheduleBand && (
-              <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 self-center rounded-xl bg-rail-active px-3 py-1 text-[11px] text-muted">
-                <span>
-                  ⏰ 定期実行{scheduleBand.title ? `「${scheduleBand.title}」` : ""}・{dateTimeLabel(new Date(scheduleBand.startedAt))}
-                </span>
-                <Link href="/schedules" className="text-accent underline">
-                  設定を開く
-                </Link>
-              </p>
-            )}
-
-            {restoring && <p className="py-2 text-center text-xs text-muted">前回の会話を読み込んでいます…</p>}
+            {restoring && <p className="py-2 text-center text-xs text-muted">会話を読み込んでいます…</p>}
             {restoreFailed && (
               <p role="status" className="flex items-center justify-center gap-2 py-2 text-center text-xs text-muted">
-                前回の会話を読み込めませんでした。
+                会話を読み込めませんでした。
                 <button type="button" onClick={retryRestore} className="rounded-md border border-border bg-background px-2 py-0.5 text-foreground">
                   読み込み直す
                 </button>
               </p>
             )}
-            {resumed && (
-              <p className="self-center rounded-full bg-rail-active px-3 py-0.5 text-[11px] text-muted">前回の会話を再開しました</p>
-            )}
 
             {chat.items.map((item) => (
               <Fragment key={item.id}>
-              <ChatItemView
-                item={item}
-                turnId={chat.turnId}
-                onApproval={onApproval}
-                onClarify={onClarify}
-                onProposalChange={onProposalChange}
-                onRetry={item.id === retryItemId ? onRetry : undefined}
-                now={now}
-                waiting={item.id === indicator?.itemId ? indicator : null}
-                mail={item.id === firstUserId ? mailBand : null}
-              />
-              {nextChips?.anchorId === item.id && <NextChips chips={nextChips.chips} disabled={sendBlocked} onAsk={(text) => void send(text)} />}
-              {greetingAnchor === item.id && greeting}
+                {breaks.has(item.id) && (
+                  <p className="flex items-center gap-2 py-1 text-[11px] text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+                    {breaks.get(item.id) === today ? "今日" : dayLabel(breaks.get(item.id) as string)}
+                  </p>
+                )}
+                <div data-chat-item={item.id} className="flex min-w-0 flex-col empty:hidden">
+                  <ChatItemView
+                    item={item}
+                    turnId={chat.turnId}
+                    onApproval={onApproval}
+                    onClarify={onClarify}
+                    onProposalChange={onProposalChange}
+                    onRetry={item.id === retryItemId ? onRetry : undefined}
+                    now={now}
+                    waiting={item.id === indicator?.itemId ? indicator : null}
+                  />
+                </div>
+                {nextChips?.anchorId === item.id && <NextChips chips={nextChips.chips} disabled={sendBlocked} onAsk={(text) => void send(text)} />}
+                {greetingAnchor === item.id && greeting}
               </Fragment>
             ))}
             {outgoing && (
               <PendingSend
                 text={outgoing.text}
                 imageSrcs={outgoing.imageSrcs}
-                mail={firstUserId === undefined ? mailBand : null}
+                mail={attachMail}
                 label={outgoing.label}
                 since={outgoing.since}
               />
@@ -1166,6 +1099,14 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
             {/* 記憶・スキルの確認待ち（#1354） */}
             <ChatReviews running={busy} onLayout={keepLatestVisible} />
             <MailNotice notice={mailNotice} />
+            {attachMail && !outgoing && (
+              <p className="flex items-center gap-2 self-end text-xs text-muted">
+                <span className="min-w-0 truncate">📧 次の発言にメールを添えます{attachMail.subject ? `: ${attachMail.subject}` : ""}</span>
+                <button type="button" onClick={() => setAttachMail(null)} className="shrink-0 rounded-md border border-border px-2 py-0.5 text-foreground">
+                  外す
+                </button>
+              </p>
+            )}
           </div>
         </div>
 

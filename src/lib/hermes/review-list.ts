@@ -65,7 +65,7 @@ export function reviewWording(kind: "memory" | "skill", addOnly: boolean, resolv
   const approveLabel = !addOnly ? "変更する" : kind === "memory" ? "保存する" : "登録する";
   const rejectLabel = !addOnly ? "変更しない" : kind === "memory" ? "保存しない" : "登録しない";
   if (resolved === "approve") {
-    return { heading: done, approveLabel, rejectLabel, note: kind === "memory" ? "新しい会話から効きます。" : null };
+    return { heading: done, approveLabel, rejectLabel, note: kind === "memory" ? "時間を空けた後の発言から効きます。" : null };
   }
   if (resolved === "discard") {
     const heading = !addOnly ? "変更しませんでした" : kind === "memory" ? "保存しませんでした" : "登録しませんでした";

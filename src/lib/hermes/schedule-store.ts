@@ -102,18 +102,3 @@ export async function updateSchedule(userId: string, id: string, change: Schedul
 export async function deleteSchedule(userId: string, id: string): Promise<boolean> {
   return (await db.hermesSchedule.deleteMany({ where: { id, userId } })).count === 1;
 }
-
-/** 会話が定期実行で始まったものなら、その名前と日時（チャットの帯）。設定を消した後は名前がnull。 */
-export async function scheduleOfSession(userId: string, sessionId: string): Promise<{ title: string | null; startedAt: string } | null> {
-  const session = await db.hermesSession.findFirst({ where: { sessionId, userId }, select: { scheduleId: true, createdAt: true } });
-  if (!session?.scheduleId) return null;
-  const schedule = await db.hermesSchedule.findFirst({ where: { id: session.scheduleId, userId }, select: { title: true } });
-  return { title: schedule?.title ?? null, startedAt: session.createdAt.toISOString() };
-}
-
-/** 会話一覧の⏰の印を付けるセッション。 */
-export async function scheduledSessionIds(userId: string, sessionIds: string[]): Promise<Set<string>> {
-  if (sessionIds.length === 0) return new Set();
-  const rows = await db.hermesSession.findMany({ where: { userId, sessionId: { in: sessionIds }, scheduleId: { not: null } }, select: { sessionId: true } });
-  return new Set(rows.map((row) => row.sessionId));
-}

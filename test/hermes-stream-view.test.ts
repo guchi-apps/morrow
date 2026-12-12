@@ -12,7 +12,6 @@ import {
   applyEvent,
   applyEventAt,
   attachTurn,
-  canRestoreInto,
   correctTurnTimes,
   busyIndicator,
   refreshProposals,
@@ -623,13 +622,3 @@ describe("確認カードをいまの状態へ揃える（#1358）", () => {
   });
 });
 
-it("取り直した履歴は、お知らせだけの画面には戻し、送り始めた画面には混ぜない（#1367）", () => {
-  assert.equal(canRestoreInto(initialChatState), true);
-  const noticed = addNotice(initialChatState, "error", "送れませんでした。");
-  assert.equal(canRestoreInto(noticed), true);
-  const restored = restoreFromHistory(noticed, "s1", [{ role: "user", text: "前の指示" }]);
-  assert.deepEqual(restored.items.map((item) => item.kind), ["user", "notice"]);
-  assert.equal(new Set(restored.items.map((item) => item.id)).size, 2);
-  assert.equal(canRestoreInto(restored), false);
-  assert.equal(canRestoreInto(startTurn(initialChatState, "新しい指示")), false);
-});

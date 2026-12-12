@@ -80,6 +80,7 @@ model User {
   mailAnalyses          MailAnalysisResult[]
   hermesProposals       HermesProposal[]
   hermesSessions        HermesSession[]
+  chatTurnMarks         ChatTurnMark[]
   chatWorkNote          ChatWorkNote?
   webTasks              WebTask[]
   hermesActionLogs      HermesActionLog[]
@@ -611,6 +612,8 @@ model HermesSession {
   lastTurnAt    DateTime?
   /// このセッションへ送った入力の文字数の累計（区切りの「入力量」判定。本文は持たない）。
   inputChars    Int      @default(0)
+  /// 定期実行の結果を本流の秘書へ伝えた時刻（#1614）。定期実行の会話以外はnull。返答の本文は持たない。
+  resultReportedAt DateTime?
 
   @@index([userId])
   @@index([userId, mailMessageId])
@@ -619,6 +622,23 @@ model HermesSession {
 
 /// 作業メモ（#1564。#732の例外）。直前までの会話・作業を要約した短い文で、区切った裏のセッションへ毎回引き継ぐ。
 /// 利用者ごとに1行・区切りのたびに上書き・30日更新が無ければ `/api/mail/cron` が削除する。件名・金額・ID類は要約に書かせない。
+/// 会話1本（#1614）の発言ごとの印。発言は（会話id・Hermesの時刻）で指し、本文は持たない。
+/// いまはメールを添えて頼んだ発言にメールを結ぶためだけに使う（話題のまとまりは次の段階で足す）。
+model ChatTurnMark {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId     String   @db.VarChar(128)
+  /// Hermesの発言の時刻（履歴の `at` と一致する。Morrowの時計ではない）。
+  at            DateTime
+  /// その発言に添えたメール（`/mail/<id>`）。件名・本文は持たない。
+  mailMessageId String?  @db.VarChar(320)
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, sessionId, at])
+  @@index([userId, mailMessageId])
+}
+
 model ChatWorkNote {
   userId    String   @id
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { MemoryPendingBadge } from "@/components/chat/memory-pending-badge";
 import { cn } from "@/lib/utils";
 
-import { settingsTabsFor } from "./settings-sections";
+import { isSettingsSection, settingsTabsFor } from "./settings-sections";
 
 /**
  * 設定の5画面（一般・モデル・スキル・記憶・定期実行）の共通タブ（#1244）。URLは画面ごとに分けたままなので、
@@ -13,7 +13,7 @@ export function SettingsTabs({ pathname, showHermesProfile }: { pathname: string
   return (
     <nav aria-label="設定の項目" className="mx-auto flex w-full max-w-3xl shrink-0 gap-1 px-4 pt-2 md:px-7">
       {settingsTabsFor(showHermesProfile).map(({ href, label }) => {
-        const active = pathname === href;
+        const active = isSettingsSection(href, pathname);
         return (
           <Link
             key={href}

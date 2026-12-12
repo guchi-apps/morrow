@@ -15,6 +15,7 @@ import { SentImages } from "@/components/hermes/sent-image-viewer";
 import type { ClarifyAnswer, ClarifyQuestion } from "@/lib/hermes/contract";
 import { isRepoQuestion } from "@/lib/hermes/issue-repos-core";
 import { splitLinks } from "@/lib/hermes/linkify";
+import { dateTimeLabel } from "@/lib/hermes/schedule-core";
 import type { ProposalView } from "@/lib/hermes/proposal-core";
 import type { ChatItem } from "@/lib/hermes/stream-view";
 import { cleanNote, diffNoteLines } from "@/lib/note/core";
@@ -35,8 +36,6 @@ type Props = {
   now: number;
   /** このチップが終わった道具でも、次の動きを待つ間は更新マークを回す（#1441）。`since` はその待ちの始まり。 */
   waiting?: { since: number | null } | null;
-  /** この会話が結ばれたメール（#1346）。最初の自分の発言にだけ渡し、添付風のカードを上に載せる。件名が取れなければ `subject` はnull。 */
-  mail?: { id: string; subject: string | null; from: string | null } | null;
 };
 
 const CHIP_CLASS = "inline-flex max-w-full items-center gap-1 self-start rounded-full border px-2.5 py-0.5 text-xs";
@@ -56,10 +55,14 @@ export function ThinkingChip({ since, now }: { since: number | null; now: number
   );
 }
 
-export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, waiting, mail }: Props) {
+export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, waiting }: Props) {
   switch (item.kind) {
     case "user":
-      return <UserMessage text={item.text} images={item.images} imageSrcs={item.imageSrcs} mail={mail} />;
+      // メールを添えた発言（#1346・#1614）には、添付風のカードが上に載る
+      return <UserMessage text={item.text} images={item.images} imageSrcs={item.imageSrcs} mail={item.mail} />;
+
+    case "schedule":
+      return <ScheduleCard item={item} />;
 
     case "assistant":
       return (
@@ -189,7 +192,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 }
 
 /** 自分の発言（添付カード・画像・本文）。送っている途中の表示（`pending-send.tsx`）も使う。 */
-export function UserMessage({ text, images, imageSrcs, mail }: { text: string; images?: number; imageSrcs?: string[]; mail?: Props["mail"] }) {
+export function UserMessage({ text, images, imageSrcs, mail }: { text: string; images?: number; imageSrcs?: string[]; mail?: { id: string; subject: string | null; from: string | null } | null }) {
   return (
     <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
       {mail && (
@@ -516,5 +519,25 @@ function MemoChange({ before, after }: { before: string; after: string }) {
       </div>
       <p className="mt-1 text-xs text-muted">緑の部分が今回の追記です。「戻して」と頼むと元のメモに戻せます。</p>
     </>
+  );
+}
+
+/** 定期実行の結果（#1363・#1614）。会話の並びの、始まった時刻の位置に出る。 */
+function ScheduleCard({ item }: { item: Extract<ChatItem, { kind: "schedule" }> }) {
+  return (
+    <section className="w-full max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded-full bg-rail-active px-2 py-px text-xs text-muted">⏰ 定期実行</span>
+        <span className="min-w-0 break-words font-semibold">{item.title ?? "削除した定期実行"}</span>
+        <span className="ml-auto text-xs text-muted tabular-nums">{dateTimeLabel(new Date(item.at))}</span>
+      </div>
+      <div className="mt-2 min-w-0">
+        {item.text !== null ? (
+          <ChatMarkdown text={item.text} streaming={false} />
+        ) : (
+          <p className="text-xs text-muted">{item.running ? "実行中です。" : "結果を読み込めませんでした。"}</p>
+        )}
+      </div>
+    </section>
   );
 }
