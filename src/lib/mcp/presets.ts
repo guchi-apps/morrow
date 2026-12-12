@@ -80,7 +80,8 @@ export const MCP_PRESETS: McpPreset[] = [
     // 給与明細PDFの取り込み（`preview_salary` など。#1170）は `salary-agent:read`（解析・承認状態・読み戻し）と
     // `salary-agent:write`（保存）。これも繋ぎ直しが要る。
     // 移動のメモの読み書き（`get_travel`・`append_travel_note` など。#1435）は `travel:read`・`travel:write`。これも繋ぎ直しが要る。
-    scopes: ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write", "travel:read", "travel:write", "activity:read", "activity:write"],
+    // 出張・年休の申請漏れの確認（`list_pending_work_records`。#1556・#1577）は `work:read`。これも繋ぎ直しが要る。
+    scopes: ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write", "travel:read", "travel:write", "activity:read", "activity:write", "work:read"],
     description: "資産と固定費・部屋の状態・VPS・DeskMini・Mac miniの稼働・今日の見通し・開発状況",
     provides: [
       "いまの室温・湿度・CO2（get_room_sensors）とエアコンの運転状態（get_aircon_status）",
@@ -186,7 +187,7 @@ export const MCP_PRESETS: McpPreset[] = [
       "list_subscriptions",
       // #910。カード引き落とし見込みの読み取りだけ
       "list_card_withdrawals",
-      // #1556。仕事の開始を合図にした、出張の申請漏れ（未了の勤務記録）の読み取りだけ
+      // #1556。仕事の開始を合図にした、出張・年休の申請漏れ（未了の勤務記録）の読み取りだけ
       "list_pending_work_records",
       // #1100。クラシオの電気・ガスの契約候補と保存済みの請求の読み取りだけ
       "list_utility_bill_contracts",

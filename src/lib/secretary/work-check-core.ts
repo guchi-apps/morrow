@@ -1,28 +1,35 @@
 /**
- * 仕事の開始を合図にした、出張の申請漏れの確認（#1556）の純粋な部分。DBにもネットワークにも触れない
+ * 仕事の開始を合図にした、出張・年休の申請漏れの確認（#1556・#1577）の純粋な部分。DBにもネットワークにも触れない
  * （`test/secretary-work-check.test.ts`）。
  *
- * **判定の正はYoteiFlow（`workTodos()`・`listPendingWorkRecords`）で、Morrowは複製しない。** AIDEの読み取り道具が
+ * **判定の正はYoteiFlow（`workTodos()`・`GET /api/internal/work/pending`）で、Morrowは複製しない。** AIDEの読み取り道具が
  * 返した「未了の記録」を読み、重複を除いて文面にするだけ。勤務記録の中身はDBに写さない（#732）。
  *
- * **想定する応答（AIDE#1011・YoteiFlow#1973はどちらも未実装。実物が出たら `docs/external-tool-contracts.md` と合わせて直す）**:
- * `{ records: [{ id, kind, startDate, endDate, todo, path }] }`。読めない形は「取得失敗」（`null`）で、「未了なし」と混ぜない。
+ * 応答（`docs/external-tool-contracts.md`）:
+ * `{ ok: true, records: [{ id, kind, startDate, endDate, todos: [...], path }] }`。読めない形は「取得失敗」（`null`）で、
+ * 「未了なし」と混ぜない。
  */
 
-/** 仕事の開始とみなす活動の種類（YoteiFlowの活動記録の `ref.kind`）。YoteiFlow#1972の送る名前が違えばここだけ直す。 */
+/** 仕事の開始とみなす活動の種類（YoteiFlowの活動記録の `ref.kind`）。 */
 export const WORK_KIND = "work";
 
-/** AIDEの読み取り道具の名前（想定）。 */
+/** AIDEの読み取り道具の名前。 */
 export const WORK_PENDING_TOOL = "list_pending_work_records";
 
-/** 未了の種類。`advance`＝事前申請が未チェック、`after`＝終わった出張の事後登録が未。 */
-export const WORK_TODO_KINDS = ["advance", "after"] as const;
+/** 記録の種類。`business_trip`＝出張、`annual_leave`＝年休。 */
+export const WORK_RECORD_KINDS = ["business_trip", "annual_leave"] as const;
+export type WorkRecordKind = (typeof WORK_RECORD_KINDS)[number];
+
+/** 未了の種類。`pre_apply`＝事前申請が未、`post_register`＝終わった出張の事後登録が未（出張のみ）。 */
+export const WORK_TODO_KINDS = ["pre_apply", "post_register"] as const;
 export type WorkTodoKind = (typeof WORK_TODO_KINDS)[number];
 
 export type PendingWorkItem = {
   /** 勤務記録のid。重複防止の鍵に使う。 */
   id: string;
-  todo: WorkTodoKind;
+  kind: WorkRecordKind;
+  /** 残っている手続き（1つ以上・重複なし）。 */
+  todos: WorkTodoKind[];
   /** `YYYY-MM-DD`。 */
   startDate: string;
   endDate: string;
@@ -48,30 +55,33 @@ export function isYoteiflowPath(value: unknown): value is string {
 
 /**
  * 道具の応答を読む。**形が違えば `null`（取得失敗）**——空配列は「未了なし」を意味するので、読めなかった回と混ぜない。
- * 一部の要素が壊れていても、読めた分だけは使う（壊れた要素だけ落とす）が、`records` 自体が配列でなければ失敗。
+ * 一部の要素が壊れていても読めた分は使うが、要素があるのに1件も読めない応答も失敗にする（#1577）。
  */
 export function parsePendingWork(json: unknown): PendingWorkItem[] | null {
   if (typeof json !== "object" || json === null || Array.isArray(json)) return null;
-  const records = (json as Record<string, unknown>).records;
-  if (!Array.isArray(records)) return null;
+  const { ok, records } = json as Record<string, unknown>;
+  if (ok === false || !Array.isArray(records)) return null;
 
   const items: PendingWorkItem[] = [];
   for (const raw of records.slice(0, MAX_ITEMS)) {
     if (typeof raw !== "object" || raw === null) continue;
     const row = raw as Record<string, unknown>;
     if (typeof row.id !== "string" || !ID_PATTERN.test(row.id)) continue;
-    if (!(WORK_TODO_KINDS as readonly string[]).includes(row.todo as string)) continue;
+    if (!(WORK_RECORD_KINDS as readonly string[]).includes(row.kind as string)) continue;
+    const listed: unknown[] = Array.isArray(row.todos) ? row.todos : [];
+    const todos = WORK_TODO_KINDS.filter((todo) => listed.includes(todo));
+    if (todos.length === 0) continue;
     if (typeof row.startDate !== "string" || !DATE_PATTERN.test(row.startDate)) continue;
     const endDate = typeof row.endDate === "string" && DATE_PATTERN.test(row.endDate) ? row.endDate : row.startDate;
     if (!isYoteiflowPath(row.path)) continue;
-    items.push({ id: row.id, todo: row.todo as WorkTodoKind, startDate: row.startDate, endDate, path: row.path });
+    items.push({ id: row.id, kind: row.kind as WorkRecordKind, todos, startDate: row.startDate, endDate, path: row.path });
   }
-  return items;
+  return records.length > 0 && items.length === 0 ? null : items;
 }
 
 /** 重複防止の鍵。同じ日・同じ記録・同じ未了の種類は1回だけ知らせる。 */
-export function workAlertKey(dayKey: string, item: Pick<PendingWorkItem, "id" | "todo">): string {
-  return `work:${dayKey}:${item.id}:${item.todo}`;
+export function workAlertKey(dayKey: string, id: string, todo: WorkTodoKind): string {
+  return `work:${dayKey}:${id}:${todo}`;
 }
 
 /** `2026-12-15` → `12/15`。 */
@@ -79,20 +89,25 @@ export function shortDate(date: string): string {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 }
 
+const KIND_TEXT: Record<WorkRecordKind, string> = {
+  business_trip: "出張",
+  annual_leave: "年休",
+};
+
 const TODO_TEXT: Record<WorkTodoKind, string> = {
-  advance: "事前申請がまだです",
-  after: "事後登録がまだです",
+  pre_apply: "事前申請",
+  post_register: "事後登録",
 };
 
 /** 1件ぶんの文（例: `12/15の出張の事前申請がまだです`）。期間なら `12/15〜12/17`。 */
 export function describeItem(item: PendingWorkItem): string {
   const span = item.endDate === item.startDate ? shortDate(item.startDate) : `${shortDate(item.startDate)}〜${shortDate(item.endDate)}`;
-  return `${span}の出張の${TODO_TEXT[item.todo]}`;
+  return `${span}の${KIND_TEXT[item.kind]}の${item.todos.map((todo) => TODO_TEXT[todo]).join("と")}がまだです`;
 }
 
 /**
  * 通知の文面。1件ならその文、複数なら件数と先頭の1件。遷移先は先頭の記録の申請画面。
- * 本文は日付と未了の種類だけ（出張先・メモ・金額は読んでいないので載せない）。
+ * 本文は日付・記録の種類・未了の種類だけ（出張先・メモ・金額は読んでいないので載せない）。
  */
 export function composeWorkAlert(
   items: readonly PendingWorkItem[],
@@ -101,7 +116,9 @@ export function composeWorkAlert(
   if (items.length === 0) return null;
   const first = items[0];
   const body = items.length === 1 ? describeItem(first) : `${describeItem(first)}（ほか${items.length - 1}件）`;
-  return { title: "出張の申請を確認してください", body, url: `${origin.replace(/\/+$/, "")}${first.path}` };
+  const kinds = WORK_RECORD_KINDS.filter((kind) => items.some((item) => item.kind === kind));
+  const title = `${kinds.map((kind) => KIND_TEXT[kind]).join("・")}の申請を確認してください`;
+  return { title, body, url: `${origin.replace(/\/+$/, "")}${first.path}` };
 }
 
 /** YoteiFlowのオリジン。環境変数 `YOTEIFLOW_BASE_URL`（httpsのオリジンだけ）で変えられる。 */

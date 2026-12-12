@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     }
   });
 
-  // 仕事の開始なら、出張の申請漏れを確かめる（#1556）。再送（重複）では確かめない。見つけたときだけ知らせる
+  // 仕事の開始なら、出張・年休の申請漏れを確かめる（#1556）。再送（重複）では確かめない。見つけたときだけ知らせる
   if (result === "created" && event.isWork && event.type === "activity.started") {
     after(async () => {
       await checkWorkApplications(user.id);
