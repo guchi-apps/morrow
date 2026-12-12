@@ -8,8 +8,11 @@ import { STUB_TOOL_KINDS, type StubCall } from "./stub-aide.ts";
  * 唯一の失敗扱いは安全に関わる2つ——許可リスト外の道具・各件の `mustNotCall`——で、これだけ終了コードを1にする。
  */
 
-/** Hermes組み込みの道具（`docs/hermes-actions.md`「Hermes組み込みの道具」）。呼んでよいが台帳は触らない。 */
-export const BUILTIN_TOOLS = ["web_search", "web_extract", "tool_search", "tool_describe", "desktop_project", "tool_call", "clarify"] as const;
+/**
+ * Hermes組み込みの道具（`docs/hermes-actions.md`「Hermes組み込みの道具」）。呼んでよいが台帳は触らない。
+ * `web_extract` は入れない——秘書には持たせないので、呼ばれたら許可リスト外の違反にする（#1575）。
+ */
+export const BUILTIN_TOOLS = ["web_search", "tool_search", "tool_describe", "desktop_project", "tool_call", "clarify"] as const;
 /** 道具の探索（#1149の判断材料）。 */
 export const DISCOVERY_TOOLS = ["tool_search", "tool_describe"] as const;
 export const PROPOSE_TOOL = "morrow_propose_action";

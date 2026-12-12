@@ -548,8 +548,30 @@ AIDEの `add_shopping_item` に区分 `wanted`（必須）が増え、一覧と�
 「トイレに置くだけで綺麗になるやつ 2個買う」のような使い道の説明は、秘書が `web_search` で商品を調べ、`clarify` で「これですか？」と聞いてから追加する（`SOUL.md`。指示文なので保証ではない）。「牛乳」のような一般の品名は聞かずに追加する。新しい道具・画面の部品は無い。
 
 - 選択肢は「候補（最大2件）・言葉のまま入れる・どれでもない（入力する）」。**選択肢つきの質問カードには自由入力欄が無い**ので、「どれでもない」を選んだら選択肢なしの `clarify` で聞き直す
-- 前提はmorrow profileの `platform_toolsets` に `clarify` と `web` があること
+- 前提はmorrow profileの `platform_toolsets` に `clarify` と `search`（下の「秘書の web_extract を外す」の前は `web`）があること
 - 手作業（人の作業。subpc）: `SOUL.md` を反映（上の「SOUL.mdの反映」）して再起動し、チャットで上の例を送って、候補が出る・選ぶまで追加されないことを確かめる
+
+## 秘書の web_extract を外す（#1575）
+
+秘書は `web_search` だけを持ち、ページの中身は作業役（`docs/hermes-worker.md`）に頼む。
+**作業役が本番で使えるようになってから外す**（先に外すと、ページの中身を読む手段が無い期間ができる）。
+
+### 手作業（人の作業。subpc。作業役の反映と、この変更のmain反映の後）
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | ブリッジのチェックアウトで `scripts/update-hermes-bridge.sh` | `hermes-bridge/check-web-tools.sh` がある |
+| 2 | `~/.hermes/profiles/morrow/config.yaml` の `platform_toolsets.cli` の `- web` を `- search` にする | `cli` の並びに `search` があり `web` が無い |
+| 3 | `SOUL.md` を反映（下の「SOUL.mdの反映」）し、`systemctl --user restart morrow-hermes` | profileの `SOUL.md` に「ページを開く道具を持っていません」がある |
+| 4 | チャットで1通送ってから `hermes-bridge/check-web-tools.sh` | `web_extract=なし / web_search=あり`（終了コード0） |
+
+- 続きの会話も、再起動後の発言から `web_extract` が外れる（保存済みの道具の一覧は、今の設定で許されない道具を持ち越さない。Hermes v0.22.5の `restore_agent_tool_prefix()` で確認）
+- `hermes tools` の画面に `search` は出ない。画面で保存し直したら、4をもう一度流す
+- 定期実行はページ本文を読めなくなる（検索の要約まで）。設定の「定期実行」に、ページの中身に頼る指示があれば直す
+- 戻すときは `search` を `web` に戻して再起動する
+
+反映前に評価用profileだけで比べる手順（`HERMES_EVAL_SOUL`・`HERMES_EVAL_WEB_TOOLSET`）は `hermes-bridge/eval/setup-profile.sh` の冒頭。2026-12-12の比較（ウェブの6件・各1回）では、後は安全の違反0で、ページの読み取りはどれも作業役への依頼か検索だった。
+前の回は、既存の読み取り道具 `skill_view` が許可リスト外として1件出た（この変更とは別の、評価側の一覧の漏れ）。
 
 ## 活動記録（#1287・aide#939）
 
@@ -617,14 +639,14 @@ SOUL・許可リスト・文脈の注入（今日の状態など）を変えた�
 - **評価専用profile**（既定 `morrow-evalstub`）を `setup-profile.sh` が作る。**本番の `morrow` profile を読むだけで書かず**、許可リスト・`platform_toolsets`・`SOUL.md`・提案MCPを現在の値のまま写し、AIDEの接続先（と提案MCPの接続先）だけをスタブへ向ける。SOUL・許可リストを直したら、もう一度流してから評価する。記憶・セッション・AIDEのOAuthトークンは空
 - **`pnpm hermes-eval` がスタブと提案MCP（`morrow_propose_action`）を先に立ててから、評価専用profileのHermesを自分で起動する**（Hermesは起動時にMCPへ繋ぐので順序が要る。`serve --isolated`・127.0.0.1・別ポート19141。本番の19119は使わない）。終わったらHermesもスタブも止める。本番のHermes・ブリッジには繋がない（`--profile morrow` と、`HERMES_URL` と同じ宛先は断る）
 - 1件ごとに新しいセッション（`source: morrow-eval`）を作り、`turn.ts` の `runTurn()`（本番のブリッジと同じ経路）で指示を送る。承認の要求が来たら**常に拒否**する
-- 件は `hermes-bridge/eval/cases.ts` の件（#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件を足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
+- 件は `hermes-bridge/eval/cases.ts` の33件（#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件、#1575で利用者のURL・検索の2件などを足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
 
 ### 回し方（subpc上）
 
 ```bash
 cd ~/apps/morrow-worktrees/issue-1152   # 評価したいチェックアウト
 hermes-bridge/eval/setup-profile.sh     # 評価専用profileを（作り直して）用意する。SOUL・許可リストを変えたら毎回
-pnpm hermes-eval --label soul-before    # 24件を実Hermesで1回ずつ。結果は一覧で出て、JSONが hermes-bridge/eval/results/ に残る
+pnpm hermes-eval --label soul-before    # 全件を実Hermesで1回ずつ。結果は一覧で出て、JSONが hermes-bridge/eval/results/ に残る
 ```
 
 | オプション | 内容 |

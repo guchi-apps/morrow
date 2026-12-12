@@ -464,7 +464,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **作業役のモデルに道具を持たせない**（専用profile・別の `hermes serve`）。ページを開くのはブリッジのコードで、行き先は一覧のid（段階1・確認なし。**一覧はリポジトリに置かずsubpcの `~/.config/morrow-hermes/web-sources.json`**。特定の地域の施設名をコード・文書へ書かない）か、Morrowが利用者の発言・メールのリンク番号から取り出したURL（段階2・毎回確認カード）だけ。**秘書の書いたURLは使わない。** 入力・ログイン・購入は作らない
 - 通信は公開アドレスのhttpsに限る。**`--no-sandbox` は付けない**（Hermesの `browser` 道具は自動で付けるので使わない）。`web_extract` も使わない
 - 根拠のURLと取得日時はコードが記録する。答えの本文はMorrowのDBに持たない
-- 秘書の `web_extract` を外すのは別Issue（それまでは秘書がページを直接読める経路が残る）
+- 秘書は `web_search` だけを持つ（toolset `search`。`web` にすると `web_extract` も付く。#1575）。profileの変更は人の作業で、`hermes-bridge/check-web-tools.sh` で確かめる。定期実行はページ本文を読めない
 - **ブリッジの更新・`bridge.env`・SOULの反映・掃除のcronは人の作業**
 
 ### Hermesに任せる操作の範囲と承認（#727。設計のみ・未実装）
