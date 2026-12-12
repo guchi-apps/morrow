@@ -3,6 +3,8 @@
  * 履歴の復元で利用者の吹き出しに注記・メール本文が出ないよう、画面側がこの区切りのブロックを落とす。
  */
 
+import { stripImageMarkers } from "./image-core.ts";
+
 export const ATTACHMENT_OPEN = "<!--morrow-context-->";
 export const ATTACHMENT_CLOSE = "<!--/morrow-context-->";
 
@@ -25,4 +27,14 @@ export function stripAttachments(text: string): string {
     out = close === -1 ? out.slice(0, open) : out.slice(0, open) + out.slice(close + ATTACHMENT_CLOSE.length);
   }
   return out.trim();
+}
+
+/**
+ * 履歴を要約の元にする前に、利用者の発言を「利用者が打った文」に揃える（#1572）。注記（作業メモ・メール本文・天気など）と
+ * 画像の目印を落とす。落とさないと、長さの上限で先頭から切ったときに利用者の文が残らない。空になった発言は除く。
+ */
+export function typedMessages<T extends { role: "user" | "assistant"; text: string }>(messages: ReadonlyArray<T>): { role: T["role"]; text: string }[] {
+  return messages
+    .map((m) => ({ role: m.role, text: m.role === "user" ? stripImageMarkers(stripAttachments(m.text)).text : m.text }))
+    .filter((m) => m.text.trim() !== "");
 }

@@ -139,6 +139,11 @@ describe("composeMailPushes（#1134）", () => {
     assert.equal(items[5]!.url, "/mail");
     assert.equal(items[5]!.title, "ほか3通の必要なメール");
   });
+  it("分けて送った2組の「ほか◯通」は tag が重ならない", () => {
+    const first = composeMailPushes(mk(7), "mail-notice");
+    const second = composeMailPushes(mk(7).map((m) => ({ ...m, id: `n${m.id}` })), "mail-notice");
+    assert.notEqual(first[5]!.tag, second[5]!.tag);
+  });
   it("上限超えが1通だけならそのメールの画面へ", () => {
     const items = composeMailPushes(mk(6), "mail-notice");
     assert.equal(items[5]!.url, "/mail/m5");

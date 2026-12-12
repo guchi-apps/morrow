@@ -25,7 +25,7 @@ import { markTodayInjected, todayContextFor } from "@/lib/hermes/today-context";
 import { weatherContextFor } from "@/lib/weather/chat-context";
 import { linkSessionToMail, mailContextFor, mailOfSession } from "@/lib/hermes/mail-context";
 import { isMailMessageId } from "@/lib/mail/contract";
-import { promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
+import { currentMainSession, lockMainSession, promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
 
 /**
  * チャットの1ターン（#794）。ブラウザ → ここ → ブリッジ（`hermesClient().startTurn()`）のSSE中継。設計は `docs/hermes-route.md`・`docs/hermes-actions.md`。
@@ -56,6 +56,18 @@ const MIN_INTERVAL_MS = 3000;
 const lastStarts = new Map<string, number>();
 
 export async function POST(request: Request) {
+  // 本流の順番待ち（#1572）は、ターンの開始を記録して応答を返すまで持つ。どの経路で抜けても放す
+  let release: (() => void) | null = null;
+  try {
+    return await startTurnResponse(request, async (userId) => {
+      release = await lockMainSession(userId);
+    });
+  } finally {
+    (release as (() => void) | null)?.();
+  }
+}
+
+async function startTurnResponse(request: Request, holdMain: (userId: string) => Promise<void>) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 });
   // 共有morrow profileの記憶は会話の開始時にHermesへ注入される。持ち主以外にターンを始めさせない（#1181）
@@ -92,29 +104,45 @@ export async function POST(request: Request) {
   // 継続は、その利用者のセッションだけ（#937）。他人のもの・持ち主不明のidは新規会話として始める
   const useMain = body?.main === true;
   const requested = typeof sessionId === "string" ? sessionId : undefined;
-  // 本流（#1564）は、続けるセッション・区切り・作業メモをサーバーが決める。端末の記憶は使わない
-  const main = useMain ? await resolveMainSession(user.id).catch((error) => {
-    console.error("[aide-bot] 本流のセッションを決められなかった", error instanceof Error ? error.message : error);
-    return null;
-  }) : null;
-  if (useMain && !main) return NextResponse.json({ error: "会話を始められませんでした。もう一度お試しください。", kind: "hermes_down" }, { status: 502 });
-  const continuing = useMain
-    ? main?.sessionId
-    : requested && (await ownsHermesSession(user.id, requested).catch(() => false))
-      ? requested
-      : undefined;
+  const owned = !useMain && requested && (await ownsHermesSession(user.id, requested).catch(() => false)) ? requested : undefined;
 
   // 同じ会話で実行中のターンがある（#1358）。消せない画像の保存（#1282）より前に断り、つなぎ直す先を渡す
-  const running = continuing ? activeTurnOfSession(user.id, continuing) : null;
+  const known = useMain ? (await currentMainSession(user.id).catch(() => null))?.sessionId : owned;
+  const running = known ? activeTurnOfSession(user.id, known) : null;
   if (running) return sessionBusy(running);
 
-  // ターンの開始は利用者ごとに3秒に1回（#726）
+  // ターンの開始は利用者ごとに3秒に1回（#726）。区切りの要約より前に断る
   const now = Date.now();
   const last = lastStarts.get(user.id);
   if (last !== undefined && now - last < MIN_INTERVAL_MS) {
     return NextResponse.json({ error: RATE_LIMITED.message, kind: RATE_LIMITED.kind }, { status: RATE_LIMITED.status });
   }
   lastStarts.set(user.id, now);
+
+  // 本流（#1564）は、続けるセッション・区切り・作業メモをサーバーが決める。端末の記憶は使わない
+  let main: Awaited<ReturnType<typeof resolveMainSession>> | null = null;
+  if (useMain) {
+    await holdMain(user.id);
+    // 順番を待つ間に画面が中断した。区切りもせずに終える
+    if (request.signal.aborted) {
+      lastStarts.delete(user.id);
+      return new Response(null, { status: 499 });
+    }
+    main = await resolveMainSession(user.id).catch((error) => {
+      console.error("[aide-bot] 本流のセッションを決められなかった", error instanceof Error ? error.message : error);
+      return null;
+    });
+    if (!main) {
+      lastStarts.delete(user.id);
+      return NextResponse.json({ error: "会話を始められませんでした。もう一度お試しください。", kind: "hermes_down" }, { status: 502 });
+    }
+  }
+  const continuing = main ? main.sessionId : owned;
+  // 待つ間に先の送信がターンを始めていた
+  const startedMeanwhile = main?.sessionId ? activeTurnOfSession(user.id, main.sessionId) : null;
+  if (startedMeanwhile) return sessionBusy(startedMeanwhile);
+  // 区切った回は、前のセッション宛ての伝言も新しいセッションへ渡す
+  const notesSession = continuing ?? main?.previousSessionId;
 
   // 利用者が「Issueに貼る」をオンにした回だけ、画像をIssueDeckへ保存する（#1282）。失敗したら送らない（画像の欠けたIssueを作らせない）
   let issueUrls: string[] = [];
@@ -137,7 +165,7 @@ export async function POST(request: Request) {
   const [mail, continuingMail, notes, weatherContext, todayContext] = await Promise.all([
     startMail ? mailContextFor(user, startMail) : null,
     continuing ? mailOfSession(user.id, continuing) : null,
-    continuing ? pendingHermesNotes(user.id, continuing) : { text: "", ids: [] as string[] },
+    notesSession ? pendingHermesNotes(user.id, notesSession) : { text: "", ids: [] as string[] },
     weatherContextFor(user.id, text, parseChatLocation(body?.location)),
     todayContextFor(user.id, continuing, text),
   ]);

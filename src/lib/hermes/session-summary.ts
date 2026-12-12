@@ -2,6 +2,7 @@ import { modelFor } from "@/lib/chat-model-server";
 import { runLlmRecorded } from "@/lib/llm/run";
 
 import { hermesClient } from "./client";
+import { typedMessages } from "./prompt-attachment";
 import { buildSummaryPrompt, parseSummaryReply, shouldSummarize } from "./session-summary-core";
 
 /**
@@ -46,7 +47,7 @@ async function summarizeSessionTitle(userId: string, sessionId: string): Promise
     feature: "hermes_title",
     label: "会話の題名",
     model: await modelFor(userId, "mail"),
-    prompt: buildSummaryPrompt(history.messages),
+    prompt: buildSummaryPrompt(typedMessages(history.messages)),
     timeoutMs: TIMEOUT_MS,
   });
   const title = parseSummaryReply(result.messages.at(-1) ?? result.text);

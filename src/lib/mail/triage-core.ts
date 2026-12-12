@@ -243,7 +243,8 @@ export function composeMailPushes(mails: NeededMail[], tagPrefix: string): MailP
       title: rest.length === 1 ? composed.title : `ほか${rest.length}通の必要なメール`,
       body: composed.body,
       url: rest.length === 1 ? composed.url : "/mail",
-      tag: `${tagPrefix}:rest`,
+      // 重要と通常を分けて送る回（#1563）に同じ tag だと後の通知が前を置き換えるので、先頭のメールで分ける
+      tag: `${tagPrefix}:rest:${rest[0]!.id}`,
     });
   }
   return items;

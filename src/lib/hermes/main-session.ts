@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 
+import { createKeyedLock } from "./keyed-lock";
 import { activeTurnOfSession } from "./turn-pump";
 import { rollReason, type RollReason } from "./session-roll-core";
 import { buildWorkNoteContext } from "./work-note-core";
@@ -9,7 +10,14 @@ import { getWorkNote, rollWorkNote } from "./work-note";
  * 会話1本の裏のセッション（#1564）。**サーバー専用。** 利用者ごとに `kind=main` の現行セッションを1つ決め、
  * 区切る条件（`session-roll-core.ts`）を満たしたら作業メモ（`work-note.ts`）を更新して新しいセッションへ引き継ぐ。
  * どの端末から送っても同じ現行セッションへ送られる（端末のlocalStorageは使わない）。
+ *
+ * **区切っても、新しいセッションでターンが始まる（`promoteMainSession()`）までは今の現行を外さない**（#1572）。
+ * 要約の後で中断・失敗した回は、次の送信が同じセッションから区切り直すので直近の発言が落ちない。
+ * 本流の送信は `lockMainSession()` で利用者ごとに順番に通し、要約中の別の送信が会話を分けないようにする。
  */
+
+/** 本流の送信を利用者ごとに1つずつ通す。区切りの判定からターンの開始の記録まで持ち続ける。 */
+export const lockMainSession = createKeyedLock();
 
 export interface MainResolution {
   /** 続けるセッション。新しく作るときはundefined。 */
@@ -18,6 +26,8 @@ export interface MainResolution {
   context: string | null;
   /** 区切った理由（区切っていなければnull）。 */
   rolled: RollReason | null;
+  /** 区切った回の、区切る前のセッション。そこ宛ての伝言を新しいセッションへ渡す。 */
+  previousSessionId?: string;
 }
 
 /** 現行の本流セッション（無ければnull）。 */
@@ -30,27 +40,25 @@ export async function currentMainSession(userId: string) {
 }
 
 /**
- * 送信の前に呼ぶ。区切る条件なら要約して現行を外し（新しいセッションを作る側へ）、そうでなければ現行へ続ける。
- * 実行中・回答待ちのターンがあれば区切らない。同時に区切る端末は、現行を外す更新（条件付き）に勝った側だけが要約する。
+ * 送信の前に、`lockMainSession()` を持った状態で呼ぶ。区切る条件なら要約して新しいセッションを作る側へ、そうでなければ現行へ続ける。
+ * 実行中・回答待ちのターンがあれば区切らない。
  */
 export async function resolveMainSession(userId: string, now: Date = new Date()): Promise<MainResolution> {
-  const note = await getWorkNote(userId);
   const current = await currentMainSession(userId);
-  if (!current) return { sessionId: undefined, context: buildWorkNoteContext(note, null), rolled: null };
+  if (!current) return { sessionId: undefined, context: buildWorkNoteContext(await getWorkNote(userId), null), rolled: null };
 
   const busy = activeTurnOfSession(userId, current.sessionId) !== null;
   const reason = rollReason({ now, current, busy });
-  if (!reason) return { sessionId: current.sessionId, context: buildWorkNoteContext(note, null), rolled: null };
+  if (!reason) return { sessionId: current.sessionId, context: buildWorkNoteContext(await getWorkNote(userId), null), rolled: null };
 
-  // 条件付きで現行を外す。負けた側（別端末が先に区切った）は、勝った側が作る新しい現行へ送る
-  const won = (await db.hermesSession.updateMany({ where: { sessionId: current.sessionId, userId, kind: "main" }, data: { kind: "archive" } })).count === 1;
-  if (!won) {
-    const next = await currentMainSession(userId);
-    return { sessionId: next?.sessionId, context: buildWorkNoteContext(await getWorkNote(userId), null), rolled: null };
-  }
   const result = await rollWorkNote(userId, current.sessionId);
   // 要約できなかった回は、前の作業メモのまま、直近の発言を添えて続ける
-  return { sessionId: undefined, context: buildWorkNoteContext(await getWorkNote(userId), result.recent), rolled: reason };
+  return {
+    sessionId: undefined,
+    context: buildWorkNoteContext(await getWorkNote(userId), result.recent),
+    rolled: reason,
+    previousSessionId: current.sessionId,
+  };
 }
 
 /** ターンを始めたセッションを本流の現行にする（他の現行は外す）。新しく作った回・初回に呼ぶ。 */
