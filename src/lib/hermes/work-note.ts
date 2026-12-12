@@ -3,6 +3,7 @@ import { modelFor } from "@/lib/chat-model-server";
 import { runLlmRecorded } from "@/lib/llm/run";
 
 import { hermesClient } from "./client";
+import { typedMessages } from "./prompt-attachment";
 import { parseWorkNoteReply, buildWorkNotePrompt, type NoteMessage } from "./work-note-core";
 
 /**
@@ -51,7 +52,7 @@ export async function rollWorkNote(userId: string, oldSessionId: string): Promis
   let messages: NoteMessage[];
   try {
     const history = await (await hermesClient()).history(oldSessionId, { limit: 100 });
-    messages = history.messages.map((m) => ({ role: m.role, text: m.text }));
+    messages = typedMessages(history.messages);
   } catch (error) {
     console.error("[aide-bot] 区切る会話の履歴を読めなかった", error instanceof Error ? error.message : error);
     return { recent: null, updated: false };
