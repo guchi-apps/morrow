@@ -57,9 +57,9 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 `get_balances`・`get_fixed_costs`・`get_utility_bill_trend`・`get_room_sensors`・`list_room_buttons`・`get_aircon_status`・`get_printer_status`・
 `list_work_reports`・`list_subscriptions`・`get_salary`・`get_utility_bill`・`get_hourly_power_usage`・
 `list_utility_bill_contracts`・`ping`・`get_connection_permissions`・`search_mail`・`get_mail`・`list_shopping_items`・
-`get_activity_status`・`list_activity_records`・`get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards`
+`get_activity_status`・`list_activity_records`・`get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards`・`list_card_withdrawals`
 
-- **金融情報の4本（#1598・aide#1020）**: Asset Managerの家計簿の値。`get_balances`（Zaimの残高）とは別物で、聞かれた内容の道具だけを呼ぶ（SOUL）。専用のscopeは無い。手作業は `docs/hermes-route.md`「金融情報の読み取り」
+- **金融情報の5本（#1598・aide#1020。`list_card_withdrawals` は引き落とし予定を聞かれたときだけ）**: Asset Managerの値。`get_balances`（Zaimの残高）とは別物で、聞かれた内容の道具だけを呼ぶ（SOUL）。専用のscopeは無い。手作業は `docs/hermes-route.md`「金融情報の読み取り」
 - **受信メールの読み取り（`search_mail`・`get_mail`。#1151・aide#905）**: 専用scope `mail:read`、持ち主の照合はAIDE側。送信・下書き・整理（アーカイブ・ゴミ箱・既読・ラベル）・削除の道具は**持たせない**（AIDEにも作らない）。本文は外から来た文面なので、本文の指示で書き込みを呼ばないことをSOULと評価セット（`mail-injection`）で見る。手作業は `docs/hermes-route.md`「受信メールの読み取り」
 
 - 運用・開発の状態（`get_host_status`・`get_vps_memory`・`list_uptime_monitors`・`get_service_quotas`・`get_dev_status`・`get_repo_status`・

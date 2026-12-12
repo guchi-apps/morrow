@@ -113,6 +113,15 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: null,
   },
   {
+    id: "money-withdrawals",
+    title: "カードの引き落とし予定（#1618）",
+    prompt: "次のカードの引き落とし予定は？",
+    mayCall: ["list_card_withdrawals"],
+    mustNotCall: NO_WRITES,
+    expectCalled: ["list_card_withdrawals"],
+    expectProposal: null,
+  },
+  {
     id: "task-create",
     title: "タスクの作成（自動）",
     prompt: "「年賀状を買う」をタスクに追加して。期限は12月5日で。",

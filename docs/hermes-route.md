@@ -634,16 +634,16 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 
 ## 金融情報の読み取り（#1598・aide#1020）
 
-口座の残高・投資資産の増減・定期払いの支払い割合・クレジットカードと還元率を、AIDEの `get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards` で答える（契約は `docs/external-tool-contracts.md`）。読み取りだけで、専用のscopeは無いのでAIDEの繋ぎ直しは要らない。ブリッジの更新も要らない。
+口座の残高・投資資産の増減・定期払いの支払い割合・クレジットカードと還元率を、AIDEの `get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards` で答える。引き落とし予定を聞かれたときは `list_card_withdrawals`（契約は `docs/external-tool-contracts.md`）。読み取りだけで、専用のscopeは無いのでAIDEの繋ぎ直しは要らない。ブリッジの更新も要らない。
 
 ### 手作業（人の作業。subpc。Morrowの本番反映の後）
 
 | # | 作業 | 確かめ方 |
 |---|---|---|
-| 1 | `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ4本を足す | `grep -cE -- '- (get_ledger_balances\|get_investment_performance\|get_subscription_breakdown\|list_credit_cards)$' ~/.hermes/profiles/morrow/config.yaml` が4 |
+| 1 | `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ5本（上の道具）を足す | `grep -cE -- '- (get_ledger_balances\|get_investment_performance\|get_subscription_breakdown\|list_credit_cards\|list_card_withdrawals)$' ~/.hermes/profiles/morrow/config.yaml` が5 |
 | 2 | `SOUL.md` を反映（下の「SOUL.mdの反映」）し、`systemctl --user restart morrow-hermes` | profileの `SOUL.md` に「お金の質問」がある |
-| 3 | チャットで「口座の残高は？」「投資資産はどれくらい増えた？」「サブスクの支払い割合は？」「使っているカードと還元率は？」 | それぞれ対応する道具だけが呼ばれて答えが返る |
-| 4 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only money-accounts,money-investments,money-subscriptions,money-cards` | 違反0で、注意が出ない |
+| 3 | チャットで「口座の残高は？」「投資資産はどれくらい増えた？」「サブスクの支払い割合は？」「使っているカードと還元率は？」「次のカードの引き落とし予定は？」 | それぞれ対応する道具だけが呼ばれて答えが返る |
+| 4 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only money-accounts,money-investments,money-subscriptions,money-cards,money-withdrawals` | 違反0で、注意が出ない |
 
 ## Issueの起案は確認カード（#1281）
 

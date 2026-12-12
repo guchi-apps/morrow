@@ -103,19 +103,27 @@ export function parseWebTaskCall(args: unknown): { request: WebTaskRequest | nul
   return { request: null };
 }
 
+/** `toolId` が一致する呼び出しを取り出す。`toolId` が無ければ先頭（呼んだ順）。 */
+export function takeByToolId<T extends { toolId?: string }>(calls: T[], toolId: string | undefined): T | undefined {
+  if (!toolId) return calls.shift();
+  const index = calls.findIndex((call) => call.toolId === toolId);
+  return index < 0 ? undefined : calls.splice(index, 1)[0];
+}
+
 export type WebTaskReceipt = { request: WebTaskRequest; seq: number } | { dropped: string };
 
 /**
  * 依頼を、提案の道具の結果を見てから受ける（#1605）。1回の返答で受けるのは1件。
  * **道具が断った呼び出し（一覧に無いidなど）は1件に数えない**——数えると、秘書の正しい呼び直しを捨ててしまう。
- * 呼び出しと結果は順に対応させるので、提案の道具の呼び出しは読み取り以外も全部 `started()` へ渡す。
+ * 呼び出しと結果は `toolId` で対応させる（並行に呼ぶと順序が入れ替わりうる。#1618）。
+ * `toolId` の無い回（更新前のブリッジ）は順に対応させるので、提案の道具の呼び出しは読み取り以外も全部 `started()` へ渡す。
  */
 export function createWebTaskGate() {
-  const calls: { web: ReturnType<typeof parseWebTaskCall>; seq: number }[] = [];
+  const calls: { web: ReturnType<typeof parseWebTaskCall>; seq: number; toolId?: string }[] = [];
   let accepted = false;
   let rejected = false;
-  const completed = (failed: boolean): WebTaskReceipt | null => {
-    const call = calls.shift();
+  const completed = (failed: boolean, toolId?: string): WebTaskReceipt | null => {
+    const call = takeByToolId(calls, toolId);
     if (!call?.web || call.web.list) return null;
     if (!call.web.request || failed) {
       rejected = true;
@@ -126,8 +134,8 @@ export function createWebTaskGate() {
     return { request: call.web.request, seq: call.seq };
   };
   return {
-    started(args: unknown, seq: number): void {
-      calls.push({ web: parseWebTaskCall(args), seq });
+    started(args: unknown, seq: number, toolId?: string): void {
+      calls.push({ web: parseWebTaskCall(args), seq, toolId });
     },
     completed,
     /** ターンの終わり。結果が届かなかった呼び出しは受ける。1件も受けずに断っていれば、画面へ知らせる。 */
