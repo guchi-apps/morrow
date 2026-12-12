@@ -32,9 +32,10 @@ export type BridgeEvent =
   | { type: "turn"; data: { turnId: string; sessionId: string } }
   | { type: "message.delta"; data: { text: string } }
   | { type: "reasoning.delta"; data: { text: string } }
-  | { type: "tool.start"; data: { name: string; args: unknown; context?: string } }
+  /** `toolId` は呼び出しと結果の対応づけ（Hermesの `tool_id`。#1618）。更新前のブリッジは送らない。 */
+  | { type: "tool.start"; data: { name: string; args: unknown; context?: string; toolId?: string } }
   | { type: "tool.progress"; data: Record<string, unknown> }
-  | { type: "tool.complete"; data: { name?: string; result?: unknown; durationSeconds?: number } }
+  | { type: "tool.complete"; data: { name?: string; result?: unknown; durationSeconds?: number; toolId?: string } }
   | {
       type: "approval";
       data: { requestId: string; command?: string; description?: string; choices: ApprovalChoice[] };

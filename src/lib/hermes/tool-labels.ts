@@ -24,6 +24,7 @@ const READ_LABELS: Record<string, string> = {
   get_investment_performance: "投資資産の確認",
   get_subscription_breakdown: "定期払いの割合の確認",
   list_credit_cards: "クレジットカードの確認",
+  list_card_withdrawals: "引き落とし予定の確認",
   get_fixed_costs: "固定費の確認",
   get_utility_bill_trend: "光熱費の確認",
   get_room_sensors: "部屋の状態の確認",

@@ -152,7 +152,12 @@ export function runTurn(options: {
       case "tool.start":
         emit({
           type: "tool.start",
-          data: { name: str(payload.name) ?? "", args: payload.args, ...(str(payload.context) ? { context: str(payload.context) } : {}) },
+          data: {
+            name: str(payload.name) ?? "",
+            args: payload.args,
+            ...(str(payload.context) ? { context: str(payload.context) } : {}),
+            ...(str(payload.tool_id) ? { toolId: str(payload.tool_id) } : {}),
+          },
         });
         break;
       case "tool.progress":
@@ -165,6 +170,7 @@ export function runTurn(options: {
             name: str(payload.name),
             result: payload.result,
             durationSeconds: typeof payload.duration_s === "number" ? payload.duration_s : undefined,
+            ...(str(payload.tool_id) ? { toolId: str(payload.tool_id) } : {}),
           },
         });
         break;
