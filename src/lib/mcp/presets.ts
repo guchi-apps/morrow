@@ -61,8 +61,10 @@ export type McpPreset = {
    *
    * AIDEは `tasks:write` などを付与していないトークンでは該当の道具を断る（`requiredScopes`）。
    * 求めずに繋ぐとscopeが空のトークンになり、メールの提案の「タスクを作る」（`create_task`）が
-   * 必ず失敗していた。**Morrowのサーバーが実際に呼ぶ道具の分だけ**を挙げる（広げない）。
-   * scopeはトークンの更新では変わらないので、ここを変えたら利用者の繋ぎ直しが要る。
+   * 必ず失敗していた。AIDEのまとめた権限 `assistant`（#1599・aide#1022）を求め、そこに含まれない
+   * 敏感な読み取り・取り消せない操作の権限は、**Morrowのサーバーが実際に呼ぶ道具の分だけ**を個別に挙げる。
+   * scopeはトークンの更新では変わらないので、個別のscopeを足したら利用者の繋ぎ直しが要る
+   * （`assistant` に含まれる権限はAIDE側の一覧に足されれば、繋ぎ直さずに効く）。
    */
   scopes?: string[];
 };
@@ -72,16 +74,11 @@ export const MCP_PRESETS: McpPreset[] = [
     id: "aide",
     label: "AIDE",
     url: "https://aide.gucchii.com/mcp",
-    // メールの提案の「タスクを作る」（`create_task`。#689・#788）と、メールの紐づけの候補の
-    // 「未完了のタスク」（`list_tasks`。#834・#922）。AIDEは読み取りにも `tasks:read` を求め、`tasks:write` では読めない。
-    // 予定・家計簿・天気などはscope不要。
-    // 電気・ガスの請求のクラシオへの反映（#1100）は `kurashio-bills:read`（契約候補・保存済みの確認）と
-    // `kurashio-bills:write`（登録）。足した後は利用者のAIDEの繋ぎ直しが要る。
-    // 給与明細PDFの取り込み（`preview_salary` など。#1170）は `salary-agent:read`（解析・承認状態・読み戻し）と
-    // `salary-agent:write`（保存）。これも繋ぎ直しが要る。
-    // 移動のメモの読み書き（`get_travel`・`append_travel_note` など。#1435）は `travel:read`・`travel:write`。これも繋ぎ直しが要る。
-    // 出張・年休の申請漏れの確認（`list_pending_work_records`。#1556・#1577）は `work:read`。これも繋ぎ直しが要る。
-    scopes: ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write", "travel:read", "travel:write", "activity:read", "activity:write", "work:read"],
+    // `assistant` はタスク・移動・買い物リスト・活動記録の読み書きと、勤務記録・勤務の報告・光熱費の読み取りを含む
+    // （一覧の正はAIDEの `ASSISTANT_INCLUDED_SCOPES`。`docs/external-tool-contracts.md`）。
+    // 含まれないので個別に挙げるもの: 電気・ガスの請求の登録（`kurashio-bills:write`。#1100）と、
+    // 給与明細PDFの取り込み（`salary-agent:read`・`salary-agent:write`。#1170）。
+    scopes: ["assistant", "kurashio-bills:write", "salary-agent:read", "salary-agent:write"],
     description: "資産と固定費・部屋の状態・VPS・DeskMini・Mac miniの稼働・今日の見通し・開発状況",
     provides: [
       "いまの室温・湿度・CO2（get_room_sensors）とエアコンの運転状態（get_aircon_status）",
@@ -90,7 +87,10 @@ export const MCP_PRESETS: McpPreset[] = [
       // Googleカレンダーへは直接繋がない。DaySpanが統合したものをAIDEが読む（aide#173）。
       "予定と空いている時間帯（list_events）。今日から最大14日ぶんで、Googleカレンダーの予定に" +
         "Notionのタスク・日付リマインド・移動が混ざったもの",
-      "残高・保有銘柄（get_balances）と、固定費・引き落とし予定（get_fixed_costs）",
+      "残高・保有銘柄（get_balances。Zaimの残高）と、固定費・引き落とし予定（get_fixed_costs）",
+      // asset-manager#1960 → aide#1020。家計簿（Asset Manager）の正本の値。
+      "家計簿の口座ごとの残高（get_ledger_balances）と、投資資産の損益と増減（get_investment_performance）",
+      "定期払いの支払い割合（get_subscription_breakdown）と、クレジットカードと還元率（list_credit_cards）",
       "VPS・DeskMini・Mac miniの稼働（get_host_status）・外形監視（list_uptime_monitors）・AIやGitHub Actionsの残枠（get_service_quotas）",
       "開発状況（get_dev_status）と、リポジトリごとの状況・ラベル（get_repo_status・list_repo_labels）",
       "放置しているClaudeのセッション（list_claude_sessions）",
@@ -182,6 +182,11 @@ export const MCP_PRESETS: McpPreset[] = [
       "get_task",
       "get_balances",
       "get_fixed_costs",
+      // #1598・aide#1020。金融情報の読み取りだけ。Hermesがmorrow profileの許可リストで呼び、Morrowのサーバーは呼ばない
+      "get_ledger_balances",
+      "get_investment_performance",
+      "get_subscription_breakdown",
+      "list_credit_cards",
       "get_utility_bill_trend",
       "aide_zaim_master",
       "list_subscriptions",

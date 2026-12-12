@@ -50,7 +50,8 @@ test("活動記録（#1287）は読み取り2本と書き込み4本に分かれ�
     assert.ok(aide.writeTools.includes(tool), tool);
     assert.equal((aide.readTools ?? []).includes(tool), false, tool);
   }
-  assert.deepEqual((aide.scopes ?? []).filter((scope) => scope.startsWith("activity:")), ["activity:read", "activity:write"]);
+  // activity:read・activity:write はまとめた権限に含まれる（#1599）
+  assert.ok((aide.scopes ?? []).includes("assistant"));
 });
 
 test("タスクの完了（#1421）は書き込みに入っている", () => {
@@ -62,3 +63,9 @@ test("未分類の新しい道具は許可リストに入らない", () => {
   assert.equal((aide.readTools ?? []).includes("aide_new_mutating_tool"), false);
 });
 
+test("#1598の金融情報の読み取りは読み取りの許可リストだけに入る", () => {
+  for (const tool of ["get_ledger_balances", "get_investment_performance", "get_subscription_breakdown", "list_credit_cards"]) {
+    assert.ok((aide.readTools ?? []).includes(tool), tool);
+    assert.equal(aide.writeTools.includes(tool), false, tool);
+  }
+});

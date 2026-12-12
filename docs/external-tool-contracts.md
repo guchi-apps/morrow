@@ -33,7 +33,7 @@ MorrowはAIDEのMCPの道具を呼ぶ。道具の実装は別リポジトリ（`
 | `upload_issue_image`（書き） | `hermes/issue-image.ts`（`callIssueImageUploadToolJson`。#1282） | `{dataBase64,mimeType}` | 両方必須。`mimeType` は png/jpeg/gif/webp/svg で中身の署名と一致すること。画像は10MBまでだが、**MCPの受け口は本文1MBまで**なのでMorrowは750,000バイトで切る。成功は `{status:"uploaded",url,filename,markdown}`、`url` は `https://<IssueDeck>/api/issues/images/<UUID>.<拡張子>`。未設定は `{status:"not_configured",reason}`（`isError` は立たない）、失敗は `{status:"error",reason}`。削除・上書きは無い。2026-11-29に `tools/list`・AIDEの `src/mcp/tools/issue-deck.ts`・`src/mcp/transport.ts` のソースと `dryRun` の実呼び出しで確認（アップロードは実物未呼び出し） | `hermes-issue-image`・`external-tool-contracts` |
 | `get_dev_status`（読み） | `hermes/issue-repos.ts`（#1311） | なし | 引数なし。応答は `{configured, org, repos[].{name, pushedAt, …}, …}`。`repos` はarchivedを除く直近90日にpushのあったもの（上限は既定20件）で新しい順。未設定は `configured:false`。2026-11-29に実呼び出しで確認（18件中18件） | `hermes-issue-repos` |
 | `get_service_quotas`（読み） | `quota/chatgpt-quota.ts`（#1444。チャットのヘッダーのChatGPT残り枠） | なし | 引数なし・scope不要。応答は `{checkedAt, configured, ok, complete, problems[], unavailable[], note, aiUsageFetchedAt, quotas[].{name, remainingPercent, resetsAt, windowSeconds}}`。Morrowが読むのは `name` が `ChatGPT 5時間`・`ChatGPT 週間` の行だけ。値はops-dashboardの集約で、`quotas` が空でも「余裕がある」という意味ではない（理由は `unavailable`）。2026-12-05に実物を呼んで確認 | `chatgpt-quota` |
-| `list_pending_work_records`（読み。scope `work:read`。#1556・#1577） | `secretary/work-check.ts`（仕事の開始を合図に、出張・年休の申請漏れを確かめる） | なし | 2026-12-12にYoteiFlowの `docs/internal-api.md`「`GET /api/internal/work/pending`」とAIDEの道具の説明で確認（AIDEはそのまま返し `ok: true` を足す）。**実物の呼び出しは未実施**（手元の接続に `work:read` が無く拒否された）。応答は `{ok:true, timeZone, today, records:[{id, kind:"business_trip"\|"annual_leave", startDate, endDate, todos:("pre_apply"\|"post_register")[], path}]}`（`post_register` は出張のみ。`path` はYoteiFlowの勤務画面）。判定の正はYoteiFlowの `workTodos()`。失敗は `isError: true` と `{ok:false, kind, reason, next}`（`records` は無い）。失敗・形が違う応答・要素があるのに1件も読めない応答・未接続は通知せずログに残す（空配列は「未了なし」） | `secretary-work-check` |
+| `list_pending_work_records`（読み。scope `work:read`。#1556・#1577） | `secretary/work-check.ts`（仕事の開始を合図に、出張・年休の申請漏れを確かめる） | なし | 2026-12-12にYoteiFlowの `docs/internal-api.md`「`GET /api/internal/work/pending`」とAIDEの道具の説明で確認（AIDEはそのまま返し `ok: true` を足す）。2026-12-12、本番の Morrow からの呼び出しが成功した（AIDE の呼び出し記録で `ok=true`）。応答の中身は直接見ていない。取得失敗・形の不一致のログは出ず、通知が届くことは本人が確認した。応答は `{ok:true, timeZone, today, records:[{id, kind:"business_trip"\|"annual_leave", startDate, endDate, todos:("pre_apply"\|"post_register")[], path}]}`（`post_register` は出張のみ。`path` はYoteiFlowの勤務画面）。判定の正はYoteiFlowの `workTodos()`。失敗は `isError: true` と `{ok:false, kind, reason, next}`（`records` は無い）。失敗・形が違う応答・要素があるのに1件も読めない応答・未接続は通知せずログに残す（空配列は「未了なし」） | `secretary-work-check` |
 | `get_balances`（読み） | `mail/withdrawal.ts` | なし | 引数なし | `mail-withdrawal` |
 | `list_subscriptions`（読み） | `mail/subscription-match.ts`（#884） | `{}` | `name`・`includeEnded`・`includeHistory`（すべて任意）。2026-11-14に `tools/list` と実呼び出し（`name:"JAF"`）で確認。応答の `variableAmount`（金額が毎回変わる契約。真なら `amount` は見込み額で請求額と違ってよい）・`estimateBasis`（`PAYMENTS`/`MANUAL`/null）・`lastPayment`（`{date,amount}`/null）は2026-11-28に asset-manager#1670 の `app/api/subscriptions/route.ts` の差分で確認（AIDEは応答をそのまま返す。実呼び出しでは未確認）。Morrowが読むのは `variableAmount` だけで、無ければ固定として扱う（#1221） | `mail-subscription-match`（実応答の形） |
 | `list_card_withdrawals`（読み） | `mail/withdrawal.ts`（#910） | `{days:62}` | `days` 1〜62（省略で30日）。2026-11-15に guchi-apps/aide#856 のソースと asset-manager#1446 の `route.ts`・サービスで確認（コネクタ未更新のため `tools/list` ではない）。応答は `withdrawals[].{cardId, cardName, bankName, paymentDate, amountJpy, billedAmountJpy, paidAmountJpy, estimatedAmountJpy, source, confirmation.sourceKey}`。asset-manager#1653以降、`amountJpy` は引き落とされる残り（請求額−済み額）で、請求額は `billedAmountJpy`、済み額は `paidAmountJpy`（2026-11-26に asset-manager の `develop` の `lib/ledger-card-withdrawal-service.ts` で確認。実呼び出しでは未確認）。メールの額との比較は `billedAmountJpy`、無ければ `amountJpy`（#1204） | `mail-withdrawal`「カード引き落とし見込みとの突き合わせ」 |
@@ -49,6 +49,19 @@ MorrowはAIDEのMCPの道具を呼ぶ。道具の実装は別リポジトリ（`
 | `create_subscription` ほかサブスク3本（書き） | Hermesの承認 | Hermesの提案の引数をそのまま検証して渡す | 入力定義は未固定（下記） | `hermes-proposal` |
 | `preview_salary`（書き扱い）・`commit_salary`（書き） | `mail/salary.ts`（`callSalaryWriteToolJson`。#1170） | `mailbox`（AIDE応答の `owner`）・`gmailMessageId`・`pdfBase64`（＋commitは `previewId`・`previewToken`） | `mailbox` はメールアドレスの形・255字、`pdfBase64` はデコード後700,000バイトまで・先頭 `%PDF-`。OAuthのscopeは `salary-agent:read`（preview）・`salary-agent:write`（commit）。previewの応答は `{previewId, previewToken, approvalUrl, salaryDate:{year,month,candidate}, lines[], unassignedLabels[], totals:{computed,pdf,difference}, blockers[{code,message}], existing:{alreadyImportedSalaryId,sameDateSalaryId}, canSave}`。パスワード付きは `isError`＋`code:"needs_password"`。commitの成功は `{status:"saved_unverified", registered:true, salaryId}`、`already_registered`・`not_approved`・応答待ち切れの `unknown` は `isError`（`McpCallError.body`）。2026-11-24に `~/apps/aide` の `src/mcp/tools/salary-agent.ts` と asset-manager の `lib/payroll/agent-import-server.ts` のソースで確認（実物は未呼び出し） | `mail-salary`・`external-tool-contracts` |
 | `get_salary_approval_status`・`get_salary`（読み） | `mail/salary.ts`（#1170） | `{previewId}`／`{salaryId}` | どちらも `^[A-Za-z0-9_-]{1,64}$`。承認状態は `{status:"ok", previewId, approval: pending/approved/rejected/consumed/expired}`、読み戻しは `{status:"found", salary:{id, salaryDate, grossSalary, netSalary}}`／`not_found` | `mail-salary` |
+
+### Hermesが呼ぶ金融情報の読み取り（#1598・aide#1020。Morrowのサーバーは呼ばない）
+
+Hermes（morrow profile）が許可リストで呼ぶ。`test/external-tool-contracts.test.ts`「Hermesが呼ぶ金融情報の読み取り」が入力と、評価のスタブの応答の形を固定する。**2026-12-12にAIDEのmain（`src/mcp/tools/finance.ts`）と、asset-managerのmain（`docs/finance-api.md`・`lib/finance-summary.ts`）のソースで確認し、道具が本番のAIDEの一覧にあることもClaude CodeのAIDEコネクタで確かめた**（実値は呼んでいない）。改名表（`RENAMED_TOOLS`）に旧名は無く、この名前だけで呼ぶ。専用のscopeは無い。
+
+| 道具 | 入力 | 応答（主な項目） |
+|---|---|---|
+| `get_ledger_balances` | `purpose`（任意。`INVESTMENT`・`SAVINGS`・`LIVING`・`EMERGENCY`・`CREDIT_CARD`・`LIABILITY`） | `accounts[].{id,name,groupName,kind,purpose,purposeLabel,amountJpy,ledgerBalanceJpy,valuationRecordedOn}`・`byPurpose[].{purpose,label,count,totalJpy}` |
+| `get_investment_performance` | なし | `asOf`・`totalValueJpy`・`totalCostJpy`・`profitJpy`・`profitRatePercent`・`changes.{sincePreviousRecordJpy,sevenDaysJpy,thirtyDaysJpy}`（比べる記録が無ければnull）・`categories[]` |
+| `get_subscription_breakdown` | `limit`（任意。1〜50。既定10） | `monthlyTotalJpy`・`activeCount`・`byPaymentMethod[]`・`byLabel[]`・`top[]`・`unconvertedNames[]` |
+| `list_credit_cards` | `days`（任意。1〜366。既定30） | `period.{from,to}`・`totalSpendingJpy`・`cards[].{id,name,numberTail4,rewardRatePercent,accountName,spendingJpy,sharePercent,sharedAccount,estimatedRewardJpy}`・`weightedRewardRatePercent` |
+
+失敗は `isError` で、Asset Managerが未対応の版のときも失敗になる（HTMLは返らない）。
 
 ### Hermesが呼ぶメールの読み取り（#1151・aide#905。Morrowのサーバーは呼ばない）
 
@@ -84,7 +97,7 @@ Hermes（morrow profile）が許可リストで呼ぶ。Morrowのサーバーは
 | `update_running_activity` | `startedAt`・`expectedTitle`・`expectedStartedAt`（必須）・`dryRun` | `running` | `activity:write` |
 | `update_activity_record` | `recordId`・`calendarId`・`expectedTitle`（必須）・`title`・`start`・`end`（1つ以上）・`dryRun` | `record` | `activity:write` |
 
-**睡眠の終了の確認（#1563）**: 保留した通知がある間だけ、15分ごとの `/api/briefing` が `get_activity_status` の `running` を読む（`src/lib/secretary/events.ts` の `flushHeldByActivityStatus()`）。`running` が `null` なら起きた、`title` が「睡眠」なら睡眠中、別の名前で開始が睡眠の開始と10分以上離れていれば起きた、近ければ名前を変えた睡眠かもしれないので判定しない。読めなかった回は睡眠中のまま（12時間の上限に任せる）。要 `activity:read`（`presets.ts` の `scopes` に有り。付いていなければ利用者の繋ぎ直しが要る）。形は `test/secretary-events.test.ts`・`parseActivityStatus()`。
+**睡眠の終了の確認（#1563）**: 保留した通知がある間だけ、15分ごとの `/api/briefing` が `get_activity_status` の `running` を読む（`src/lib/secretary/events.ts` の `flushHeldByActivityStatus()`）。`running` が `null` なら起きた、`title` が「睡眠」なら睡眠中、別の名前で開始が睡眠の開始と10分以上離れていれば起きた、近ければ名前を変えた睡眠かもしれないので判定しない。読めなかった回は睡眠中のまま（12時間の上限に任せる）。要 `activity:read`（`presets.ts` が求める `assistant` に含まれる。付いていなければ利用者の繋ぎ直しが要る）。形は `test/secretary-events.test.ts`・`parseActivityStatus()`。
 
 書き込みの成功には `next` が付く。`dryRun` は `{ok:true, dryRun:true, wouldSend, note}`。失敗は `isError` ではなく `{ok:false, kind, reason, next}`（`kind`: `unauthorized`・`invalid`・`forbidden`・`not_found`・`conflict`・`unavailable`・`failed`・`result_unknown`。未設定の回は `kind` が無い）。
 
@@ -121,6 +134,20 @@ AIDEには `starred` もあるが、Morrowは使わない。`src/lib/mail/list-o
 
 - **サブスクの書き込み4本の入力定義**: 引数はHermesの提案から来る。入力の写しをこの表へまだ足していない。足すときは `SCHEMAS` とHermesの提案の検証（`proposal-core.ts`）を揃える（別Issue）
 - **応答の形**は道具ごとにテストへ実例を置いている。`list_events`・`get_weather`・`get_balances` の応答は `dashboard-parse`・`mail-withdrawal` の例が根拠で、実物の取得日はテストごとに書く
+
+## まとめた権限 `assistant`（#1599・aide#1022）
+
+MorrowのAIDE接続が求める `assistant` は、AIDEが道具を呼ぶたびに次の権限へ展開する（`src/auth/oauth.ts` の `ASSISTANT_INCLUDED_SCOPES`・`expandScopes()`）。2026-12-12にAIDEの `main` のソースと、本番の認可サーバーのメタデータ（`scopes_supported` に `assistant` がある）で確認。**実際の認可と道具の呼び出しは、繋ぎ直しの後に確かめる。**
+
+| 区分 | 権限 |
+|---|---|
+| 含まれる（読み書き） | `tasks`・`travel`・`shopping`・`activity` の `:read`・`:write` |
+| 含まれる（読み取りのみ） | `work:read`・`work-reports:read`・`kurashio-bills:read`・`kurashio-energy:read` |
+| 含まれない（Morrowが個別に求める） | `kurashio-bills:write`・`salary-agent:read`・`salary-agent:write` |
+| 含まれない（Morrowは求めない） | `mail:read`・`location:read`・`kurashio-energy:write`・`work-reports:write`・`review-agent:*`・`worker-assignment:write` |
+
+- トークンと認可の応答の `scope` は `assistant` のまま（展開した結果は載らない）。`get_connection_permissions` の `checks` は展開後の有無、`scopes` は付与されたそのまま
+- 一覧はAIDE側で増減する。減らされた場合、その権限の道具は繋いだままでも断られる（画面には繋ぎ直しの案内が出るが、直らないので個別のscopeを `presets.ts` へ戻す）
 
 ## 契約が変わったことに気付く（手動の確認手順）
 

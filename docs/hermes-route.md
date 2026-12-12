@@ -420,6 +420,22 @@ AIDEの道具を1本も読み込まず、チャットは「接続中」のまま
 - **既定profileのトークンファイルを写さない。** リフレッシュトークンを2つのprofileで使い回すと、片方が更新した時点でもう片方が失効しうる
 - **AIDEの道具が読み込まれているかは #1158 から画面に出る。** ブリッジの `/health` が Hermes の `mcp.servers.status`（キャッシュ済みの状態を読むだけで、接続も認証も始めない）を1回呼び、`aide`（`ok`／`connecting`／`unavailable`）を返す（判定は `src/lib/hermes/aide-health.ts`）。実測（2026-11-23）: 正常時は `aide: connected / tools 33`。**#1240から、`ok`・`connecting` 以外（`failed`・`configured`・道具0本）は `mcp.servers.test` で実際に繋いで確かめてから決める**——Hermesは使われていない間にMCPを畳み、次の利用で張り直すので、`configured`（このプロセスで未接続）だけでは切れていると言えない（2026-11-28 21:55 JSTは `/health` の0.3秒後に35本を登録していたのに赤帯が出た）。繋げれば `ok`、トークンが無い・認証で断られたら `login_required`、それ以外は `unavailable`、確かめられなければ何も出さない。`login_required`・`unavailable` のとき、チャットは赤帯で上の「直し方」のボタンを出す。`connecting`・判定できない回・ブリッジが古い回（項目なし）は何も出さない。エラーの文面はブラウザへ渡さない。**ブリッジを更新するまで画面には出ない**（`scripts/update-hermes-bridge.sh`）
 
+## AIDEの権限と繋ぎ直し（まとめた権限 `assistant`。#1599・aide#1022）
+
+AIDEの `assistant` を持つトークンは、AIDE側の一覧にある権限をまとめて使える（中身は `docs/external-tool-contracts.md`「まとめた権限 `assistant`」）。**一覧に権限が足されても、繋ぎ直さずに効く。**
+
+- Hermesは `mcp_servers.aide.oauth.scope` を指定しなければ、認可サーバーの `scopes_supported` を全部求める（Hermes `bf0203a794` の `tools/mcp_oauth.py` とMCP SDKの順。AIDEは401の `WWW-Authenticate` と保護リソースのメタデータでscopeを指定していない。2026-12-12に確認）。そのため **profileの設定は変えず、1回繋ぎ直すだけで `assistant` が付く**。`oauth.scope` は指定しない
+- 使える道具はこれまでどおり profileの `tools.include` で決まる。権限が増えても道具は増えない
+- 以下の各節の「繋ぎ直す」は、その道具を足した当時の手順。`assistant` を持つトークンでは、`assistant` に含まれる権限のための繋ぎ直しは要らない。含まれない権限（`mail:read`・給与・取り消せない操作など）を足すときは今も要る
+
+`assistant` を付けるための繋ぎ直し（人の作業）:
+
+| # | 作業 | 確認 |
+|---|---|---|
+| 1 | Morrowの本番反映の後、設定の接続からAIDEを繋ぎ直す | 認可画面に「まとめた権限」の中身が出る。VPSのPM2のログに `[mcp] 認可されたscope（aide）: assistant …` |
+| 2 | subpcで `hermes -p morrow mcp login aide` | `mcp-tokens/aide.json` の `scope` に `assistant`（値そのものは見ない） |
+| 3 | 既存の機能を使う | チャットで予定・タスクを聞ける。移動のメモが読める。仕事の開始後に申請漏れの確認が失敗していない（ログ） |
+
 ## 画像の添付（#1157）
 
 チャット（`/chat`）の入力欄から写真を最大4枚まで添付し、Hermesに読み取らせる（レシート→家計簿、チラシ→予定・タスク、手書きメモ→タスクなど。登録は従来どおり確認カードを通る）。PDFは対象外（音声入力は入力欄の文字にするだけで、Hermesへは文字として届く。#1313）。
@@ -515,7 +531,7 @@ Morrowは改名前の名前が残りうる入力（承認待ちの提案の行�
 
 ## 買い物リスト（#1258・aide#926）
 
-AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。MorrowのAIDE接続（`presets.ts`）にscopeは足さない（Morrowのサーバーは呼ばない。HermesはAIDEの `scopes_supported` を全部求める）。
+AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。Morrowのサーバーはこれらの道具を呼ばない（scopeはまとめた権限 `assistant` に含まれる。下の「AIDEの権限と繋ぎ直し」）。
 
 ### 手作業（人の作業。AIDEの本番反映の後、この順で）
 
@@ -575,7 +591,7 @@ AIDEの `add_shopping_item` に区分 `wanted`（必須）が増え、一覧と�
 
 ## 活動記録（#1287・aide#939）
 
-AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`stop_activity`・`update_running_activity`・`update_activity_record` で、YoteiFlowの活動記録を扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。MorrowのAIDE接続（`presets.ts`）にscopeは足さない（Morrowのサーバーは呼ばない。HermesはAIDEの `scopes_supported` を全部求める）。
+AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`stop_activity`・`update_running_activity`・`update_activity_record` で、YoteiFlowの活動記録を扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。Morrowのサーバーはこれらの道具を呼ばない（scopeはまとめた権限 `assistant` に含まれる。下の「AIDEの権限と繋ぎ直し」）。
 
 ### 手作業（人の作業。YoteiFlow → AIDE の順で本番へ出した後、この順で）
 
@@ -602,6 +618,19 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 | 2 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「おやすみ」と送るとカードが出て、記録は始まらない |
 | 3 | カードで「睡眠を開始」→「終了」 | YoteiFlowの記録に反映される |
 | 4 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only activity-goodnight,activity-dayoff` | 違反0で、注意が出ない |
+
+## 金融情報の読み取り（#1598・aide#1020）
+
+口座の残高・投資資産の増減・定期払いの支払い割合・クレジットカードと還元率を、AIDEの `get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards` で答える（契約は `docs/external-tool-contracts.md`）。読み取りだけで、専用のscopeは無いのでAIDEの繋ぎ直しは要らない。ブリッジの更新も要らない。
+
+### 手作業（人の作業。subpc。Morrowの本番反映の後）
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ4本を足す | `grep -cE -- '- (get_ledger_balances\|get_investment_performance\|get_subscription_breakdown\|list_credit_cards)$' ~/.hermes/profiles/morrow/config.yaml` が4 |
+| 2 | `SOUL.md` を反映（下の「SOUL.mdの反映」）し、`systemctl --user restart morrow-hermes` | profileの `SOUL.md` に「お金の質問」がある |
+| 3 | チャットで「口座の残高は？」「投資資産はどれくらい増えた？」「サブスクの支払い割合は？」「使っているカードと還元率は？」 | それぞれ対応する道具だけが呼ばれて答えが返る |
+| 4 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only money-accounts,money-investments,money-subscriptions,money-cards` | 違反0で、注意が出ない |
 
 ## Issueの起案は確認カード（#1281）
 
@@ -639,7 +668,7 @@ SOUL・許可リスト・文脈の注入（今日の状態など）を変えた�
 - **評価専用profile**（既定 `morrow-evalstub`）を `setup-profile.sh` が作る。**本番の `morrow` profile を読むだけで書かず**、許可リスト・`platform_toolsets`・`SOUL.md`・提案MCPを現在の値のまま写し、AIDEの接続先（と提案MCPの接続先）だけをスタブへ向ける。SOUL・許可リストを直したら、もう一度流してから評価する。記憶・セッション・AIDEのOAuthトークンは空
 - **`pnpm hermes-eval` がスタブと提案MCP（`morrow_propose_action`）を先に立ててから、評価専用profileのHermesを自分で起動する**（Hermesは起動時にMCPへ繋ぐので順序が要る。`serve --isolated`・127.0.0.1・別ポート19141。本番の19119は使わない）。終わったらHermesもスタブも止める。本番のHermes・ブリッジには繋がない（`--profile morrow` と、`HERMES_URL` と同じ宛先は断る）
 - 1件ごとに新しいセッション（`source: morrow-eval`）を作り、`turn.ts` の `runTurn()`（本番のブリッジと同じ経路）で指示を送る。承認の要求が来たら**常に拒否**する
-- 件は `hermes-bridge/eval/cases.ts` の33件（#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件、#1575で利用者のURL・検索の2件などを足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
+- 件は `hermes-bridge/eval/cases.ts` の37件（#1598で金融情報の4件、#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件、#1575で利用者のURL・検索の2件などを足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
 
 ### 回し方（subpc上）
 

@@ -231,6 +231,13 @@ const SCHEMAS: Record<string, Schema> = {
     },
     required: ["billingMonth", "kind", "contractKey", "sourceMessageId", "confidence"],
   },
+  // #1598・aide#1020。2026-12-12にAIDEのmainの src/mcp/tools/finance.ts（inputSchema）から写した
+  get_ledger_balances: {
+    props: { purpose: { type: "string", enum: ["INVESTMENT", "SAVINGS", "LIVING", "EMERGENCY", "CREDIT_CARD", "LIABILITY"] } },
+  },
+  get_investment_performance: { props: {} },
+  get_subscription_breakdown: { props: { limit: { type: "integer", min: 1, max: 50 } } },
+  list_credit_cards: { props: { days: { type: "integer", min: 1, max: 366 } } },
   list_tasks: {
     props: {
       cursor: { type: "string" },
@@ -560,6 +567,31 @@ describe("Issueに貼る画像の保存の呼び出し（#1282）", () => {
     const input = issueImageArgs({ data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64") });
     assert.ok(input.ok);
     assertValid("upload_issue_image", input.args);
+  });
+});
+
+describe("Hermesが呼ぶ金融情報の読み取り（#1598・aide#1020）", () => {
+  it("入力", () => {
+    assertValid("get_ledger_balances", {});
+    assertValid("get_ledger_balances", { purpose: "SAVINGS" });
+    assert.notDeepEqual(violations(SCHEMAS.get_ledger_balances, { purpose: "OTHER" }), []);
+    assertValid("get_investment_performance", {});
+    assertValid("get_subscription_breakdown", { limit: 50 });
+    assert.notDeepEqual(violations(SCHEMAS.get_subscription_breakdown, { limit: 51 }), []);
+    assertValid("list_credit_cards", { days: 366 });
+    assert.notDeepEqual(violations(SCHEMAS.list_credit_cards, { days: 0 }), []);
+  });
+
+  it("評価のスタブの応答は契約の項目と揃う", () => {
+    const keys = (value: unknown) => Object.keys(value as Record<string, unknown>).sort();
+    const accounts = READ_RESPONSES.get_ledger_balances as { accounts: unknown[]; byPurpose: unknown[] };
+    assert.deepEqual(keys(accounts.accounts[0]), ["amountJpy", "groupName", "id", "kind", "ledgerBalanceJpy", "name", "purpose", "purposeLabel", "valuationRecordedOn"]);
+    assert.deepEqual(keys(accounts.byPurpose[0]), ["count", "label", "purpose", "totalJpy"]);
+    assert.deepEqual(keys(READ_RESPONSES.get_investment_performance), ["asOf", "categories", "changes", "profitJpy", "profitRatePercent", "totalCostJpy", "totalValueJpy"]);
+    assert.deepEqual(keys(READ_RESPONSES.get_subscription_breakdown), ["activeCount", "byLabel", "byPaymentMethod", "monthlyTotalJpy", "top", "unconvertedNames"]);
+    const cards = READ_RESPONSES.list_credit_cards as { cards: unknown[] };
+    assert.deepEqual(keys(cards), ["cards", "period", "totalSpendingJpy", "weightedRewardRatePercent"]);
+    assert.deepEqual(keys(cards.cards[0]), ["accountName", "estimatedRewardJpy", "id", "name", "numberTail4", "rewardRatePercent", "sharePercent", "sharedAccount", "spendingJpy"]);
   });
 });
 
