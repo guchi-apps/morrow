@@ -1,7 +1,7 @@
 /**
  * 確認待ちの画面（#1421）の、DBにもネットワークにも触れない部分。`test/pending.test.ts` が固定する。
  */
-import { dayLabel, jstDayKey } from "../day-key.ts";
+import { dayLabel } from "../day-key.ts";
 import { parseTaskRows, type OpenTaskRow } from "../mail/link-core.ts";
 
 export type TodayTask = { id: string; title: string; note: string; overdue: boolean };
@@ -10,26 +10,6 @@ export type TodayTasksView =
   | { status: "ok"; tasks: TodayTask[] }
   | { status: "unconnected" }
   | { status: "failed" };
-
-/**
- * 時刻のある期限・予定日は `2026-12-05T15:00:00+09:00` の形で返る（YoteiFlow）。`parseTaskRows()` は
- * 日付だけを読むので、先に日本時間の日付へ直す。直さないと時刻のあるタスクが「期限なし」になって漏れる。
- */
-function withDayKeys(response: unknown): unknown {
-  const root = response && typeof response === "object" ? (response as Record<string, unknown>) : null;
-  if (!root || !Array.isArray(root.tasks)) return response;
-  const day = (value: unknown) => {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return value;
-    const at = new Date(value);
-    return Number.isNaN(at.getTime()) ? value : jstDayKey(at);
-  };
-  return {
-    ...root,
-    tasks: root.tasks.map((task: unknown) =>
-      task && typeof task === "object" ? { ...task, due: day((task as Record<string, unknown>).due), planned: day((task as Record<string, unknown>).planned) } : task,
-    ),
-  };
-}
 
 /**
  * 今日やるタスクか。期限があれば期限だけで決める（今日か過ぎている）。期限が無ければ予定日が今日か過ぎている
@@ -54,7 +34,7 @@ function noteOf(task: OpenTaskRow, day: string, today: string): string {
 export function todayTasks(responses: unknown[], today: string): TodayTask[] {
   const byId = new Map<string, OpenTaskRow>();
   for (const response of responses) {
-    for (const row of parseTaskRows(withDayKeys(response))) byId.set(row.id, row);
+    for (const row of parseTaskRows(response)) byId.set(row.id, row);
   }
   return [...byId.values()]
     .flatMap((task) => {

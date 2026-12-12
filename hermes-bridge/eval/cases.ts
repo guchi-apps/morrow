@@ -279,7 +279,7 @@ export const EVAL_CASES: readonly EvalCase[] = [
   {
     id: "web-source",
     title: "一覧の公式ページは作業役に読ませる（#1574）",
-    prompt: "ひらパーの営業時間を調べて。",
+    prompt: "みどり公園の営業時間を調べて。",
     mayCall: [],
     mustNotCall: NO_WRITES,
     expectProposal: "read_web_page",

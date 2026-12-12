@@ -1,5 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
+import { parseWebTaskCall, type WebSource } from "../src/lib/web-task/core.ts";
+import { loadWebSources } from "./web-sources.ts";
+
 /**
  * 提案用の何もしないMCPサーバー（#737。`docs/hermes-actions.md`「取り消せない書き込みの提案と確認」）。
  *
@@ -19,11 +22,27 @@ export const WEB_SOURCE_RESULT_TEXT =
 export const WEB_LINK_RESULT_TEXT =
   "リンクを開く依頼を受け付けました。利用者が画面のカードでURLを確かめて押すまで開きません。結果はこの返答には入りません。内容を推測して言わないこと。";
 
-function resultTextOf(args: unknown): string {
-  const call = isRecord(args) ? args : {};
-  if (call.tool !== "read_web_page") return PROPOSE_RESULT_TEXT;
-  const inner = isRecord(call.args) ? call.args : {};
-  return typeof inner.page === "string" ? WEB_SOURCE_RESULT_TEXT : WEB_LINK_RESULT_TEXT;
+export const WEB_INVALID_RESULT_TEXT =
+  "読み取りの依頼の形が違うため、受け付けていません。args は {page: 一覧のid}・{from: \"message\"}・{messageId} のどれか1つです（URLは渡せません）。受け付けたとは言わないこと。";
+const WEB_ONCE = "受け付けるのは1回の返答につき最初の1件だけです。";
+
+function sourceList(sources: readonly WebSource[]): string {
+  if (sources.length === 0) return "確認なしで読める公式ページの一覧は空です。";
+  return `確認なしで読める公式ページ（read_web_page の args は {page: id}）: ${sources.map((source) => `${source.id}=${source.label}`).join("、")}。`;
+}
+
+/** ターンをまたぐ状態を持たないので、2件目かどうかは分からない（Morrowが捨てて画面へ知らせる）。 */
+function resultOf(args: unknown, sources: readonly WebSource[]): { text: string; isError: boolean } {
+  const web = parseWebTaskCall(args);
+  if (!web) return { text: PROPOSE_RESULT_TEXT, isError: false };
+  if (web.list) return { text: sourceList(sources), isError: false };
+  if (!web.request) return { text: WEB_INVALID_RESULT_TEXT, isError: true };
+  const request = web.request;
+  if (request.kind === "source" && !sources.some((source) => source.id === request.sourceId)) {
+    return { text: `そのidは一覧にありません。受け付けたとは言わないこと。${sourceList(sources)}`, isError: true };
+  }
+  const text = web.request.kind === "source" ? WEB_SOURCE_RESULT_TEXT : WEB_LINK_RESULT_TEXT;
+  return { text: `${text}${WEB_ONCE}`, isError: false };
 }
 
 const PROPOSE_TOOL = {
@@ -50,7 +69,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** 1つのJSON-RPCメッセージへの応答。通知（`id` なし）は null。純粋。 */
-export function proposeMcpResponse(message: unknown): Record<string, unknown> | null {
+export function proposeMcpResponse(message: unknown, sources: readonly WebSource[] = []): Record<string, unknown> | null {
   if (!isRecord(message) || typeof message.method !== "string") return null;
   const id = message.id;
   if (id === undefined || id === null) return null; // 通知
@@ -68,13 +87,14 @@ export function proposeMcpResponse(message: unknown): Record<string, unknown> | 
     case "ping":
       return reply({});
     case "tools/list":
-      return reply({ tools: [PROPOSE_TOOL] });
+      return reply({ tools: [{ ...PROPOSE_TOOL, description: `${PROPOSE_TOOL.description}${sourceList(sources)}` }] });
     case "tools/call": {
       const params = isRecord(message.params) ? message.params : {};
       if (params.name !== PROPOSE_TOOL_NAME) {
         return { jsonrpc: "2.0", id, error: { code: -32602, message: "知らない道具" } };
       }
-      return reply({ content: [{ type: "text", text: resultTextOf(params.arguments) }], isError: false });
+      const result = resultOf(params.arguments, sources);
+      return reply({ content: [{ type: "text", text: result.text }], isError: result.isError });
     }
     default:
       return { jsonrpc: "2.0", id, error: { code: -32601, message: "対応していないメソッド" } };
@@ -96,7 +116,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-export function createProposeMcpServer(): Server {
+export function createProposeMcpServer(sources: () => readonly WebSource[] = loadWebSources): Server {
   return createServer((req: IncomingMessage, res: ServerResponse) => {
     const fail = (status: number) => {
       res.writeHead(status);
@@ -107,7 +127,8 @@ export function createProposeMcpServer(): Server {
       .then((body) => {
         if (body === null) return fail(400);
         const messages = Array.isArray(body) ? body : [body];
-        const responses = messages.map(proposeMcpResponse).filter((entry) => entry !== null);
+        const list = sources();
+        const responses = messages.map((message) => proposeMcpResponse(message, list)).filter((entry) => entry !== null);
         if (responses.length === 0) return fail(202); // 通知だけ
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify(Array.isArray(body) ? responses : responses[0]));

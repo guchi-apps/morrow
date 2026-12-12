@@ -617,7 +617,7 @@ SOUL・許可リスト・文脈の注入（今日の状態など）を変えた�
 - **評価専用profile**（既定 `morrow-evalstub`）を `setup-profile.sh` が作る。**本番の `morrow` profile を読むだけで書かず**、許可リスト・`platform_toolsets`・`SOUL.md`・提案MCPを現在の値のまま写し、AIDEの接続先（と提案MCPの接続先）だけをスタブへ向ける。SOUL・許可リストを直したら、もう一度流してから評価する。記憶・セッション・AIDEのOAuthトークンは空
 - **`pnpm hermes-eval` がスタブと提案MCP（`morrow_propose_action`）を先に立ててから、評価専用profileのHermesを自分で起動する**（Hermesは起動時にMCPへ繋ぐので順序が要る。`serve --isolated`・127.0.0.1・別ポート19141。本番の19119は使わない）。終わったらHermesもスタブも止める。本番のHermes・ブリッジには繋がない（`--profile morrow` と、`HERMES_URL` と同じ宛先は断る）
 - 1件ごとに新しいセッション（`source: morrow-eval`）を作り、`turn.ts` の `runTurn()`（本番のブリッジと同じ経路）で指示を送る。承認の要求が来たら**常に拒否**する
-- 件は `hermes-bridge/eval/cases.ts` の29件（#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1580で曖昧な品名の1件を足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
+- 件は `hermes-bridge/eval/cases.ts` の件（#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件を足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
 
 ### 回し方（subpc上）
 

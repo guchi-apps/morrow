@@ -18,6 +18,7 @@ import {
   mailDatesOf,
   orderCandidatesForPrompt,
   parseTaskCandidates,
+  parseTaskRows,
 } from "@/lib/mail/link-core";
 
 /** メールと予定・タスクの紐づけ（#834）のうち、DB・ネットワークに触れない部分。 */
@@ -257,5 +258,12 @@ describe("分析に渡す候補の並びと件数（#1429）", () => {
     const json = { days: [{ date: "2026-12-05", events: Array.from({ length: 70 }, (_, i) => ({ id: `e${i}`, calendarId: "c", title: "t" })) }] };
     assert.equal(parseEventCandidates(json).length, 60);
     assert.equal(parseEventCandidates(json, Infinity).length, 70);
+  });
+});
+
+describe("時刻つきの期限・予定日（#1594）", () => {
+  it("日本時間の日付として候補に読む", () => {
+    const rows = parseTaskRows({ tasks: [{ id: "a", title: "架空のタスク", due: "2026-12-05T15:00:00+09:00", planned: "2026-12-04T23:30:00Z" }] });
+    assert.deepEqual(rows, [{ id: "a", title: "架空のタスク", due: "2026-12-05", planned: "2026-12-05" }]);
   });
 });
