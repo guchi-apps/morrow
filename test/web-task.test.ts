@@ -251,6 +251,15 @@ describe("公開後の見直し（#1594）", () => {
     assert.deepEqual(gate.finish(), []);
   });
 
+  it("結果の順が入れ替わっても、toolIdで対応させる（#1618）", () => {
+    const gate = createWebTaskGate();
+    gate.started({ tool: "read_web_page", args: { page: "unknown-page" } }, 1, "a");
+    gate.started({ tool: "read_web_page", args: { page: "midori-park-hours" } }, 2, "b");
+    assert.deepEqual(gate.completed(false, "b"), { request: { kind: "source", sourceId: "midori-park-hours" }, seq: 2 });
+    assert.equal(gate.completed(true, "a"), null);
+    assert.deepEqual(gate.finish(), []);
+  });
+
   it("受けられた依頼が無ければ終わりに知らせ、結果が届かない呼び出しは受ける（#1605）", () => {
     const rejected = createWebTaskGate();
     rejected.started({ tool: "read_web_page", args: { page: "unknown-page" } }, 1);
