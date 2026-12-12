@@ -32,9 +32,6 @@ export const SLEEP_KIND = "sleep";
 /** 睡眠の開始からこれを超えたら、終了の合図が無くても起きたとみなす。 */
 export const SLEEP_MAX_MS = 12 * 60 * 60 * 1000;
 
-/** 1日（日本時間）に送る通知の上限。超えた分は積むだけにして、次のまとめで届ける。 */
-export const DAILY_PUSH_LIMIT = 20;
-
 const EVENT_ID_PATTERN = /^[A-Za-z0-9._:-]{1,120}$/;
 const REF_KIND_PATTERN = /^[a-z][a-z0-9_-]{0,39}$/;
 /** 時計のずれの許容。これより先の時刻は受け付けない。 */
@@ -112,10 +109,36 @@ export function isSleeping(events: readonly ActivityEventRow[], now: Date): bool
   return elapsed >= 0 && elapsed < SLEEP_MAX_MS;
 }
 
-/** 日本時間の日付の0時（UTCの時刻）。1日の上限の数え始め。 */
-export function jstDayStart(now: Date): Date {
-  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  return new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate()) - 9 * 60 * 60 * 1000);
+/** 睡眠の項目の名前（YoteiFlowの `sleepActivityTitle` の既定）。名前を変えていると判定できない（#1563）。 */
+export const SLEEP_TITLE = "睡眠";
+
+/** 開始時刻の一致とみなす幅。 */
+const SLEEP_START_TOLERANCE_MS = 10 * 60 * 1000;
+
+/** いまの睡眠の開始（直近の活動の出来事から。睡眠中でなければnull）。 */
+export function currentSleepStart(events: readonly ActivityEventRow[], now: Date): Date | null {
+  if (!isSleeping(events, now)) return null;
+  let latest: Date | null = null;
+  for (const event of events) {
+    if (!event.isSleep || event.type !== "activity.started") continue;
+    if (!latest || event.occurredAt.getTime() > latest.getTime()) latest = event.occurredAt;
+  }
+  return latest;
+}
+
+/**
+ * AIDEの `get_activity_status`（記録中の項目）から、睡眠が終わっているかを決める（#1563）。
+ * - 記録中が無い → 起きた
+ * - 名前が「睡眠」 → まだ睡眠中
+ * - 名前が違い、開始が睡眠の開始と離れている → 別の活動を始めた＝起きた
+ * - 名前が違うが開始が近い → 名前を変えた睡眠かもしれないので判定できない（12時間の上限に任せる）
+ */
+export function wakeFromStatus(running: { title: string; startedAt: string } | null, sleepStart: Date): "awake" | "asleep" | "unknown" {
+  if (running === null) return "awake";
+  if (running.title === SLEEP_TITLE) return "asleep";
+  const startedAt = new Date(running.startedAt).getTime();
+  if (Number.isNaN(startedAt)) return "unknown";
+  return Math.abs(startedAt - sleepStart.getTime()) > SLEEP_START_TOLERANCE_MS ? "awake" : "unknown";
 }
 
 const SUMMARY_LABELS: Record<PushKind, (count: number) => string> = {

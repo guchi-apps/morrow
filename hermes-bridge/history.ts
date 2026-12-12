@@ -110,7 +110,7 @@ export function createHistoryReader(options: {
 
     // 道具の結果の行などを落とすので、表示する件数より多めに読む
     const pageSize = Math.min(HERMES_PAGE_MAX, Math.max(1, Math.min(limit, HISTORY_MAX_LIMIT)) * 4 + 1);
-    const page = await getJson(`/api/sessions/${id}/messages?limit=${pageSize}&order=latest&inline_images=false`);
+    const page = await getJson(`/api/sessions/${id}/messages?limit=${pageSize}&order=latest&inline_images=false&include_compacted=true`);
     if (page.status === 404) throw new HistoryNotFoundError("セッションが無い");
     if (page.status !== 200 || !isRecord(page.body) || !Array.isArray(page.body.messages)) {
       throw new Error(`履歴の取得に失敗した（HTTP ${page.status}）`);

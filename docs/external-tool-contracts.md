@@ -77,6 +77,8 @@ Hermes（morrow profile）が許可リストで呼ぶ。Morrowのサーバーは
 | 道具 | 入力 | 応答（`ok:true` に続く項目） | scope |
 |---|---|---|---|
 | `get_activity_status` | なし | `timeZone`・`running{title, startedAt, startedAtLocal}`か`null`・`presets[].{id,name}`・`recordsAvailable` | `activity:read` |
+
+**睡眠の終了の確認（#1563）**: 保留した通知がある間だけ、15分ごとの `/api/briefing` が `get_activity_status` の `running` を読む（`src/lib/secretary/events.ts` の `flushHeldByActivityStatus()`）。`running` が `null` なら起きた、`title` が「睡眠」なら睡眠中、別の名前で開始が睡眠の開始と10分以上離れていれば起きた、近ければ名前を変えた睡眠かもしれないので判定しない。読めなかった回は睡眠中のまま（12時間の上限に任せる）。要 `activity:read`（`presets.ts` の `scopes` に有り。付いていなければ利用者の繋ぎ直しが要る）。形は `test/secretary-events.test.ts`・`parseActivityStatus()`。
 | `list_activity_records` | `from`・`to`（YYYY-MM-DD。省略時は今日までの7日・最大31日） | `timeZone`・`range`・`records[].{id, calendarId, title, start, end, startLocal, endLocal, minutes}` | `activity:read` |
 | `start_activity` | `title` か `presetId` の一方・`expectedTitle`・`expectedStartedAt`・`idempotencyKey`（必須）・`startedAt`・`dryRun` | `status`（`started`/`already_running`）・`running`・`saved`（切り替えで保存した時間帯か`null`） | `activity:write` |
 | `stop_activity` | `expectedTitle`・`expectedStartedAt`（必須）・`endedAt`・`dryRun` | `saved{start, end}` | `activity:write` |

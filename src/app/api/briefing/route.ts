@@ -6,6 +6,8 @@ import { autoRegisterForProfileOwner } from "@/lib/hermes/auto-approve";
 import { sweepProposals } from "@/lib/hermes/proposals";
 import { runDueSchedules } from "@/lib/hermes/schedule";
 import { runMailChecks } from "@/lib/mail/triage";
+import { sendPushImmediately } from "@/lib/push/subscriptions";
+import { flushHeldByActivityStatus } from "@/lib/secretary/events";
 import { runScheduledPushes } from "@/lib/scheduled-push";
 
 /**
@@ -100,6 +102,15 @@ export async function POST(request: Request) {
       }
     } catch (error) {
       console.error("[aide-bot] 定期実行の起動に失敗した", error);
+    }
+  });
+
+  // 起床の合図が届かなかったときの備え（#1563）。保留がある間だけ、AIDEの活動状況から睡眠の終了を確かめて流す
+  after(async () => {
+    try {
+      await flushHeldByActivityStatus(sendPushImmediately);
+    } catch (error) {
+      console.error("[aide-bot] 保留した通知の起床確認に失敗した", error);
     }
   });
 

@@ -165,7 +165,25 @@ export function parseTriageReply(answer: string, keys: readonly string[]): Map<s
   return result;
 }
 
-export type NeededMail = { id: string; from: string; subject: string; reason: string; code?: string | null };
+export type NeededMail = {
+  id: string;
+  from: string;
+  subject: string;
+  reason: string;
+  code?: string | null;
+  /** カードの高額利用（#898）。睡眠中でも保留せず通す（#1563）。 */
+  cardAlert?: boolean;
+};
+
+/** 睡眠中でも保留せず通すメールか（カードの高額利用・認証コードが付くもの。#1563）。 */
+export function isImportantMail(mail: Pick<NeededMail, "code" | "cardAlert">): boolean {
+  return mail.cardAlert === true || Boolean(mail.code);
+}
+
+/** 重要なメールとそれ以外に分ける（順序は保つ）。重要が混ざる回は分けて送る。 */
+export function splitImportantMails<T extends Pick<NeededMail, "code" | "cardAlert">>(mails: readonly T[]): { important: T[]; normal: T[] } {
+  return { important: mails.filter(isImportantMail), normal: mails.filter((mail) => !isImportantMail(mail)) };
+}
 
 /** 通知の文面。1通なら本文の画面へ、複数なら一覧へ飛ばす。 */
 export function composeMailPush(mails: NeededMail[]): { title: string; body: string; url: string } {

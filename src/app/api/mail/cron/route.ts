@@ -4,6 +4,7 @@ import { hasValidBearer } from "@/lib/bearer-auth";
 import { pruneArchiveLog } from "@/lib/mail/archive-log";
 import { pruneAnalyses } from "@/lib/mail/analysis-store";
 import { pruneListSummaries } from "@/lib/mail/list-summary";
+import { pruneWorkNotes } from "@/lib/hermes/work-note";
 import { pruneDismissals } from "@/lib/pending/dismissal";
 import { sendPushImmediately } from "@/lib/push/subscriptions";
 import { flushAllHeld, pruneSecretaryEvents } from "@/lib/secretary/events";
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error("[aide-bot] メールの確認に失敗した", error);
     }
+    // 30日更新の無い作業メモを掃除する（#1564）
+    await pruneWorkNotes().catch((error: unknown) => console.error("[aide-bot] 作業メモの掃除に失敗した", error));
     // 30日を過ぎた一覧の要約を掃除する（#851）
     await pruneListSummaries().catch((error: unknown) => console.error("[aide-bot] 一覧の要約の掃除に失敗した", error));
     // 90日を過ぎた保存済みの分析を掃除する（#883）

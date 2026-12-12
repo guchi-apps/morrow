@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
 
 import { db } from "@/lib/db";
+import { activityStatus } from "@/lib/activity/server";
 import { disabledPushKinds } from "@/lib/push/kinds-server";
 import type { PushKind } from "@/lib/push/kinds";
 import {
-  DAILY_PUSH_LIMIT,
   SLEEP_MAX_MS,
   composeWakeSummary,
   countByKind,
   eventDedupeKey,
+  currentSleepStart,
   isSleeping,
-  jstDayStart,
+  wakeFromStatus,
   type ParsedEvent,
 } from "@/lib/secretary/events-core";
 
@@ -58,36 +59,23 @@ export async function isUserSleeping(userId: string, now = new Date()): Promise<
   return isSleeping(rows, now);
 }
 
-export type HoldDecision = "send" | "sleeping" | "limit";
+export type HoldDecision = "send" | "sleeping";
 
-/** この通知をいま送ってよいか。**判定できなかった回は送る側へ倒す**（通知を黙って止めない）。 */
+/** この通知をいま送ってよいか。**判定できなかった回は送る側へ倒す**（通知を黙って止めない）。1日の上限は設けない（#1563）。 */
 export async function decidePush(userId: string, now = new Date()): Promise<HoldDecision> {
   try {
-    if (await isUserSleeping(userId, now)) return "sleeping";
-    const sent = await db.secretaryEvent.count({ where: { userId, type: "pushed", occurredAt: { gte: jstDayStart(now) } } });
-    return sent >= DAILY_PUSH_LIMIT ? "limit" : "send";
+    return (await isUserSleeping(userId, now)) ? "sleeping" : "send";
   } catch (error) {
     console.error("[aide-bot] 通知を止めるかの判定に失敗した（そのまま送る）", error instanceof Error ? error.message : error);
     return "send";
   }
 }
 
-async function record(userId: string, type: "held" | "pushed", kind: PushKind, now: Date, notified: boolean): Promise<void> {
-  await db.secretaryEvent.create({
-    data: { userId, type, dedupeKey: `${type}:${randomUUID()}`, occurredAt: now, pushKind: kind, notifiedAt: notified ? now : null },
-  });
-}
-
-/** 保留する（種類だけ積む）。 */
+/** 保留する（種類だけ積む。件名・差出人・本文は持たない）。 */
 export async function recordHeld(userId: string, kind: PushKind, now = new Date()): Promise<void> {
-  await record(userId, "held", kind, now, false);
-}
-
-/** 送った通知を1件数える（1日の上限用）。失敗しても本筋は止めない。 */
-export async function recordPushed(userId: string, kind: PushKind, now = new Date()): Promise<void> {
-  await record(userId, "pushed", kind, now, true).catch((error) =>
-    console.error("[aide-bot] 送った通知の控えを残せなかった", error instanceof Error ? error.message : error),
-  );
+  await db.secretaryEvent.create({
+    data: { userId, type: "held", dedupeKey: `held:${randomUUID()}`, occurredAt: now, pushKind: kind, notifiedAt: null },
+  });
 }
 
 /**
@@ -105,7 +93,9 @@ export async function flushHeld(userId: string, send: Send, now = new Date()): P
   const ids = rows.map((row) => row.id);
   const claimed = await db.secretaryEvent.updateMany({ where: { id: { in: ids }, notifiedAt: null }, data: { notifiedAt: now } });
   if (claimed.count !== ids.length) {
-    // 他の呼び出しが先に取った行が混ざっていた。取れた分は戻さず、相手に任せる
+    // 他の呼び出しが先に取った行が混ざっていた。自分が取れた分（今回の時刻の印）は戻して、
+    // 誰にも送られないまま通知済みになるのを防ぐ（残りは次の起動か相手が送る）
+    await db.secretaryEvent.updateMany({ where: { id: { in: ids }, notifiedAt: now }, data: { notifiedAt: null } });
     return "none";
   }
 
@@ -121,6 +111,41 @@ export async function flushHeld(userId: string, send: Send, now = new Date()): P
     return "failed";
   }
   return "sent";
+}
+
+/**
+ * 起床の合図（Webhook）が届かなかったときの備え（#1563）。保留がある利用者だけ、AIDEの `get_activity_status` で
+ * 睡眠が終わっているかを確かめ、終わっていれば「睡眠の終了」を記録して保留を流す。
+ * **読めなかった回（未接続・取得失敗・scope不足）・名前が違って判定できない回は睡眠中のままにする**（12時間の上限に任せる）。
+ */
+export async function flushHeldByActivityStatus(send: Send, now = new Date()): Promise<number> {
+  const users = await db.secretaryEvent.findMany({ where: { type: "held", notifiedAt: null }, distinct: ["userId"], select: { userId: true } });
+  let sent = 0;
+  for (const { userId } of users) {
+    try {
+      const rows = await db.secretaryEvent.findMany({
+        where: {
+          userId,
+          type: { in: ["activity.started", "activity.stopped"] },
+          occurredAt: { gt: new Date(now.getTime() - SLEEP_MAX_MS - 60 * 60 * 1000) },
+        },
+        select: { type: true, occurredAt: true, isSleep: true },
+      });
+      const sleepStart = currentSleepStart(rows, now);
+      if (sleepStart) {
+        const status = await activityStatus(userId);
+        if (!status.ok || wakeFromStatus(status.status.running, sleepStart) !== "awake") continue;
+        // 以後の通知を保留し続けないよう、睡眠の終了として記録する（受け口と同じ形。重複は鍵で防ぐ）
+        await db.secretaryEvent.create({
+          data: { userId, type: "activity.stopped", dedupeKey: `aide-status:${randomUUID()}`, occurredAt: now, isSleep: true },
+        });
+      }
+      if ((await flushHeld(userId, send, now)) === "sent") sent += 1;
+    } catch (error) {
+      console.error("[aide-bot] 睡眠の終了の確認に失敗した", error instanceof Error ? error.message : error);
+    }
+  }
+  return sent;
 }
 
 /** 保留が残っている利用者すべてを流す（cron用。12時間を超えた睡眠の保険）。 */
