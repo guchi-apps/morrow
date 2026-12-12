@@ -149,7 +149,7 @@ const SUMMARY_LABELS: Record<PushKind, (count: number) => string> = {
   "hermes-skill": (n) => `スキルの確認${n}件`,
   "hermes-memory": (n) => `記憶の確認${n}件`,
   "hermes-schedule": (n) => `定期実行の結果${n}件`,
-  "work-apply": (n) => `出張の申請漏れ${n}件`,
+  "work-apply": (n) => `出張・年休の申請漏れ${n}件`,
 };
 
 /** 遷移先。確認待ちがあれば確認待ちの画面、メールだけならメール、それ以外はトップ。 */
