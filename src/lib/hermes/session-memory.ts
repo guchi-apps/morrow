@@ -1,11 +1,10 @@
 /**
- * チャットの「前回の会話」の記憶（#929。純粋寄り）。端末のlocalStorageにHermesのセッションidだけを、利用者idと組で持つ。
- * 会話の本文・idをMorrowのサーバーに残さないための置き場所。別の利用者のidは読まない。
+ * チャット画面の、画面遷移をまたぐ控え（#976・#1000・#1376。純粋寄り）。**メモリにだけ持ち、保存しない**
+ * （ページの再読み込みで消える）。会話は1本（#1614）で、どのセッションを続けるかはサーバーが決めるので、
+ * 端末にセッションidは覚えない。
  */
 
 import { endTurn, type ChatState } from "./stream-view.ts";
-
-export const SESSION_MEMORY_KEY = "morrow-chat-session";
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -13,37 +12,7 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
-const SESSION_ID = /^[\w.:-]{1,128}$/;
-
-export function loadSessionId(storage: StorageLike | null, userId: string): string | null {
-  if (!storage) return null;
-  try {
-    const raw = storage.getItem(SESSION_MEMORY_KEY);
-    if (!raw) return null;
-    const value = JSON.parse(raw) as { userId?: unknown; sessionId?: unknown } | null;
-    if (!value || value.userId !== userId || typeof value.sessionId !== "string") return null;
-    return SESSION_ID.test(value.sessionId) && !/^\.+$/.test(value.sessionId) ? value.sessionId : null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveSessionId(storage: StorageLike | null, userId: string, sessionId: string): void {
-  try {
-    storage?.setItem(SESSION_MEMORY_KEY, JSON.stringify({ userId, sessionId }));
-  } catch {
-    // 保存できない環境（プライベートウィンドウなど）では、その場の会話だけで続ける
-  }
-}
-
-export function clearSessionId(storage: StorageLike | null): void {
-  try {
-    storage?.removeItem(SESSION_MEMORY_KEY);
-  } catch {
-    // 消せなくても次の読み出しで利用者idが違えば無視される
-  }
-}
-
+/** 端末の保存領域（声かけの日付などに使う）。使えない環境はnull。 */
 export function browserStorage(): StorageLike | null {
   try {
     return typeof window === "undefined" ? null : window.localStorage;
@@ -61,7 +30,11 @@ let chatSnapshot: { userId: string; state: ChatState } | null = null;
 
 /** 続きを受け直せないとき、実行は画面を離れた時点で終わっている。実行中の印と、答えを待つ承認（もう答えられない）を落として持つ。 */
 export function saveChatSnapshot(userId: string, state: ChatState, resumable = false): void {
-  if (state.items.length === 0 || !state.sessionId) return;
+  // 過去の発言を読み終えていない状態（`older` が未定）は控えない。戻った画面が読み直せるように、古い控えも残さない
+  if (state.items.length === 0 || !state.sessionId || state.older === undefined) {
+    chatSnapshot = null;
+    return;
+  }
   // 実行中のターンを続きから受け直せるとき（#1000）は、実行中・承認待ちを落とさずそのまま持つ
   if (resumable) {
     chatSnapshot = { userId, state };

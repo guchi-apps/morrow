@@ -26,7 +26,7 @@ export function describeHermesError(kind: HermesErrorKind): ChatFailure {
     case "not_configured":
       return { connection: "misconfigured", status: 503, kind, message: "接続の設定に問題があります。" };
     case "no_session":
-      return { connection: null, status: 404, kind, message: "続きの会話が見つかりません。新しい会話を始めてください。" };
+      return { connection: null, status: 404, kind, message: "会話が見つかりません。" };
     case "session_busy":
       // ブリッジ側だけが実行中と答えた（Morrowは把握していない）。Morrowの再起動ではブリッジが切断でターンを中断するので、
       // 残っているのは中断の処理の途中のことが多い（#1358）。Morrowが把握している回は `SESSION_BUSY_RUNNING` を使う

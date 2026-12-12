@@ -66,7 +66,7 @@ describe("ターンのイベントの溜め（#1000）", () => {
 
 describe("実行中のまま離れた会話の控え（#1000）", () => {
   it("resumable なら実行中のまま持ち、同じターン・同じ利用者だけが受け直せる", () => {
-    let state = startTurn({ ...initialChatState, sessionId: "s1" }, "予定は？");
+    let state = startTurn({ ...initialChatState, sessionId: "s1", older: null }, "予定は？");
     state = applyEvent(state, { type: "turn", data: { turnId: "t9", sessionId: "s1" } });
     saveChatSnapshot("u1", state, true);
     saveActiveTurn("u1", "t9", 3);

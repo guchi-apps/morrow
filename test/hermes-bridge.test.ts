@@ -777,6 +777,19 @@ describe("HermesのRESTから履歴を読む（#752）", () => {
     assert.equal(hermes.seen.some((r) => r.path.includes("/messages")), false);
   });
 
+  it("`before` を指定すると、新しい側から遡ってその時刻より前だけを返す（#1614）", async () => {
+    const row = (n: number) => ({ role: "user", content: `発言${n}`, timestamp: n });
+    const hermes = await startFakeHermesRest((path) => {
+      if (!path.includes("/messages")) return { status: 200, body: { source: "morrow" } };
+      // 新しい側のページ（501〜1000）と、その前のページ（499・500）
+      const older = path.includes("offset=500");
+      return { status: 200, body: { messages: older ? [row(499), row(500)] : Array.from({ length: 500 }, (_, i) => row(501 + i)) } };
+    });
+    const body = await createHistoryReader({ url: hermes.url, token: "t", timeoutMs: 2_000 })("s1", 2, 501_000);
+    assert.deepEqual(body.messages.map((m) => m.text), ["発言499", "発言500"]);
+    assert.equal(body.hasMore, false);
+  });
+
   it("読んだページが一杯なら hasMore", async () => {
     const rows = Array.from({ length: 9 }, () => ({ role: "tool", content: "x" }));
     const hermes = await startFakeHermesRest((path) =>
