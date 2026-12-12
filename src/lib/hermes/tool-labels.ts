@@ -47,6 +47,9 @@ const READ_LABELS: Record<string, string> = {
   // 活動記録（#1287・aide#939。YoteiFlow）
   get_activity_status: "活動記録の状態の確認",
   list_activity_records: "活動記録の一覧の確認",
+  // 各アプリの目録と取得（#1600・aide#1023）。`query_data` は引数の `app` を表示名に使う（`toolLabel()`）
+  list_data_sources: "アプリの情報の目録を確認",
+  query_data: "アプリの情報の確認",
   // Hermes組み込みの道具（#809）。AIDEの道具が読み込めていない回は、これらだけが並ぶ
   tool_search: "使える道具の検索",
   web_search: "ウェブ検索",
@@ -132,16 +135,16 @@ function builtinKey(name: string | undefined | null): string | null {
   return null;
 }
 
-/** `tool_call`（他の道具を呼ぶ中継）の先頭の呼び先の名前。読めなければ null。 */
-function relayedName(name: string | undefined | null, rawArgs: unknown): string | null {
+/** `tool_call`（他の道具を呼ぶ中継）の先頭の呼び先（名前と引数）。読めなければ null。 */
+function relayedCall(name: string | undefined | null, rawArgs: unknown): { name: string; args: unknown } | null {
   if (!name || !(name === "tool_call" || name.endsWith("_tool_call"))) return null;
   const args = parseArgs(rawArgs);
   const calls = args?.calls;
   if (!Array.isArray(calls)) return null;
   const first: unknown = calls[0];
   if (typeof first !== "object" || first === null) return null;
-  const inner = (first as Record<string, unknown>).name;
-  return typeof inner === "string" && inner !== "" ? inner : null;
+  const { name: inner, arguments: innerArgs } = first as Record<string, unknown>;
+  return typeof inner === "string" && inner !== "" ? { name: inner, args: innerArgs } : null;
 }
 
 function parseArgs(rawArgs: unknown): Record<string, unknown> | null {
@@ -156,11 +159,21 @@ function parseArgs(rawArgs: unknown): Record<string, unknown> | null {
   return typeof args === "object" && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : null;
 }
 
+/** AIDEの接続先の名前の形（aide `AIDE_DATA_APPS`）。この形だけを画面に出す。 */
+const DATA_APP_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+/** `query_data` がどのアプリを見たか。アプリが増えてもMorrowを変えないよう、引数の名前をそのまま使う。 */
+function dataAppLabel(rawArgs: unknown): string | null {
+  const app = parseArgs(rawArgs)?.app;
+  return typeof app === "string" && DATA_APP_NAME.test(app) ? `${app}の情報の確認` : null;
+}
+
 /** 画面の表示名。`tool_call` の中継は呼び先の名前で引く。 */
 export function toolLabel(name: string | undefined | null, rawArgs?: unknown): string {
-  const inner = relayedName(name, rawArgs);
-  if (inner) return toolLabel(inner);
+  const inner = relayedCall(name, rawArgs);
+  if (inner) return toolLabel(inner.name, inner.args);
   const key = knownToolKey(name);
+  if (key === "query_data") return dataAppLabel(rawArgs) ?? KNOWN[key];
   if (key) return KNOWN[key];
   const builtin = builtinKey(name);
   if (builtin) return BUILTIN_LABELS[builtin];
@@ -204,8 +217,8 @@ function domainOf(raw: string): string | null {
  */
 export function toolHint(name: string | undefined | null, rawArgs: unknown): string | null {
   if (!name) return null;
-  const inner = relayedName(name, rawArgs);
-  if (inner) return toolHint(inner, null);
+  const inner = relayedCall(name, rawArgs);
+  if (inner) return toolHint(inner.name, null);
   const known = knownToolKey(name);
   const builtin = known !== null && HINTED.has(known) ? known : known === null ? builtinKey(name) : null;
   if (known !== null && builtin === null) return null;

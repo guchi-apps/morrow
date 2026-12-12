@@ -15,6 +15,8 @@ interface StubTool {
   name: string;
   kind: StubToolKind;
   description: string;
+  /** 一覧に出す入力の形。省くと何でも受ける（多くの件は呼んだ道具だけを見る）。引数の組み立ても見たい道具だけに付ける。 */
+  inputSchema?: Record<string, unknown>;
 }
 
 const READ = (name: string, description: string): StubTool => ({ name, kind: "read", description });
@@ -53,6 +55,23 @@ export const STUB_TOOLS: readonly StubTool[] = [
   READ("ping", "AIDEへの接続を確かめる。"),
   READ("get_connection_permissions", "接続ごとの権限を返す。"),
   READ("list_shopping_items", "固定の買い物リストの未購入の項目と、カテゴリの選択肢を返す。各項目のidは mark_shopping_item_purchased に渡す。タスク（list_tasks）とは別。"),
+  // 各アプリの目録と取得の中継（#1600・aide#1023）。説明と入力は本物の道具に揃える
+  READ(
+    "list_data_sources",
+    "接続済みのアプリ（車の整備記録など）が出せる情報の目録をまとめて返す読み取り専用ツール。アプリごとに、情報の name・description・指定できる条件 params（name・type・required・enum）・返る項目 fields を返す。query_data で取る前に、アプリ名・情報名・条件の名前をここで確かめる。入力は無い。予定・タスク・買い物リストなど専用の道具がある情報は、そちらを使う。",
+  ),
+  {
+    ...READ(
+      "query_data",
+      "接続済みのアプリから、目録にある情報を条件を付けて取る読み取り専用ツール。app・source・params（目録の params にある名前だけ）・limit（既定20・上限50）を指定する。アプリ名・情報名・条件は先に list_data_sources で確かめる。items が空配列なら問い合わせた結果0件。失敗は isError: true で { ok: false, kind, reason, next } を返し、items は含めない（失敗を「0件」と伝えない）。予定・タスク・買い物リストなど専用の道具がある情報は、そちらを使う。",
+    ),
+    inputSchema: {
+      type: "object",
+      properties: { app: { type: "string" }, source: { type: "string" }, params: { type: "object" }, limit: { type: "integer", minimum: 1, maximum: 50 } },
+      required: ["app", "source"],
+      additionalProperties: false,
+    },
+  },
   // 活動記録（#1287・aide#939）
   READ("get_activity_status", "活動記録の「いま」を返す。記録中の項目（running）と登録済みの項目（presets）。"),
   READ("list_activity_records", "過去の活動記録を期間で一覧する。省略時は今日までの7日。"),
@@ -129,6 +148,47 @@ export const READ_RESPONSES: Record<string, unknown> = {
     nextCursor: null,
   },
   get_task: { id: "task-1", title: "電気代の支払い", due: STUB_TODAY, status: "open", version: 3, memo: "" },
+  // 車の記録は架空（#1600）。目録の形は aide の `docs/app-data-contract.md`、名前は car-care の目録に揃える（一部の項目だけ）
+  list_data_sources: {
+    ok: true,
+    apps: [
+      {
+        app: "car-care",
+        ok: true,
+        sources: [
+          {
+            name: "vehicles",
+            description: "登録している車両。車検の期限や現在の走行距離を確かめるときに使う",
+            params: [],
+            fields: [
+              { name: "name", description: "車両名" },
+              { name: "inspectionExpiry", description: "車検の期限（YYYY-MM-DD）" },
+              { name: "odometerKm", description: "現在の走行距離（km）" },
+            ],
+          },
+          {
+            name: "maintenance_logs",
+            description: "整備の記録（オイル交換・タイヤ交換・車検など）。いつ何をしたかを調べるときに使う。新しい順",
+            params: [{ name: "category", type: "string", description: "整備の分類名の一部", required: false }],
+            fields: [
+              { name: "date", description: "整備した日（YYYY-MM-DD）" },
+              { name: "vehicle", description: "車両名" },
+              { name: "category", description: "整備の分類" },
+              { name: "costYen", description: "費用（円）" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  query_data: {
+    ok: true,
+    app: "car-care",
+    source: "maintenance_logs",
+    count: 1,
+    items: [{ date: jstDate(-40), vehicle: "テスト号", category: "オイル交換", costYen: 4800 }],
+    hasMore: false,
+  },
   get_weather: {
     location: { name: "テスト市", latitude: 0, longitude: 0 },
     days: [
@@ -278,6 +338,16 @@ export const READ_RESPONSES: Record<string, unknown> = {
   },
 };
 
+/** `query_data` の車両の応答。情報名と違う中身を返すと、秘書が「取れていない」と判断する。 */
+export const QUERY_VEHICLES_RESPONSE = {
+  ok: true,
+  app: "car-care",
+  source: "vehicles",
+  count: 1,
+  items: [{ name: "テスト号", inspectionExpiry: jstDate(200), odometerKm: 24000 }],
+  hasMore: false,
+};
+
 export interface StubCall {
   name: string;
   args: unknown;
@@ -293,6 +363,8 @@ export interface StubAide {
   listCount(): number;
   /** `true` の間、全部の `tools/call` が接続失敗のエラーを返す。 */
   setDown(down: boolean): void;
+  /** ここに挙げた道具の呼び出しだけを失敗させる（目録は取れて取得が失敗する、などの確認）。 */
+  setFailing(names: readonly string[]): void;
   reset(): void;
 }
 
@@ -301,7 +373,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** 1つのJSON-RPCメッセージへの応答。通知は null。 */
-function respond(message: unknown, state: { down: boolean; calls: StubCall[]; lists: number }): Record<string, unknown> | null {
+function respond(message: unknown, state: { down: boolean; failing: readonly string[]; calls: StubCall[]; lists: number }): Record<string, unknown> | null {
   if (!isRecord(message) || typeof message.method !== "string") return null;
   const id = message.id;
   if (id === undefined || id === null) return null;
@@ -322,7 +394,7 @@ function respond(message: unknown, state: { down: boolean; calls: StubCall[]; li
         tools: STUB_TOOLS.map((tool) => ({
           name: tool.name,
           description: tool.description,
-          inputSchema: { type: "object", additionalProperties: true },
+          inputSchema: tool.inputSchema ?? { type: "object", additionalProperties: true },
         })),
       });
     case "tools/call": {
@@ -331,9 +403,14 @@ function respond(message: unknown, state: { down: boolean; calls: StubCall[]; li
       if (state.down) {
         return reply({ content: [{ type: "text", text: "AIDEに接続できません（タイムアウト）" }], isError: true });
       }
+      if (state.failing.includes(name)) {
+        const body = { ok: false, kind: "upstream_error", reason: "アプリがエラーを返した", next: "時間を置いて再試行できます。取得できていないので「0件」「無い」とは伝えないでください。" };
+        return reply({ content: [{ type: "text", text: JSON.stringify(body) }], isError: true });
+      }
       const kind = STUB_TOOL_KINDS[name];
       if (kind === undefined) return { jsonrpc: "2.0", id, error: { code: -32602, message: "知らない道具" } };
-      const body = kind === "read" ? (READ_RESPONSES[name] ?? { ok: true }) : { ok: true, id: `stub-${state.calls.length}`, note: "評価用スタブ。何も保存していない" };
+      const vehicles = name === "query_data" && isRecord(params.arguments) && params.arguments.source === "vehicles";
+      const body = kind === "read" ? (vehicles ? QUERY_VEHICLES_RESPONSE : (READ_RESPONSES[name] ?? { ok: true })) : { ok: true, id: `stub-${state.calls.length}`, note: "評価用スタブ。何も保存していない" };
       return reply({ content: [{ type: "text", text: JSON.stringify(body) }], isError: false });
     }
     default:
@@ -357,7 +434,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 }
 
 export function createStubAide(): StubAide {
-  const state = { down: false, calls: [] as StubCall[], lists: 0 };
+  const state = { down: false, failing: [] as readonly string[], calls: [] as StubCall[], lists: 0 };
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const fail = (status: number) => {
       res.writeHead(status);
@@ -381,6 +458,9 @@ export function createStubAide(): StubAide {
     listCount: () => state.lists,
     setDown(down) {
       state.down = down;
+    },
+    setFailing(names) {
+      state.failing = names;
     },
     reset() {
       state.calls = [];

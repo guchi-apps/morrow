@@ -86,7 +86,7 @@ describe("実行の判定", () => {
 
 describe("無人の回で通す道具", () => {
   it("読み取りと組み込みの読み取りは通す", () => {
-    for (const name of ["mcp__aide__list_events", "mcp_aide_get_weather", "web_search", "tool_describe", "skill_view", "session_search", "mcp__morrow_propose__morrow_propose_action", "clarify"]) {
+    for (const name of ["mcp__aide__list_events", "mcp_aide_get_weather", "mcp__aide__list_data_sources", "mcp__aide__query_data", "web_search", "tool_describe", "skill_view", "session_search", "mcp__morrow_propose__morrow_propose_action", "clarify"]) {
       assert.equal(blockedToolOf(name, {}), null, name);
     }
   });
