@@ -15,6 +15,8 @@ import { releaseTurn } from "@/lib/hermes/turn-owners";
 import { expireTurnLog, TurnActivity, TurnLog } from "@/lib/hermes/turn-pump";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
 import { sendPushToUser } from "@/lib/push/subscriptions";
+import { parseWebTaskCall } from "@/lib/web-task/core";
+import { ingestWebTask } from "@/lib/web-task/store";
 
 /**
  * Hermesのターンの中継（#794。#1363でチャットのRoute Handlerから切り出し、定期実行と共用する）。**サーバー専用。**
@@ -48,6 +50,8 @@ export async function pumpTurn(options: {
   mailId: string | null;
   /** 実行中の表示の時刻（#1358）。 */
   activity: TurnActivity;
+  /** このターンで利用者が打った文（#1574。リンクの依頼はここからURLを取り出す）。 */
+  userText?: string;
   /** 定期実行（#1363）。指定すると無人の回の制限が掛かる。 */
   unattended?: UnattendedHooks;
 }): Promise<void> {
@@ -59,6 +63,8 @@ export async function pumpTurn(options: {
   const currentSessionId = options.sessionId;
   let toolCount = 0;
   let proposalsCreated = 0;
+  /** ウェブの読み取りの依頼は1ターンに1件（#1574）。 */
+  let webTaskReceived = false;
   // 作成の道具の引数（`tool.complete` には載らないので、`tool.start` で控えて順に対応させる。#1284）
   const createArgs: unknown[] = [];
   /** ターンの終わり方（#1150の通知の文面）。 */
@@ -88,6 +94,26 @@ export async function pumpTurn(options: {
           const card = parseActivityCardEvent(event.data.name, event.data.args);
           if (card) {
             log.push({ type: "activity_card", data: card });
+            continue;
+          }
+          // ウェブの読み取りの依頼（#1574）は提案ではない。URLは引数から取らず、カードのidだけを画面へ渡す
+          const web = parseWebTaskCall(event.data.args);
+          if (web) {
+            if (web.request && !webTaskReceived) {
+              webTaskReceived = true;
+              try {
+                const taskId = await ingestWebTask({
+                  user: { id: user.id, email: options.userEmail },
+                  sessionId: currentSessionId,
+                  callId: `${turnId ?? "turn"}:${toolCount}`,
+                  request: web.request,
+                  userText: options.userText ?? "",
+                });
+                if (taskId) log.push({ type: "web_task", data: { taskId } });
+              } catch (error) {
+                console.error("[aide-bot] ウェブの読み取りの依頼を受けられなかった", error instanceof Error ? error.message : error);
+              }
+            }
             continue;
           }
           // 提案は確認カードにして流す。生の呼び出し（引数）はブラウザへ渡さない

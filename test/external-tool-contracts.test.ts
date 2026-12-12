@@ -3,6 +3,7 @@ import { completeTaskKey } from "../src/lib/pending/pending-core.ts";
 import { describe, it } from "node:test";
 
 import { issueImageArgs } from "@/lib/hermes/issue-image-core";
+import { nextTaskDateValue } from "@/lib/mail/task-date";
 import { buildToolArgs, normalizeProposal, readHermesOutcome } from "@/lib/hermes/proposal-core";
 import { MAIL_VIEWS } from "@/lib/mail/contract";
 import { applyMailListOp, type MailListOp } from "@/lib/mail/list-ops";
@@ -428,6 +429,11 @@ describe("読み取りの呼び出し（引数は入力の範囲内）", () => {
     assertValid("get_task", { taskId: "t1" });
     assertValid("update_task", { taskId: "t1", version: "2026-11-22T11:23:00.000Z", memo: "追跡番号: 370051273292" });
     assert.ok(violations(SCHEMAS.update_task, { taskId: "t1", version: "v", memo: "m", idempotencyKey: "k" }).length > 0);
+  });
+  it("受け取りタスクの日付の変更（#1584。taskId・version と予定日か期限の1つ）", () => {
+    const version = "2026-12-12T01:00:00.000Z";
+    assertValid("update_task", { taskId: "t1", version, planned: nextTaskDateValue("2026-12-17", "2026-12-13") });
+    assertValid("update_task", { taskId: "t1", version, due: nextTaskDateValue("2026-12-17T15:00:00+09:00", "2026-12-13") });
   });
   it("確認待ちの画面のタスク完了（#1421。直前に読み直した版と、版を含む冪等キー）", () => {
     for (const status of ["open"]) {

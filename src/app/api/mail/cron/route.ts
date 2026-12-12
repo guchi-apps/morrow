@@ -6,6 +6,7 @@ import { pruneAnalyses } from "@/lib/mail/analysis-store";
 import { pruneListSummaries } from "@/lib/mail/list-summary";
 import { pruneWorkNotes } from "@/lib/hermes/work-note";
 import { pruneDismissals } from "@/lib/pending/dismissal";
+import { pruneWebTasks } from "@/lib/web-task/store";
 import { sendPushImmediately } from "@/lib/push/subscriptions";
 import { flushAllHeld, pruneSecretaryEvents } from "@/lib/secretary/events";
 import { runMailChecks } from "@/lib/mail/triage";
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
     // 90日を過ぎた出来事の記録を掃除する（#1555）
     await pruneSecretaryEvents().catch((error: unknown) => console.error("[aide-bot] 出来事の記録の掃除に失敗した", error));
     // 30日を過ぎた確認待ちの印を掃除する（#1422）
+    await pruneWebTasks().catch((error: unknown) => console.error("[aide-bot] ウェブの読み取りの記録の掃除に失敗した", error));
     await pruneDismissals().catch((error: unknown) => console.error("[aide-bot] 確認待ちの印の掃除に失敗した", error));
   });
 

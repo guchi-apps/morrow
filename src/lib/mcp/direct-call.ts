@@ -179,6 +179,18 @@ export async function callTaskMemoWriteToolJson(
 }
 
 /**
+ * タスクの日付を到着予定日へ合わせる（#1584）書き込み。メール画面で利用者が押したときだけ呼ぶ。
+ * **道具は `update_task`、引数は `taskId`・`version` と、予定日（`planned`）か期限（`due`）の1つに固定する。**
+ */
+export async function callTaskDateWriteToolJson(
+  server: ConnectedServer,
+  args: { taskId: string; version: string; field: "planned" | "due"; value: string },
+): Promise<ToolJson> {
+  const date = args.field === "due" ? { due: args.value } : { planned: args.value };
+  return callTool(server, "update_task", { taskId: args.taskId, version: args.version, ...date }, WRITE_CALL_TIMEOUT_MS);
+}
+
+/**
  * メールの提案「メモに残す」（#1435）で移動・予定のメモを書く許可リスト。利用者がシートで押したときだけ呼ぶ。
  * **引数は対象のidと本文だけ。**
  */

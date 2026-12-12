@@ -29,6 +29,8 @@ import { createSkillStore, SkillNotFoundError, SkillRejectedError, type SkillSto
 import { TurnLimiter } from "./limits.ts";
 import { createProposeMcpServer } from "./propose-mcp.ts";
 import { NoSessionError, openSession, runTurn, type TurnHandle } from "./turn.ts";
+import { createPageFetcher } from "./web-fetch.ts";
+import { createWebTaskRunner, parseWebTaskBody, type WebTaskRunner } from "./web-task.ts";
 
 /**
  * morrow-hermes-bridge（#737。設計は `docs/hermes-route.md`）。
@@ -54,6 +56,8 @@ export interface BridgeOptions {
   skills?: SkillStore;
   /** 記憶の確認・承認（#1155）。 */
   memory?: MemoryStore;
+  /** ウェブを読む作業役（#1574。テストでは差し替える）。未指定なら503 `feature_disabled`。 */
+  webTasks?: WebTaskRunner;
   /** AIDEの再接続・再ログイン（#1240。テストでは差し替える）。未指定なら `connect` から作る。 */
   aide?: AideControl;
   turnTimeoutMs?: number;
@@ -109,6 +113,8 @@ export function createBridgeServer(options: BridgeOptions): Server {
   const turns = new Map<string, TurnHandle>();
   const turnTimeoutMs = options.turnTimeoutMs ?? TURN_TIMEOUT_MS;
   const heartbeatMs = options.heartbeatMs ?? HEARTBEAT_MS;
+  /** ブラウザを起こすので、読み取りはブリッジ全体で同時に1本。 */
+  let webTaskRunning = false;
 
   async function handleHealth(res: ServerResponse): Promise<void> {
     let hermes: HealthBody["hermes"] = "down";
@@ -442,6 +448,45 @@ export function createBridgeServer(options: BridgeOptions): Server {
     return true;
   }
 
+  /** ウェブを読む口（#1574）。`POST /web-tasks` で読み、`GET /web-tasks/<作業役のセッションid>` で答えを読み直す。 */
+  async function handleWebTasks(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> {
+    const stored = /^\/web-tasks\/([^/]+)$/.exec(pathname);
+    const isStart = req.method === "POST" && pathname === "/web-tasks";
+    if (!isStart && !(req.method === "GET" && stored)) return false;
+    const webTasks = options.webTasks;
+    if (!webTasks) {
+      sendError(res, 503, "feature_disabled");
+      return true;
+    }
+    if (stored) {
+      if (!isPathSafeSessionId(stored[1])) return sendError(res, 400, "bad_request"), true;
+      try {
+        const answer = await webTasks.answer(stored[1]);
+        if (answer) sendJson(res, 200, answer);
+        else sendError(res, 404, "no_session");
+      } catch (error) {
+        console.error("[morrow-hermes-bridge] 作業役の答えを読めなかった", error instanceof Error ? error.message : error);
+        sendError(res, 503, "hermes_down");
+      }
+      return true;
+    }
+    const raw = await readJson(req);
+    const body = raw ? parseWebTaskBody(raw) : null;
+    if (!body) return sendError(res, 400, "bad_request"), true;
+    if (webTaskRunning) return sendError(res, 429, "bridge_busy"), true;
+    webTaskRunning = true;
+    try {
+      sendJson(res, 200, await webTasks.run(body));
+    } catch (error) {
+      // 文面にURLやページの断片が混ざりうるので、出すのは種類だけ
+      console.error("[morrow-hermes-bridge] ウェブの読み取りに失敗した", error instanceof Error ? error.name : "unknown");
+      sendError(res, 500, "hermes_error");
+    } finally {
+      webTaskRunning = false;
+    }
+    return true;
+  }
+
   return createServer((req, res) => {
     const verdict = authorize({
       authorization: req.headers.authorization,
@@ -458,6 +503,7 @@ export function createBridgeServer(options: BridgeOptions): Server {
       if (await handleSkills(req, res, url.pathname, url.searchParams)) return;
       if (await handleMemory(req, res, url.pathname)) return;
       if (await handleAide(req, res, url.pathname)) return;
+      if (await handleWebTasks(req, res, url.pathname)) return;
       if (req.method === "POST" && url.pathname === "/turns") return handleStartTurn(req, res);
       if (req.method === "GET" && url.pathname === "/sessions") return handleSessionList(res, url.searchParams.get("ids"));
       const historyMatch = /^\/sessions\/([^/]+)\/messages$/.exec(url.pathname);
@@ -507,7 +553,19 @@ function main(): void {
   if (allowedIps.length === 0) console.warn("MORROW_HERMES_BRIDGE_ALLOWED_IPS が空のため、すべてのリクエストを403で断ります");
 
   const connect = () => connectHermes({ url: hermesUrl, token: hermesToken, timeoutMs: 3_000 });
+  // ウェブを読む作業役（#1574）。秘書とは別の `hermes serve`。未設定なら口は503
+  const workerUrl = process.env.HERMES_WORKER_URL ?? "";
+  const workerToken = process.env.HERMES_WORKER_SESSION_TOKEN ?? "";
+  const webTasks =
+    workerUrl && workerToken
+      ? createWebTaskRunner({
+          fetchPage: createPageFetcher({ chrome: process.env.MORROW_WEB_CHROME }),
+          connect: () => connectHermes({ url: workerUrl, token: workerToken, timeoutMs: 3_000 }),
+          history: createHistoryReader({ url: workerUrl, token: workerToken, timeoutMs: 5_000 }),
+        })
+      : undefined;
   const server = createBridgeServer({
+    webTasks,
     token,
     allowedIps,
     connect,

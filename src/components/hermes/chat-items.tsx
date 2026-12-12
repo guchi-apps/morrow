@@ -7,6 +7,7 @@ import { useState } from "react";
 import { ActivityCard } from "@/components/hermes/activity-card";
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
 import { ProposalCard } from "@/components/hermes/proposal-card";
+import { WebTaskCard } from "@/components/hermes/web-task-card";
 import { DateInput, NumberInput } from "@/components/hermes/field-inputs";
 import { clarifyInputKind, normalizeNumberInput } from "@/lib/hermes/field-input-core";
 import { RepoSelect } from "@/components/hermes/repo-select";
@@ -133,6 +134,9 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 
     case "proposal":
       return <ProposalCard proposal={item.proposal} onChange={onProposalChange} />;
+
+    case "web_task":
+      return <WebTaskCard taskId={item.taskId} />;
 
     case "activity_card":
       return <ActivityCard request={item.request} />;
