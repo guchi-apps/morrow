@@ -84,7 +84,7 @@ Hermes（morrow profile）が許可リストで呼ぶ。Morrowのサーバーは
 | `update_running_activity` | `startedAt`・`expectedTitle`・`expectedStartedAt`（必須）・`dryRun` | `running` | `activity:write` |
 | `update_activity_record` | `recordId`・`calendarId`・`expectedTitle`（必須）・`title`・`start`・`end`（1つ以上）・`dryRun` | `record` | `activity:write` |
 
-**睡眠の終了の確認（#1563）**: 保留した通知がある間だけ、15分ごとの `/api/briefing` が `get_activity_status` の `running` を読む（`src/lib/secretary/events.ts` の `flushHeldByActivityStatus()`）。`running` が `null` なら起きた、`title` が「睡眠」なら睡眠中、別の名前で開始が睡眠の開始と10分以上離れていれば起きた、近ければ名前を変えた睡眠かもしれないので判定しない。読めなかった回は睡眠中のまま（12時間の上限に任せる）。要 `activity:read`（`presets.ts` の `scopes` に有り。付いていなければ利用者の繋ぎ直しが要る）。形は `test/secretary-events.test.ts`・`parseActivityStatus()`。
+**睡眠の終了の確認（#1563）**: 保留した通知がある間だけ、15分ごとの `/api/briefing` が `get_activity_status` の `running` を読む（`src/lib/secretary/events.ts` の `flushHeldByActivityStatus()`）。`running` が `null` なら起きた、`title` が「睡眠」なら睡眠中、別の名前で開始が睡眠の開始と10分以上離れていれば起きた、近ければ名前を変えた睡眠かもしれないので判定しない。読めなかった回は睡眠中のまま（12時間の上限に任せる）。要 `activity:read`（`presets.ts` が求める `assistant` に含まれる。付いていなければ利用者の繋ぎ直しが要る）。形は `test/secretary-events.test.ts`・`parseActivityStatus()`。
 
 書き込みの成功には `next` が付く。`dryRun` は `{ok:true, dryRun:true, wouldSend, note}`。失敗は `isError` ではなく `{ok:false, kind, reason, next}`（`kind`: `unauthorized`・`invalid`・`forbidden`・`not_found`・`conflict`・`unavailable`・`failed`・`result_unknown`。未設定の回は `kind` が無い）。
 
@@ -121,6 +121,20 @@ AIDEには `starred` もあるが、Morrowは使わない。`src/lib/mail/list-o
 
 - **サブスクの書き込み4本の入力定義**: 引数はHermesの提案から来る。入力の写しをこの表へまだ足していない。足すときは `SCHEMAS` とHermesの提案の検証（`proposal-core.ts`）を揃える（別Issue）
 - **応答の形**は道具ごとにテストへ実例を置いている。`list_events`・`get_weather`・`get_balances` の応答は `dashboard-parse`・`mail-withdrawal` の例が根拠で、実物の取得日はテストごとに書く
+
+## まとめた権限 `assistant`（#1599・aide#1022）
+
+MorrowのAIDE接続が求める `assistant` は、AIDEが道具を呼ぶたびに次の権限へ展開する（`src/auth/oauth.ts` の `ASSISTANT_INCLUDED_SCOPES`・`expandScopes()`）。2026-12-12にAIDEの `main` のソースと、本番の認可サーバーのメタデータ（`scopes_supported` に `assistant` がある）で確認。**実際の認可と道具の呼び出しは、繋ぎ直しの後に確かめる。**
+
+| 区分 | 権限 |
+|---|---|
+| 含まれる（読み書き） | `tasks`・`travel`・`shopping`・`activity` の `:read`・`:write` |
+| 含まれる（読み取りのみ） | `work:read`・`work-reports:read`・`kurashio-bills:read`・`kurashio-energy:read` |
+| 含まれない（Morrowが個別に求める） | `kurashio-bills:write`・`salary-agent:read`・`salary-agent:write` |
+| 含まれない（Morrowは求めない） | `mail:read`・`location:read`・`kurashio-energy:write`・`work-reports:write`・`review-agent:*`・`worker-assignment:write` |
+
+- トークンと認可の応答の `scope` は `assistant` のまま（展開した結果は載らない）。`get_connection_permissions` の `checks` は展開後の有無、`scopes` は付与されたそのまま
+- 一覧はAIDE側で増減する。減らされた場合、その権限の道具は繋いだままでも断られる（画面には繋ぎ直しの案内が出るが、直らないので個別のscopeを `presets.ts` へ戻す）
 
 ## 契約が変わったことに気付く（手動の確認手順）
 

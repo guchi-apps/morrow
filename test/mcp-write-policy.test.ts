@@ -50,7 +50,8 @@ test("活動記録（#1287）は読み取り2本と書き込み4本に分かれ�
     assert.ok(aide.writeTools.includes(tool), tool);
     assert.equal((aide.readTools ?? []).includes(tool), false, tool);
   }
-  assert.deepEqual((aide.scopes ?? []).filter((scope) => scope.startsWith("activity:")), ["activity:read", "activity:write"]);
+  // activity:read・activity:write はまとめた権限に含まれる（#1599）
+  assert.ok((aide.scopes ?? []).includes("assistant"));
 });
 
 test("タスクの完了（#1421）は書き込みに入っている", () => {

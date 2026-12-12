@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildAuthorizeUrl } from "../src/lib/mcp/oauth.ts";
+import { buildAuthorizeUrl, exchangeCode } from "../src/lib/mcp/oauth.ts";
 import { MCP_PRESETS } from "../src/lib/mcp/presets.ts";
 import { MISSING_SCOPE_REASON, toolErrorReason } from "../src/lib/mcp/tool-error.ts";
 
@@ -23,11 +23,9 @@ test("理由の無い失敗・例外の本文は出さない", () => {
   assert.equal(toolErrorReason(text(JSON.stringify({ ok: false, reason: "  " }))), null);
 });
 
-test("AIDEへ繋ぐときは tasks:read・tasks:write と kurashio-bills:read・write を求める（#788・#922・#1100）", () => {
+test("AIDEへ繋ぐときは assistant と、それに含まれない権限を求める（#1599）", () => {
   const aide = MCP_PRESETS.find((p) => p.id === "aide")!;
-  // list_tasks（紐づけの候補）は tasks:read、create_task は tasks:write。AIDEは write で read を兼ねない
-  //（aide の src/mcp/tools/tasks.ts の requiredScopes。2026-11-15に確認）。
-  assert.deepEqual(aide.scopes, ["tasks:read", "tasks:write", "kurashio-bills:read", "kurashio-bills:write", "salary-agent:read", "salary-agent:write", "travel:read", "travel:write", "activity:read", "activity:write", "work:read"]);
+  assert.deepEqual(aide.scopes, ["assistant", "kurashio-bills:write", "salary-agent:read", "salary-agent:write"]);
   const url = new URL(
     buildAuthorizeUrl({
       authorizationEndpoint: "https://aide.example/authorize",
@@ -39,7 +37,7 @@ test("AIDEへ繋ぐときは tasks:read・tasks:write と kurashio-bills:read・
       scopes: aide.scopes,
     }),
   );
-  assert.equal(url.searchParams.get("scope"), "tasks:read tasks:write kurashio-bills:read kurashio-bills:write salary-agent:read salary-agent:write travel:read travel:write activity:read activity:write work:read");
+  assert.equal(url.searchParams.get("scope"), "assistant kurashio-bills:write salary-agent:read salary-agent:write");
 });
 
 test("scopeを持たない接続先では scope を付けない", () => {
@@ -54,4 +52,24 @@ test("scopeを持たない接続先では scope を付けない", () => {
     }),
   );
   assert.equal(url.searchParams.has("scope"), false);
+});
+
+test("認可の応答の scope を読む。ASCIIの印字文字だけにし、無ければ null（#1599）", async (t) => {
+  let body: Record<string, unknown> = {};
+  t.mock.method(globalThis, "fetch", async () => Response.json(body));
+  const exchange = () =>
+    exchangeCode({
+      tokenEndpoint: "https://aide.example/token",
+      clientId: "c",
+      clientSecret: null,
+      code: "x",
+      redirectUri: "https://morrow.example/cb",
+      verifier: "v",
+      resource: "https://aide.example/mcp",
+    });
+
+  body = { access_token: "dummy", scope: "assistant salary-agent:read\n偽の行" };
+  assert.equal((await exchange()).scope, "assistant salary-agent:read");
+  body = { access_token: "dummy" };
+  assert.equal((await exchange()).scope, null);
 });
