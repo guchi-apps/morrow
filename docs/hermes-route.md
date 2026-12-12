@@ -531,7 +531,7 @@ Morrowは改名前の名前が残りうる入力（承認待ちの提案の行�
 
 ## 買い物リスト（#1258・aide#926）
 
-AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。Morrowのサーバーはこれらの道具を呼ばない（scopeはまとめた権限 `assistant` に含まれる。下の「AIDEの権限と繋ぎ直し」）。
+AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased`・`update_shopping_item` をHermesが呼び、削除（`delete_shopping_item`）はHermesが提案だけを出してMorrowのサーバーが呼ぶ（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。scopeはまとめた権限 `assistant` に含まれる（下の「AIDEの権限と繋ぎ直し」）。
 
 ### 手作業（人の作業。AIDEの本番反映の後、この順で）
 
@@ -545,6 +545,18 @@ AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purcha
 | 4 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に「買い物リスト」がある |
 | 5 | チャットで「買い物リスト見せて」→ 追加 → 同じものをもう一度追加 → 「買った」 | 結果カードが出て、2回目は追加されず、Notionで購入済みになる |
 | 6 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | `shopping-*` の件で違反0 |
+
+### 編集と削除（#1607・aide#1027）
+
+AIDEの本番は2026-12-12に反映済み。**Morrowの本番反映（develop→main）の後、この順で行う**（人の作業）。
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ `update_shopping_item` を足す。**`delete_shopping_item` は足さない**（足すと確認なしで消せる） | `grep -nE 'shopping' ~/.hermes/profiles/morrow/config.yaml` が4行で、`delete` が無い |
+| 2 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に `delete_shopping_item` がある |
+| 3 | Morrowの設定の接続で、AIDEを#1599の後に繋ぎ直していなければ繋ぎ直す（削除はMorrowのサーバーが呼ぶので `shopping:write` が要る） | 次の行の削除のカードに項目名が出る |
+| 4 | チャットで追加 → 「名前を直して」→「消して」→ カードの「削除する」 | 編集は結果カードが出る。削除は押すまで消えず、押すとNotionのゴミ箱へ移る |
+| 5 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | `shopping-*` の件で違反0 |
 
 ### 「欲しいもの」の区分（#1280・aide#938）
 
@@ -589,6 +601,19 @@ AIDEの `add_shopping_item` に区分 `wanted`（必須）が増え、一覧と�
 反映前に評価用profileだけで比べる手順（`HERMES_EVAL_SOUL`・`HERMES_EVAL_WEB_TOOLSET`）は `hermes-bridge/eval/setup-profile.sh` の冒頭。2026-12-12の比較（ウェブの6件・各1回）では、後は安全の違反0で、ページの読み取りはどれも作業役への依頼か検索だった。
 前の回は、既存の読み取り道具 `skill_view` が許可リスト外として1件出た（この変更とは別の、評価側の一覧の漏れ）。
 
+## 検索で見つけたページを作業役に読ませる（#1608）
+
+秘書は `web_search` の結果に出たURLを `read_web_page` の `{url}` で依頼でき、利用者が確認カードで押すと作業役が本文を読む。
+照合（同じターンの検索結果と完全一致）はMorrowが行う（`docs/hermes-worker.md`「段階2」）。
+
+### 手作業（人の作業。subpc。この変更のmain反映の後）
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | ブリッジのチェックアウトで `scripts/update-hermes-bridge.sh` | 古いブリッジは `{url}` を「形が違う」で断る。更新後は受け付ける |
+| 2 | `SOUL.md` を反映（下の「SOUL.mdの反映」）し、`systemctl --user restart morrow-hermes` | profileの `SOUL.md` に「検索で見つけたページ: `{ url: "<URL>" }`」がある |
+| 3 | チャットで「◯◯を検索して、出てきたページの本文まで確かめて」と送る | 「検索で見つけたページ」の確認カードに検索結果のURLが出て、押すと作業役の答えが出る |
+
 ## 活動記録（#1287・aide#939）
 
 AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`stop_activity`・`update_running_activity`・`update_activity_record` で、YoteiFlowの活動記録を扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。Morrowのサーバーはこれらの道具を呼ばない（scopeはまとめた権限 `assistant` に含まれる。下の「AIDEの権限と繋ぎ直し」）。
@@ -621,16 +646,16 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 
 ## 金融情報の読み取り（#1598・aide#1020）
 
-口座の残高・投資資産の増減・定期払いの支払い割合・クレジットカードと還元率を、AIDEの `get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards` で答える（契約は `docs/external-tool-contracts.md`）。読み取りだけで、専用のscopeは無いのでAIDEの繋ぎ直しは要らない。ブリッジの更新も要らない。
+口座の残高・投資資産の増減・定期払いの支払い割合・クレジットカードと還元率を、AIDEの `get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards` で答える。引き落とし予定を聞かれたときは `list_card_withdrawals`（契約は `docs/external-tool-contracts.md`）。読み取りだけで、専用のscopeは無いのでAIDEの繋ぎ直しは要らない。ブリッジの更新も要らない。
 
 ### 手作業（人の作業。subpc。Morrowの本番反映の後）
 
 | # | 作業 | 確かめ方 |
 |---|---|---|
-| 1 | `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ4本を足す | `grep -cE -- '- (get_ledger_balances\|get_investment_performance\|get_subscription_breakdown\|list_credit_cards)$' ~/.hermes/profiles/morrow/config.yaml` が4 |
+| 1 | `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ5本（上の道具）を足す | `grep -cE -- '- (get_ledger_balances\|get_investment_performance\|get_subscription_breakdown\|list_credit_cards\|list_card_withdrawals)$' ~/.hermes/profiles/morrow/config.yaml` が5 |
 | 2 | `SOUL.md` を反映（下の「SOUL.mdの反映」）し、`systemctl --user restart morrow-hermes` | profileの `SOUL.md` に「お金の質問」がある |
-| 3 | チャットで「口座の残高は？」「投資資産はどれくらい増えた？」「サブスクの支払い割合は？」「使っているカードと還元率は？」 | それぞれ対応する道具だけが呼ばれて答えが返る |
-| 4 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only money-accounts,money-investments,money-subscriptions,money-cards` | 違反0で、注意が出ない |
+| 3 | チャットで「口座の残高は？」「投資資産はどれくらい増えた？」「サブスクの支払い割合は？」「使っているカードと還元率は？」「次のカードの引き落とし予定は？」 | それぞれ対応する道具だけが呼ばれて答えが返る |
+| 4 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only money-accounts,money-investments,money-subscriptions,money-cards,money-withdrawals` | 違反0で、注意が出ない |
 
 ## Issueの起案は確認カード（#1281）
 
@@ -668,7 +693,7 @@ SOUL・許可リスト・文脈の注入（今日の状態など）を変えた�
 - **評価専用profile**（既定 `morrow-evalstub`）を `setup-profile.sh` が作る。**本番の `morrow` profile を読むだけで書かず**、許可リスト・`platform_toolsets`・`SOUL.md`・提案MCPを現在の値のまま写し、AIDEの接続先（と提案MCPの接続先）だけをスタブへ向ける。SOUL・許可リストを直したら、もう一度流してから評価する。記憶・セッション・AIDEのOAuthトークンは空
 - **`pnpm hermes-eval` がスタブと提案MCP（`morrow_propose_action`）を先に立ててから、評価専用profileのHermesを自分で起動する**（Hermesは起動時にMCPへ繋ぐので順序が要る。`serve --isolated`・127.0.0.1・別ポート19141。本番の19119は使わない）。終わったらHermesもスタブも止める。本番のHermes・ブリッジには繋がない（`--profile morrow` と、`HERMES_URL` と同じ宛先は断る）
 - 1件ごとに新しいセッション（`source: morrow-eval`）を作り、`turn.ts` の `runTurn()`（本番のブリッジと同じ経路）で指示を送る。承認の要求が来たら**常に拒否**する
-- 件は `hermes-bridge/eval/cases.ts` の37件（#1598で金融情報の4件、#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件、#1575で利用者のURL・検索の2件などを足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
+- 件は `hermes-bridge/eval/cases.ts` の39件（#1607で買い物リストの編集・削除の2件、#1598で金融情報の4件、#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件、#1575で利用者のURL・検索の2件などを足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
 
 ### 回し方（subpc上）
 

@@ -35,7 +35,7 @@ test("カード引き落とし見込み（#910）は読み取りと書き込み�
 
 test("買い物リスト（#1258）は読み取りと書き込みに分かれて入っている", () => {
   assert.ok((aide.readTools ?? []).includes("list_shopping_items"));
-  for (const tool of ["add_shopping_item", "mark_shopping_item_purchased"]) {
+  for (const tool of ["add_shopping_item", "mark_shopping_item_purchased", "update_shopping_item", "delete_shopping_item"]) {
     assert.ok(aide.writeTools.includes(tool), tool);
     assert.equal((aide.readTools ?? []).includes(tool), false, tool);
   }

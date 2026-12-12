@@ -58,11 +58,15 @@ export const LINK_CHOICES_MAX = 10;
 
 // ---- 秘書の依頼 ----
 
-/** 秘書が提案の道具へ渡す依頼。URLも自由な文も受けない。 */
+/**
+ * 秘書が提案の道具へ渡す依頼。自由な文は受けない。
+ * URLを受けるのは `search`（#1608）だけで、**同じターンの `web_search` の結果に実際に出たURLでなければ開かない**（`planWebTask()`）。
+ */
 export type WebTaskRequest =
   | { kind: "source"; sourceId: string }
   | { kind: "message" }
-  | { kind: "mail"; messageId: string };
+  | { kind: "mail"; messageId: string }
+  | { kind: "search"; url: string };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -92,8 +96,18 @@ export function parseWebTaskCall(args: unknown): { request: WebTaskRequest | nul
     return { request: isWebSourceId(inner.page) ? { kind: "source", sourceId: inner.page } : null };
   }
   if (typeof inner.messageId === "string" && inner.messageId !== "") return { request: { kind: "mail", messageId: inner.messageId } };
+  if (typeof inner.url === "string") {
+    return { request: inner.url !== "" && inner.url.length <= URL_MAX ? { kind: "search", url: inner.url } : null };
+  }
   if (inner.from === "message") return { request: { kind: "message" } };
   return { request: null };
+}
+
+/** `toolId` が一致する呼び出しを取り出す。`toolId` が無ければ先頭（呼んだ順）。 */
+export function takeByToolId<T extends { toolId?: string }>(calls: T[], toolId: string | undefined): T | undefined {
+  if (!toolId) return calls.shift();
+  const index = calls.findIndex((call) => call.toolId === toolId);
+  return index < 0 ? undefined : calls.splice(index, 1)[0];
 }
 
 export type WebTaskReceipt = { request: WebTaskRequest; seq: number } | { dropped: string };
@@ -101,14 +115,15 @@ export type WebTaskReceipt = { request: WebTaskRequest; seq: number } | { droppe
 /**
  * 依頼を、提案の道具の結果を見てから受ける（#1605）。1回の返答で受けるのは1件。
  * **道具が断った呼び出し（一覧に無いidなど）は1件に数えない**——数えると、秘書の正しい呼び直しを捨ててしまう。
- * 呼び出しと結果は順に対応させるので、提案の道具の呼び出しは読み取り以外も全部 `started()` へ渡す。
+ * 呼び出しと結果は `toolId` で対応させる（並行に呼ぶと順序が入れ替わりうる。#1618）。
+ * `toolId` の無い回（更新前のブリッジ）は順に対応させるので、提案の道具の呼び出しは読み取り以外も全部 `started()` へ渡す。
  */
 export function createWebTaskGate() {
-  const calls: { web: ReturnType<typeof parseWebTaskCall>; seq: number }[] = [];
+  const calls: { web: ReturnType<typeof parseWebTaskCall>; seq: number; toolId?: string }[] = [];
   let accepted = false;
   let rejected = false;
-  const completed = (failed: boolean): WebTaskReceipt | null => {
-    const call = calls.shift();
+  const completed = (failed: boolean, toolId?: string): WebTaskReceipt | null => {
+    const call = takeByToolId(calls, toolId);
     if (!call?.web || call.web.list) return null;
     if (!call.web.request || failed) {
       rejected = true;
@@ -119,8 +134,8 @@ export function createWebTaskGate() {
     return { request: call.web.request, seq: call.seq };
   };
   return {
-    started(args: unknown, seq: number): void {
-      calls.push({ web: parseWebTaskCall(args), seq });
+    started(args: unknown, seq: number, toolId?: string): void {
+      calls.push({ web: parseWebTaskCall(args), seq, toolId });
     },
     completed,
     /** ターンの終わり。結果が届かなかった呼び出しは受ける。1件も受けずに断っていれば、画面へ知らせる。 */
@@ -140,9 +155,55 @@ export function createWebTaskGate() {
 
 export type LinkChoice = { url: string; host: string; label: string };
 
+const URL_MAX = 4000;
+
 /** 開ける形か（httpsの443番・認証情報なし・DNS名）。解決先の確認はブリッジが接続の直前に行う。 */
 export function openableUrl(value: string): URL | null {
-  return value.length <= 4000 ? previewTarget(value) : null;
+  return value.length <= URL_MAX ? previewTarget(value) : null;
+}
+
+/** 検索結果と照合する形。`#` 以降はサーバーへ送られないので落とす。 */
+function searchKey(value: string): URL | null {
+  const url = openableUrl(value);
+  if (url) url.hash = "";
+  return url;
+}
+
+/** 秘書の検索の道具の名前（Hermesの組み込み）。 */
+export const WEB_SEARCH_TOOL = "web_search";
+/** 1ターンで控える検索結果のURLの上限。 */
+export const SEARCH_LINKS_MAX = 50;
+const SEARCH_TITLE_MAX = 120;
+
+/**
+ * `web_search` の結果（`{success, data: {web: [{title, url, description}]}}`。Hermes v0.22.5の `tools/web_tools.py`）から、
+ * 開けるURLと題名を取り出す（#1608）。文字列で届いた回（外部データの囲み付きなど）は、中のJSONを読む。読めなければ空。
+ */
+export function searchResultLinks(result: unknown): LinkChoice[] {
+  let value: unknown = result;
+  if (typeof value === "string") {
+    const start = value.indexOf("{");
+    const end = value.lastIndexOf("}");
+    value = start >= 0 && end > start ? parseObject(value.slice(start, end + 1)) : null;
+  }
+  const data = isRecord(value) && isRecord(value.data) ? value.data : null;
+  if (!data || !Array.isArray(data.web)) return [];
+  const out: LinkChoice[] = [];
+  for (const item of data.web) {
+    if (!isRecord(item) || typeof item.url !== "string") continue;
+    const url = searchKey(item.url);
+    if (!url || out.some((link) => link.url === url.href)) continue;
+    const title = typeof item.title === "string" ? item.title.replace(/\s+/g, " ").trim().slice(0, SEARCH_TITLE_MAX) : "";
+    out.push({ url: url.href, host: url.host, label: title });
+    if (out.length >= SEARCH_LINKS_MAX) break;
+  }
+  return out;
+}
+
+/** 秘書が書いたURLを、同じターンの検索結果と突き合わせる。一致しなければ null（秘書の書いたURLは開かない）。 */
+export function matchSearchLink(url: string, searchLinks: readonly LinkChoice[]): LinkChoice | null {
+  const key = searchKey(url);
+  return key ? (searchLinks.find((link) => link.url === key.href) ?? null) : null;
 }
 
 /** 利用者が打った文（注記・画像の目印を落としたもの）に書かれたURL。 */
@@ -231,6 +292,7 @@ export const WEB_TASK_FAILURE_CODES = [
   "mail_unreadable",
   "interrupted",
   "unknown_source",
+  "not_in_search",
 ] as const;
 
 export type WebTaskFailureCode = (typeof WEB_TASK_FAILURE_CODES)[number];
@@ -251,6 +313,7 @@ export const WEB_TASK_FAILURES: Record<WebTaskFailureCode, string> = {
   mail_unreadable: "メールを読み込めませんでした。",
   interrupted: "途中で止まりました。もう一度頼んでください。",
   unknown_source: "公式ページの一覧に無いため、読めませんでした。",
+  not_in_search: "検索結果に出たURLではないため、開きませんでした。",
 };
 
 export function isFailureCode(value: unknown): value is WebTaskFailureCode {
@@ -288,9 +351,12 @@ export function parseBridgeWebTaskResult(body: unknown): BridgeWebTaskResult | n
 export type WebTaskStatus = "pending" | "running" | "done" | "unconfirmed" | "failed" | "cancelled" | "expired";
 
 /** 画面のカード。`answer` は作業役のセッションから都度読んだもの（MorrowのDBには無い）。 */
+/** source＝一覧の公式ページ／link＝利用者が指示したリンク／search＝秘書が検索で見つけたページ（#1608）。 */
+export type WebTaskKind = "source" | "link" | "search";
+
 export type WebTaskView = {
   id: string;
-  kind: "source" | "link";
+  kind: WebTaskKind;
   status: WebTaskStatus;
   title: string;
   /** 根拠のURL（一覧のページだけ。リンクはホスト名だけを残す）。 */
@@ -339,7 +405,7 @@ export function webNote(items: readonly WebNoteItem[]): string {
 // ---- いつ開くか ----
 
 export type WebTaskPlan = {
-  kind: "source" | "link";
+  kind: WebTaskKind;
   sourceId?: string;
   status: "running" | "pending" | "failed";
   errorCode?: WebTaskFailureCode;
@@ -349,8 +415,19 @@ export type WebTaskPlan = {
   start: BridgeWebTaskBody | null;
 };
 
-/** 秘書の依頼を受けたときの扱い。`links` はコードが発言・メールから取り出したもの（null＝メールを読めない）。 */
-export function planWebTask(request: WebTaskRequest, context: { links: LinkChoice[] | null; busy: boolean; userText: string }): WebTaskPlan | null {
+/**
+ * 秘書の依頼を受けたときの扱い。`links` はコードが発言・メールから取り出したもの（null＝メールを読めない）。
+ * `searchLinks` は同じターンの `web_search` の結果に出たURL（#1608）。
+ */
+export function planWebTask(
+  request: WebTaskRequest,
+  context: { links: LinkChoice[] | null; busy: boolean; userText: string; searchLinks?: readonly LinkChoice[] },
+): WebTaskPlan | null {
+  if (request.kind === "search") {
+    const link = matchSearchLink(request.url, context.searchLinks ?? []);
+    if (!link) return { kind: "search", status: "failed", errorCode: "not_in_search", start: null };
+    return { kind: "search", status: "pending", choices: [link], instruction: instructionFrom(context.userText), start: null };
+  }
   if (request.kind === "source") {
     // 一覧にあるidかはブリッジが確かめる
     const base = { kind: "source" as const, sourceId: request.sourceId };

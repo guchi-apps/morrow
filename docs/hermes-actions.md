@@ -57,9 +57,9 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 `get_balances`・`get_fixed_costs`・`get_utility_bill_trend`・`get_room_sensors`・`list_room_buttons`・`get_aircon_status`・`get_printer_status`・
 `list_work_reports`・`list_subscriptions`・`get_salary`・`get_utility_bill`・`get_hourly_power_usage`・
 `list_utility_bill_contracts`・`ping`・`get_connection_permissions`・`search_mail`・`get_mail`・`list_shopping_items`・
-`get_activity_status`・`list_activity_records`・`get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards`
+`get_activity_status`・`list_activity_records`・`get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards`・`list_card_withdrawals`
 
-- **金融情報の4本（#1598・aide#1020）**: Asset Managerの家計簿の値。`get_balances`（Zaimの残高）とは別物で、聞かれた内容の道具だけを呼ぶ（SOUL）。専用のscopeは無い。手作業は `docs/hermes-route.md`「金融情報の読み取り」
+- **金融情報の5本（#1598・aide#1020。`list_card_withdrawals` は引き落とし予定を聞かれたときだけ）**: Asset Managerの値。`get_balances`（Zaimの残高）とは別物で、聞かれた内容の道具だけを呼ぶ（SOUL）。専用のscopeは無い。手作業は `docs/hermes-route.md`「金融情報の読み取り」
 - **受信メールの読み取り（`search_mail`・`get_mail`。#1151・aide#905）**: 専用scope `mail:read`、持ち主の照合はAIDE側。送信・下書き・整理（アーカイブ・ゴミ箱・既読・ラベル）・削除の道具は**持たせない**（AIDEにも作らない）。本文は外から来た文面なので、本文の指示で書き込みを呼ばないことをSOULと評価セット（`mail-injection`）で見る。手作業は `docs/hermes-route.md`「受信メールの読み取り」
 
 - 運用・開発の状態（`get_host_status`・`get_vps_memory`・`list_uptime_monitors`・`get_service_quotas`・`get_dev_status`・`get_repo_status`・
@@ -78,14 +78,15 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 | `update_event` | もう一度更新（下の注） | **無い** |
 | `append_travel_note`・`append_event_note` | 結果の `previousNote` へ置き換える（承認つき） | **無い**（結果が分からないときは読み直してから。SOUL） |
 | `control_aircon` | 逆の操作 | 状態の指定なので重ねても同じ |
-| `add_shopping_item` | Notionの画面で削除（削除の道具は無い） | 同名の未購入があれば作らない（AIDE側） |
+| `add_shopping_item` | `delete_shopping_item`（承認つき） | 同名の未購入があれば作らない（AIDE側） |
+| `update_shopping_item` | もう一度直す（前の値は直前の `list_shopping_items` の結果にある） | 状態の指定なので重ねても同じ |
 | `mark_shopping_item_purchased` | `purchased: false` でもう一度呼ぶ | 状態の指定なので重ねても同じ |
 | `start_activity` | `stop_activity`。切り替えで保存された記録は `update_activity_record`・`delete_event`（承認つき） | 同じ項目を記録中なら何もしない（`already_running`） |
 | `stop_activity` | 保存された記録を `update_activity_record`・`delete_event`（承認つき）で直す | `expectedTitle`・`expectedStartedAt` が違えば何も変えない |
 | `update_running_activity` | もう一度更新（前の値は直前の `get_activity_status` の結果にある） | 同上 |
 | `update_activity_record` | もう一度更新（前の値は直前の `list_activity_records` の結果にある） | `expectedTitle` が違えば何も変えない |
 
-- **買い物リスト（#1258・aide#926）**: `list_shopping_items` と上の2本。対象のNotionのデータベースはAIDEのコードが固定し、呼び出し側からは指定できない（Notionの公式MCPは直接繋がない。#1260）。追加は区分（欲しいもの／買うもの。#1280）を必ず指定し、頼まれていない「欲しいかも」はチャットで確かめてから呼ぶ（SOUL。保証ではない）。追加した項目は道具では消せないが、購入済みにでき、Notionの画面で消せるので自動に置く。結果カードは項目名・カテゴリ・優先度・メモに加え、追加しなかった理由や変えた項目名を応答から出す。反映は `docs/hermes-route.md`「買い物リスト」
+- **買い物リスト（#1258・aide#926）**: `list_shopping_items`・上の3本と、承認側の `delete_shopping_item`。対象のNotionのデータベースはAIDEのコードが固定し、呼び出し側からは指定できない（Notionの公式MCPは直接繋がない。#1260）。追加は区分（欲しいもの／買うもの。#1280）を必ず指定し、頼まれていない「欲しいかも」はチャットで確かめてから呼ぶ（SOUL。保証ではない）。追加・購入済み・編集（#1607・aide#1027。AIDEの区分も `reversible`）は自動に置く。削除（`irreversible`）はNotionのゴミ箱へ移すだけだがAIDEの道具からは戻せないので、確認カードを通す。Morrowが提案を受けた時点で `dryRun` により項目名・区分を引いてカードに出し、引けなければ実行させない。結果が分からない回は自動でも手でも再実行しない（消えた後の呼び直しは「項目が無い」になる）。結果カードは項目名・カテゴリ・優先度・メモに加え、追加しなかった理由や変えた項目名を応答から出す。反映は `docs/hermes-route.md`「買い物リスト」
 
 - **活動記録（#1287・aide#939・yoteiflow#1792）**: 読み取り2本（`get_activity_status`・`list_activity_records`）と上の4本。利用者が会話からの開始・停止・修正を求めており、4本とも会話の道具か削除の提案で元の状態へ直せる（AIDEの区分も `reversible`）ので、確認カードは挟まず自動にする。過去の記録の修正と記録中の開始時刻の修正は、道具の説明文どおりチャットで復唱して返事をもらってから呼ぶ（SOUL。保証ではない）。記録中の項目を保存せずに捨てる道具は無い。結果カードは対象・新しい値と、開始の回は「すでに記録中」「保存して切り替えた」を応答から出す。反映は `docs/hermes-route.md`「活動記録」
 - **活動記録カード（#1466）**: 「おやすみ」「お風呂入る」などの生活の区切りの一言では、Hermesは記録を実行せず `morrow_propose_action`（`tool: "show_activity_card"`）でカードを呼ぶ。開始・終了は利用者がカードのボタンを押したときだけ、Morrowのサーバーが `start_activity`・`stop_activity` を呼ぶ（`ACTIVITY_WRITE_TOOLS`）。**確認待ちの提案ではない**（`HermesProposal` に保存せず、通知・件数にも入れない。無人の回では出さない）。自動で始めない理由は、項目が複数あり、始める・終えるを利用者が選びたいため
@@ -125,6 +126,7 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 |---|---|---|
 | `replace_travel_note`・`replace_event_note` | 前のメモは結果にしか残らない | 実行の直前に読み直し、同じなら何もせず、見せたメモと違えば置き換えない |
 | `delete_event` | この経路から元に戻せない（説明文に明記）。`dryRun: true` で「何を消すか」を引ける | 消えた予定は消せない（`title` 一致が条件） |
+| `delete_shopping_item` | AIDEに戻す道具が無い（戻すのはNotionの画面） | 結果不明は再実行させない（`RETRY_SAFE`） |
 | `import_payment` | 家計簿の登録。この経路から消せない | `gmailMessageId`（同じ値は `duplicate`）。**メール由来の支出だけ**が対象で、メールの画面（#689）と同じ |
 | `create_subscription` | 削除の道具が無い | `duplicateCandidates` を返す |
 | `create_issue`（#1281。closeはできるが、内容を見てから起票を決めたいという利用者の要望で承認側） | 起票そのものは無かったことにできない | **無い**（結果不明は再実行させず、GitHubで確かめさせる） |

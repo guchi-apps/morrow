@@ -120,8 +120,20 @@ describe("重複防止と結果", () => {
     assert.equal(RETRY_SAFE.import_payment, true);
   });
 
-  it("表は9本で、冪等キーは提案idから作る", () => {
-    assert.equal(HERMES_PROPOSAL_TOOLS.length, 9);
+  it("買い物リストの削除（#1607）は、消える項目を確認できたときだけ押せる。結果不明は再実行させない", () => {
+    const values = normalizeProposal("delete_shopping_item", { itemId: "11111111-1111-4111-8111-111111111111" })!.values;
+    const view = (preview: unknown, status = "pending") =>
+      proposalView({ id: "p", tool: "delete_shopping_item", status, expiresAt: new Date(), outcome: null, args: { values, summary: "", preview, previewFailed: !preview } })!;
+    const shown = view({ title: "牛乳", when: "買うもの", calendar: null });
+    assert.equal(shown.canExecute, true);
+    assert.equal(shown.danger, true);
+    assert.deepEqual(shown.fields, []);
+    assert.equal(view(null).canExecute, false);
+    assert.equal(view(null, "unknown").canRetry, false);
+  });
+
+  it("表は10本で、冪等キーは提案idから作る", () => {
+    assert.equal(HERMES_PROPOSAL_TOOLS.length, 10);
     assert.equal(idempotencyKeyFor("abc"), "morrow-hermes-abc");
   });
 

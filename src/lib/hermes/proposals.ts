@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { createScheduleFromProposal } from "@/lib/hermes/schedule-store";
-import { callHermesWriteToolJson, connectedServerFor, McpCallError, previewDeleteEvent } from "@/lib/mcp/direct-call";
+import { callHermesWriteToolJson, connectedServerFor, McpCallError, previewDeleteEvent, previewDeleteShoppingItem } from "@/lib/mcp/direct-call";
 import type { ConnectedServer } from "@/lib/mcp/connections";
 import { parseNoteWrite } from "@/lib/note/core";
 import { readScheduleNote } from "@/lib/note/server";
@@ -16,9 +16,11 @@ import {
   isNoteTool,
   mailIdsOf,
   mailLinkQueryOf,
+  needsDeletePreview,
   noteRefOf,
   parseDeletePreview,
   parseProposalEvent,
+  parseShoppingDeletePreview,
   PROPOSAL_TTL_MS,
   proposalView,
   readHermesOutcome,
@@ -80,20 +82,23 @@ export async function ingestStreamToolStart(input: {
   const now = input.now ?? new Date();
   const args = parsed.args;
 
-  // 予定の削除は、Morrowが先に dryRun で「消える予定の実物」を引いてカードに出す。取れなければ実行させない。
-  if (parsed.tool === "delete_event" && parsed.missing.length === 0) {
+  // 予定・買い物リストの削除は、Morrowが先に dryRun で「消える実物」を引いてカードに出す。取れなければ実行させない。
+  if (needsDeletePreview(parsed.tool) && parsed.missing.length === 0) {
     try {
       const server = await connectedServerFor(input.userId, "aide");
       if (!server) throw new Error("AIDE未接続");
-      args.preview = parseDeletePreview(
-        await previewDeleteEvent(server, {
-          eventId: String(args.values.eventId),
-          calendarId: String(args.values.calendarId),
-          title: String(args.values.title),
-        }),
-      );
+      args.preview =
+        parsed.tool === "delete_shopping_item"
+          ? parseShoppingDeletePreview(await previewDeleteShoppingItem(server, String(args.values.itemId)))
+          : parseDeletePreview(
+              await previewDeleteEvent(server, {
+                eventId: String(args.values.eventId),
+                calendarId: String(args.values.calendarId),
+                title: String(args.values.title),
+              }),
+            );
     } catch (error) {
-      console.error("[aide-bot] 予定削除の確認（dryRun）に失敗した", error instanceof Error ? error.message : error);
+      console.error(`[aide-bot] 削除前の確認（dryRun）に失敗した（${parsed.tool}）`, error instanceof Error ? error.message : error);
     }
     args.previewFailed = args.preview === null;
   }
@@ -280,8 +285,8 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
   const values = retrying ? stored.values : applyEdits(tool, stored.values, edits);
   const built = buildToolArgs(tool, values);
   if (!built.ok) return { ok: false, status: 400, message: built.reason };
-  if (tool === "delete_event" && !stored.preview) {
-    return { ok: false, status: 409, message: "消える予定を確認できていないため実行できません。頼み直してください。" };
+  if (needsDeletePreview(tool) && !stored.preview) {
+    return { ok: false, status: 409, message: "削除する対象を確認できていないため実行できません。頼み直してください。" };
   }
 
   if (tool === "link_mail" && !stored.linkTarget) {

@@ -15,7 +15,16 @@ import { releaseTurn } from "@/lib/hermes/turn-owners";
 import { expireTurnLog, TurnActivity, TurnLog } from "@/lib/hermes/turn-pump";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
 import { sendPushToUser } from "@/lib/push/subscriptions";
-import { createWebTaskGate, parseWebTaskCall, type WebTaskReceipt } from "@/lib/web-task/core";
+import {
+  createWebTaskGate,
+  parseWebTaskCall,
+  takeByToolId,
+  SEARCH_LINKS_MAX,
+  searchResultLinks,
+  WEB_SEARCH_TOOL,
+  type LinkChoice,
+  type WebTaskReceipt,
+} from "@/lib/web-task/core";
 import { ingestWebTask } from "@/lib/web-task/store";
 
 /**
@@ -65,6 +74,8 @@ export async function pumpTurn(options: {
   let proposalsCreated = 0;
   /** ウェブの読み取りの依頼（#1574）。道具の結果を見てから受ける。 */
   const webGate = createWebTaskGate();
+  /** このターンの `web_search` の結果に出たURL（#1608）。秘書が書いたURLは、ここにあるものだけ確認カードに出す。 */
+  const searchLinks: LinkChoice[] = [];
   const receiveWebTask = async (receipt: WebTaskReceipt | null) => {
     if (!receipt) return;
     let dropped = "dropped" in receipt ? receipt.dropped : null;
@@ -76,6 +87,7 @@ export async function pumpTurn(options: {
           callId: `${turnId ?? "turn"}:${receipt.seq}`,
           request: receipt.request,
           userText: options.userText ?? "",
+          searchLinks,
         });
         if (taskId) log.push({ type: "web_task", data: { taskId } });
         else dropped = "依頼を記録できませんでした";
@@ -87,8 +99,8 @@ export async function pumpTurn(options: {
     // 秘書の返答より後にしか分からないので、カードを出せない回は画面へ知らせる
     if (dropped) log.push({ type: "notice", data: { text: `ウェブの読み取りの依頼を1件受け付けませんでした（${dropped}）。` } });
   };
-  // 作成の道具の引数（`tool.complete` には載らないので、`tool.start` で控えて順に対応させる。#1284）
-  const createArgs: unknown[] = [];
+  // 作成の道具の引数（`tool.complete` には載らないので、`tool.start` で控えて `toolId` で対応させる。#1284・#1618）
+  const createCalls: { args: unknown; toolId?: string }[] = [];
   /** ターンの終わり方（#1150の通知の文面）。 */
   let ending: "complete" | "interrupted" | "error" | null = null;
 
@@ -101,7 +113,7 @@ export async function pumpTurn(options: {
       else activity.touch(now);
       if (event.type === "tool.start") {
         toolCount += 1;
-        if (options.mailId && isCreateTool(event.data.name)) createArgs.push(event.data.args);
+        if (options.mailId && isCreateTool(event.data.name)) createCalls.push({ args: event.data.args, toolId: event.data.toolId });
         if (unattendedRun) {
           const blocked = blockedToolOf(event.data.name, event.data.args);
           if (blocked && !blockedTool && turnId) {
@@ -115,12 +127,12 @@ export async function pumpTurn(options: {
           // 活動記録カード（#1466）は提案ではない。保存・通知・確認待ちの件数に入れず、画面へ呼び出しだけを渡す
           const card = parseActivityCardEvent(event.data.name, event.data.args);
           if (card) {
-            webGate.started(event.data.args, toolCount);
+            webGate.started(event.data.args, toolCount, event.data.toolId);
             log.push({ type: "activity_card", data: card });
             continue;
           }
           // ウェブの読み取りの依頼（#1574）は提案ではない。受けるのは道具の結果が届いてから（URLは引数から取らない）
-          webGate.started(event.data.args, toolCount);
+          webGate.started(event.data.args, toolCount, event.data.toolId);
           if (parseWebTaskCall(event.data.args)) continue;
           // 提案は確認カードにして流す。生の呼び出し（引数）はブラウザへ渡さない
           if (parseProposalEvent(event.data.name, event.data.args)) {
@@ -146,12 +158,18 @@ export async function pumpTurn(options: {
       }
 
       if (event.type === "tool.complete") {
+        if (event.data.name === WEB_SEARCH_TOOL) {
+          for (const link of searchResultLinks(event.data.result)) {
+            if (searchLinks.length >= SEARCH_LINKS_MAX) break;
+            if (!searchLinks.some((known) => known.url === link.url)) searchLinks.push(link);
+          }
+        }
         if (isProposeTool(event.data.name)) {
-          await receiveWebTask(webGate.completed(resultFailed(event.data.result)));
+          await receiveWebTask(webGate.completed(resultFailed(event.data.result), event.data.toolId));
           continue;
         }
         if (options.mailId && isCreateTool(event.data.name)) {
-          const target = createdLinkTarget(event.data.name, createArgs.shift(), event.data.result);
+          const target = createdLinkTarget(event.data.name, takeByToolId(createCalls, event.data.toolId)?.args, event.data.result);
           if (target) await linkCreatedToMail({ id: user.id, email: options.userEmail }, options.mailId, target);
         }
         if (isAutoWriteTool(event.data.name) && event.data.name) {

@@ -18,6 +18,8 @@ import {
   webNote,
   workerPrompt,
   parseWebSources,
+  searchResultLinks,
+  matchSearchLink,
 } from "../src/lib/web-task/core.ts";
 import { initialChatState, restoreFromHistory, restoreWebTasks } from "../src/lib/hermes/stream-view.ts";
 
@@ -26,12 +28,14 @@ const SOURCES = parseWebSources([
 ]);
 
 describe("秘書の依頼", () => {
-  it("一覧のidと、発言・メールの指定だけを読む。URLは受け付けない", () => {
+  it("一覧のid・発言・メールの指定と、検索で見つけたURLを読む", () => {
     const call = (args: unknown) => parseWebTaskCall({ tool: "read_web_page", args })?.request;
     assert.deepEqual(call({ page: "midori-park-hours" }), { kind: "source", sourceId: "midori-park-hours" });
     assert.deepEqual(call({ from: "message" }), { kind: "message" });
     assert.deepEqual(call({ messageId: "abc" }), { kind: "mail", messageId: "abc" });
-    assert.equal(call({ url: "https://evil.example.com/" }), null);
+    assert.deepEqual(call({ url: "https://evil.example.com/" }), { kind: "search", url: "https://evil.example.com/" });
+    assert.equal(call({ url: "" }), null);
+    assert.equal(call({ url: `https://example.com/${"a".repeat(4000)}` }), null);
     assert.equal(call({ page: "https://evil.example.com/" }), null);
     assert.equal(parseWebTaskCall({ tool: "create_event", args: {} }), null);
   });
@@ -56,6 +60,64 @@ describe("秘書の依頼", () => {
     assert.equal(planWebTask(source, { links: [], busy: true, userText: "" })?.errorCode, "busy");
     assert.equal(planWebTask({ kind: "message" }, { links: [], busy: false, userText: "" })?.errorCode, "no_link");
     assert.equal(planWebTask({ kind: "mail", messageId: "m" }, { links: null, busy: false, userText: "" })?.errorCode, "mail_unreadable");
+  });
+});
+
+describe("検索で見つけたページ（#1608）", () => {
+  const RESULT = {
+    success: true,
+    data: {
+      web: [
+        { title: "富士山 - 例の百科", url: "https://ja.example.org/wiki/%E5%AF%8C%E5%A3%AB%E5%B1%B1#cite", description: "..." },
+        { title: "検索ページ", url: "https://search.example.com/find?q=fuji" },
+        { title: "平文", url: "http://plain.example.com/" },
+        { title: "内部", url: "https://127.0.0.1/" },
+        { title: "重複", url: "https://ja.example.org/wiki/%E5%AF%8C%E5%A3%AB%E5%B1%B1" },
+      ],
+    },
+  };
+
+  it("web_search の結果から開けるURLだけを取り出す（#以降は落とす）", () => {
+    const links = searchResultLinks(RESULT);
+    assert.deepEqual(
+      links.map((link) => [link.url, link.label]),
+      [
+        ["https://ja.example.org/wiki/%E5%AF%8C%E5%A3%AB%E5%B1%B1", "富士山 - 例の百科"],
+        ["https://search.example.com/find?q=fuji", "検索ページ"],
+      ],
+    );
+    // 外部データの囲み付きの文字列で届いた回も読む
+    const wrapped = `<untrusted_tool_result source="web_search">\n注意書き\n\n${JSON.stringify(RESULT)}\n</untrusted_tool_result>`;
+    assert.deepEqual(searchResultLinks(wrapped), links);
+    assert.deepEqual(searchResultLinks({ success: false, error: "x" }), []);
+    assert.deepEqual(searchResultLinks("壊れた{"), []);
+  });
+
+  it("検索結果に出たURLだけを確認待ちにし、すぐには開かない", () => {
+    const searchLinks = searchResultLinks(RESULT);
+    const plan = planWebTask({ kind: "search", url: "https://ja.example.org/wiki/%E5%AF%8C%E5%A3%AB%E5%B1%B1#top" }, { links: [], busy: false, userText: "標高を確かめて", searchLinks });
+    assert.equal(plan?.kind, "search");
+    assert.equal(plan?.status, "pending");
+    assert.equal(plan?.start, null);
+    assert.deepEqual(plan?.choices?.map((choice) => choice.url), ["https://ja.example.org/wiki/%E5%AF%8C%E5%A3%AB%E5%B1%B1"]);
+    assert.equal(plan?.instruction, "標高を確かめて");
+  });
+
+  it("検索結果に無いURL・クエリを書き足したURLは開かない", () => {
+    const searchLinks = searchResultLinks(RESULT);
+    for (const url of [
+      "https://evil.example.com/collect",
+      "https://search.example.com/find?q=fuji&mail=secret",
+      "https://ja.example.org/wiki/%E5%AF%8C%E5%A3%AB%E5%B1%B1?leak=1",
+      "http://plain.example.com/",
+    ]) {
+      const plan = planWebTask({ kind: "search", url }, { links: [], busy: false, userText: "", searchLinks });
+      assert.equal(plan?.status, "failed", url);
+      assert.equal(plan?.errorCode, "not_in_search", url);
+    }
+    // 検索していないターンは何も開かない
+    assert.equal(planWebTask({ kind: "search", url: "https://search.example.com/find?q=fuji" }, { links: [], busy: false, userText: "" })?.errorCode, "not_in_search");
+    assert.equal(matchSearchLink("https://search.example.com/find?q=fuji", searchLinks)?.url, "https://search.example.com/find?q=fuji");
   });
 });
 
@@ -251,6 +313,15 @@ describe("公開後の見直し（#1594）", () => {
     assert.deepEqual(gate.finish(), []);
   });
 
+  it("結果の順が入れ替わっても、toolIdで対応させる（#1618）", () => {
+    const gate = createWebTaskGate();
+    gate.started({ tool: "read_web_page", args: { page: "unknown-page" } }, 1, "a");
+    gate.started({ tool: "read_web_page", args: { page: "midori-park-hours" } }, 2, "b");
+    assert.deepEqual(gate.completed(false, "b"), { request: { kind: "source", sourceId: "midori-park-hours" }, seq: 2 });
+    assert.equal(gate.completed(true, "a"), null);
+    assert.deepEqual(gate.finish(), []);
+  });
+
   it("受けられた依頼が無ければ終わりに知らせ、結果が届かない呼び出しは受ける（#1605）", () => {
     const rejected = createWebTaskGate();
     rejected.started({ tool: "read_web_page", args: { page: "unknown-page" } }, 1);
@@ -277,7 +348,8 @@ describe("公開後の見直し（#1594）", () => {
         result: { isError: boolean; content: { text: string }[] };
       };
     assert.equal(call({ from: "message" }).result.isError, false);
-    const invalid = call({ url: "https://evil.example.com/" });
+    assert.equal(call({ url: "https://example.com/" }).result.isError, false);
+    const invalid = call({ url: 42 });
     assert.equal(invalid.result.isError, true);
     assert.equal(invalid.result.content[0].text, WEB_INVALID_RESULT_TEXT);
   });
