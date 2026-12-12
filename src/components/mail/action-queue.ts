@@ -20,7 +20,7 @@ export function createRefreshGate() {
 }
 
 /**
- * 結果待ちの件数（「アーカイブ中…（残りN通）」の表示用）。
+ * 結果待ちの件数（ヘッダー右上の「アーカイブ中」の表示用。#1635）。
  * 順番待ちそのものはサーバーが持つ（`src/lib/mail/action-jobs.ts`。#1192）。画面は押した瞬間にすべて送る。
  */
 export function createPendingCounter() {

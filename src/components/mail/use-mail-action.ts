@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { forgetArchived, rememberArchived } from "@/lib/mail/archived-memory";
 import type { MailAction } from "@/lib/mail/contract";
@@ -24,6 +24,11 @@ export type { MailActionNotice };
 const archiving = createPendingCounter();
 const refreshGate = createRefreshGate();
 
+/** アーカイブの結果待ちの件数（ヘッダーの表示用。#1635）。 */
+export function useArchivingCount(): number {
+  return useSyncExternalStore(archiving.subscribe, archiving.pending, () => 0);
+}
+
 /**
  * 整理の操作（#683）を `POST /api/mail/actions` へ送る。成功したら画面を取り直す。
  * 拒否（複数アカウントにまたがる・持ち主でない等）はサーバーが返した理由をそのまま赤で出す。
@@ -33,8 +38,6 @@ export function useMailAction() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<MailActionNotice | null>(null);
-  const [queued, setQueued] = useState(archiving.pending());
-  useEffect(() => archiving.subscribe(setQueued), []);
   const [shared, setShared] = useState<MailActionNotice | null>(readBackgroundFailure());
   useEffect(() => {
     const sync = () => setShared(readBackgroundFailure());
@@ -112,7 +115,6 @@ export function useMailAction() {
       rememberArchived([id]);
       if (unread) applyToListSnapshots("read", [id]);
       applyToListSnapshots("archive", [id]);
-      if (!optimistic) setNotice({ text: archived.done, error: false });
       return true;
     } finally {
       // 取り直しは結果待ちが無くなる最後の1回だけ（途中で取り直すとAIDEへの要求が重なる）。
@@ -122,5 +124,5 @@ export function useMailAction() {
     }
   }
 
-  return { apply, archiveRow, pending, notice: notice ?? shared, queued };
+  return { apply, archiveRow, pending, notice: notice ?? shared };
 }
