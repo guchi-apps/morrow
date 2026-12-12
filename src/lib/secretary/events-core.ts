@@ -13,7 +13,7 @@ import { WORK_KIND } from "@/lib/secretary/work-check-core";
 
 /** 送り元ごとの共有トークン名（issue-deckの共有トークン。未設定の送り元は経路ごと401）。 */
 export const EVENT_SOURCE_TOKENS = {
-  yoteiflow: "YOTEIFLOW_EVENTS_TOKEN",
+  yoteiflow: "YOTEIFLOW_MORROW_EVENTS_TOKEN",
 } as const;
 
 export type EventSource = keyof typeof EVENT_SOURCE_TOKENS;

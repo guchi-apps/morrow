@@ -7,6 +7,7 @@ import {
   currentSleepStart,
   countByKind,
   eventDedupeKey,
+  EVENT_SOURCE_TOKENS,
   isSleeping,
   parseEventBody,
   wakeFromStatus,
@@ -21,6 +22,11 @@ test("正しい本文を読める。活動の名前は持ち帰らない", () =>
   assert.equal(parsed.isSleep, true);
   assert.equal(JSON.stringify(parsed).includes("睡眠"), false);
   assert.equal(eventDedupeKey(parsed.source, parsed.eventId), "yoteiflow:act_1:start");
+});
+
+test("共有トークン名は送る側（YoteiFlow）と同じにする（#1601）", () => {
+  // guchi-apps/yoteiflow の develop の src/services/morrow/activity-events.ts で確認（2026-12-12）
+  assert.equal(EVENT_SOURCE_TOKENS.yoteiflow, "YOTEIFLOW_MORROW_EVENTS_TOKEN");
 });
 
 test("許可していない種類・送り元・形・未来の時刻は受けない", () => {
