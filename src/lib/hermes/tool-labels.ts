@@ -19,6 +19,11 @@ const READ_LABELS: Record<string, string> = {
   get_current_location: "現在地の確認",
   get_garbage_collection: "ごみ出しの確認",
   get_balances: "残高の確認",
+  // #1598・aide#1020。Asset Managerの金融情報
+  get_ledger_balances: "口座の残高の確認",
+  get_investment_performance: "投資資産の確認",
+  get_subscription_breakdown: "定期払いの割合の確認",
+  list_credit_cards: "クレジットカードの確認",
   get_fixed_costs: "固定費の確認",
   get_utility_bill_trend: "光熱費の確認",
   get_room_sensors: "部屋の状態の確認",

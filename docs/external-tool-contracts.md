@@ -50,6 +50,19 @@ MorrowはAIDEのMCPの道具を呼ぶ。道具の実装は別リポジトリ（`
 | `preview_salary`（書き扱い）・`commit_salary`（書き） | `mail/salary.ts`（`callSalaryWriteToolJson`。#1170） | `mailbox`（AIDE応答の `owner`）・`gmailMessageId`・`pdfBase64`（＋commitは `previewId`・`previewToken`） | `mailbox` はメールアドレスの形・255字、`pdfBase64` はデコード後700,000バイトまで・先頭 `%PDF-`。OAuthのscopeは `salary-agent:read`（preview）・`salary-agent:write`（commit）。previewの応答は `{previewId, previewToken, approvalUrl, salaryDate:{year,month,candidate}, lines[], unassignedLabels[], totals:{computed,pdf,difference}, blockers[{code,message}], existing:{alreadyImportedSalaryId,sameDateSalaryId}, canSave}`。パスワード付きは `isError`＋`code:"needs_password"`。commitの成功は `{status:"saved_unverified", registered:true, salaryId}`、`already_registered`・`not_approved`・応答待ち切れの `unknown` は `isError`（`McpCallError.body`）。2026-11-24に `~/apps/aide` の `src/mcp/tools/salary-agent.ts` と asset-manager の `lib/payroll/agent-import-server.ts` のソースで確認（実物は未呼び出し） | `mail-salary`・`external-tool-contracts` |
 | `get_salary_approval_status`・`get_salary`（読み） | `mail/salary.ts`（#1170） | `{previewId}`／`{salaryId}` | どちらも `^[A-Za-z0-9_-]{1,64}$`。承認状態は `{status:"ok", previewId, approval: pending/approved/rejected/consumed/expired}`、読み戻しは `{status:"found", salary:{id, salaryDate, grossSalary, netSalary}}`／`not_found` | `mail-salary` |
 
+### Hermesが呼ぶ金融情報の読み取り（#1598・aide#1020。Morrowのサーバーは呼ばない）
+
+Hermes（morrow profile）が許可リストで呼ぶ。`test/external-tool-contracts.test.ts`「Hermesが呼ぶ金融情報の読み取り」が入力と、評価のスタブの応答の形を固定する。**2026-12-12にAIDEのmain（`src/mcp/tools/finance.ts`）と、asset-managerのmain（`docs/finance-api.md`・`lib/finance-summary.ts`）のソースで確認し、道具が本番のAIDEの一覧にあることもClaude CodeのAIDEコネクタで確かめた**（実値は呼んでいない）。改名表（`RENAMED_TOOLS`）に旧名は無く、この名前だけで呼ぶ。専用のscopeは無い。
+
+| 道具 | 入力 | 応答（主な項目） |
+|---|---|---|
+| `get_ledger_balances` | `purpose`（任意。`INVESTMENT`・`SAVINGS`・`LIVING`・`EMERGENCY`・`CREDIT_CARD`・`LIABILITY`） | `accounts[].{id,name,groupName,kind,purpose,purposeLabel,amountJpy,ledgerBalanceJpy,valuationRecordedOn}`・`byPurpose[].{purpose,label,count,totalJpy}` |
+| `get_investment_performance` | なし | `asOf`・`totalValueJpy`・`totalCostJpy`・`profitJpy`・`profitRatePercent`・`changes.{sincePreviousRecordJpy,sevenDaysJpy,thirtyDaysJpy}`（比べる記録が無ければnull）・`categories[]` |
+| `get_subscription_breakdown` | `limit`（任意。1〜50。既定10） | `monthlyTotalJpy`・`activeCount`・`byPaymentMethod[]`・`byLabel[]`・`top[]`・`unconvertedNames[]` |
+| `list_credit_cards` | `days`（任意。1〜366。既定30） | `period.{from,to}`・`totalSpendingJpy`・`cards[].{id,name,numberTail4,rewardRatePercent,accountName,spendingJpy,sharePercent,sharedAccount,estimatedRewardJpy}`・`weightedRewardRatePercent` |
+
+失敗は `isError` で、Asset Managerが未対応の版のときも失敗になる（HTMLは返らない）。
+
 ### Hermesが呼ぶメールの読み取り（#1151・aide#905。Morrowのサーバーは呼ばない）
 
 Hermes（morrow profile）が許可リストで呼ぶ。Morrowの評価のスタブ（`hermes-bridge/eval/stub-aide.ts`）と表示名（`tool-labels.ts`）がこの形に依存するので、`test/external-tool-contracts.test.ts`「Hermesが呼ぶメールの読み取り」が入力と、スタブの応答が形・上限に収まることを固定する。**2026-11-24にaide#905の実装（guchi-apps/aide PR #906・`src/mcp/tools/mail.ts`・README「メールの検索・取得（MCP）」。developへマージ済み）のソースで確認した**（実物は本番反映前で未呼び出し）。

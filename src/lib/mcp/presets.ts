@@ -87,7 +87,10 @@ export const MCP_PRESETS: McpPreset[] = [
       // Googleカレンダーへは直接繋がない。DaySpanが統合したものをAIDEが読む（aide#173）。
       "予定と空いている時間帯（list_events）。今日から最大14日ぶんで、Googleカレンダーの予定に" +
         "Notionのタスク・日付リマインド・移動が混ざったもの",
-      "残高・保有銘柄（get_balances）と、固定費・引き落とし予定（get_fixed_costs）",
+      "残高・保有銘柄（get_balances。Zaimの残高）と、固定費・引き落とし予定（get_fixed_costs）",
+      // asset-manager#1960 → aide#1020。家計簿（Asset Manager）の正本の値。
+      "家計簿の口座ごとの残高（get_ledger_balances）と、投資資産の損益と増減（get_investment_performance）",
+      "定期払いの支払い割合（get_subscription_breakdown）と、クレジットカードと還元率（list_credit_cards）",
       "VPS・DeskMini・Mac miniの稼働（get_host_status）・外形監視（list_uptime_monitors）・AIやGitHub Actionsの残枠（get_service_quotas）",
       "開発状況（get_dev_status）と、リポジトリごとの状況・ラベル（get_repo_status・list_repo_labels）",
       "放置しているClaudeのセッション（list_claude_sessions）",
@@ -179,6 +182,11 @@ export const MCP_PRESETS: McpPreset[] = [
       "get_task",
       "get_balances",
       "get_fixed_costs",
+      // #1598・aide#1020。金融情報の読み取りだけ。Hermesがmorrow profileの許可リストで呼び、Morrowのサーバーは呼ばない
+      "get_ledger_balances",
+      "get_investment_performance",
+      "get_subscription_breakdown",
+      "list_credit_cards",
       "get_utility_bill_trend",
       "aide_zaim_master",
       "list_subscriptions",
