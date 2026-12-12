@@ -22,8 +22,12 @@ export const WEB_SOURCE_RESULT_TEXT =
 export const WEB_LINK_RESULT_TEXT =
   "リンクを開く依頼を受け付けました。利用者が画面のカードでURLを確かめて押すまで開きません。結果はこの返答には入りません。内容を推測して言わないこと。";
 
+/** 検索で見つけたページ（#1608）。検索結果に出たURLかはMorrowが確かめるので、ここでは受け付けたとだけ返す。 */
+export const WEB_SEARCH_RESULT_TEXT =
+  "ページを読む依頼を受け付けました。このターンの検索結果に出たURLのときだけ、利用者が画面のカードでURLを確かめて押してから開きます。結果はこの返答には入りません。内容を推測して言わないこと。";
+
 export const WEB_INVALID_RESULT_TEXT =
-  "読み取りの依頼の形が違うため、受け付けていません。args は {page: 一覧のid}・{from: \"message\"}・{messageId} のどれか1つです（URLは渡せません）。受け付けたとは言わないこと。";
+  "読み取りの依頼の形が違うため、受け付けていません。args は {page: 一覧のid}・{from: \"message\"}・{messageId}・{url: このターンの web_search の結果に出たURL} のどれか1つです。受け付けたとは言わないこと。";
 const WEB_ONCE = "受け付けるのは1回の返答につき最初の1件だけです。";
 
 function sourceList(sources: readonly WebSource[]): string {
@@ -41,7 +45,7 @@ function resultOf(args: unknown, sources: readonly WebSource[]): { text: string;
   if (request.kind === "source" && !sources.some((source) => source.id === request.sourceId)) {
     return { text: `そのidは一覧にありません。受け付けたとは言わないこと。${sourceList(sources)}`, isError: true };
   }
-  const text = web.request.kind === "source" ? WEB_SOURCE_RESULT_TEXT : WEB_LINK_RESULT_TEXT;
+  const text = web.request.kind === "source" ? WEB_SOURCE_RESULT_TEXT : web.request.kind === "search" ? WEB_SEARCH_RESULT_TEXT : WEB_LINK_RESULT_TEXT;
   return { text: `${text}${WEB_ONCE}`, isError: false };
 }
 

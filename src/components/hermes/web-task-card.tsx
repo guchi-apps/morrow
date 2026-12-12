@@ -23,6 +23,15 @@ const BADGES: Record<WebTaskStatus, { label: string; tone: string }> = {
   expired: { label: "期限切れ", tone: "bg-rail-active text-muted" },
 };
 
+/** `?` より後ろ（クエリ）があるか。秘書が見つけたURLでは、そこへ情報を載せて送らされることがある（#1608）。 */
+function hasQuery(value: string): boolean {
+  try {
+    return new URL(value).search !== "";
+  } catch {
+    return false;
+  }
+}
+
 function fetchedLabel(value: string): string {
   return new Intl.DateTimeFormat("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 }
@@ -107,7 +116,11 @@ export function WebTaskCard({ taskId }: { taskId: string }) {
       {task.status === "pending" ? (
         <>
           <p className="mt-2 text-xs text-muted">
-            {task.redirected ? "別のサイトへ転送されました。行き先を確かめてください。" : "URLを確かめてから開いてください。"}
+            {task.redirected
+              ? "別のサイトへ転送されました。行き先を確かめてください。"
+              : task.kind === "search"
+                ? "秘書が検索で見つけたページです。URLを確かめてから開いてください。"
+                : "URLを確かめてから開いてください。"}
             配信停止や承認など、開くだけで操作になるリンクもあります。
           </p>
           <ul className="mt-2 flex flex-col gap-2">
@@ -116,6 +129,7 @@ export function WebTaskCard({ taskId }: { taskId: string }) {
                 <div className="font-semibold break-all">{choice.host}</div>
                 {choice.label ? <div className="break-words text-xs text-muted">{choice.label}</div> : null}
                 <div className="mt-1 break-all text-xs">{choice.url}</div>
+                {hasQuery(choice.url) ? <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">「?」より後ろの文字もそのサイトへ送られます。心当たりの無い情報が入っていたら開かないでください。</p> : null}
                 <button type="button" disabled={busy} className={`${BUTTON} mt-2 bg-accent font-semibold text-accent-foreground`} onClick={() => void act({ action: "open", url: choice.url })}>
                   このURLを読む
                 </button>

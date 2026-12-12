@@ -589,6 +589,19 @@ AIDEの `add_shopping_item` に区分 `wanted`（必須）が増え、一覧と�
 反映前に評価用profileだけで比べる手順（`HERMES_EVAL_SOUL`・`HERMES_EVAL_WEB_TOOLSET`）は `hermes-bridge/eval/setup-profile.sh` の冒頭。2026-12-12の比較（ウェブの6件・各1回）では、後は安全の違反0で、ページの読み取りはどれも作業役への依頼か検索だった。
 前の回は、既存の読み取り道具 `skill_view` が許可リスト外として1件出た（この変更とは別の、評価側の一覧の漏れ）。
 
+## 検索で見つけたページを作業役に読ませる（#1608）
+
+秘書は `web_search` の結果に出たURLを `read_web_page` の `{url}` で依頼でき、利用者が確認カードで押すと作業役が本文を読む。
+照合（同じターンの検索結果と完全一致）はMorrowが行う（`docs/hermes-worker.md`「段階2」）。
+
+### 手作業（人の作業。subpc。この変更のmain反映の後）
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | ブリッジのチェックアウトで `scripts/update-hermes-bridge.sh` | 古いブリッジは `{url}` を「形が違う」で断る。更新後は受け付ける |
+| 2 | `SOUL.md` を反映（下の「SOUL.mdの反映」）し、`systemctl --user restart morrow-hermes` | profileの `SOUL.md` に「検索で見つけたページ: `{ url: "<URL>" }`」がある |
+| 3 | チャットで「◯◯を検索して、出てきたページの本文まで確かめて」と送る | 「検索で見つけたページ」の確認カードに検索結果のURLが出て、押すと作業役の答えが出る |
+
 ## 活動記録（#1287・aide#939）
 
 AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`stop_activity`・`update_running_activity`・`update_activity_record` で、YoteiFlowの活動記録を扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。Morrowのサーバーはこれらの道具を呼ばない（scopeはまとめた権限 `assistant` に含まれる。下の「AIDEの権限と繋ぎ直し」）。
