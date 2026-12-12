@@ -4,7 +4,9 @@ import webpush from "web-push";
 
 import { db } from "@/lib/db";
 import { countApnsDevices, sendApnsToUser, usersWithApnsDevices } from "@/lib/push/apns";
+import type { PushKind } from "@/lib/push/kinds";
 import { deviceLabelFromUserAgent } from "@/lib/push/subscriptions-core";
+import { decidePush, recordHeld, recordPushed } from "@/lib/secretary/events";
 import { VAPID_SUBJECT, isPushConfigured, pushPrivateKey, pushPublicKey } from "@/lib/push/config";
 
 /**
@@ -133,7 +135,33 @@ function ensureVapid(): void {
  * 送信が 404 / 410 で返った購読は**その場で消す**。ブラウザ側で通知を切られた・アプリを
  * ホーム画面から消された購読は二度と復活しないため、残しておくと毎回失敗し続ける。
  */
-export async function sendPushToUser(userId: string, payload: PushPayload): Promise<number> {
+export async function sendPushToUser(
+  userId: string,
+  payload: PushPayload,
+  options: { kind?: PushKind } = {},
+): Promise<number> {
+  // 通知の種類が分かる送信は、睡眠中・1日の上限超えなら送らず保留する（#1555。保留は種類だけ積み、
+  // 起床の出来事でまとめて1通届ける）。**止める場所はここ1か所**。種類の無い送信（試しに送る・まとめ通知そのもの）は止めない。
+  // 保留は呼び出し側から見て「受け付けた」ので1を返す（0だと送信失敗と読まれて再試行・二重に積まれる）。
+  if (options.kind) {
+    const decision = await decidePush(userId);
+    if (decision !== "send") {
+      try {
+        await recordHeld(userId, options.kind);
+        return 1;
+      } catch (error) {
+        console.error("[aide-bot] 通知を保留できなかった（そのまま送る）", error instanceof Error ? error.message : error);
+      }
+    }
+  }
+
+  const delivered = await sendPushImmediately(userId, payload);
+  if (options.kind && delivered > 0) await recordPushed(userId, options.kind);
+  return delivered;
+}
+
+/** 保留・上限の判定を通さずに送る。まとめ通知（起床時）の送信に使う。 */
+export async function sendPushImmediately(userId: string, payload: PushPayload): Promise<number> {
   // Web PushとAPNs（iOSアプリ。#475）は互いに独立。片方の失敗・未設定でもう片方を止めない
   const [web, apns] = await Promise.all([
     sendWebPushToUser(userId, payload),

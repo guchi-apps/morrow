@@ -1234,6 +1234,27 @@ AI分析（#766）が、未完了のタスクと前後の予定（`list_tasks`�
 - **書き込みの失敗理由**: `callWriteToolJson()` の `tools/call` だけ30秒待ち、`isError` の結果は短い `reason` だけを `McpCallError.reason` に載せて画面へ出す（本文・スタックは出さない）。`apply` の `maxDuration` は120秒
 - 給与明細→給与台帳（`preview_salary`・`commit_salary` など）は入れていない（プレビュー→承認の2段階のため別Issue）
 
+## 出来事の受け口と、睡眠中だけ通知を止める（#1555）
+
+AI秘書化の第一段階。他アプリの出来事を `POST /api/events`（`src/app/api/events/route.ts`）で受け、**睡眠中だけ**通知を止めて起床時にまとめて届ける。移動中・仕事中は止めない（来た時点で届く）。書き込みはしない（知らせて提案するだけ）。
+
+- **認証は送り元ごとの共有トークン**（`EVENT_SOURCE_TOKENS`。いまは `yoteiflow` → `YOTEIFLOW_EVENTS_TOKEN`。issue-deckの共有トークンで、発行は人の作業。`check-shared-tokens.sh` には入れない）。未設定・不一致は401（区別して返さない）。本文の `source` は通ったトークンの送り元と一致が必要。ログインを通さない公開経路だが、`/api/*` はmiddlewareが素通しなので `public-paths.ts` は触らない。受け取り先は `HERMES_PROFILE_OWNER_EMAIL` の利用者で、許可（#513）も確かめる（確かめられなければ503）
+- 受けるのは `{ source, type, eventId, occurredAt, ref }` だけ。`type` は `activity.started`／`activity.stopped`。`ref.kind === "sleep"` を睡眠とみなす。**`ref.name` は読み捨てる**。`source`＋`eventId` で重複を除く（再送は200で `duplicate: true`）。検証は純粋な `src/lib/secretary/events-core.ts`（`test/secretary-events.test.ts`）
+- **`SecretaryEvent`** は種類・重複防止の鍵・時刻・相手のid・通知した時刻・読んだ時刻だけで、件名・題名・本文を持たない（#732）。90日で `/api/mail/cron` が掃除する。`type` は受けた出来事に加えて `held`（保留した通知。`pushKind` に種類だけ）・`pushed`（送った通知。1日の上限の数え上げ）
+- **止める場所は `sendPushToUser()` の1か所**。第3引数 `{ kind }`（`PushKind`）を渡した送信だけが対象で、睡眠中・1日（日本時間）20通超なら送らず `held` を積み、**1を返す**（0だと送信失敗と読まれて再試行される）。種類の無い送信（「試しに送る」・まとめ通知そのもの `sendPushImmediately()`）は止めない。**新しい通知の種類を足すときは、`kind` を渡すこと**。判定に失敗した回は送る側へ倒す
+- **睡眠の判定は出来事から導く**（`isSleeping()`。状態はDBだけ）。睡眠の開始が最新で12時間以内のときだけ睡眠中。睡眠の終了・睡眠でない活動の開始・12時間超は起きたとみなす
+- **起床のまとめ**（`flushHeld()`）: 出来事を受けた後と、`/api/mail/cron`（2〜3分ごと。12時間超の保険）。保留の行を先に「通知した」へ進めた側だけが送り、全端末に届かなければ戻す。オフの種類（#488）はまとめに載せない。文面は「寝ている間にメール2件と確認待ち1件がありました。」
+
+### 仕事の開始を合図にした出張の申請漏れの確認（#1556）
+
+受け口が「仕事の活動の開始」（`ref.kind === "work"`。`WORK_KIND`）を受けたら、`after()` で `checkWorkApplications()`（`src/lib/secretary/work-check.ts`・純粋部は `work-check-core.ts`・`test/secretary-work-check.test.ts`）が、AIDEの読み取り道具 `list_pending_work_records` で未了の勤務記録（事前申請が未チェック・終わった出張の事後登録が未）を引き、あるときだけ通知 `work-apply` を送る。
+
+- **判定の正はYoteiFlow（`workTodos()`）。Morrowは複製せず、勤務記録もDBに写さない。** 重複は `SecretaryEvent`（type=`work-alert`・鍵 `work:<日付>:<記録id>:<種類>`）。再送の出来事（重複）では確かめない
+- **確認できなかった回（未接続・取得失敗・応答の形が違う）は通知せずログ**（`[aide-bot] 出張の申請漏れを確認できなかった`）。空の一覧は「未了なし」で、形が違う応答と混ぜない
+- 遷移先は `YOTEIFLOW_BASE_URL`（httpsのオリジン。未設定は既定値）＋応答の `path`。睡眠中の保留は `sendPushToUser()` の `kind` に任せる
+- **道具名・応答の形・仕事の種類名は想定**（aide#1011・yoteiflow#1972・#1973が未実装）。出たら `WORK_KIND`・`WORK_PENDING_TOOL`・`parsePendingWork()` と `docs/external-tool-contracts.md` を実物に合わせる。AIDEのscopeが要るなら `presets.ts` の `scopes` へ足し、利用者の繋ぎ直しが要る
+- 出張の記録そのものを入れ忘れた場合は、この方法では見つからない（通知の種類の説明に書いてある）
+
 ## 通知の種類ごとのオン・オフとテスト送信（#488）
 
 **端末の登録（Web Push購読・APNs）とは別に、利用者単位で「どの種類の通知を受け取るか」を持つ。**

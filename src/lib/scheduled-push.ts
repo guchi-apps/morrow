@@ -126,7 +126,7 @@ export async function runScheduledPushes(now = new Date()): Promise<ScheduledPus
         body,
         url: "/topics",
         tag: `${SCHEDULED_PUSH_KIND}:${schedule.id}`,
-      });
+      }, { kind: "scheduled-push" });
 
       // 全端末への送信に失敗した日は抑制記録もニュースの消費印も残さず、次の起動で再試行する。
       if (delivered === 0) {

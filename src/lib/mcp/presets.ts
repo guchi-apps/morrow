@@ -186,6 +186,8 @@ export const MCP_PRESETS: McpPreset[] = [
       "list_subscriptions",
       // #910。カード引き落とし見込みの読み取りだけ
       "list_card_withdrawals",
+      // #1556。仕事の開始を合図にした、出張の申請漏れ（未了の勤務記録）の読み取りだけ
+      "list_pending_work_records",
       // #1100。クラシオの電気・ガスの契約候補と保存済みの請求の読み取りだけ
       "list_utility_bill_contracts",
       "get_utility_bill",

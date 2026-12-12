@@ -140,7 +140,7 @@ async function finish(row: HermesSchedule, result: { sessionId: string | null; e
       body: `「${row.title}」${result.error ? "を最後まで実行できませんでした。" : "の結果を確かめてください。"}`,
       url: result.sessionId && SESSION_ID_PATTERN.test(result.sessionId) ? `/chat?session=${encodeURIComponent(result.sessionId)}` : "/schedules",
       tag: `hermes-schedule:${row.id}`,
-    });
+    }, { kind: "hermes-schedule" });
   } catch (error) {
     console.error("[aide-bot] 定期実行の通知を送れなかった", error instanceof Error ? error.message : error);
   }

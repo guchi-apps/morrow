@@ -5,6 +5,8 @@ import { pruneArchiveLog } from "@/lib/mail/archive-log";
 import { pruneAnalyses } from "@/lib/mail/analysis-store";
 import { pruneListSummaries } from "@/lib/mail/list-summary";
 import { pruneDismissals } from "@/lib/pending/dismissal";
+import { sendPushImmediately } from "@/lib/push/subscriptions";
+import { flushAllHeld, pruneSecretaryEvents } from "@/lib/secretary/events";
 import { runMailChecks } from "@/lib/mail/triage";
 
 /**
@@ -43,6 +45,10 @@ export async function POST(request: Request) {
     await pruneAnalyses().catch((error: unknown) => console.error("[aide-bot] 保存した分析の掃除に失敗した", error));
     // 7日を過ぎたアーカイブの控えを掃除する（#1122）
     await pruneArchiveLog().catch((error: unknown) => console.error("[aide-bot] アーカイブの控えの掃除に失敗した", error));
+    // 12時間を超えた睡眠は起きたとみなし、保留した通知をまとめて届ける（#1555）
+    await flushAllHeld(sendPushImmediately).catch((error: unknown) => console.error("[aide-bot] 保留した通知を流せなかった", error));
+    // 90日を過ぎた出来事の記録を掃除する（#1555）
+    await pruneSecretaryEvents().catch((error: unknown) => console.error("[aide-bot] 出来事の記録の掃除に失敗した", error));
     // 30日を過ぎた確認待ちの印を掃除する（#1422）
     await pruneDismissals().catch((error: unknown) => console.error("[aide-bot] 確認待ちの印の掃除に失敗した", error));
   });
