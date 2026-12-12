@@ -11,6 +11,7 @@ import {
   confirmedBody,
   messageLinks,
   parseBridgeWebTaskResult,
+  createWebTaskGate,
   parseWebTaskCall,
   parseWorkerReply,
   planWebTask,
@@ -234,6 +235,31 @@ describe("公開後の見直し（#1594）", () => {
     assert.equal(reply.result.isError, true);
     assert.match(reply.result.content[0].text, /midori-park-hours=みどり公園の営業時間/);
     assert.deepEqual(parseWebTaskCall({ tool: "read_web_page", args: { page: "list" } }), { request: null, list: true });
+  });
+
+  it("道具が断った依頼は数えず、呼び直しを受ける（#1605）", () => {
+    const gate = createWebTaskGate();
+    const call = (page: string) => ({ tool: "read_web_page", args: { page } });
+    gate.started(call("unknown-page"), 1);
+    assert.equal(gate.completed(true), null);
+    gate.started({ tool: "create_issue", args: {} }, 2);
+    assert.equal(gate.completed(false), null);
+    gate.started(call("midori-park-hours"), 3);
+    assert.deepEqual(gate.completed(false), { request: { kind: "source", sourceId: "midori-park-hours" }, seq: 3 });
+    gate.started(call("midori-park-hours"), 4);
+    assert.ok("dropped" in (gate.completed(false) ?? {}));
+    assert.deepEqual(gate.finish(), []);
+  });
+
+  it("受けられた依頼が無ければ終わりに知らせ、結果が届かない呼び出しは受ける（#1605）", () => {
+    const rejected = createWebTaskGate();
+    rejected.started({ tool: "read_web_page", args: { page: "unknown-page" } }, 1);
+    rejected.completed(true);
+    assert.equal(rejected.finish().length, 1);
+
+    const lost = createWebTaskGate();
+    lost.started({ tool: "read_web_page", args: { from: "message" } }, 1);
+    assert.deepEqual(lost.finish(), [{ request: { kind: "message" }, seq: 1 }]);
   });
 
   it("一覧の設定は、開けるURLでホストが合う項目だけ読む", () => {

@@ -96,6 +96,46 @@ export function parseWebTaskCall(args: unknown): { request: WebTaskRequest | nul
   return { request: null };
 }
 
+export type WebTaskReceipt = { request: WebTaskRequest; seq: number } | { dropped: string };
+
+/**
+ * 依頼を、提案の道具の結果を見てから受ける（#1605）。1回の返答で受けるのは1件。
+ * **道具が断った呼び出し（一覧に無いidなど）は1件に数えない**——数えると、秘書の正しい呼び直しを捨ててしまう。
+ * 呼び出しと結果は順に対応させるので、提案の道具の呼び出しは読み取り以外も全部 `started()` へ渡す。
+ */
+export function createWebTaskGate() {
+  const calls: { web: ReturnType<typeof parseWebTaskCall>; seq: number }[] = [];
+  let accepted = false;
+  let rejected = false;
+  const completed = (failed: boolean): WebTaskReceipt | null => {
+    const call = calls.shift();
+    if (!call?.web || call.web.list) return null;
+    if (!call.web.request || failed) {
+      rejected = true;
+      return null;
+    }
+    if (accepted) return { dropped: "受け付けるのは1回の返答につき1件です" };
+    accepted = true;
+    return { request: call.web.request, seq: call.seq };
+  };
+  return {
+    started(args: unknown, seq: number): void {
+      calls.push({ web: parseWebTaskCall(args), seq });
+    },
+    completed,
+    /** ターンの終わり。結果が届かなかった呼び出しは受ける。1件も受けずに断っていれば、画面へ知らせる。 */
+    finish(): WebTaskReceipt[] {
+      const out: WebTaskReceipt[] = [];
+      while (calls.length > 0) {
+        const receipt = completed(false);
+        if (receipt) out.push(receipt);
+      }
+      if (rejected && !accepted) out.push({ dropped: "公式ページの一覧に無いか、依頼の形が違います" });
+      return out;
+    },
+  };
+}
+
 // ---- 段階2のURL ----
 
 export type LinkChoice = { url: string; host: string; label: string };

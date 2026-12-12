@@ -15,7 +15,7 @@ import { releaseTurn } from "@/lib/hermes/turn-owners";
 import { expireTurnLog, TurnActivity, TurnLog } from "@/lib/hermes/turn-pump";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
 import { sendPushToUser } from "@/lib/push/subscriptions";
-import { parseWebTaskCall } from "@/lib/web-task/core";
+import { createWebTaskGate, parseWebTaskCall, type WebTaskReceipt } from "@/lib/web-task/core";
 import { ingestWebTask } from "@/lib/web-task/store";
 
 /**
@@ -63,8 +63,30 @@ export async function pumpTurn(options: {
   const currentSessionId = options.sessionId;
   let toolCount = 0;
   let proposalsCreated = 0;
-  /** ウェブの読み取りの依頼は1ターンに1件（#1574）。 */
-  let webTaskReceived = false;
+  /** ウェブの読み取りの依頼（#1574）。道具の結果を見てから受ける。 */
+  const webGate = createWebTaskGate();
+  const receiveWebTask = async (receipt: WebTaskReceipt | null) => {
+    if (!receipt) return;
+    let dropped = "dropped" in receipt ? receipt.dropped : null;
+    if ("request" in receipt) {
+      try {
+        const taskId = await ingestWebTask({
+          user: { id: user.id, email: options.userEmail },
+          sessionId: currentSessionId,
+          callId: `${turnId ?? "turn"}:${receipt.seq}`,
+          request: receipt.request,
+          userText: options.userText ?? "",
+        });
+        if (taskId) log.push({ type: "web_task", data: { taskId } });
+        else dropped = "依頼を記録できませんでした";
+      } catch (error) {
+        console.error("[aide-bot] ウェブの読み取りの依頼を受けられなかった", error instanceof Error ? error.message : error);
+        dropped = "依頼を記録できませんでした";
+      }
+    }
+    // 秘書の返答より後にしか分からないので、カードを出せない回は画面へ知らせる
+    if (dropped) log.push({ type: "notice", data: { text: `ウェブの読み取りの依頼を1件受け付けませんでした（${dropped}）。` } });
+  };
   // 作成の道具の引数（`tool.complete` には載らないので、`tool.start` で控えて順に対応させる。#1284）
   const createArgs: unknown[] = [];
   /** ターンの終わり方（#1150の通知の文面）。 */
@@ -93,35 +115,13 @@ export async function pumpTurn(options: {
           // 活動記録カード（#1466）は提案ではない。保存・通知・確認待ちの件数に入れず、画面へ呼び出しだけを渡す
           const card = parseActivityCardEvent(event.data.name, event.data.args);
           if (card) {
+            webGate.started(event.data.args, toolCount);
             log.push({ type: "activity_card", data: card });
             continue;
           }
-          // ウェブの読み取りの依頼（#1574）は提案ではない。URLは引数から取らず、カードのidだけを画面へ渡す
-          const web = parseWebTaskCall(event.data.args);
-          if (web) {
-            if (web.list) continue;
-            // 秘書の道具の結果はここより前に返るので、カードを出せない回は画面へ知らせる
-            let dropped = !web.request ? "依頼の形が正しくありません" : webTaskReceived ? "受け付けるのは1回の返答につき1件です" : null;
-            if (web.request && !webTaskReceived) {
-              webTaskReceived = true;
-              try {
-                const taskId = await ingestWebTask({
-                  user: { id: user.id, email: options.userEmail },
-                  sessionId: currentSessionId,
-                  callId: `${turnId ?? "turn"}:${toolCount}`,
-                  request: web.request,
-                  userText: options.userText ?? "",
-                });
-                if (taskId) log.push({ type: "web_task", data: { taskId } });
-                else dropped = "依頼を記録できませんでした";
-              } catch (error) {
-                console.error("[aide-bot] ウェブの読み取りの依頼を受けられなかった", error instanceof Error ? error.message : error);
-                dropped = "依頼を記録できませんでした";
-              }
-            }
-            if (dropped) log.push({ type: "notice", data: { text: `ウェブの読み取りの依頼を1件受け付けませんでした（${dropped}）。` } });
-            continue;
-          }
+          // ウェブの読み取りの依頼（#1574）は提案ではない。受けるのは道具の結果が届いてから（URLは引数から取らない）
+          webGate.started(event.data.args, toolCount);
+          if (parseWebTaskCall(event.data.args)) continue;
           // 提案は確認カードにして流す。生の呼び出し（引数）はブラウザへ渡さない
           if (parseProposalEvent(event.data.name, event.data.args)) {
             try {
@@ -146,7 +146,10 @@ export async function pumpTurn(options: {
       }
 
       if (event.type === "tool.complete") {
-        if (isProposeTool(event.data.name)) continue;
+        if (isProposeTool(event.data.name)) {
+          await receiveWebTask(webGate.completed(resultFailed(event.data.result)));
+          continue;
+        }
         if (options.mailId && isCreateTool(event.data.name)) {
           const target = createdLinkTarget(event.data.name, createArgs.shift(), event.data.result);
           if (target) await linkCreatedToMail({ id: user.id, email: options.userEmail }, options.mailId, target);
@@ -189,6 +192,7 @@ export async function pumpTurn(options: {
     log.push({ type: "error", data: { reason: "hermes_down", message: "Hermesとの接続が途中で切れました。" } });
     ending = "error";
   } finally {
+    for (const receipt of webGate.finish()) await receiveWebTask(receipt);
     // 画面が見ていない間に終わった（閉じた・別アプリへ移った）。「止める」で終えた回は知らせない
     const unattended = !log.watching;
     if (turnId) {
