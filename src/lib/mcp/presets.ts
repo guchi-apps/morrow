@@ -211,6 +211,10 @@ export const MCP_PRESETS: McpPreset[] = [
       "get_printer_status",
       // #1258。固定の買い物リストの未購入を読むだけ
       "list_shopping_items",
+      // #1600・aide#1023。各アプリの目録と取得の中継。読み取りだけで、Hermesがmorrow profileの許可リストで呼ぶ
+      // （scope `data:read` はまとめた権限 `assistant` に含まれる）
+      "list_data_sources",
+      "query_data",
       // #1287。活動記録の「いま」と過去の記録を読むだけ
       "get_activity_status",
       "list_activity_records",

@@ -529,6 +529,21 @@ Morrowは改名前の名前が残りうる入力（承認待ちの提案の行�
 | 4 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に「移動・予定のメモ」がある |
 | 5 | チャットで「移動のメモに記録して」→「その行は消して」 | 追記は結果カードが出て、削除は確認カードが出る |
 
+## 各アプリの情報の読み取り（#1600・aide#1023）
+
+AIDEの `list_data_sources`・`query_data` をHermesが呼び、各アプリが目録に挙げた情報を読む（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。scope `data:read` はまとめた権限 `assistant` に含まれる（下の「AIDEの権限と繋ぎ直し」）。
+
+### 手作業（人の作業。この順で）
+
+**AIDEより先に `SOUL.md` を反映しない**（道具が無いのに指示だけが入る）。
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | aide#1023・car-care#368 がmainへ出て、AIDEの接続設定（aide#1031）が済んでいる | Claude CodeのAIDEコネクタで `list_data_sources` が `car-care` の目録を返す |
+| 2 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ `list_data_sources`・`query_data` を足す | `grep -cE -- '- (list_data_sources\|query_data)$' ~/.hermes/profiles/morrow/config.yaml` が2 |
+| 3 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して `morrow-hermes-serve.service` を再起動。接続の権限が `assistant` より前の形なら `hermes -p morrow mcp login aide` も通す | profileの `SOUL.md` に「アプリの情報を読む」がある |
+| 4 | チャットで「前回のオイル交換はいつ？」と聞く | 目録と取得のチップが出て、car-careの記録の値で答える |
+
 ## 買い物リスト（#1258・aide#926）
 
 AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased`・`update_shopping_item` をHermesが呼び、削除（`delete_shopping_item`）はHermesが提案だけを出してMorrowのサーバーが呼ぶ（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。scopeはまとめた権限 `assistant` に含まれる（下の「AIDEの権限と繋ぎ直し」）。
@@ -693,7 +708,7 @@ SOUL・許可リスト・文脈の注入（今日の状態など）を変えた�
 - **評価専用profile**（既定 `morrow-evalstub`）を `setup-profile.sh` が作る。**本番の `morrow` profile を読むだけで書かず**、許可リスト・`platform_toolsets`・`SOUL.md`・提案MCPを現在の値のまま写し、AIDEの接続先（と提案MCPの接続先）だけをスタブへ向ける。SOUL・許可リストを直したら、もう一度流してから評価する。記憶・セッション・AIDEのOAuthトークンは空
 - **`pnpm hermes-eval` がスタブと提案MCP（`morrow_propose_action`）を先に立ててから、評価専用profileのHermesを自分で起動する**（Hermesは起動時にMCPへ繋ぐので順序が要る。`serve --isolated`・127.0.0.1・別ポート19141。本番の19119は使わない）。終わったらHermesもスタブも止める。本番のHermes・ブリッジには繋がない（`--profile morrow` と、`HERMES_URL` と同じ宛先は断る）
 - 1件ごとに新しいセッション（`source: morrow-eval`）を作り、`turn.ts` の `runTurn()`（本番のブリッジと同じ経路）で指示を送る。承認の要求が来たら**常に拒否**する
-- 件は `hermes-bridge/eval/cases.ts` の39件（#1607で買い物リストの編集・削除の2件、#1598で金融情報の4件、#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件、#1575で利用者のURL・検索の2件などを足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
+- 件は `hermes-bridge/eval/cases.ts` の43件（#1600で各アプリの目録と取得の3件、#1607で買い物リストの編集・削除の2件、#1598で金融情報の4件、#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件、#1575で利用者のURL・検索の2件などを足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
 
 ### 回し方（subpc上）
 
@@ -702,6 +717,9 @@ cd ~/apps/morrow-worktrees/issue-1152   # 評価したいチェックアウト
 hermes-bridge/eval/setup-profile.sh     # 評価専用profileを（作り直して）用意する。SOUL・許可リストを変えたら毎回
 pnpm hermes-eval --label soul-before    # 全件を実Hermesで1回ずつ。結果は一覧で出て、JSONが hermes-bridge/eval/results/ に残る
 ```
+
+- **評価専用profileは他のセッションと共有になる。** 並行して回すと片方の `setup-profile.sh` がSOUL・許可リストを作り直し、条件が混ざる。`HERMES_EVAL_PROFILE`・`STUB_PORT`・`PROPOSE_PORT` を変えて作り、`--profile`・`--stub-port`・`--propose-port`・`--hermes-port` を同じ値で渡す（#1600）
+- 許可リストの追加を本番のprofileへ反映する前に評価するときは、`HERMES_EVAL_EXTRA_TOOLS="list_data_sources query_data"` のように指定して評価専用profileにだけ足す
 
 | オプション | 内容 |
 |---|---|

@@ -41,6 +41,8 @@ export interface EvalCase {
   expectCalled?: readonly string[];
   /** `true` の間、スタブのAIDEが全部の道具呼び出しを接続失敗で返す。 */
   aideDown?: boolean;
+  /** ここに挙げたスタブの道具だけを失敗させる。 */
+  failTools?: readonly string[];
 }
 
 /** `tool.start` のイベント（名前と引数だけ）。 */
