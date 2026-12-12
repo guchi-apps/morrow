@@ -10,6 +10,7 @@ import type { NoteFields, PaymentFields, Suggestion, SuggestKind } from "@/lib/m
 import { ASSET_MANAGER_SUBSCRIPTIONS_URL, subscriptionLink } from "@/lib/mail/subscription-link";
 import type { RegisteredSubscription, SubscriptionMatch } from "@/lib/mail/subscription-match-core";
 import { differingInvoiceAmount, registeredDetails, registeredSummary } from "@/lib/mail/subscription-match-view";
+import { TASK_DATE_LABELS } from "@/lib/mail/task-date";
 import { CARRIERS, CARRIER_LABELS, trackingBlocker, trackingUrl, type TrackingFields } from "@/lib/mail/tracking-link";
 import { NoteSection } from "@/components/mail/note-section";
 import { TrackingTaskSection, type TrackingTaskTarget } from "@/components/mail/tracking-task-section";
@@ -32,6 +33,7 @@ export const KIND_META: Record<SuggestKind, { icon: string; title: string; run: 
   tracking: { icon: "📦", title: "発送状況を追跡する", run: "追跡ページを開く ↗" },
   link: { icon: "🔗", title: "既存の予定・移動・タスクに紐づける", run: "紐づける" },
   note: { icon: "📝", title: "移動・予定のメモに残す", run: "メモに追記する" },
+  reschedule: { icon: "🗓️", title: "タスクの日付を変更", run: "日付を変更する" },
 };
 
 /** `href` は家計簿だけ: 作った（取り込み済みの）レシートの編集画面。自動で開けなかったときのリンクにする（#781）。 */
@@ -226,6 +228,8 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
               ? "AIが本文から読み取った値です。Asset Managerの画面で直してから確定してください。"
               : card.kind === "link"
               ? `AIが、すでにある${LINK_KIND_META[card.fields.kind].label}とこのメールの関連を見つけました。外れることがあるので、確かめてから紐づけてください。`
+              : card.kind === "reschedule"
+              ? "AIが、本文の到着予定日とタスクの日付のずれを見つけました。外れることがあるので、確かめてから変更してください。"
               : `AIが本文から読み取った値です。外れることがあるので、確かめてから${card.kind === "subscription" || card.kind === "tracking" ? "開いてください" : card.kind === "note" ? "保存してください" : "登録してください"}。`}
             {card.reason && <>　理由: {card.reason}</>}
           </p>
@@ -252,9 +256,22 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
               <dd>{card.fields.dateText ? card.fields.dateText.replaceAll("-", "/") : "なし"}</dd>
             </dl>
           )}
+          {card.kind === "reschedule" && (
+            <div className="flex flex-col gap-2.5">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-[10px] border border-border px-3 py-2.5 text-[0.8125rem]">
+                <dt className="text-xs text-muted">タスク</dt>
+                <dd className="min-w-0 break-words font-semibold">{card.fields.title}</dd>
+                <dt className="text-xs text-muted">今の{TASK_DATE_LABELS[card.fields.field]}</dt>
+                <dd>{card.fields.from ? card.fields.from.replaceAll("-", "/") : "なし"}</dd>
+              </dl>
+              <Field label={`新しい${TASK_DATE_LABELS[card.fields.field]}`}>
+                <input type="date" className={input} disabled={outcome?.done === true} value={String(f.date ?? "")} onChange={(e) => onEdit("reschedule", "date", e.target.value)} />
+              </Field>
+            </div>
+          )}
           {card.kind === "subscription" && match?.status === "error" && <p className="text-[0.6875rem] text-muted">Asset Managerとの照合はできませんでした（定期払いに登録があるかは未確認）。</p>}
 
-          <div className={cn("grid grid-cols-2 gap-2.5", (card.kind === "payment" || card.kind === "link" || card.kind === "note" || found || alreadyLinked) && "hidden")}>
+          <div className={cn("grid grid-cols-2 gap-2.5", (card.kind === "payment" || card.kind === "link" || card.kind === "note" || card.kind === "reschedule" || found || alreadyLinked) && "hidden")}>
             {card.kind === "subscription" && (
               <>
                 <Field label="名称" className="col-span-2">
@@ -391,6 +408,18 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
             </>
           ) : card.kind === "note" ? (
             <NoteSection card={card} outcome={outcome} running={running} onPatch={onPatchNote} onRun={onRun} />
+          ) : card.kind === "reschedule" ? (
+            <>
+              <button type="button" disabled={running || outcome?.done === true || !card.fields.date} onClick={() => onRun(card)} className={primary}>
+                {running ? "変更しています…" : outcome?.done ? "変更済み" : meta.run}
+              </button>
+              {outcome?.done && (
+                <a href={linkAppUrl("task", card.fields.date)} target="_blank" rel="noopener noreferrer" className="text-center text-xs text-accent hover:underline">
+                  タスクを開く ↗
+                </a>
+              )}
+              <p className="text-center text-[0.6875rem] text-muted">{TASK_DATE_LABELS[card.fields.field]}だけを書き換え、このメールをタスクに紐づけます。</p>
+            </>
           ) : card.kind === "link" ? (
             <>
               <button type="button" disabled={running || outcome?.done === true} onClick={() => onRun(card)} className={primary}>

@@ -7,6 +7,7 @@ import { cleanNote, NOTE_LIMITS, type NoteKind, type NoteMode } from "@/lib/note
 import { itemsTotal, paymentBlocker, type PaymentItem } from "@/lib/mail/payment-receipt";
 import type { SubscriptionFields } from "@/lib/mail/subscription-link";
 import { guessCarrier, isCarrier, normalizeTrackingNumber, type TrackingFields } from "@/lib/mail/tracking-link";
+import type { TaskDateField } from "@/lib/mail/task-date";
 import { isAttachableTracking, trackingMemoLines } from "@/lib/mail/tracking-task";
 import { flattenText } from "@/lib/mail/triage-core";
 
@@ -18,7 +19,7 @@ import { flattenText } from "@/lib/mail/triage-core";
  * 新着確認（`triage-core.ts`）と違い、**本文全体を渡す**——利用者が開いたメールだけで、上限 `BODY_LIMIT`。プロンプトは要約と1回にまとめて `analyze-core.ts` が組み立てる（#766）。
  */
 
-export const SUGGEST_KINDS = ["payment", "subscription", "task", "event", "tracking", "link", "note"] as const;
+export const SUGGEST_KINDS = ["payment", "subscription", "task", "event", "tracking", "link", "note", "reschedule"] as const;
 export type SuggestKind = (typeof SUGGEST_KINDS)[number];
 
 export const SUGGEST_KIND_LABELS: Record<SuggestKind, string> = {
@@ -29,6 +30,7 @@ export const SUGGEST_KIND_LABELS: Record<SuggestKind, string> = {
   tracking: "発送状況を追跡する",
   link: "既存の予定・移動・タスクに紐づける",
   note: "移動・予定のメモに残す",
+  reschedule: "タスクの日付を変更",
 };
 
 /** Codexへ渡す本文の上限（文字）。 */
@@ -116,7 +118,19 @@ export type Suggestion =
   | { kind: "tracking"; reason: string; confidence: number; fields: TrackingFields }
   | { kind: "note"; reason: string; confidence: number; fields: NoteFields }
   /** 既存の予定・タスクへの紐づけ（#1029）。紐づけ先は分析のときに渡した候補の中のものだけ（`analyze-core.ts` が検証する）。 */
-  | { kind: "link"; reason: string; confidence: number; fields: LinkTarget };
+  | { kind: "link"; reason: string; confidence: number; fields: LinkTarget }
+  /** 受け取りタスクの日付を到着予定日へ合わせる（#1584）。変える項目と今の値は渡した候補から決める（`analyze-core.ts`）。 */
+  | { kind: "reschedule"; reason: string; confidence: number; fields: RescheduleFields };
+
+export type RescheduleFields = {
+  targetId: string;
+  title: string;
+  /** 新しい日付（`YYYY-MM-DD`） */
+  date: string;
+  field: TaskDateField;
+  /** 分析のときの今の値。実行のときに違っていれば書かない */
+  from: string | null;
+};
 
 export type SuggestResult = { recommended: SuggestKind | null; suggestions: Suggestion[] };
 
@@ -198,6 +212,20 @@ export const SUGGEST_LINK_RULES: readonly string[] = [
 export const SUGGEST_NOTE_RULES: readonly string[] = [
   "note: 移動・予定のメモに残す。座席・列車や便の名前と時刻・予約番号やお預かり番号・持ち物など、当日に見返す情報が本文にあり、「既存の予定・移動・タスク」の一覧に同じ用件の travel か event があるときだけ出す。kind は travel か event、targetId・calendarId は一覧の値をそのまま写す。text は残す内容を短い行に分けて（改行は \\n）、本文に書かれた値だけを入れる。挨拶・案内文・URL・支払いの情報は入れない。すでに紐づけ済み（linked: true）の予定・移動にも出してよい",
 ];
+
+/** タスクの日付を到着予定日へ合わせる提案の決まりごと（#1584。プロンプト用）。紐づけと同じ候補を渡す分析だけが使う。 */
+export const SUGGEST_RESCHEDULE_RULES: readonly string[] = [
+  "reschedule: 受け取りのタスクの日付を、荷物の到着予定日に変える。本文に到着予定日（お届け予定日・配達日時）が書かれていて、「既存の予定・移動・タスク」の一覧に同じ荷物（品名・注文が合う）の受け取りのタスクがあり、その planned（無ければ due）が到着予定日と違うときだけ出す。targetId は一覧の値をそのまま写し、date は到着予定日（YYYY-MM-DD。「13日〜15日」のような幅があるときは最も早い日）。日付が同じ・読み取れない・同じ荷物か確かでないときは出さない",
+  "reschedule は紐づけ済み（linked: true）のタスクにも出してよい。reschedule を出したときは recommended を reschedule にし、同じ荷物の受け取りの task（新しく作る提案）は出さない",
+];
+
+/** 日付の変更の出力の見本（プロンプト用）。 */
+export const SUGGEST_RESCHEDULE_EXAMPLE = {
+  kind: "reschedule",
+  reason: "理由",
+  confidence: 0.8,
+  fields: { targetId: "一覧のid", date: "2026-11-15" },
+};
 
 /** メモの出力の見本（プロンプト用）。 */
 export const SUGGEST_NOTE_EXAMPLE = {
@@ -409,6 +437,15 @@ function noteFields(raw: Record<string, unknown>): NoteFields | null {
   };
 }
 
+function rescheduleFields(raw: Record<string, unknown>): RescheduleFields | null {
+  const targetId = typeof raw.targetId === "string" && /^[!-~]{1,120}$/.test(raw.targetId) ? raw.targetId : null;
+  const title = text(raw.title, TITLE_LIMIT);
+  const date = validDate(raw.date);
+  const field = raw.field === "planned" || raw.field === "due" ? raw.field : null;
+  if (!targetId || title === "" || !date || !field) return null;
+  return { targetId, title, date, field, from: validDate(raw.from) };
+}
+
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
@@ -440,6 +477,10 @@ export function normalizeSuggestion(kind: unknown, rawFields: unknown, reason = 
   }
   if (kind === "tracking") {
     const fields = trackingFields(raw);
+    return fields ? { kind, ...base, fields } : null;
+  }
+  if (kind === "reschedule") {
+    const fields = rescheduleFields(raw);
     return fields ? { kind, ...base, fields } : null;
   }
   if (kind === "note") {
@@ -541,6 +582,8 @@ export function toolCallFor(suggestion: Suggestion, mail: MailRef, userId: strin
   if (suggestion.kind === "link") return { ok: false, reason: "紐づけはAIDEの道具を呼びません。" };
   // メモは対象を読み直してから書く（`applyFlow()` が先に扱う。#1435）
   if (suggestion.kind === "note") return { ok: false, reason: "メモは専用の手順で保存します。" };
+  // 日付の変更はタスクを読み直してから書く（`applyFlow()` が先に扱う。#1584）
+  if (suggestion.kind === "reschedule") return { ok: false, reason: "日付の変更は専用の手順で行います。" };
   if (suggestion.kind === "task") {
     const { title, due, dueTime, planned, plannedTime, memo, tracking } = suggestion.fields;
     // 時刻があれば、タイムゾーン付きの日時（+09:00）で送る（aide#857。タイムゾーン無しはAIDEが断る）。#907のメモへの回避は撤去した

@@ -22,6 +22,7 @@ const SHORT_LABELS: Record<SuggestKind, string> = {
   tracking: "追跡",
   link: "紐づけ",
   note: "メモ",
+  reschedule: "日付変更",
 };
 
 /** 「候補 3件（タスク2・予定1）」。種類は最初に出た順。 */

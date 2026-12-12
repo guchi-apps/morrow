@@ -19,6 +19,7 @@ export const FLOW_APP_LINKS: Record<SuggestKind, { label: string; url: string }>
   // 紐づけ先を開く行き先は `linkAppUrl()`（日付つき）を使う。ここは型を揃えるだけ（#1029）
   link: { label: "DaySpanのカレンダーを開く", url: "https://dayspan.gucchii.com/calendar" },
   note: { label: "DaySpanのカレンダーを開く", url: "https://dayspan.gucchii.com/calendar" },
+  reschedule: { label: "DaySpanのタスクを開く", url: "https://dayspan.gucchii.com/tasks" },
 };
 
 /**

@@ -17,6 +17,7 @@ import {
   type NoteFields,
   type Suggestion,
 } from "@/lib/mail/suggest-core";
+import { rescheduleTask } from "@/lib/mail/task-date-server";
 
 /**
  * メールの提案（#689）。**サーバー専用。**
@@ -44,6 +45,14 @@ export async function applyFlow(user: MailUser, messageId: string, suggestion: S
 
   // 既存の予定・タスクへの紐づけ（#1029）。台帳は変えず、Morrowの控え（`MailLink`）に保存するだけ
   if (suggestion.kind === "link") return applyLink(user, messageId, suggestion.fields, mail.value.message.rfcMessageId);
+
+  // 受け取りタスクの日付を到着予定日へ合わせる（#1584）
+  if (suggestion.kind === "reschedule") {
+    const result = await rescheduleTask(user, messageId, message.rfcMessageId, suggestion.fields);
+    if (!result.ok) return result;
+    await saveFlowRecord(user.id, messageId, suggestion, result.status);
+    return { ok: true, outcome: { status: result.status, message: result.message }, labeled: await markDone(user, messageId, message.labelIds) };
+  }
 
   if (suggestion.kind === "note") {
     const { target, ...result } = await applyNote(user, messageId, suggestion.fields);
