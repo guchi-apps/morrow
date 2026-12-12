@@ -152,10 +152,13 @@ export const MCP_PRESETS: McpPreset[] = [
       // #1211。追跡番号を既存タスクのメモへ書き足す（`TASK_MEMO_WRITE_TOOLS`）。メール画面で押したときだけ。
       "update_task",
       "complete_task",
-      // #1258。買い物リストの追加と購入済み。Hermesがmorrow profileの許可リストで呼ぶだけで、Morrowのサーバーは呼ばない
-      // （そのためOAuthのscope `shopping:*` も求めない）。
+      // #1258・#1607。買い物リスト。追加・購入済み・編集はHermesがmorrow profileの許可リストで直接呼ぶ。
+      // 削除（`delete_shopping_item`）は許可リストに入れず、確認カードの承認後にMorrowのサーバーが呼ぶ
+      // （scopeの `shopping:*` は上の `assistant` に含まれる）。
       "add_shopping_item",
       "mark_shopping_item_purchased",
+      "update_shopping_item",
+      "delete_shopping_item",
       // #1287・aide#939。YoteiFlowの活動記録の開始・停止・修正。Hermesがmorrow profileの許可リストで呼ぶ。
       // Morrowのサーバーが呼ぶのは、チャットの活動記録カード（#1466）の開始・停止だけ（`ACTIVITY_WRITE_TOOLS`。
       // scope `activity:*` が要る）。

@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 
 import { issueImageArgs } from "@/lib/hermes/issue-image-core";
 import { nextTaskDateValue } from "@/lib/mail/task-date";
-import { buildToolArgs, normalizeProposal, readHermesOutcome } from "@/lib/hermes/proposal-core";
+import { buildToolArgs, normalizeProposal, parseShoppingDeletePreview, readHermesOutcome } from "@/lib/hermes/proposal-core";
 import { MAIL_VIEWS } from "@/lib/mail/contract";
 import { applyMailListOp, type MailListOp } from "@/lib/mail/list-ops";
 import { normalizeSuggestion, toolCallFor } from "@/lib/mail/suggest-core";
@@ -63,6 +63,24 @@ const SCHEMAS: Record<string, Schema> = {
   },
   mark_shopping_item_purchased: {
     props: { itemId: { type: "string" }, purchased: { type: "boolean" }, dryRun: { type: "boolean" } },
+    required: ["itemId"],
+  },
+  // #1607。2026-12-12に本番（main）の `src/mcp/tools/shopping.ts` の inputSchema（aide#1027・PR #1030）のソースで確認（実物は未呼び出し）。
+  // `delete_shopping_item` だけは**Morrowのサーバーが呼ぶ**（削除前の `dryRun` と、確認カードの承認後の実行）
+  update_shopping_item: {
+    props: {
+      itemId: { type: "string" },
+      name: { type: "string" },
+      wanted: { type: "boolean" },
+      category: { type: "nullable-string" },
+      priority: { type: "string", enum: ["高", "中", "低"] },
+      memo: { type: "nullable-string" },
+      dryRun: { type: "boolean" },
+    },
+    required: ["itemId"],
+  },
+  delete_shopping_item: {
+    props: { itemId: { type: "string" }, dryRun: { type: "boolean" } },
     required: ["itemId"],
   },
   // #1287。**Morrowのサーバーは呼ばない**（Hermesが呼ぶ）。2026-11-29にguchi-apps/aideのdevelop
@@ -648,6 +666,33 @@ describe("Hermesが呼ぶ買い物リスト（#1258・aide#926）", () => {
     assert.notDeepEqual(violations(SCHEMAS.add_shopping_item, { name: "x", wanted: true, priority: "最高" }), []);
     assert.notDeepEqual(violations(SCHEMAS.list_shopping_items, { dataSourceId: "x" }), []);
     assert.notDeepEqual(violations(SCHEMAS.mark_shopping_item_purchased, {}), []);
+  });
+
+  it("編集と削除の入力（#1607）", () => {
+    const itemId = "11111111-1111-4111-8111-111111111111";
+    assertValid("update_shopping_item", { itemId, name: "豆乳", wanted: true, category: null, priority: "高", memo: null });
+    assertValid("delete_shopping_item", { itemId, dryRun: true });
+    // Morrowが承認後に送る引数（提案の値から組み立てる。dryRunは付けない）
+    const built = buildToolArgs("delete_shopping_item", normalizeProposal("delete_shopping_item", { itemId })!.values);
+    assert.deepEqual(built, { ok: true, args: { itemId } });
+    assertValid("delete_shopping_item", { itemId });
+    assert.notDeepEqual(violations(SCHEMAS.delete_shopping_item, {}), []);
+    assert.notDeepEqual(violations(SCHEMAS.update_shopping_item, { itemId, purchased: true }), []);
+  });
+
+  it("削除の確認（dryRun）と実行の応答を読める（#1607）", () => {
+    const item = { id: "11111111-1111-4111-8111-111111111111", name: "牛乳", category: "食品", priority: "中", memo: null, purchased: false, wanted: false };
+    assert.deepEqual(parseShoppingDeletePreview({ ok: true, deleted: false, dryRun: true, item }), { title: "牛乳", when: "買うもの", calendar: "食品" });
+    assert.deepEqual(parseShoppingDeletePreview({ ok: true, deleted: false, item: { ...item, category: null, purchased: true, wanted: true } }), {
+      title: "牛乳",
+      when: "欲しいもの",
+      calendar: "購入済み",
+    });
+    assert.equal(parseShoppingDeletePreview({ ok: false, kind: "not_found", reason: "買い物リストにその項目はありません" }), null);
+    assert.equal(parseShoppingDeletePreview({ ok: true, item: { name: "牛乳" } }), null);
+    assert.equal(readHermesOutcome("delete_shopping_item", { ok: true, deleted: true, item }).code, "shoppingDeleted");
+    assert.equal(readHermesOutcome("delete_shopping_item", { ok: false, kind: "not_found", reason: "x" }).kind, "failed");
+    assert.equal(readHermesOutcome("delete_shopping_item", {}).kind, "failed");
   });
 
   it("評価のスタブの一覧の応答は契約の形", () => {

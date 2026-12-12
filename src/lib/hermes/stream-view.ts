@@ -446,7 +446,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
       return replaceAt(state, index, {
         ...item,
         status: resultFailed(event.data.result) ? "failed" : "done",
-        result: item.auto ? resultSummary(event.data.result) : null,
+        result: item.auto ? resultSummary(event.data.result, item.name) : null,
         durationSeconds:
           typeof event.data.durationSeconds === "number" && Number.isFinite(event.data.durationSeconds)
             ? event.data.durationSeconds

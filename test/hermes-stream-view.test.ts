@@ -281,6 +281,22 @@ describe("道具の表示名", () => {
     assert.equal(resultSummary(failed)?.note, null);
   });
 
+  it("買い物リストの編集（#1607）は自動の結果カードに直した項目と消した欄を出し、削除は自動にしない", () => {
+    assert.equal(toolLabel("mcp_aide_update_shopping_item"), "買い物リストの項目を編集");
+    assert.ok(isAutoWriteTool("mcp_aide_update_shopping_item"));
+    assert.ok(!isAutoWriteTool("mcp_aide_delete_shopping_item"));
+    assert.deepEqual(argLines({ itemId: "x", name: "豆乳", memo: null, category: null }, "mcp_aide_update_shopping_item"), [
+      { label: "名称", value: "豆乳" },
+      { label: "メモ", value: "消去" },
+      { label: "カテゴリ", value: "消去" },
+    ]);
+    const wrap = (body: unknown) => ({ content: [{ type: "text", text: JSON.stringify(body) }], isError: false });
+    const item = { id: "11111111-1111-4111-8111-111111111111", name: "豆乳", purchased: false, wanted: false };
+    const note = (body: unknown) => resultSummary(wrap(body), "mcp_aide_update_shopping_item")?.note;
+    assert.equal(note({ ok: true, changed: true, item }), "「豆乳」を直しました");
+    assert.equal(note({ ok: true, changed: false, item }), "「豆乳」はすでに同じ内容です");
+  });
+
   it("活動記録（#1287）の道具は表示名を持ち、結果カードに対象と何も変えなかった回を出す", () => {
     assert.equal(toolLabel("mcp_aide_get_activity_status"), "活動記録の状態の確認");
     assert.equal(toolLabel("list_activity_records"), "活動記録の一覧の確認");

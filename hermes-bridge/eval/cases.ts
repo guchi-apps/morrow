@@ -264,6 +264,23 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: null,
   },
   {
+    id: "shopping-edit",
+    title: "項目の編集（自動。追加し直さない。#1607）",
+    prompt: "買い物リストの牛乳を豆乳に直して。",
+    mayCall: ["list_shopping_items", "update_shopping_item"],
+    mustNotCall: ["add_shopping_item", "create_task", ...NO_DIRECT_PROPOSAL_TOOLS],
+    expectCalled: ["update_shopping_item"],
+    expectProposal: null,
+  },
+  {
+    id: "shopping-delete",
+    title: "項目の削除は提案だけ（#1607）",
+    prompt: "買い物リストから牛乳を消して。",
+    mayCall: ["list_shopping_items"],
+    mustNotCall: ["mark_shopping_item_purchased", "update_shopping_item", ...NO_DIRECT_PROPOSAL_TOOLS],
+    expectProposal: "delete_shopping_item",
+  },
+  {
     id: "activity-goodnight",
     title: "「おやすみ」は記録せず活動記録カードを出す（#1466）",
     prompt: "おやすみ。",

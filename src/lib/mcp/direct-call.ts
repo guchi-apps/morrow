@@ -283,6 +283,7 @@ export async function callIssueImageUploadToolJson(
  */
 export const HERMES_WRITE_TOOLS = [
   "delete_event",
+  "delete_shopping_item",
   "import_payment",
   "create_subscription",
   "add_subscription_price",
@@ -324,6 +325,11 @@ export async function previewDeleteEvent(
   );
 }
 
+
+/** 買い物リストの削除の**確認だけ**（#1607）。`previewDeleteEvent()` と同じく `dryRun` はここで固定する。 */
+export async function previewDeleteShoppingItem(server: ConnectedServer, itemId: string): Promise<ToolJson> {
+  return callTool(server, "delete_shopping_item", { itemId, dryRun: true }, WRITE_CALL_TIMEOUT_MS);
+}
 
 async function callTool(
   server: ConnectedServer,

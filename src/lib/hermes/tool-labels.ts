@@ -74,6 +74,8 @@ const AUTO_WRITE_LABELS: Record<string, string> = {
   control_aircon: "エアコンを操作",
   add_shopping_item: "買い物リストに追加",
   mark_shopping_item_purchased: "買い物リストを更新",
+  // #1607。削除は確認カード（提案）なのでここに無い
+  update_shopping_item: "買い物リストの項目を編集",
   start_activity: "活動の記録を開始",
   stop_activity: "活動の記録を停止",
   update_running_activity: "記録中の開始時刻を修正",
@@ -343,6 +345,8 @@ export function argLines(rawArgs: unknown, toolName?: string | null): ArgLine[] 
       const text = show(raw);
       if (raw === null && knownToolKey(toolName) === "update_task") value = "解除";
       else value = text === null ? null : (taskDateText(text) ?? text);
+    } else if ((key === "category" || key === "memo") && raw === null && knownToolKey(toolName) === "update_shopping_item") {
+      value = "消去";
     } else if (key === "wanted") {
       value = typeof raw === "boolean" ? shoppingListName(raw) : null;
     } else {
@@ -425,7 +429,7 @@ const REASON_LIMIT = 80;
  * 買い物リストの道具（#1258・aide#926）の応答。追加は `created`、購入済みは `changed` と、どちらも `item.name` を返す。
  * 同名があって追加しなかった回も成功で返るので、ここで出し分ける。形が違えば null。
  */
-function shoppingNote(r: Record<string, unknown>): string | null {
+function shoppingNote(r: Record<string, unknown>, toolName?: string | null): string | null {
   const item = r.item;
   if (r.ok !== true || typeof item !== "object" || item === null) return null;
   const { name, id, purchased, wanted } = item as Record<string, unknown>;
@@ -442,6 +446,11 @@ function shoppingNote(r: Record<string, unknown>): string | null {
     return `下見だけで、追加していません: ${target}`;
   }
   if (typeof r.changed !== "boolean" || typeof purchased !== "boolean") return null;
+  // 編集（#1607）の応答は購入済みの付け外しと同じ形なので、道具名で分ける。`item.name` は変更後の項目名
+  if (knownToolKey(toolName) === "update_shopping_item") {
+    if (r.dryRun === true) return `下見だけで、変更していません: ${target}`;
+    return r.changed ? `${target}を直しました` : `${target}はすでに同じ内容です`;
+  }
   if (r.dryRun === true) return `下見だけで、変更していません: ${target}`;
   const state = purchased ? "購入済み" : "未購入";
   return r.changed ? `${target}を${state}にしました` : `${target}はすでに${state}です`;
@@ -471,7 +480,7 @@ function memoChange(r: Record<string, unknown>): { before: string; after: string
 }
 
 /** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由・買い物リスト・活動記録の対象）。何も取れなければ null。 */
-export function resultSummary(result: unknown): ResultSummary | null {
+export function resultSummary(result: unknown, toolName?: string | null): ResultSummary | null {
   let failure: string | null = null;
   let url: string | null = null;
   let number: number | null = null;
@@ -487,7 +496,7 @@ export function resultSummary(result: unknown): ResultSummary | null {
       continue;
     }
     const r = node as Record<string, unknown>;
-    if (!failed && note === null) note = shoppingNote(r) ?? activityNote(r);
+    if (!failed && note === null) note = shoppingNote(r, toolName) ?? activityNote(r);
     if (!failed && memo === null) memo = memoChange(r);
     // 活動記録の4本は `dryRun` を持ち、`{ok, dryRun, wouldSend}` を返す（#1287）
     if (!failed && note === null && r.dryRun === true && "wouldSend" in r) note = "下見だけで、変更していません";
