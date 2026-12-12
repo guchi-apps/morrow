@@ -50,7 +50,8 @@ async function readTask(server: ConnectedServer, taskId: string): Promise<TaskSn
   }
 }
 
-function forget(userId: string): void {
+/** タスクを書き換えた後に、件数と今日の状態の控えを捨てる（完了と、メールからの日付の変更 #1584）。 */
+export function forgetTaskCaches(userId: string): void {
   const day = jstDayKey(new Date());
   countCache.forget(`${userId}:${day}`);
   // チャットに添える今日の状態（#1149）が、完了したタスクを5分間「未完了」と言わないようにする
@@ -67,7 +68,7 @@ export async function completeTask(userId: string, taskId: string): Promise<Comp
   const task = await readTask(server, taskId);
   if (!task) return { ok: false, message: "タスクを読めなかったため、完了にしませんでした。時間をおいて試してください。" };
   if (task.status === "completed") {
-    forget(userId);
+    forgetTaskCaches(userId);
     return { ok: true };
   }
   if (task.status !== "open") return { ok: false, message: "このタスクは未完了ではないため、完了にしませんでした。" };
@@ -78,7 +79,7 @@ export async function completeTask(userId: string, taskId: string): Promise<Comp
   } catch (error) {
     console.error("[aide-bot] タスクの完了に失敗した", error instanceof Error ? error.message : error);
   }
-  forget(userId);
+  forgetTaskCaches(userId);
   if (written?.ok === false && written.kind === "conflict") {
     return { ok: false, message: "タスクがほかで変更されたため、完了にしませんでした。もう一度押してください。" };
   }

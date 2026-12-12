@@ -1,5 +1,6 @@
 import { itemsTotal } from "@/lib/mail/payment-receipt";
 import type { Suggestion } from "@/lib/mail/suggest-core";
+import { TASK_DATE_LABELS } from "@/lib/mail/task-date";
 
 /**
  * 登録した内容の1行の要約（#750）。`flow-record-core.ts` から切り出した（#1051）——画面（クライアント）でも、
@@ -47,6 +48,10 @@ export function summarizeSuggestion(suggestion: Suggestion): string {
       const time = f.startTime ? `${f.startTime}${f.endTime ? `–${f.endTime}` : ""}` : null;
       return join([f.title, [md(f.date), time].filter(Boolean).join(" ") || null]);
     }
+    case "reschedule": {
+      const f = suggestion.fields;
+      return join([f.title, `${TASK_DATE_LABELS[f.field]}を${md(f.date)}に変更`]);
+    }
     // 追跡は配送会社のページを開くだけで控えを残さない（#972）。ここへは来ない
     case "tracking":
       return "";
@@ -73,6 +78,7 @@ export const FLOW_KIND_META = {
   task: { icon: "📌", label: "タスク" },
   event: { icon: "📅", label: "予定" },
   note: { icon: "📝", label: "メモ" },
+  reschedule: { icon: "🗓️", label: "タスクの日付" },
   /** 一覧を開いただけ。登録済みに見せない（Morrowは登録できず、押したかどうかしか分からない） */
   subscription_opened: { icon: "🔁", label: "サブスク一覧を開いた" },
 } as const;
