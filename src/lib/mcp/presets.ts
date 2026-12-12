@@ -19,21 +19,13 @@ export type McpPreset = {
   /** 画面に出す一行の説明。何が引けるようになるかを書く。 */
   description: string;
   /**
-   * この接続で秘書に**聞けること**（#167）。設定の画面の接続の行に並べる。
-   *
-   * 「部屋の温度は取れているのに、天気を聞くと場所を聞き返される」——何が連携できていて
-   * 何ができていないのかが画面から分からない、というのがこの一覧を足した理由。
+   * 設定の画面の「ツール一覧」（閉じた状態で出し、開くと分類ごとに並ぶ。#167・#1641）。
+   * 短い名前だけを書く。道具の英語名や制限の説明は並べない。
    *
    * **手で保つ一覧で、接続先の道具そのものではない。** 接続先が道具を増減しても自動では
    * 追随しないので、繋ぎ先を触ったときはここも見直す。
    */
-  provides: string[];
-  /**
-   * この接続では**まだ取れないもの**（#167）。空なら画面に出さない。
-   *
-   * 取れないことを黙っていると、繋いだのに答えられない理由がアプリ側の不具合に見える。
-   */
-  missing: string[];
+  tools: { group: string; items: string[] }[];
   /**
    * この接続先が持つ、**書き込みを伴う道具**の名前（#78）。
    *
@@ -80,32 +72,24 @@ export const MCP_PRESETS: McpPreset[] = [
     // 給与明細PDFの取り込み（`salary-agent:read`・`salary-agent:write`。#1170）。
     scopes: ["assistant", "kurashio-bills:write", "salary-agent:read", "salary-agent:write"],
     description: "資産と固定費・部屋の状態・VPS・DeskMini・Mac miniの稼働・今日の見通し・開発状況",
-    provides: [
-      "いまの室温・湿度・CO2（get_room_sensors）とエアコンの運転状態（get_aircon_status）",
-      // aide#373で `aide_daily_briefing` を畳み、予定は `list_events`、天気はこちらへ分けた。
-      "今日と明日の天気予報（get_weather）。自宅の地域のもの",
-      // Googleカレンダーへは直接繋がない。DaySpanが統合したものをAIDEが読む（aide#173）。
-      "予定と空いている時間帯（list_events）。今日から最大14日ぶんで、Googleカレンダーの予定に" +
-        "Notionのタスク・日付リマインド・移動が混ざったもの",
-      "残高・保有銘柄（get_balances。Zaimの残高）と、固定費・引き落とし予定（get_fixed_costs）",
-      // asset-manager#1960 → aide#1020。家計簿（Asset Manager）の正本の値。
-      "家計簿の口座ごとの残高（get_ledger_balances）と、投資資産の損益と増減（get_investment_performance）",
-      "定期払いの支払い割合（get_subscription_breakdown）と、クレジットカードと還元率（list_credit_cards）",
-      "VPS・DeskMini・Mac miniの稼働（get_host_status）・外形監視（list_uptime_monitors）・AIやGitHub Actionsの残枠（get_service_quotas）",
-      "開発状況（get_dev_status）と、リポジトリごとの状況・ラベル（get_repo_status・list_repo_labels）",
-      "放置しているClaudeのセッション（list_claude_sessions）",
-      // DaySpan（dayspan#550）→ AIDE（aide#243）の順に口が作られ、#185でaide-bot側も配線した。
-      "予定の登録（create_event）。GoogleカレンダーへDaySpan経由で1件作成する",
-      // aide#493・dayspan#805。対象は list_events が返す id・calendarId で名指しする（#372）。
-      "予定の変更（update_event）と取り消し（delete_event）。1回分の予定だけ。取り消しは現在のタイトルの一致が要る",
-      // aide#974。予定の説明欄は update_event では書けず、専用の道具を使う（#1435）。
-      "移動・予定のメモの読み取り（get_travel・get_event_note）と、追記・置き換え（append_travel_note・replace_event_note など）",
-    ],
-    missing: [
-      "電車の遅延・乗換（交通のコネクタが未実装。guchi-apps/aide#33）",
-      "今日・明日より先の天気、自宅以外の地域の天気",
-      // 変更・取り消しは#372で追加。繰り返しの元の予定（シリーズ全体）・日をまたぐ予定は対象外。
-      "繰り返し予定のシリーズ全体・日をまたぐ予定の変更・取り消し（DaySpan から直す）",
+    tools: [
+      { group: "予定・タスク", items: ["予定の確認・登録・変更", "タスクの確認・完了", "移動・予定のメモ"] },
+      {
+        group: "暮らし",
+        items: ["天気", "部屋の温度・湿度", "エアコン", "買い物リスト", "活動記録", "ごみ収集", "プリンター"],
+      },
+      {
+        group: "お金",
+        items: [
+          "残高・投資",
+          "固定費・定期払い",
+          "カードの引き落とし",
+          "家計簿への登録",
+          "電気・ガスの請求",
+          "給与明細の取り込み",
+        ],
+      },
+      { group: "開発・サーバー", items: ["開発状況", "サーバーの稼働", "サービスの残り枠"] },
     ],
     // `guchi-apps/aide` のMCP層が出している、あとから取り消せない結果が残る道具。
     // `aide_zaim_payment` は説明文に「この経路から取り消し・修正はできない」と明記されている。
@@ -225,13 +209,12 @@ export const MCP_PRESETS: McpPreset[] = [
     label: "Notion",
     url: "https://mcp.notion.com/mcp",
     description: "Notionのページとデータベースの検索・閲覧・編集",
-    provides: [
-      "Notionのページ・データベースの検索と閲覧",
-      "自宅の情報（住まい・暮らしの決まりごと）の取り込み元（#167）",
-      // #324。希望の正本はこのDBで、aide-botは別保存しない。提案の指示は suggestionRules()。
-      "「いつかやりたいこと」の希望リスト。空き時間（AIDE）と組み合わせた過ごし方の提案（#324）",
+    tools: [
+      {
+        group: "ノート",
+        items: ["ページの検索・閲覧", "データベースの検索・閲覧", "ページの作成・編集"],
+      },
     ],
-    missing: [],
     // **あえて空にしてある**（#78）。名前が違えばその道具は素通りするだけだが、
     // 逆に接続先が改名した名前を書いたまま残すと、相談のたびに実在しない道具を
     // 名指しすることになる。手元にAPIキーが無く実物で確かめられないため、

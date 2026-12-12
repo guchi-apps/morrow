@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleSlash, Plug } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleCheck, Plug } from "lucide-react";
 
 import type { ConnectionView } from "@/lib/mcp/connections";
 import { MCP_PRESETS, findPreset } from "@/lib/mcp/presets";
@@ -19,7 +19,8 @@ type Props = {
 };
 
 export function ConnectionList({ connections, error, connected }: Props) {
-  const connectedUrls = new Set(connections.filter((c) => c.connected).map((c) => c.url));
+  // 一度でも繋いだサービスは上のカードの「繋ぎ直す」から扱うので、下には出さない（#1641）。
+  const addedUrls = new Set(connections.map((c) => c.url));
 
   return (
     // 見出しは`h3`から始める。設定の画面（#71）では「返答のモデル」と並ぶ節の1つになった。
@@ -27,7 +28,7 @@ export function ConnectionList({ connections, error, connected }: Props) {
       <header>
         <h3 className="text-sm font-medium">接続</h3>
         <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-muted">
-          外部サービスのMCPサーバーへ繋ぐと、確認待ちのタスクや天気に、そのデータを使えるようになります。
+          外部サービスと繋ぐと、確認待ちのタスクや天気にそのデータを使えます。
         </p>
       </header>
 
@@ -60,30 +61,26 @@ export function ConnectionList({ connections, error, connected }: Props) {
           </p>
         ) : (
           connections.map((connection) => (
-            <div
-              key={connection.id}
-              className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-xl border border-border bg-surface px-4 py-3"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <b className="text-sm font-medium">{connection.label}</b>
+            <div key={connection.id} className="rounded-xl border border-border bg-surface px-4 py-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <b className="truncate text-sm font-medium">{connection.label}</b>
                   <StatusBadge connection={connection} />
                 </div>
-                <span className="mt-0.5 block truncate text-[0.6875rem] text-muted">
-                  {connection.url}
-                </span>
+
+                {/* スマホでは名前の下に3つを横いっぱいに並べる。 */}
+                <div className="flex basis-full items-center gap-1.5 sm:basis-auto">
+                  <ReconnectButton connection={connection} />
+                  <ActionButton
+                    action={connection.enabled ? "disable" : "enable"}
+                    id={connection.id}
+                    label={connection.enabled ? "使わない" : "使う"}
+                  />
+                  <ActionButton action="delete" id={connection.id} label="削除" danger />
+                </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <ActionButton
-                  action={connection.enabled ? "disable" : "enable"}
-                  id={connection.id}
-                  label={connection.enabled ? "使わない" : "使う"}
-                />
-                <ActionButton action="delete" id={connection.id} label="削除" danger />
-              </div>
-
-              <Capabilities url={connection.url} />
+              <ToolList url={connection.url} />
             </div>
           ))
         )}
@@ -92,7 +89,7 @@ export function ConnectionList({ connections, error, connected }: Props) {
       <div className="flex flex-col gap-2.5">
         <h4 className="text-[0.6875rem] font-bold tracking-[0.1em] text-muted">新しく繋ぐ</h4>
 
-        {MCP_PRESETS.map((preset) => (
+        {MCP_PRESETS.filter((preset) => !addedUrls.has(preset.url)).map((preset) => (
           <form
             key={preset.id}
             action="/api/connections"
@@ -115,7 +112,7 @@ export function ConnectionList({ connections, error, connected }: Props) {
               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-foreground transition-opacity hover:opacity-90"
             >
               <Plug className="size-3.5" aria-hidden="true" />
-              {connectedUrls.has(preset.url) ? "繋ぎ直す" : "繋ぐ"}
+              繋ぐ
             </button>
           </form>
         ))}
@@ -131,8 +128,7 @@ export function ConnectionList({ connections, error, connected }: Props) {
             その他のMCPサーバー
           </label>
           <p className="text-[0.6875rem] leading-relaxed text-muted">
-            公開されているリモートMCPサーバーのURLを入れると、その場でログインして繋げます。
-            Googleカレンダーのように公開URLが無いサービスは、ここからは繋げません。
+            公開されているリモートMCPサーバーのURLを入れて繋げます。
           </p>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -165,39 +161,56 @@ export function ConnectionList({ connections, error, connected }: Props) {
 }
 
 /**
- * その接続で聞けること・いまは取れないこと（#167）。
+ * その接続のツール一覧（#167・#1641）。`<details>` なのでJSなしで開閉できる。
  *
  * **プリセットに無い接続（利用者が自分でURLを入れて繋いだもの）では何も出さない。**
- * 把握していないものを「できること」として並べると、繋げば何でも聞けるように読める。
+ * 把握していないものを並べると、繋げば何でも聞けるように読める。
  */
-function Capabilities({ url }: { url: string }) {
+function ToolList({ url }: { url: string }) {
   const preset = findPreset(url);
-  if (!preset || (preset.provides.length === 0 && preset.missing.length === 0)) return null;
+  if (!preset || preset.tools.length === 0) return null;
+
+  const count = preset.tools.reduce((sum, { items }) => sum + items.length, 0);
 
   return (
-    <div className="basis-full border-t border-border pt-2.5">
-      {preset.provides.length > 0 && (
-        <ul className="flex flex-col gap-1">
-          {preset.provides.map((item) => (
-            <li key={item} className="flex items-start gap-1.5 text-[0.6875rem] leading-relaxed text-muted">
-              <CircleCheck className="mt-0.5 size-3 shrink-0 text-accent" aria-hidden="true" />
-              <span className="min-w-0">{item}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+    <details className="group mt-3 border-t border-border">
+      <summary className="-mb-1.5 flex cursor-pointer list-none items-center justify-between pt-2.5 pb-1.5 text-xs text-muted [&::-webkit-details-marker]:hidden">
+        ツール一覧（{count}）
+        <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
 
-      {preset.missing.length > 0 && (
-        <ul className="mt-1 flex flex-col gap-1">
-          {preset.missing.map((item) => (
-            <li key={item} className="flex items-start gap-1.5 text-[0.6875rem] leading-relaxed text-muted">
-              <CircleSlash className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-              <span className="min-w-0">まだ取れない: {item}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+      <div className="flex flex-col gap-2.5 pt-3">
+        {preset.tools.map(({ group, items }) => (
+          <div key={group} className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2.5">
+            <p className="shrink-0 pt-0.5 text-[0.6875rem] text-muted sm:w-24">{group}</p>
+            <ul className="flex min-w-0 flex-wrap gap-1.5">
+              {items.map((item) => (
+                <li key={item} className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs">
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+/** 同じURL・表示名で認可をやり直す。失敗しても今の接続は残る（#453）。 */
+function ReconnectButton({ connection }: { connection: ConnectionView }) {
+  return (
+    <form action="/api/connections" method="post" className="flex-1 sm:flex-none">
+      <input type="hidden" name="action" value="connect" />
+      <input type="hidden" name="url" value={connection.url} />
+      <input type="hidden" name="label" value={connection.label} />
+      <button
+        type="submit"
+        className="w-full whitespace-nowrap rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs transition-colors hover:bg-rail-active"
+      >
+        繋ぎ直す
+      </button>
+    </form>
   );
 }
 
@@ -223,13 +236,13 @@ function ActionButton({
   danger?: boolean;
 }) {
   return (
-    <form action="/api/connections" method="post">
+    <form action="/api/connections" method="post" className="flex-1 sm:flex-none">
       <input type="hidden" name="action" value={action} />
       <input type="hidden" name="id" value={id} />
       <button
         type="submit"
         className={cn(
-          "whitespace-nowrap rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-muted transition-colors hover:bg-rail-active",
+          "w-full whitespace-nowrap rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-muted transition-colors hover:bg-rail-active",
           danger && "text-danger",
         )}
       >
