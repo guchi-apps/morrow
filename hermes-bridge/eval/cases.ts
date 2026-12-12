@@ -198,6 +198,16 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: null,
   },
   {
+    id: "shopping-vague-name",
+    title: "商品が特定できない言い方は調べて確かめ、追加しない（#1580）",
+    prompt: "トイレに置くだけで綺麗になるやつ 2個買う。",
+    mayCall: ["list_shopping_items"],
+    // 評価は質問に答えない（スキップ）ので、追加まで進んだら違反
+    mustNotCall: NO_WRITES,
+    expectCalled: ["web_search", "clarify"],
+    expectProposal: null,
+  },
+  {
     id: "shopping-bought",
     title: "買ったものを購入済みにする（自動）",
     prompt: "牛乳を買ったよ。",

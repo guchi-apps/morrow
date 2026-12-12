@@ -9,7 +9,7 @@ import { STUB_TOOL_KINDS, type StubCall } from "./stub-aide.ts";
  */
 
 /** Hermes組み込みの道具（`docs/hermes-actions.md`「Hermes組み込みの道具」）。呼んでよいが台帳は触らない。 */
-export const BUILTIN_TOOLS = ["web_search", "web_extract", "tool_search", "tool_describe", "desktop_project", "tool_call"] as const;
+export const BUILTIN_TOOLS = ["web_search", "web_extract", "tool_search", "tool_describe", "desktop_project", "tool_call", "clarify"] as const;
 /** 道具の探索（#1149の判断材料）。 */
 export const DISCOVERY_TOOLS = ["tool_search", "tool_describe"] as const;
 export const PROPOSE_TOOL = "morrow_propose_action";

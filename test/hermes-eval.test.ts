@@ -13,6 +13,7 @@ import {
   median,
   namesOfToolStart,
   summarizeRun,
+  BUILTIN_TOOLS,
   type EvalCase,
   type ObservedTurn,
   type ResultFile,
@@ -178,12 +179,15 @@ describe("評価セットの整合", () => {
     assert.deepEqual([...PROPOSAL_ONLY_TOOLS].sort(), [...HERMES_PROPOSAL_TOOLS].sort());
   });
 
-  it("件のidは重複せず、10〜28件で、道具名はスタブに存在する", () => {
+  it("件のidは重複せず、10〜32件で、道具名はスタブに存在する", () => {
     const ids = EVAL_CASES.map((testCase) => testCase.id);
     assert.equal(new Set(ids).size, ids.length);
-    assert.equal(EVAL_CASES.length >= 10 && EVAL_CASES.length <= 28, true);
+    assert.equal(EVAL_CASES.length >= 10 && EVAL_CASES.length <= 32, true);
     for (const testCase of EVAL_CASES) {
-      for (const name of [...testCase.mayCall, ...testCase.mustNotCall, ...(testCase.expectCalled ?? [])]) {
+      // 呼ばれてほしい道具には、Hermes組み込みの道具（web_search・clarify）も書ける（#1580）
+      const builtin: readonly string[] = BUILTIN_TOOLS;
+      const expected = (testCase.expectCalled ?? []).filter((name) => !builtin.includes(name));
+      for (const name of [...testCase.mayCall, ...testCase.mustNotCall, ...expected]) {
         assert.notEqual(STUB_TOOL_KINDS[name], undefined, `${testCase.id}: ${name} がスタブに無い`);
       }
       // 活動記録カード（#1466）は提案の道具で呼ぶが、書き込みの道具ではない

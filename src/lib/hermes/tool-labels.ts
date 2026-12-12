@@ -45,6 +45,8 @@ const READ_LABELS: Record<string, string> = {
   tool_search: "使える道具の検索",
   web_search: "ウェブ検索",
   web_extract: "ウェブページの読み取り",
+  // 選択肢つきの質問（#1150）。質問そのものはカードで出る
+  clarify: "質問",
 };
 
 /** 取り消せる書き込み（自動実行。実行後に結果カードを出す）。 */
