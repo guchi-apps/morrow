@@ -11,7 +11,10 @@ import { previewTarget } from "../link-preview-core.ts";
 /** 提案の道具（`morrow_propose_action`）の `tool`。実行はしない・Morrowがここで受ける。 */
 export const WEB_TASK_TOOL = "read_web_page";
 
-/** 段階1: コードに持つ公式ページの一覧。秘書が渡せるのはidだけ。 */
+/**
+ * 段階1の公式ページ。**一覧はリポジトリに持たず、subpcの設定ファイルに置く**（`hermes-bridge/web-sources.ts`。#1594）。
+ * Morrowが持つのはidだけで、URLと依頼の文はブリッジが一覧から引く。
+ */
 export type WebSource = {
   id: string;
   label: string;
@@ -22,19 +25,30 @@ export type WebSource = {
   question: string;
 };
 
-export const WEB_SOURCES: readonly WebSource[] = [
-  {
-    // 利用条件は2026-12-12に確認（自動取得を禁じる条項は無し。資料の無断の複製・再配布は禁止）。robots.txtの対象外
-    id: "hirakata-park-hours",
-    label: "ひらかたパークの営業時間",
-    url: "https://www.hirakatapark.co.jp/information/calendar/",
-    hosts: ["www.hirakatapark.co.jp"],
-    question: "今日と明日の営業時間（休園ならそのこと）を教えてください。ページの日付に年が無いときは、今日の日付から判断してください。",
-  },
-];
+const WEB_SOURCE_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
 
-export function webSourceOf(id: unknown): WebSource | null {
-  return typeof id === "string" ? (WEB_SOURCES.find((source) => source.id === id) ?? null) : null;
+/** `{page: "list"}` は一覧を聞く呼び出し（依頼ではない）。秘書は道具の説明の一覧を読まないことがあるため。 */
+export const WEB_SOURCE_LIST_ID = "list";
+
+export function isWebSourceId(id: unknown): id is string {
+  return typeof id === "string" && id !== WEB_SOURCE_LIST_ID && WEB_SOURCE_ID_PATTERN.test(id);
+}
+
+/** 設定ファイルの中身を読む。形の合わない項目は捨てる（開けるURLで、そのホストが `hosts` にあるものだけ）。 */
+export function parseWebSources(value: unknown): WebSource[] {
+  if (!Array.isArray(value)) return [];
+  const out: WebSource[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    const { id, label, url, hosts, question } = item;
+    if (!isWebSourceId(id) || out.some((source) => source.id === id)) continue;
+    if (typeof label !== "string" || label === "" || typeof question !== "string" || question === "") continue;
+    if (typeof url !== "string" || !Array.isArray(hosts) || !hosts.every((host) => typeof host === "string")) continue;
+    const opened = openableUrl(url);
+    if (!opened || !hosts.includes(opened.hostname)) continue;
+    out.push({ id, label: label.slice(0, 60), url: opened.href, hosts: hosts as string[], question: question.slice(0, INSTRUCTION_MAX) });
+  }
+  return out;
 }
 
 export const ANSWER_MAX = 400;
@@ -67,14 +81,15 @@ function parseObject(value: unknown): Record<string, unknown> | null {
 
 /**
  * 提案の道具の呼び出し引数を読む。`tool` が `read_web_page` でなければ null（提案として扱う）。
- * `read_web_page` だが形が合わないものは `{ request: null }`（提案にも回さず捨てる）。
+ * `read_web_page` だが形が合わないものは `{ request: null }`（提案にも回さず捨てる）。一覧を聞くだけの回は `list` が立つ。
  */
-export function parseWebTaskCall(args: unknown): { request: WebTaskRequest | null } | null {
+export function parseWebTaskCall(args: unknown): { request: WebTaskRequest | null; list?: true } | null {
   const call = parseObject(args);
   if (!call || call.tool !== WEB_TASK_TOOL) return null;
   const inner = parseObject(call.args) ?? {};
+  if (inner.page === WEB_SOURCE_LIST_ID) return { request: null, list: true };
   if (typeof inner.page === "string") {
-    return { request: webSourceOf(inner.page) ? { kind: "source", sourceId: inner.page } : null };
+    return { request: isWebSourceId(inner.page) ? { kind: "source", sourceId: inner.page } : null };
   }
   if (typeof inner.messageId === "string" && inner.messageId !== "") return { request: { kind: "mail", messageId: inner.messageId } };
   if (inner.from === "message") return { request: { kind: "message" } };
@@ -175,6 +190,7 @@ export const WEB_TASK_FAILURE_CODES = [
   "no_link",
   "mail_unreadable",
   "interrupted",
+  "unknown_source",
 ] as const;
 
 export type WebTaskFailureCode = (typeof WEB_TASK_FAILURE_CODES)[number];
@@ -194,6 +210,7 @@ export const WEB_TASK_FAILURES: Record<WebTaskFailureCode, string> = {
   no_link: "開けるリンク（https）が見つかりませんでした。",
   mail_unreadable: "メールを読み込めませんでした。",
   interrupted: "途中で止まりました。もう一度頼んでください。",
+  unknown_source: "公式ページの一覧に無いため、読めませんでした。",
 };
 
 export function isFailureCode(value: unknown): value is WebTaskFailureCode {
@@ -295,10 +312,9 @@ export type WebTaskPlan = {
 /** 秘書の依頼を受けたときの扱い。`links` はコードが発言・メールから取り出したもの（null＝メールを読めない）。 */
 export function planWebTask(request: WebTaskRequest, context: { links: LinkChoice[] | null; busy: boolean; userText: string }): WebTaskPlan | null {
   if (request.kind === "source") {
-    const source = webSourceOf(request.sourceId);
-    if (!source) return null;
-    const base = { kind: "source" as const, sourceId: source.id };
-    return context.busy ? { ...base, status: "failed", errorCode: "busy", start: null } : { ...base, status: "running", start: { sourceId: source.id } };
+    // 一覧にあるidかはブリッジが確かめる
+    const base = { kind: "source" as const, sourceId: request.sourceId };
+    return context.busy ? { ...base, status: "failed", errorCode: "busy", start: null } : { ...base, status: "running", start: { sourceId: request.sourceId } };
   }
   if (!context.links || context.links.length === 0) {
     return { kind: "link", status: "failed", errorCode: context.links ? "no_link" : "mail_unreadable", start: null };

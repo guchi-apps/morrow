@@ -238,11 +238,17 @@ export function restoreFromHistory(
   return { ...state, sessionId, items: [...items, ...state.items], nextId };
 }
 
-/** 履歴を戻したあと、その会話のウェブの読み取りのカードを末尾へ足す（#1574。すでにあるものは足さない）。 */
-export function restoreWebTasks(state: ChatState, taskIds: readonly string[]): ChatState {
-  return taskIds.reduce((next, taskId) => {
-    if (next.items.some((item) => item.kind === "web_task" && item.taskId === taskId)) return next;
-    return push(next, (id) => ({ kind: "web_task", id, taskId }));
+/**
+ * 履歴を戻したあと、その会話のウェブの読み取りのカードを足す（#1574。すでにあるものは足さない）。
+ * 場所は依頼した回の返答の後（依頼より後の最初の発言の手前）。時刻で決められなければ末尾。
+ */
+export function restoreWebTasks(state: ChatState, tasks: ReadonlyArray<{ id: string; createdAt: number }>): ChatState {
+  return tasks.reduce((next, task) => {
+    if (next.items.some((item) => item.kind === "web_task" && item.taskId === task.id)) return next;
+    const after = next.items.findIndex((item) => item.kind === "user" && typeof item.at === "number" && item.at > task.createdAt);
+    const items = next.items.slice();
+    items.splice(after < 0 ? items.length : after, 0, { kind: "web_task", id: next.nextId, taskId: task.id });
+    return { ...next, items, nextId: next.nextId + 1 };
   }, state);
 }
 

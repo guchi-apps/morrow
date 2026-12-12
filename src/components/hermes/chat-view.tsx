@@ -442,9 +442,9 @@ export function ChatView({ userId, initialPending, openSessionId, startMail }: P
               // ウェブの読み取りのカードはDBの記録から戻す（#1574）
               void fetch(`/api/hermes/web-tasks?session=${encodeURIComponent(remembered)}`, { cache: "no-store" })
                 .then((res) => (res.ok ? res.json() : null))
-                .then((body: { ids?: string[] } | null) => {
-                  const ids = body?.ids ?? [];
-                  if (ids.length > 0) setChat((s) => (s.sessionId === remembered ? restoreWebTasks(s, ids) : s));
+                .then((body: { tasks?: { id: string; createdAt: number }[] } | null) => {
+                  const tasks = body?.tasks ?? [];
+                  if (tasks.length > 0) setChat((s) => (s.sessionId === remembered ? restoreWebTasks(s, tasks) : s));
                 })
                 .catch(() => {});
               // この会話で前の指示がまだ実行中なら、つなぎ直して状況を出す（#1358）

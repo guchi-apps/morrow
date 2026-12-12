@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 
 import type { HermesEvent, HermesLink } from "../hermes-bridge/hermes-link.ts";
 import { connectTarget, createGuardProxy, isAllowedAddress, isAllowedNavigation, ownNetworks, chromeArgs } from "../hermes-bridge/web-fetch.ts";
+import { PROPOSE_TOOL_NAME, proposeMcpResponse, WEB_INVALID_RESULT_TEXT } from "../hermes-bridge/propose-mcp.ts";
 import { createWebTaskRunner, parseWebTaskBody } from "../hermes-bridge/web-task.ts";
 import {
   confirmedBody,
@@ -15,13 +16,18 @@ import {
   planWebTask,
   webNote,
   workerPrompt,
-  WEB_SOURCES,
+  parseWebSources,
 } from "../src/lib/web-task/core.ts";
+import { initialChatState, restoreFromHistory, restoreWebTasks } from "../src/lib/hermes/stream-view.ts";
+
+const SOURCES = parseWebSources([
+  { id: "midori-park-hours", label: "みどり公園の営業時間", url: "https://www.example.com/calendar/", hosts: ["www.example.com"], question: "営業時間は？" },
+]);
 
 describe("秘書の依頼", () => {
   it("一覧のidと、発言・メールの指定だけを読む。URLは受け付けない", () => {
     const call = (args: unknown) => parseWebTaskCall({ tool: "read_web_page", args })?.request;
-    assert.deepEqual(call({ page: "hirakata-park-hours" }), { kind: "source", sourceId: "hirakata-park-hours" });
+    assert.deepEqual(call({ page: "midori-park-hours" }), { kind: "source", sourceId: "midori-park-hours" });
     assert.deepEqual(call({ from: "message" }), { kind: "message" });
     assert.deepEqual(call({ messageId: "abc" }), { kind: "mail", messageId: "abc" });
     assert.equal(call({ url: "https://evil.example.com/" }), null);
@@ -44,8 +50,8 @@ describe("秘書の依頼", () => {
   });
 
   it("一覧のページはすぐ読む。実行中・リンク無しは失敗にする", () => {
-    const source = { kind: "source", sourceId: WEB_SOURCES[0].id } as const;
-    assert.deepEqual(planWebTask(source, { links: [], busy: false, userText: "" })?.start, { sourceId: WEB_SOURCES[0].id });
+    const source = { kind: "source", sourceId: SOURCES[0].id } as const;
+    assert.deepEqual(planWebTask(source, { links: [], busy: false, userText: "" })?.start, { sourceId: SOURCES[0].id });
     assert.equal(planWebTask(source, { links: [], busy: true, userText: "" })?.errorCode, "busy");
     assert.equal(planWebTask({ kind: "message" }, { links: [], busy: false, userText: "" })?.errorCode, "no_link");
     assert.equal(planWebTask({ kind: "mail", messageId: "m" }, { links: null, busy: false, userText: "" })?.errorCode, "mail_unreadable");
@@ -132,8 +138,8 @@ describe("ブリッジの実行", () => {
   const history = async () => ({ sessionId: "stored_1", title: null, messages: [], hasMore: false });
 
   it("口の本文は一覧のidかhttpsのURLだけ", () => {
-    assert.deepEqual(parseWebTaskBody({ sourceId: WEB_SOURCES[0].id }), { sourceId: WEB_SOURCES[0].id });
-    assert.equal(parseWebTaskBody({ sourceId: "x" }), null);
+    assert.deepEqual(parseWebTaskBody({ sourceId: SOURCES[0].id }), { sourceId: SOURCES[0].id });
+    assert.equal(parseWebTaskBody({ sourceId: "../x" }), null);
     assert.equal(parseWebTaskBody({ url: "http://example.com/" }), null);
     assert.equal(parseWebTaskBody({ url: "https://127.0.0.1/" }), null);
     assert.equal(parseWebTaskBody({}), null);
@@ -142,6 +148,7 @@ describe("ブリッジの実行", () => {
   it("別ホストへの転送は作業役へ渡さない", async () => {
     let connected = false;
     const runner = createWebTaskRunner({
+      sources: () => SOURCES,
       fetchPage: async () => ({ kind: "redirect", url: "https://other.example.com/" }),
       connect: async () => {
         connected = true;
@@ -155,6 +162,7 @@ describe("ブリッジの実行", () => {
 
   it("作業役が道具を呼んだら、その回は失敗にする", async () => {
     const runner = createWebTaskRunner({
+      sources: () => SOURCES,
       fetchPage: async () => ({ kind: "ok", url: "https://example.com/", text: "本文" }),
       connect: async () => fakeLink([{ type: "tool.start", payload: { name: "terminal", tool_id: "1" } }]),
       history,
@@ -167,6 +175,7 @@ describe("ブリッジの実行", () => {
 
   it("作業役の答えを根拠URLと取得日時つきで返す", async () => {
     const runner = createWebTaskRunner({
+      sources: () => SOURCES,
       fetchPage: async () => ({ kind: "ok", url: "https://example.com/", text: "本文" }),
       connect: async () => fakeLink([{ type: "message.complete", payload: { text: '{"status":"done","answer":"10時から"}' } }]),
       history,
@@ -205,5 +214,59 @@ describe("作業役の答えと秘書への伝達", () => {
   it("ブリッジの応答を検証する", () => {
     assert.equal(parseBridgeWebTaskResult({ status: "done", answer: "a" }), null);
     assert.deepEqual(parseBridgeWebTaskResult({ status: "failed", error: "?" }), { status: "failed", error: "bridge" });
+  });
+});
+
+describe("公開後の見直し（#1594）", () => {
+  it("一覧に無いidは読まずに失敗させ、提案の道具は一覧を添えて断る", async () => {
+    const runner = createWebTaskRunner({
+      sources: () => SOURCES,
+      fetchPage: async () => assert.fail("開いてはいけない"),
+      connect: async () => assert.fail("作業役を呼んではいけない"),
+      history: async () => assert.fail("読んではいけない"),
+    });
+    assert.deepEqual(await runner.run({ sourceId: "unknown-page" }), { status: "failed", error: "unknown_source" });
+
+    const reply = proposeMcpResponse(
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: PROPOSE_TOOL_NAME, arguments: { tool: "read_web_page", args: { page: "unknown-page" } } } },
+      SOURCES,
+    ) as { result: { isError: boolean; content: { text: string }[] } };
+    assert.equal(reply.result.isError, true);
+    assert.match(reply.result.content[0].text, /midori-park-hours=みどり公園の営業時間/);
+    assert.deepEqual(parseWebTaskCall({ tool: "read_web_page", args: { page: "list" } }), { request: null, list: true });
+  });
+
+  it("一覧の設定は、開けるURLでホストが合う項目だけ読む", () => {
+    const item = { id: "a", label: "a", url: "https://www.example.com/", hosts: ["www.example.com"], question: "q" };
+    assert.equal(parseWebSources([item, item]).length, 1);
+    for (const bad of [{ url: "http://www.example.com/" }, { hosts: ["other.example.com"] }, { id: "A/B" }, { question: "" }]) {
+      assert.deepEqual(parseWebSources([{ ...item, ...bad }]), []);
+    }
+    assert.deepEqual(parseWebSources({}), []);
+  });
+
+  it("形の合わない読み取り依頼には、受け付けたと返さない", () => {
+    const call = (args: unknown) =>
+      proposeMcpResponse({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: PROPOSE_TOOL_NAME, arguments: { tool: "read_web_page", args } } }) as {
+        result: { isError: boolean; content: { text: string }[] };
+      };
+    assert.equal(call({ from: "message" }).result.isError, false);
+    const invalid = call({ url: "https://evil.example.com/" });
+    assert.equal(invalid.result.isError, true);
+    assert.equal(invalid.result.content[0].text, WEB_INVALID_RESULT_TEXT);
+  });
+
+  it("開き直したカードは、依頼した回の返答の後へ戻す", () => {
+    const history = restoreFromHistory(initialChatState, "s1", [
+      { role: "user", text: "読んで", at: 1_000 },
+      { role: "assistant", text: "読んでいます" },
+      { role: "user", text: "ありがとう", at: 3_000 },
+    ]);
+    const state = restoreWebTasks(history, [{ id: "t1", createdAt: 2_000 }, { id: "t2", createdAt: 4_000 }]);
+    assert.deepEqual(
+      state.items.map((item) => (item.kind === "web_task" ? item.taskId : item.kind)),
+      ["user", "assistant", "t1", "user", "t2"],
+    );
+    assert.equal(restoreWebTasks(state, [{ id: "t1", createdAt: 2_000 }]).items.length, state.items.length);
   });
 });

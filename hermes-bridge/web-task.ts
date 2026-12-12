@@ -1,12 +1,13 @@
 import { SESSION_ID_PATTERN, type BridgeEvent } from "../src/lib/hermes/contract.ts";
 import {
   instructionFrom,
+  isWebSourceId,
   openableUrl,
   parseWorkerReply,
-  webSourceOf,
   workerPrompt,
   type BridgeWebTaskBody,
   type BridgeWebTaskResult,
+  type WebSource,
   type WorkerReply,
 } from "../src/lib/web-task/core.ts";
 import type { HermesLink } from "./hermes-link.ts";
@@ -29,7 +30,7 @@ const WORKER_TIMEOUT_MS = 90_000;
 
 export function parseWebTaskBody(body: Record<string, unknown>): BridgeWebTaskBody | null {
   const { sourceId, url, instruction } = body;
-  if (sourceId !== undefined) return webSourceOf(sourceId) && url === undefined ? { sourceId: sourceId as string } : null;
+  if (sourceId !== undefined) return isWebSourceId(sourceId) && url === undefined ? { sourceId } : null;
   if (typeof url !== "string" || !openableUrl(url)) return null;
   if (instruction !== undefined && typeof instruction !== "string") return null;
   return { url, instruction: instructionFrom(instruction ?? "") };
@@ -45,6 +46,8 @@ export function createWebTaskRunner(options: {
   fetchPage: FetchPage;
   connect: () => Promise<HermesLink>;
   history: HistoryReader;
+  /** 段階1の一覧（`web-sources.ts`）。呼ぶたびに読む。 */
+  sources: () => readonly WebSource[];
   timeoutMs?: number;
   now?: () => Date;
 }): WebTaskRunner {
@@ -99,7 +102,8 @@ export function createWebTaskRunner(options: {
 
   return {
     async run(body) {
-      const source = "sourceId" in body ? webSourceOf(body.sourceId) : null;
+      const source = "sourceId" in body ? (options.sources().find((item) => item.id === body.sourceId) ?? null) : null;
+      if ("sourceId" in body && !source) return { status: "failed", error: "unknown_source" };
       const url = source ? source.url : "url" in body ? (openableUrl(body.url)?.href ?? null) : null;
       if (!url) return { status: "failed", error: "blocked" };
       const hosts = source ? source.hosts : [new URL(url).hostname];

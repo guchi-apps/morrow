@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { buildPrompt } from "../../src/lib/hermes/prompt-attachment.ts";
 import type { BridgeEvent } from "../../src/lib/hermes/contract.ts";
 import { createProposeMcpServer } from "../propose-mcp.ts";
+import { loadWebSources } from "../web-sources.ts";
 import { connectHermes } from "../hermes-link.ts";
 import { runTurn } from "../turn.ts";
 import { EVAL_CASES } from "./cases.ts";
@@ -226,7 +227,9 @@ async function main() {
   const total = cases.length * options.contexts.length * options.repeat;
 
   const stub = createStubAide();
-  const propose = createProposeMcpServer();
+  // 一覧は評価用の架空のもの（本番の設定ファイルは読まない）
+  const sources = loadWebSources(fileURLToPath(new URL("../worker/web-sources.example.json", import.meta.url)));
+  const propose = createProposeMcpServer(() => sources);
   await listen(stub.server, options.stubPort);
   await listen(propose, options.proposePort);
   console.error(`hermes-eval: スタブAIDE 127.0.0.1:${options.stubPort}/mcp・提案MCP 127.0.0.1:${options.proposePort}/mcp を起動。${total}回を実行する（実Hermesを使う。サブスク枠を消費する）`);
