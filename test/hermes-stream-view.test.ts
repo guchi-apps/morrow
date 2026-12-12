@@ -65,6 +65,7 @@ describe("イベントの畳み込み", () => {
 
   it("Hermes組み込みの道具は日本語名と手掛かりで出す（#814）", () => {
     assert.equal(toolLabel("web_search"), "ウェブ検索");
+    assert.equal(toolLabel("clarify"), "質問");
     assert.equal(toolLabel("mcp_aide_search_mail"), "メールの検索");
     assert.equal(toolLabel("get_mail"), "メールの読み取り");
     assert.equal(isAutoWriteTool("get_mail"), false);

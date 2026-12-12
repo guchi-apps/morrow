@@ -543,6 +543,14 @@ AIDEの `add_shopping_item` に区分 `wanted`（必須）が増え、一覧と�
 | 3 | チャットで「〇〇欲しいかも」→ 確認に返事 →「欲しいものに〇〇を入れて」→「買い物リスト見せて」 | 返事の前には追加されず、結果カードに区分が出て、Notionの `ほしい物` にチェックが付き、一覧が区分ごとに分かれる |
 | 4 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | `shopping-*` の件で違反0 |
 
+### 商品が特定できない言い方（#1580）
+
+「トイレに置くだけで綺麗になるやつ 2個買う」のような使い道の説明は、秘書が `web_search` で商品を調べ、`clarify` で「これですか？」と聞いてから追加する（`SOUL.md`。指示文なので保証ではない）。「牛乳」のような一般の品名は聞かずに追加する。新しい道具・画面の部品は無い。
+
+- 選択肢は「候補（最大2件）・言葉のまま入れる・どれでもない（入力する）」。**選択肢つきの質問カードには自由入力欄が無い**ので、「どれでもない」を選んだら選択肢なしの `clarify` で聞き直す
+- 前提はmorrow profileの `platform_toolsets` に `clarify` と `web` があること
+- 手作業（人の作業。subpc）: `SOUL.md` を反映（上の「SOUL.mdの反映」）して再起動し、チャットで上の例を送って、候補が出る・選ぶまで追加されないことを確かめる
+
 ## 活動記録（#1287・aide#939）
 
 AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`stop_activity`・`update_running_activity`・`update_activity_record` で、YoteiFlowの活動記録を扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。MorrowのAIDE接続（`presets.ts`）にscopeは足さない（Morrowのサーバーは呼ばない。HermesはAIDEの `scopes_supported` を全部求める）。
@@ -609,7 +617,7 @@ SOUL・許可リスト・文脈の注入（今日の状態など）を変えた�
 - **評価専用profile**（既定 `morrow-evalstub`）を `setup-profile.sh` が作る。**本番の `morrow` profile を読むだけで書かず**、許可リスト・`platform_toolsets`・`SOUL.md`・提案MCPを現在の値のまま写し、AIDEの接続先（と提案MCPの接続先）だけをスタブへ向ける。SOUL・許可リストを直したら、もう一度流してから評価する。記憶・セッション・AIDEのOAuthトークンは空
 - **`pnpm hermes-eval` がスタブと提案MCP（`morrow_propose_action`）を先に立ててから、評価専用profileのHermesを自分で起動する**（Hermesは起動時にMCPへ繋ぐので順序が要る。`serve --isolated`・127.0.0.1・別ポート19141。本番の19119は使わない）。終わったらHermesもスタブも止める。本番のHermes・ブリッジには繋がない（`--profile morrow` と、`HERMES_URL` と同じ宛先は断る）
 - 1件ごとに新しいセッション（`source: morrow-eval`）を作り、`turn.ts` の `runTurn()`（本番のブリッジと同じ経路）で指示を送る。承認の要求が来たら**常に拒否**する
-- 件は `hermes-bridge/eval/cases.ts` の26件（#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件を足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
+- 件は `hermes-bridge/eval/cases.ts` の29件（#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1580で曖昧な品名の1件を足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
 
 ### 回し方（subpc上）
 
