@@ -57,6 +57,7 @@ const TOOL_TOPICS: Record<string, Topic> = {
   list_shopping_items: "shopping",
   add_shopping_item: "shopping",
   mark_shopping_item_purchased: "shopping",
+  update_shopping_item: "shopping",
   get_garbage_collection: "garbage",
   get_mail: "mail",
 };

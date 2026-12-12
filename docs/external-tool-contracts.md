@@ -72,17 +72,19 @@ Hermes（morrow profile）が許可リストで呼ぶ。Morrowの評価のスタ
 | `search_mail` | `query`（必須・1〜200字。Gmailの検索式可、追加アカウント〔IMAP〕は語の全文検索だけ）・`view`（`inbox`/`all`。既定 `all`）・`limit`（1〜20。既定10） | `{partial, failedAccounts[], messages[].{id, from, subject, receivedAt, snippet(200字), unread, inInbox}}`。`receivedAt` はISO8601（UTC）か `null`。ゴミ箱・迷惑メールは対象外。0件は `messages: []` | `mail:read`（無ければ道具の一覧に出ない）。本人記録の無い古いトークン・持ち主でない・取得できないは `isError`（どれも「メールが0件という意味ではありません」を含む文） |
 | `get_mail` | `ids`（必須・1〜5件の文字列。重複は1つにまとめる） | `{notice, messages[].{id, from, to, subject, receivedAt, body(1通3,000字), truncated}, missing[]}`。HTMLだけの本文はタグを除いたテキスト。全体12,000字を超えた分は後ろの通から削って `truncated: true`。見つからないidは `missing`（全体は失敗にしない）。添付は返さない | 同上 |
 
-### Hermesが呼ぶ買い物リスト（#1258・aide#926、区分は#1280・aide#938。Morrowのサーバーは呼ばない）
+### 買い物リスト（#1258・aide#926、区分は#1280・aide#938、編集・削除は#1607・aide#1027）
 
-Hermes（morrow profile）が許可リストで呼ぶ。**2026-11-29に `guchi-apps/aide` のdevelop（`src/mcp/tools/shopping.ts`・`src/core/connectors/notion/shopping.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。区分 `wanted` は同日にaideのPR #940マージ後のdevelopで確認した（同じく本番反映前）。`wanted` は `true`＝欲しいもの（Notionの `ほしい物`）、`false`＝買うもの。`test/external-tool-contracts.test.ts` が入力と一覧のスタブの形を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。
+Hermes（morrow profile）が許可リストで呼ぶ。**`delete_shopping_item` だけは許可リストに入れず、Morrowのサーバーが呼ぶ**（削除前の `dryRun` と確認カードの承認後。接続のscope `shopping:write` はまとめた権限 `assistant` に含まれる）。編集・削除の2本は2026-12-12にaideのmain（PR #1030）のソースで確認した（実物は未呼び出し）。**2026-11-29に `guchi-apps/aide` のdevelop（`src/mcp/tools/shopping.ts`・`src/core/connectors/notion/shopping.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。区分 `wanted` は同日にaideのPR #940マージ後のdevelopで確認した（同じく本番反映前）。`wanted` は `true`＝欲しいもの（Notionの `ほしい物`）、`false`＝買うもの。`test/external-tool-contracts.test.ts` が入力と一覧のスタブの形を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。
 
 | 道具 | 入力 | 応答 | scope・失敗 |
 |---|---|---|---|
 | `list_shopping_items` | なし | `{ok:true, items[].{id, name, category, priority, memo, purchased, wanted}, hasMore, categories[]}`。未購入だけ | `shopping:read` |
 | `add_shopping_item` | `name`（必須・200字まで）・`wanted`（必須の真偽値。省略は `invalid`）・`category`（100字まで。カンマ不可）・`priority`（`高`/`中`/`低`。省略時 `中`）・`memo`（2000字まで）・`dryRun` | `{ok:true, created, item}`。同名の未購入があれば区分が違っても作らず `created:false`・`reason`（`item.wanted` がある側）。`dryRun` は `wouldCreate` を足し、作らない（`item` に `id` が無い） | `shopping:write` |
 | `mark_shopping_item_purchased` | `itemId`（必須）・`purchased`（省略時 `true`）・`dryRun` | `{ok:true, changed, item}`。`dryRun` は `wouldChange` | `shopping:write`。固定のリストの行でなければ `not_found` |
+| `update_shopping_item` | `itemId`（必須）・`name`・`wanted`・`category`（`null` で消す）・`priority`・`memo`（全体を置き換え。`null` で消す）・`dryRun`。変える項目を1つ以上 | `{ok:true, changed, item}`。`item` は変更後。`dryRun` は変更前の `item` と `wouldChange` | `shopping:write`。同上 |
+| `delete_shopping_item` | `itemId`（必須）・`dryRun` | `{ok:true, deleted, item}`。`item` は削除前の値。`dryRun` は `deleted:false` | `shopping:write`。Notionのゴミ箱へ移す。削除済みは `not_found` |
 
-失敗は `isError` ではなく `{ok:false, kind, reason}`（`kind`: `unauthorized`・`invalid`・`not_found`・`unavailable`・`unknown`。トークン未設定も `unavailable`）。削除の道具は無い。
+失敗は `isError` ではなく `{ok:false, kind, reason}`（`kind`: `unauthorized`・`invalid`・`not_found`・`unavailable`・`unknown`。トークン未設定も `unavailable`）。
 
 ### 活動記録（#1287・aide#939。Hermesと、チャットの活動記録カード）
 

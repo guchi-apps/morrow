@@ -6,7 +6,7 @@ import { PENDING_REVIEWED_EVENT } from "@/components/chat/memory-pending-badge";
 import { boxClass, ChoiceSelect, DateInput, NumberInput, RemoteSelect, WeekdayInput } from "@/components/hermes/field-inputs";
 import { RepoSelect } from "@/components/hermes/repo-select";
 import { controlFor, isFoldedField, normalizeNumberInput, optionLabel } from "@/lib/hermes/field-input-core";
-import { isNoteTool, ISSUE_OWNER, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
+import { isNoteTool, ISSUE_OWNER, needsDeletePreview, type FieldValue, type FieldView, type ProposalView } from "@/lib/hermes/proposal-core";
 import { linkTargetLabel } from "@/lib/mail/link-core";
 import { applyArchiveToListSnapshots } from "@/lib/mail/list-snapshot";
 import { cleanNote, diffNoteLines } from "@/lib/note/core";
@@ -248,8 +248,8 @@ export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
           <div className="text-xs text-muted">Morrowが削除前に実物を確認した内容です（削除はしていません）</div>
         </div>
       ) : null}
-      {view.tool === "delete_event" && live && !view.preview ? (
-        <p className="mt-2 text-xs text-amber-700">消える予定を確認できませんでした。実行できないので、頼み直してください。</p>
+      {needsDeletePreview(view.tool) && live && !view.preview ? (
+        <p className="mt-2 text-xs text-amber-700">削除する対象を確認できませんでした。実行できないので、頼み直してください。</p>
       ) : null}
 
       {view.linkTarget && (live || view.status === "unknown") ? (
@@ -341,7 +341,7 @@ export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
         {live ? (
           <button
             type="button"
-            disabled={busy || blocked || (noteTool && (!view.noteTarget || noteNext === "")) || (view.tool === "delete_event" && !view.preview) || (view.tool === "link_mail" && !view.linkTarget) || unseenMail}
+            disabled={busy || blocked || (noteTool && (!view.noteTarget || noteNext === "")) || (needsDeletePreview(view.tool) && !view.preview) || (view.tool === "link_mail" && !view.linkTarget) || unseenMail}
             onClick={() => send("execute")}
             className={`rounded-lg px-4 py-2 text-white disabled:opacity-45 ${view.danger ? "bg-red-600" : "bg-accent"}`}
           >

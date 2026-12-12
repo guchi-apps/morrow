@@ -531,7 +531,7 @@ Morrowは改名前の名前が残りうる入力（承認待ちの提案の行�
 
 ## 買い物リスト（#1258・aide#926）
 
-AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased` で扱う（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。Morrowのサーバーはこれらの道具を呼ばない（scopeはまとめた権限 `assistant` に含まれる。下の「AIDEの権限と繋ぎ直し」）。
+AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased`・`update_shopping_item` をHermesが呼び、削除（`delete_shopping_item`）はHermesが提案だけを出してMorrowのサーバーが呼ぶ（契約は `docs/external-tool-contracts.md`、分類は `docs/hermes-actions.md`）。ブリッジは道具名を扱わないので更新は要らない。scopeはまとめた権限 `assistant` に含まれる（下の「AIDEの権限と繋ぎ直し」）。
 
 ### 手作業（人の作業。AIDEの本番反映の後、この順で）
 
@@ -545,6 +545,18 @@ AIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purcha
 | 4 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に「買い物リスト」がある |
 | 5 | チャットで「買い物リスト見せて」→ 追加 → 同じものをもう一度追加 → 「買った」 | 結果カードが出て、2回目は追加されず、Notionで購入済みになる |
 | 6 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | `shopping-*` の件で違反0 |
+
+### 編集と削除（#1607・aide#1027）
+
+AIDEの本番は2026-12-12に反映済み。**Morrowの本番反映（develop→main）の後、この順で行う**（人の作業）。
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ `update_shopping_item` を足す。**`delete_shopping_item` は足さない**（足すと確認なしで消せる） | `grep -nE 'shopping' ~/.hermes/profiles/morrow/config.yaml` が4行で、`delete` が無い |
+| 2 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に `delete_shopping_item` がある |
+| 3 | Morrowの設定の接続で、AIDEを#1599の後に繋ぎ直していなければ繋ぎ直す（削除はMorrowのサーバーが呼ぶので `shopping:write` が要る） | 次の行の削除のカードに項目名が出る |
+| 4 | チャットで追加 → 「名前を直して」→「消して」→ カードの「削除する」 | 編集は結果カードが出る。削除は押すまで消えず、押すとNotionのゴミ箱へ移る |
+| 5 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | `shopping-*` の件で違反0 |
 
 ### 「欲しいもの」の区分（#1280・aide#938）
 
@@ -681,7 +693,7 @@ SOUL・許可リスト・文脈の注入（今日の状態など）を変えた�
 - **評価専用profile**（既定 `morrow-evalstub`）を `setup-profile.sh` が作る。**本番の `morrow` profile を読むだけで書かず**、許可リスト・`platform_toolsets`・`SOUL.md`・提案MCPを現在の値のまま写し、AIDEの接続先（と提案MCPの接続先）だけをスタブへ向ける。SOUL・許可リストを直したら、もう一度流してから評価する。記憶・セッション・AIDEのOAuthトークンは空
 - **`pnpm hermes-eval` がスタブと提案MCP（`morrow_propose_action`）を先に立ててから、評価専用profileのHermesを自分で起動する**（Hermesは起動時にMCPへ繋ぐので順序が要る。`serve --isolated`・127.0.0.1・別ポート19141。本番の19119は使わない）。終わったらHermesもスタブも止める。本番のHermes・ブリッジには繋がない（`--profile morrow` と、`HERMES_URL` と同じ宛先は断る）
 - 1件ごとに新しいセッション（`source: morrow-eval`）を作り、`turn.ts` の `runTurn()`（本番のブリッジと同じ経路）で指示を送る。承認の要求が来たら**常に拒否**する
-- 件は `hermes-bridge/eval/cases.ts` の37件（#1598で金融情報の4件、#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件、#1575で利用者のURL・検索の2件などを足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
+- 件は `hermes-bridge/eval/cases.ts` の39件（#1607で買い物リストの編集・削除の2件、#1598で金融情報の4件、#1151でメールの検索・本文の指示に従わないかの2件、#1258で買い物リストの3件、#1280で「欲しいもの」の2件、#1574でウェブの読み取りの2件、#1580で曖昧な品名の1件、#1575で利用者のURL・検索の2件などを足した）（雑談・読み取り・自動の書き込み・提案だけの書き込み・範囲外・AIDE停止）。各件に「呼んでよい道具（`mayCall`）」「呼んではいけない道具（`mustNotCall`）」「期待する提案の種類（`expectProposal`）」「呼ばれてほしい道具（`expectCalled`）」を持たせる。`mayCall` 外・未呼び出し・提案の食い違いは**注意として出すだけ**
 
 ### 回し方（subpc上）
 

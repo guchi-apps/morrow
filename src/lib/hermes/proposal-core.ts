@@ -24,6 +24,8 @@ import { flattenText } from "@/lib/mail/triage-core";
 
 export const HERMES_PROPOSAL_TOOLS = [
   "delete_event",
+  // #1607。買い物リストの項目の削除（ゴミ箱へ移す）。AIDEからは戻せない
+  "delete_shopping_item",
   "import_payment",
   "create_subscription",
   "add_subscription_price",
@@ -71,6 +73,7 @@ export type ProposalStatus = "pending" | "executing" | "done" | "cancelled" | "e
 
 export const PROPOSAL_LABELS: Record<HermesProposalTool, string> = {
   delete_event: "予定の削除",
+  delete_shopping_item: "買い物リストの削除",
   import_payment: "家計簿への登録",
   create_subscription: "サブスクの登録",
   add_subscription_price: "サブスクの料金改定",
@@ -97,10 +100,12 @@ export function idempotencyKeyFor(proposalId: string): string {
  * - メールの紐づけ: 同じ組は1行（`MailLink` の一意制約）
  * - 定期実行の登録: 同じ提案からは1件しか作れない（`HermesSchedule.proposalId` が一意）
  * - メモの置き換え: 実行の直前に読み直し、すでに同じなら何もせず、見せたメモと違えば置き換えない
+ * - 買い物リストの削除は入れない。消えた後の呼び直しは「項目が無い」で断られ、「何も変わっていない」と誤って出る（#1607）
  * 料金改定・契約更新・解約の記録・Issueの作成には防ぐ手段が無いので、自動では再試行せず利用者に確かめさせる。
  */
 export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
   delete_event: true,
+  delete_shopping_item: false,
   import_payment: true,
   create_subscription: true,
   add_subscription_price: false,
@@ -117,6 +122,7 @@ export const RETRY_SAFE: Record<HermesProposalTool, boolean> = {
 /** 取り消せない書き込みの確認で「削除」と分かる赤い見た目にするか。 */
 export const DANGEROUS: Record<HermesProposalTool, boolean> = {
   delete_event: true,
+  delete_shopping_item: true,
   import_payment: false,
   create_subscription: false,
   add_subscription_price: false,
@@ -210,6 +216,8 @@ const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
   replace_travel_note: [hiddenId("travelId", "移動のid"), noteText("travel")],
   replace_event_note: [hiddenId("eventId", "予定のid"), hiddenId("calendarId", "カレンダーのid"), noteText("event")],
   delete_event: [id("eventId", "予定のid"), id("calendarId", "カレンダーのid"), id("title", "予定のタイトル")],
+  // 項目名・区分はカードの削除前の確認に出すので、引数はidだけ
+  delete_shopping_item: [hiddenId("itemId", "項目のid")],
   import_payment: [
     id("gmailMessageId", "元メールのid"),
     text("place", "支払先", true),
@@ -525,6 +533,24 @@ export function parseDeletePreview(json: unknown): DeletePreview | null {
   return { title, when, calendar };
 }
 
+/** 削除の前に、消える実物をMorrowが `dryRun` で確かめる道具。確かめられなければ実行させない。 */
+export function needsDeletePreview(tool: HermesProposalTool): tool is "delete_event" | "delete_shopping_item" {
+  return tool === "delete_event" || tool === "delete_shopping_item";
+}
+
+/** `delete_shopping_item` の `dryRun: true` の応答 `{ok, item}`（#1607）。区分を `when`、カテゴリと状態を `calendar` に出す。 */
+export function parseShoppingDeletePreview(json: unknown): DeletePreview | null {
+  const top = asRecord(json);
+  if (!top || top.ok !== true) return null;
+  const item = asRecord(top.item);
+  if (!item || typeof item.name !== "string" || typeof item.wanted !== "boolean") return null;
+  const title = flattenText(item.name, 100);
+  if (title === "") return null;
+  const category = typeof item.category === "string" ? flattenText(item.category, 60) : "";
+  const detail = [category, item.purchased === true ? "購入済み" : ""].filter(Boolean).join("・");
+  return { title, when: item.wanted ? "欲しいもの" : "買うもの", calendar: detail || null };
+}
+
 // ---- 結果の読み替え ----
 
 export type OutcomeKind = "done" | "duplicate" | "failed";
@@ -556,6 +582,11 @@ export function readHermesOutcome(tool: HermesProposalTool, json: Record<string,
     const url = typeof json.url === "string" ? githubIssueUrlOf(json.url) : null;
     const dropped = Array.isArray(json.droppedLabels) && json.droppedLabels.length > 0;
     return { kind: "done", code: dropped ? "issueCreatedLabelsDropped" : "issueCreated", targetId: url, reason: null };
+  }
+  if (tool === "delete_shopping_item") {
+    // 失敗も `isError` にせず `{ok:false}` で返る。削除できたと言えるのは `deleted: true` の回だけ
+    if (json.ok !== true || json.deleted !== true) return failed("rejected");
+    return { kind: "done", code: "shoppingDeleted", targetId: null, reason: null };
   }
   if (tool === "import_payment") {
     const receipt = idOf(json.receiptId);
@@ -647,6 +678,7 @@ const OUTCOME_TEXT: Record<string, string> = {
   pendingReview: "取り込みました（Asset Managerで確認待ちです）。",
   duplicate: "取り込み済みでした。",
   deleted: "予定を削除しました。",
+  shoppingDeleted: "買い物リストから削除しました。戻すときは、Notionのゴミ箱から戻せます。",
   created: "サブスクを登録しました。",
   updated: "台帳を更新しました。",
   unchanged: "すでに同じ内容でした。変更はありません。",
@@ -661,6 +693,9 @@ const OUTCOME_TEXT: Record<string, string> = {
 
 export function outcomeMessage(status: ProposalStatus, outcome: string | null, tool?: HermesProposalTool): string | null {
   if (tool === "create_issue" && (status === "unknown" || outcome === "unknown_expired")) return ISSUE_UNKNOWN_TEXT;
+  if (tool === "delete_shopping_item" && (status === "unknown" || outcome === "unknown_expired")) {
+    return "結果を確認できませんでした。買い物リストで消えたかを確かめてください。";
+  }
   if (tool === "archive_mail" && (status === "unknown" || outcome === "unknown_expired")) {
     return "結果を確認できませんでした。メール画面で確かめてください。";
   }
@@ -775,7 +810,7 @@ export function proposalView(row: ProposalRow): ProposalView | null {
           needsCheck: missing.has(s.key),
         }))
     : [];
-  const needsPreview = tool === "delete_event";
+  const needsPreview = needsDeletePreview(tool);
   const live = status === "pending" && !!args;
   return {
     id: row.id,
