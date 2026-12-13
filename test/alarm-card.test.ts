@@ -111,6 +111,34 @@ describe("置き換えのボタンの文言（#1655）", () => {
   });
 });
 
+describe("「明日」の解決（#1660）", () => {
+  const tomorrow = (time: string, now: number) => {
+    const target = resolveAlarmTarget({ time, date: "tomorrow", label: null }, now);
+    return target.ok ? target.at : target.reason;
+  };
+
+  it("呼び出しの tomorrow を読む", () => {
+    const args = { tool: "show_alarm_card", args: { time: "8:00", date: "tomorrow" } };
+    assert.equal(parseAlarmCardEvent(NAME, args)?.date, "tomorrow");
+  });
+
+  it("朝や夜に言えば翌日（その時刻がまだ先でも当日にしない）", () => {
+    assert.equal(tomorrow("08:00", jst(2026, 12, 14, 7, 0)), jst(2026, 12, 15, 8, 0));
+    assert.equal(tomorrow("08:00", jst(2026, 12, 14, 4, 0)), jst(2026, 12, 15, 8, 0));
+    assert.equal(tomorrow("08:00", NOW), jst(2026, 12, 14, 8, 0));
+  });
+
+  it("0時を過ぎて寝る前の「明日の朝」は当日の朝", () => {
+    assert.equal(tomorrow("08:00", jst(2026, 12, 14, 1, 0)), jst(2026, 12, 14, 8, 0));
+    assert.equal(tomorrow("08:00", jst(2026, 12, 14, 3, 59)), jst(2026, 12, 14, 8, 0));
+  });
+
+  it("深夜でも午後の時刻と、もう過ぎた時刻は翌日", () => {
+    assert.equal(tomorrow("15:00", jst(2026, 12, 14, 1, 0)), jst(2026, 12, 15, 15, 0));
+    assert.equal(tomorrow("01:00", jst(2026, 12, 14, 2, 0)), jst(2026, 12, 15, 1, 0));
+  });
+});
+
 describe("0時を過ぎてからの起床（#1655）", () => {
   it("日付を省けば、暦の翌日ではなく直近の朝になる", () => {
     const late = jst(2026, 12, 14, 1, 0);
