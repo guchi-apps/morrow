@@ -71,7 +71,7 @@ export type ChatItem =
       /** この発言に添えたメール（#1614）。 */
       mail?: TimelineMail;
     }
-  | { kind: "assistant"; id: number; text: string; done: boolean; at?: number | null; sessionId?: string }
+  | { kind: "assistant"; id: number; text: string; done: boolean; restored?: true; at?: number | null; sessionId?: string }
   /** 定期実行の結果（#1614）。`text` がnullは実行中、または読めなかった。 */
   | { kind: "schedule"; id: number; sessionId: string; at: number; title: string | null; text: string | null; running: boolean }
   | {
@@ -238,7 +238,7 @@ export function restoreFromHistory(
     items.push(
       m.role === "user"
         ? { kind: "user", id: nextId++, text, ...(stripped.images > 0 ? { images: stripped.images } : {}), ...(typeof m.at === "number" ? { at: m.at } : {}) }
-        : { kind: "assistant", id: nextId++, text, done: true },
+        : { kind: "assistant", id: nextId++, text, done: true, restored: true },
     );
   }
   if (items.length === 0) return { ...state, sessionId };
@@ -266,7 +266,7 @@ function itemOfEntry(entry: TimelineEntry, id: number): ChatItem | null {
     return { kind: "schedule", id, sessionId, at, title, text, running };
   }
   const base = { sessionId: entry.sessionId, ...(typeof entry.at === "number" ? { at: entry.at } : {}) };
-  if (entry.role === "assistant") return entry.text.trim() === "" ? null : { kind: "assistant", id, text: entry.text, done: true, ...base };
+  if (entry.role === "assistant") return entry.text.trim() === "" ? null : { kind: "assistant", id, text: entry.text, done: true, restored: true, ...base };
   const { text, images } = stripImageMarkers(stripAttachments(entry.text));
   if (text.trim() === "" && images === 0) return null;
   return { kind: "user", id, text, ...(images > 0 ? { images } : {}), ...(entry.mail ? { mail: entry.mail } : {}), ...base };
@@ -697,13 +697,13 @@ function turnEndOf(status: string | undefined): "complete" | "interrupted" | "er
   return status === "interrupted" ? "interrupted" : "error";
 }
 
-/** ツール開始や中断でも吹き出しは閉じるため、正常終了したターンの返信だけを共有する。 */
+/** ツール開始や中断でも吹き出しは閉じるため、復元済みの履歴と正常終了したターンの返信だけを共有する。 */
 export function widgetReply(state: ChatState): string | null {
-  if (state.running || state.turnEnd !== "complete") return null;
+  if (state.running) return null;
   for (let i = state.items.length - 1; i >= 0; i--) {
     const item = state.items[i];
     if (item.kind === "user" || item.kind === "tool") break;
-    if (item.kind === "assistant") return item.done && item.text.trim() ? item.text : null;
+    if (item.kind === "assistant") return (item.restored || state.turnEnd === "complete") && item.done && item.text.trim() ? item.text : null;
   }
   return null;
 }

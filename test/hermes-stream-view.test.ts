@@ -657,6 +657,12 @@ describe("確認カードをいまの状態へ揃える（#1358）", () => {
 
 
 describe("widgetReply", () => {
+  it("履歴から復元した直近の返信を共有する", () => {
+    const saved = restoreFromHistory(initialChatState, "session", [{ role: "assistant", text: "前の返信" }]);
+    assert.equal(widgetReply(saved), "前の返信");
+    assert.equal(widgetReply(attachTurn(saved, "turn", 1)), null);
+  });
+
   it("ツールの前の途中経過は渡さず、正常終了した返信を渡す", () => {
     const mid = run([
       { type: "message.delta", data: { text: "調べます" } },
