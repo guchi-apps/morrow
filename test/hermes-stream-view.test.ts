@@ -23,6 +23,7 @@ import {
   retryOf,
   startTurn,
   usageText,
+  widgetReply,
   type ChatState,
   type RelayEvent,
 } from "@/lib/hermes/stream-view";
@@ -654,3 +655,29 @@ describe("確認カードをいまの状態へ揃える（#1358）", () => {
   });
 });
 
+
+describe("widgetReply", () => {
+  it("ツールの前の途中経過は渡さず、正常終了した返信を渡す", () => {
+    const mid = run([
+      { type: "message.delta", data: { text: "調べます" } },
+      { type: "tool.start", data: { name: "web_search", args: {} } },
+    ]);
+    assert.equal(widgetReply(mid), null);
+    assert.equal(widgetReply(run([{ type: "message.complete", data: { status: "complete", text: null } }], mid)), null);
+    const done = run([
+      { type: "message.delta", data: { text: "晴れ" } },
+      { type: "message.complete", data: { status: "complete", text: "晴れです" } },
+    ], mid);
+    assert.equal(widgetReply(done), "晴れです");
+    assert.equal(widgetReply(run([{ type: "message.complete", data: { text: null } }], startTurn(done, "次"))), null);
+  });
+
+  it("中断・エラー・切断では共有しない", () => {
+    const mid = run([{ type: "message.delta", data: { text: "途中" } }]);
+    assert.equal(widgetReply(endTurn(mid)), null);
+    assert.equal(widgetReply(run([{ type: "error", data: { reason: "timeout", message: "時間切れ" } }], mid)), null);
+    for (const status of ["interrupted", "error"]) {
+      assert.equal(widgetReply(run([{ type: "message.complete", data: { status, text: "途中" } }], mid)), null);
+    }
+  });
+});

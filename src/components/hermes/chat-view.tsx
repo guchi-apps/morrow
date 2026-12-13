@@ -70,6 +70,7 @@ import {
   applyEvent,
   endTurn,
   initialChatState,
+  widgetReply,
   RELAY_EVENT_TYPES,
   removeNotice,
   restoreWebTasks,
@@ -325,19 +326,18 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   const busy = sending || chat.running;
   const sendBlocked = busy || restoring;
 
+  const reply = widgetReply(chat);
   useEffect(() => {
-    // 完了した最新の返信だけを渡す。ストリーム途中の内容は共有しない。
-    const reply = [...chat.items].reverse().find((item) => item.kind === "assistant" && item.done && item.text.trim());
-    if (!reply || reply.kind !== "assistant") return;
+    if (!reply) return;
     const share = () => {
       const handlers = (window as unknown as { webkit?: { messageHandlers?: Record<string, { postMessage: (body: unknown) => Promise<unknown> } | undefined> } }).webkit?.messageHandlers;
       // ウィジェットは補助表示なので、非対応環境や共有失敗は会話を止めない。
-      void handlers?.morrowChatWidget?.postMessage({ text: reply.text }).catch(() => {});
+      void handlers?.morrowChatWidget?.postMessage({ text: reply }).catch(() => {});
     };
     share();
     window.addEventListener("morrow-widget-token", share);
     return () => window.removeEventListener("morrow-widget-token", share);
-  }, [chat.items]);
+  }, [reply]);
 
   useEffect(() => {
     turnRef.current = chat.turnId;

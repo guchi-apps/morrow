@@ -697,6 +697,17 @@ function turnEndOf(status: string | undefined): "complete" | "interrupted" | "er
   return status === "interrupted" ? "interrupted" : "error";
 }
 
+/** ツール開始や中断でも吹き出しは閉じるため、正常終了したターンの返信だけを共有する。 */
+export function widgetReply(state: ChatState): string | null {
+  if (state.running || state.turnEnd !== "complete") return null;
+  for (let i = state.items.length - 1; i >= 0; i--) {
+    const item = state.items[i];
+    if (item.kind === "user" || item.kind === "tool") break;
+    if (item.kind === "assistant") return item.done && item.text.trim() ? item.text : null;
+  }
+  return null;
+}
+
 function lastUserIndex(state: ChatState): number {
   for (let i = state.items.length - 1; i >= 0; i -= 1) if (state.items[i].kind === "user") return i;
   return -1;
