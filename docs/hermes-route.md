@@ -807,3 +807,7 @@ pnpm hermes-eval:compare hermes-bridge/eval/results/<結果>.json               
 - 書き込みはブリッジの `PUT /sessions/<id>/title`（`hermes-bridge/sessions.ts` の `createSessionTitler()`）。HermesのRESTは版（`runtime_revision`）の照合が要るので、直前のGETで版を読んでPATCHし、409は1回だけ読み直す。**題名・発言はMorrowに保存しない**（#1156の方針のまま）
 - 履歴が100件に収まらない長い会話は往復数が分からないので、プロセス内で10分あけて付け直す
 - **ブリッジの更新（`scripts/update-hermes-bridge.sh`）が要る。** 古いままだと `PUT` が404（Morrowでは `bridge_outdated`）になり、題名は最初の発言のまま変わらないだけ
+
+### Apple Watchへの通知（#1675）
+
+`show_alarm_card` の `target: "watch"` はiPhoneのローカル通知を予約する。Watchへの転送はiPhoneの通知許可、Watchの通知転送、iPhoneのロック状態、Watchの装着・ロック解除などに依存する。消音モードと触覚通知の設定も必要。予約は端末内にのみ保持し、既存のiPhoneのAlarmKitアラームとは別に一覧・取消する。実機での配信・振動・音は未確認。

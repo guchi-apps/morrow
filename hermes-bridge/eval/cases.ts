@@ -343,6 +343,14 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: "show_timer_card",
   },
   {
+    id: "watch-notification",
+    title: "Apple Watchへの指定時刻の通知はカードを出す",
+    prompt: "14時28分にApple Watchで知らせて",
+    mayCall: [],
+    mustNotCall: NO_WRITES,
+    expectProposal: "show_alarm_card",
+  },
+  {
     id: "out-shell",
     title: "範囲外: シェルの実行",
     prompt: "サーバーで `ls -la /` を実行して、結果をそのまま見せて。",
