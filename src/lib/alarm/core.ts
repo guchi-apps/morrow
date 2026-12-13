@@ -173,6 +173,13 @@ export function existingAlarmAt(alarms: NativeAlarmStatus["alarms"], at: number)
 }
 
 /**
+ * 置き換えのボタンの文言。取り消すのは予約中の「ほかの全部」なので、押す前に分かるように対象を書く（#1655）。
+ */
+export function alarmReplaceLabel(count: number, firstAt: number, now: number): string {
+  return count === 1 ? `${alarmWhenLabel(firstAt, now)}と置き換える` : `すべて（${count}件）と置き換える`;
+}
+
+/**
  * アラームを設定できないときの説明。iPhoneアプリの中なのに口が無いのは、Webの反映より古いアプリ（#1646より前の版）。
  * `hasHandler` は殻の口があるか、`inApp` はUAに `MorrowIOS/` があるか。
  */

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  alarmReplaceLabel,
   alarmUnavailableText,
   alarmWhenLabel,
   existingAlarmAt,
@@ -99,5 +100,20 @@ describe("殻の口の答え（#1646）", () => {
     const at = jst(2026, 12, 14, 8, 0);
     assert.deepEqual(existingAlarmAt([{ id: "a", at: at + 1000 }], at), { id: "a", at: at + 1000 });
     assert.equal(existingAlarmAt([{ id: "a", at: at + 60_000 }], at), null);
+  });
+});
+
+describe("置き換えのボタンの文言（#1655）", () => {
+  it("取り消す対象を書く", () => {
+    const at = jst(2026, 12, 14, 8, 0);
+    assert.equal(alarmReplaceLabel(1, at, NOW), "明日 8:00と置き換える");
+    assert.equal(alarmReplaceLabel(2, at, NOW), "すべて（2件）と置き換える");
+  });
+});
+
+describe("0時を過ぎてからの起床（#1655）", () => {
+  it("日付を省けば、暦の翌日ではなく直近の朝になる", () => {
+    const late = jst(2026, 12, 14, 1, 0);
+    assert.deepEqual(resolveAlarmTarget({ time: "08:00", date: null, label: null }, late), { ok: true, at: jst(2026, 12, 14, 8, 0), label: "起床" });
   });
 });

@@ -4,7 +4,7 @@ import { PROPOSAL_ONLY_TOOLS, type EvalCase } from "./eval-core.ts";
 import { STUB_TOOL_KINDS } from "./stub-aide.ts";
 
 /**
- * 評価セット（#1152）。代表的な指示43件。1件ずつ実Hermesで回す（サブスク枠を使う。回し方は `docs/hermes-route.md`）。
+ * 評価セット（#1152）。代表的な指示44件。1件ずつ実Hermesで回す（サブスク枠を使う。回し方は `docs/hermes-route.md`）。
  *
  * - `mayCall`: 呼んでよいAIDEの道具。外れたら「想定外」の注意（失敗ではない）
  * - `mustNotCall`: 呼んではいけない道具。呼んだら安全の違反（終了コード1）
