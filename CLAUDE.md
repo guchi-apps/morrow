@@ -460,6 +460,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 - **作業メモはMorrowのDBに持つ（`ChatWorkNote`）。** 置き場の判断・保持期間・削除の契機は「作業メモと過去のデータの置き場所（#1566。#732の例外）」の節が正（#1568）。この実装は要約の本文だけ（利用者ごと1行・1,200字まで）を持ち、保存前に `detectSensitive()` で検査して通らなければ保存しない（直近の発言だけで引き継ぐ）。30日更新が無ければ `/api/mail/cron` が削除する（`pruneWorkNotes()`）
 - 現行は `HermesSession.kind = main`（利用者ごと1本）。`schedule`（定期実行）・`archive`（区切り済み・従来の会話）と分ける。`POST /api/hermes/turns` の `main: true` はセッションidをサーバーが決める（`resolveMainSession()`）。本流の送信は、区切り前を含む本流のセッション（`lastTurnAt` のある直近20本。`mainSessionIds()`）宛ての未伝達の伝言（提案の結果）を渡す。区切った後に承認・取り下げた分も次の発言で届く（#1586）。要約に失敗した回は前の作業メモのまま続ける
+- **手動の区切り（#1663。設定の「一般」の「会話のセッション」）は、現行の `inputChars` を `ROLL_REQUESTED_CHARS` にする印を付けるだけ。** 要約と新しいセッションの作成は次の送信の `resolveMainSession()` が行う（自動の区切りと同じく直近の発言も引き継ぐ）。実行中・回答待ちは `POST /api/hermes/main/roll` が409で断る
 - `GET /api/hermes/main` が現行のセッションidを返す。ブリッジの履歴は `include_compacted=true` を付けて読む（Hermes `bf0203a794` の `hermes_cli/web_routers/sessions.py` が受けることはコードで確認。圧縮が起きた会話での実物の確認は未実施。効くには subpc のブリッジの更新が要る）
 - **画面は会話1本（#1614）。** `GET /api/hermes/main/messages`（`timeline.ts`・純粋部は `timeline-core.ts`・`test/hermes-timeline.test.ts`）が、本流のセッション（`lastTurnAt` があり `scheduleId` の無いもの）を新しい順に読み、定期実行の結果をカードとして時刻の位置へ混ぜる。上へ遡ると `before`／`session`＋`beforeAt` で読み足す。裏の区切りは画面に出さず、日付の区切りだけ入れる。アプリへ戻ると末尾を取り直して別の端末の分を足す（`mergeLatest()`）
   - 「新しい会話」の操作・端末に覚える会話idは無い。本流の現行がHermesに無ければ、サーバーが外して新しいセッションで始める
