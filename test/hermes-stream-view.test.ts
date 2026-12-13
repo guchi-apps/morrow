@@ -19,6 +19,7 @@ import {
   endTurn,
   initialChatState,
   restoreFromHistory,
+  prependTimeline,
   RELAY_EVENT_TYPES,
   retryOf,
   startTurn,
@@ -657,6 +658,16 @@ describe("確認カードをいまの状態へ揃える（#1358）", () => {
 
 
 describe("widgetReply", () => {
+  it("履歴のツール呼び出し前の発言は、復元方法によらず共有しない", () => {
+    const message = { role: "assistant" as const, text: "調べます", at: 1 };
+    const saved = restoreFromHistory(initialChatState, "s", [{ ...message, tools: ["web_search"] }]);
+    assert.equal(widgetReply(saved), null);
+    const entry = { ...message, type: "message" as const, sessionId: "s", hasToolCalls: true };
+    assert.equal(widgetReply(prependTimeline(initialChatState, [entry], null)), null);
+    const reply = { ...entry, text: "晴れです", at: 2, hasToolCalls: false };
+    assert.equal(widgetReply(prependTimeline(initialChatState, [entry, reply], null)), "晴れです");
+  });
+
   it("履歴から復元した直近の返信を共有する", () => {
     const saved = restoreFromHistory(initialChatState, "session", [{ role: "assistant", text: "前の返信" }]);
     assert.equal(widgetReply(saved), "前の返信");
