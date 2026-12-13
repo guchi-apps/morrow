@@ -689,14 +689,14 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 
 ### タイマーカード（#1674）
 
-「3分タイマーをかけて」「10分測って」には、Hermesが `show_timer_card`（`args: { seconds, label? }`）を呼び、チャットにタイマーカードが出る（`src/components/hermes/timer-card.tsx`・`src/lib/timer/`・殻の `ios/Morrow/AlarmProvider.swift` の `morrowAlarm` の `timer`）。アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**（`AlarmManager.AlarmConfiguration.timer(duration:)`。秒単位で数える）。`seconds` は1〜86,400（24時間）の整数で、「3分」は180、「1分30秒」は90。読めない・範囲外の秒数はカードで理由を出し、近い値に丸めない。開始すると実行中のタイマーの一覧と「取り消す」を出し、`seconds` を省いた呼び出し（「タイマーを見せて」）は一覧と取り消しだけのカードになる。アラームと同じ許可（AlarmKit）を使う。ブラウザ・iOS 26より前・Webの反映より古いアプリでは、アラームと同じく使えない旨を出す。**秒数・ラベルはMorrowのサーバー・DBに送らない・残さない。** **ブリッジの更新は不要**（`morrow_propose_action` の汎用の道具で呼ぶ）。
+「3分タイマーをかけて」「10分測って」には、Hermesが `show_timer_card`（`args: { seconds, label? }`）を呼び、チャットにタイマーカードが出る（`src/components/hermes/timer-card.tsx`・`src/lib/timer/`・殻の `ios/Morrow/AlarmProvider.swift` の `morrowAlarm` の `timer`）。アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**（`Date(timeIntervalSinceNow: seconds)` の**固定時刻のアラーム**として予約する）。**AlarmKitのカウントダウン（`AlarmConfiguration.timer`）は使わない**——Appleのドキュメントが、カウントダウン表示にはウィジェット拡張のLive Activityが要り、無いとシステムがアラームを消して鳴らさないことがあるとしているため。固定時刻のアラームはタイマーと区別して返らないので、殻が `UserDefaults` に印（id→秒数）を残し、`query` の `timers` と `alarms` を分ける（鳴り終えた・止めた印は消す）。`seconds` は1〜86,400（24時間）の整数で、「3分」は180、「1分30秒」は90。読めない・範囲外の秒数はカードで理由を出し、近い値に丸めない。開始すると実行中のタイマーの一覧と「取り消す」を出し、`seconds` を省いた呼び出し（「タイマーを見せて」）は一覧と取り消しだけのカードになる。アラームと同じ許可（AlarmKit）を使う。ブラウザ・iOS 26より前・Webの反映より古いアプリ（`query` が `timers` を返さない）では、使えない旨を出す。**秒数・ラベルはMorrowのサーバー・DBに送らない・残さない**（印は端末の `UserDefaults` だけ）。**ブリッジの更新は不要**（`morrow_propose_action` の汎用の道具で呼ぶ）。
 
 反映（人の作業。Morrowの本番反映とTestFlightの新ビルドの後）:
 
 | # | 作業 | 確かめ方 |
 |---|---|---|
 | 1 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「3分タイマーをかけて」と送るとタイマーカードが出る |
-| 2 | iOS 26以降のiPhoneのアプリでカードの「タイマーを開始」を押す | ロック画面にカウントダウンが出て、指定秒後に鳴る |
+| 2 | iOS 26以降のiPhoneのアプリでカードの「タイマーを開始」を押す | 30秒・3分のタイマーが指定どおりに鳴る（固定時刻のアラームで予約するため、秒が丸められないかを実機で確かめる。丸められるならLive Activityを足す別Issueにする） |
 | 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only timer-countdown` | 違反0で、注意が出ない |
 
 ## 金融情報の読み取り（#1598・aide#1020）

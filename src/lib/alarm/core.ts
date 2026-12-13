@@ -159,11 +159,16 @@ export type NativeAlarmStatus = {
   alarms: { id: string; at: number }[];
   /** Morrowが開始したタイマー（#1674）。古い殻は返さないので空になる。 */
   timers: NativeTimer[];
+  /**
+   * 殻がタイマー（#1674）の口を持つか。古いアプリは `timers` を返さない（`available: true` のまま）ので、
+   * これが false のときは「アプリを更新」を出す。
+   */
+  timersSupported: boolean;
 };
 
 export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
   const record = asRecord(reply);
-  if (!record || record.available !== true) return { available: false, authorization: null, alarms: [], timers: [] };
+  if (!record || record.available !== true) return { available: false, authorization: null, alarms: [], timers: [], timersSupported: false };
   const authorization =
     record.authorization === "notDetermined" || record.authorization === "authorized" || record.authorization === "denied"
       ? record.authorization
@@ -176,6 +181,8 @@ export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
           : [];
       })
     : [];
+  // `timers` を返さない殻は #1674 より前のアプリ（タイマーの口が無い）
+  const timersSupported = Array.isArray(record.timers);
   const timers = Array.isArray(record.timers)
     ? record.timers.flatMap((item) => {
         const timer = asRecord(item);
@@ -184,7 +191,7 @@ export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
           : [];
       })
     : [];
-  return { available: true, authorization, alarms, timers };
+  return { available: true, authorization, alarms, timers, timersSupported };
 }
 
 export type NativeScheduleResult =

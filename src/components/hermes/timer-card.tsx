@@ -57,6 +57,8 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
   const status = load.state === "ready" ? load.status : null;
   const target = resolveTimerTarget(request);
   const inApp = typeof navigator !== "undefined" && /MorrowIOS\//.test(navigator.userAgent);
+  // 古いアプリは `available: true` のままタイマーの口を持たない（`timers` を返さない）
+  const supported = status?.timersSupported ?? false;
   const others = (status?.timers ?? []).filter((timer) => timer.id !== startedId);
 
   async function start() {
@@ -126,8 +128,9 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
       {load.state === "loading" ? <p className="mt-2 text-muted">確認しています…</p> : null}
 
       {status && !status.available ? <p className="mt-2 text-xs text-muted">{timerUnavailableText(isNativeAlarmShell(), inApp)}</p> : null}
+      {status?.available && !supported ? <p className="mt-2 text-xs text-muted">{timerUnavailableText(false, true)}</p> : null}
 
-      {target.ok && status?.available ? (
+      {target.ok && status?.available && supported ? (
         <>
           {startedId ? null : (
             <button
@@ -143,7 +146,7 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
         </>
       ) : null}
 
-      {status?.available && (rows.length > 0 || request.seconds === null) ? (
+      {status?.available && supported && (rows.length > 0 || request.seconds === null) ? (
         <div className="mt-3">
           <p className="text-xs text-muted">実行中のタイマー</p>
           {rows.length === 0 ? <p className="mt-1 text-sm">ありません。</p> : null}
@@ -165,7 +168,9 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
         </div>
       ) : null}
 
-      {status?.available && target.ok ? <p className="mt-2 text-xs text-muted">押した時点から数えます。画面を閉じても鳴ります。</p> : null}
+      {status?.available && supported && target.ok ? (
+        <p className="mt-2 text-xs text-muted">押した時点から数えます。画面を閉じても鳴ります。</p>
+      ) : null}
 
       {message ? (
         <p role="status" className={`mt-2 text-xs ${message.tone === "error" ? "text-danger" : "text-muted"}`}>

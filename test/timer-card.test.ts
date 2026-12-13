@@ -96,7 +96,7 @@ describe("タイマーの長さの表記（#1674）", () => {
 });
 
 describe("殻の口のタイマー一覧（#1674）", () => {
-  it("タイマーはidと秒数で読み、読めない値は捨てる", () => {
+  it("タイマーはidと秒数で読み、読めない値は捨てる。古い殻は timersSupported が false", () => {
     assert.deepEqual(
       readNativeAlarmStatus({
         available: true,
@@ -104,14 +104,15 @@ describe("殻の口のタイマー一覧（#1674）", () => {
         alarms: [],
         timers: [{ id: "t1", seconds: 180 }, { id: 2, seconds: 10 }, { id: "t2", seconds: 0 }],
       }),
-      { available: true, authorization: "authorized", alarms: [], timers: [{ id: "t1", seconds: 180 }] },
+      { available: true, authorization: "authorized", alarms: [], timers: [{ id: "t1", seconds: 180 }], timersSupported: true },
     );
-    // 古い殻は timers を返さない
+    // 古い殻は timers を返さない（タイマーの口が無い）
     assert.deepEqual(readNativeAlarmStatus({ available: true, authorization: "authorized", alarms: [] }), {
       available: true,
       authorization: "authorized",
       alarms: [],
       timers: [],
+      timersSupported: false,
     });
   });
 
