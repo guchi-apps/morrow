@@ -20,7 +20,7 @@ export type TimelineCursor = { before: number } | { session: string; beforeAt: n
 export type TimelineMail = { id: string; subject: string | null; from: string | null };
 
 export type TimelineEntry =
-  | { type: "message"; sessionId: string; role: "user" | "assistant"; text: string; at: number | null; mail?: TimelineMail }
+  | { type: "message"; sessionId: string; role: "user" | "assistant"; text: string; at: number | null; mail?: TimelineMail; hasToolCalls?: boolean }
   /** 定期実行の結果（#1363）。`text` がnullは実行中、または読めなかった。 */
   | { type: "schedule"; sessionId: string; at: number; title: string | null; text: string | null; running: boolean };
 

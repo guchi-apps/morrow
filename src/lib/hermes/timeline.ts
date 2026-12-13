@@ -128,6 +128,7 @@ export async function loadTimeline(user: { id: string; email: string | null }, c
         role: message.role,
         text: message.text,
         at: message.at,
+        ...(message.tools?.length ? { hasToolCalls: true } : {}),
         ...(mailId ? { mail: headers.get(mailId) ?? { id: mailId, subject: null, from: null } } : {}),
       };
     }),

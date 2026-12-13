@@ -70,6 +70,7 @@ import {
   applyEvent,
   endTurn,
   initialChatState,
+  widgetReply,
   RELAY_EVENT_TYPES,
   removeNotice,
   restoreWebTasks,
@@ -324,6 +325,19 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   }
   const busy = sending || chat.running;
   const sendBlocked = busy || restoring;
+
+  const reply = widgetReply(chat);
+  useEffect(() => {
+    if (!reply) return;
+    const share = () => {
+      const handlers = (window as unknown as { webkit?: { messageHandlers?: Record<string, { postMessage: (body: unknown) => Promise<unknown> } | undefined> } }).webkit?.messageHandlers;
+      // ウィジェットは補助表示なので、非対応環境や共有失敗は会話を止めない。
+      void handlers?.morrowChatWidget?.postMessage({ text: reply }).catch(() => {});
+    };
+    share();
+    window.addEventListener("morrow-widget-token", share);
+    return () => window.removeEventListener("morrow-widget-token", share);
+  }, [reply]);
 
   useEffect(() => {
     turnRef.current = chat.turnId;

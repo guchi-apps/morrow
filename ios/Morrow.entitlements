@@ -10,10 +10,14 @@
 	<array>
 		<string>applinks:aide-bot.gucchii.com</string>
 	</array>
-	<!-- ウィジェット（MorrowWidget。#1482）とトークンを共有するキーチェーンのグループ。App Groupは使わない -->
+	<!-- ウィジェットとトークンを共有するキーチェーンのグループ -->
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)com.gucchii.morrow.shared</string>
+	</array>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.gucchii.morrow.widget</string>
 	</array>
 </dict>
 </plist>

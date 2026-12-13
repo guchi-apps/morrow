@@ -219,11 +219,11 @@ describe("ウィジェット用トークンで呼べる口（#1491）", () => {
   const dir = new URL("../src/app/api/widget/", import.meta.url);
   const routes = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 
-  it("トークンで呼ぶ口は天気・地点の一覧・ニュースだけ", () => {
-    assert.deepEqual(routes.filter((name) => name !== "token").sort(), ["news", "places", "weather"]);
+  it("トークンで呼ぶ口は天気・地点の一覧・ニュース・権限確認だけ", () => {
+    assert.deepEqual(routes.filter((name) => name !== "token").sort(), ["access", "news", "places", "weather"]);
   });
 
-  for (const name of ["news", "places", "weather"]) {
+  for (const name of ["access", "news", "places", "weather"]) {
     it(`${name} は本文を読む前に authorizeWidgetRequest() を通し、拒否ならそのまま返す`, () => {
       const source = readFileSync(new URL(`${name}/route.ts`, dir), "utf-8");
       const auth = source.indexOf("await authorizeWidgetRequest(request)");
