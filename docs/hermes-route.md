@@ -687,6 +687,18 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 | 2 | iOS 26以降のiPhoneのアプリでカードの「アラームを設定」を押す | 初回に許可を求められ、ロック画面にアラームの予定が出る。時刻に鳴る |
 | 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only alarm-wakeup` | 違反0で、注意が出ない |
 
+### タイマーカード（#1674）
+
+「3分タイマーをかけて」「10分測って」には、Hermesが `show_timer_card`（`args: { seconds, label? }`）を呼び、チャットにタイマーカードが出る（`src/components/hermes/timer-card.tsx`・`src/lib/timer/`・殻の `ios/Morrow/AlarmProvider.swift` の `morrowAlarm` の `timer`）。アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**（`Date(timeIntervalSinceNow: seconds)` の**固定時刻のアラーム**として予約する）。**AlarmKitのカウントダウン（`AlarmConfiguration.timer`）は使わない**——Appleのドキュメントが、カウントダウン表示にはウィジェット拡張のLive Activityが要り、無いとシステムがアラームを消して鳴らさないことがあるとしているため。固定時刻のアラームはタイマーと区別して返らないので、殻が `UserDefaults` に印（id→秒数）を残し、`query` の `timers` と `alarms` を分ける（鳴り終えた・止めた印は消す）。`seconds` は1〜86,400（24時間）の整数で、「3分」は180、「1分30秒」は90。読めない・範囲外の秒数はカードで理由を出し、近い値に丸めない。開始すると実行中のタイマーの一覧と「取り消す」を出し、`seconds` を省いた呼び出し（「タイマーを見せて」）は一覧と取り消しだけのカードになる。アラームと同じ許可（AlarmKit）を使う。ブラウザ・iOS 26より前・Webの反映より古いアプリ（`query` が `timers` を返さない）では、使えない旨を出す。**秒数・ラベルはMorrowのサーバー・DBに送らない・残さない**（印は端末の `UserDefaults` だけ）。**ブリッジの更新は不要**（`morrow_propose_action` の汎用の道具で呼ぶ）。
+
+反映（人の作業。Morrowの本番反映とTestFlightの新ビルドの後）:
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「3分タイマーをかけて」と送るとタイマーカードが出る |
+| 2 | iOS 26以降のiPhoneのアプリでカードの「タイマーを開始」を押す | 30秒・3分のタイマーが指定どおりに鳴る（固定時刻のアラームで予約するため、秒が丸められないかを実機で確かめる。丸められるならLive Activityを足す別Issueにする） |
+| 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only timer-countdown` | 違反0で、注意が出ない |
+
 ## 金融情報の読み取り（#1598・aide#1020）
 
 口座の残高・投資資産の増減・定期払いの支払い割合・クレジットカードと還元率を、AIDEの `get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards` で答える。引き落とし予定を聞かれたときは `list_card_withdrawals`（契約は `docs/external-tool-contracts.md`）。読み取りだけで、専用のscopeは無いのでAIDEの繋ぎ直しは要らない。ブリッジの更新も要らない。

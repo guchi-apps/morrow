@@ -147,6 +147,9 @@ export const ALARM_TARGET_ERRORS: Record<Exclude<AlarmTarget, { ok: true }>["rea
   too_far: "7日より先のアラームはここからは設定できません。",
 };
 
+/** 殻の口が返す実行中のタイマー（#1674）。`seconds` はAlarmKitの設定値（残り秒そのものではない）。 */
+export type NativeTimer = { id: string; seconds: number };
+
 /** 殻の `query` の答え。読めない値は「使えない」に倒す。 */
 export type NativeAlarmStatus = {
   available: boolean;
@@ -154,11 +157,18 @@ export type NativeAlarmStatus = {
   authorization: "notDetermined" | "authorized" | "denied" | null;
   /** Morrowが予約済みのアラーム（固定の時刻のものだけ）。 */
   alarms: { id: string; at: number }[];
+  /** Morrowが開始したタイマー（#1674）。古い殻は返さないので空になる。 */
+  timers: NativeTimer[];
+  /**
+   * 殻がタイマー（#1674）の口を持つか。古いアプリは `timers` を返さない（`available: true` のまま）ので、
+   * これが false のときは「アプリを更新」を出す。
+   */
+  timersSupported: boolean;
 };
 
 export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
   const record = asRecord(reply);
-  if (!record || record.available !== true) return { available: false, authorization: null, alarms: [] };
+  if (!record || record.available !== true) return { available: false, authorization: null, alarms: [], timers: [], timersSupported: false };
   const authorization =
     record.authorization === "notDetermined" || record.authorization === "authorized" || record.authorization === "denied"
       ? record.authorization
@@ -171,7 +181,17 @@ export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
           : [];
       })
     : [];
-  return { available: true, authorization, alarms };
+  // `timers` を返さない殻は #1674 より前のアプリ（タイマーの口が無い）
+  const timersSupported = Array.isArray(record.timers);
+  const timers = Array.isArray(record.timers)
+    ? record.timers.flatMap((item) => {
+        const timer = asRecord(item);
+        return timer && typeof timer.id === "string" && typeof timer.seconds === "number" && Number.isFinite(timer.seconds) && timer.seconds > 0
+          ? [{ id: timer.id, seconds: timer.seconds }]
+          : [];
+      })
+    : [];
+  return { available: true, authorization, alarms, timers, timersSupported };
 }
 
 export type NativeScheduleResult =

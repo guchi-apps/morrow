@@ -132,15 +132,17 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 - 音声・文字は保存しない・Morrowのサーバーへ送らない（文字は利用者が送信したときだけHermesへ渡る）。利用目的は `INFOPLIST_KEY_NSMicrophoneUsageDescription`・`INFOPLIST_KEY_NSSpeechRecognitionUsageDescription`
 - **subpcにXcodeが無いので、Swiftのコンパイルは配布のCI（Xcode 27）で初めて確かめる。** SpeechAnalyzer（iOS 26のAPI）は実機で未確認
 
-### チャットのアラームカード（#1646）
+### チャットのアラーム・タイマーカード（#1646・#1674）
 
-チャットのアラームカードの「アラームを設定」は、殻の口 `morrowAlarm`（`AlarmProvider.swift`）がAlarmKitで1回限りのアラームを予約する（Web側は `src/lib/alarm/native.ts`）。
+チャットのアラームカードの「アラームを設定」とタイマーカードの「タイマーを開始」は、殻の口 `morrowAlarm`（`AlarmProvider.swift`）がAlarmKitで予約する（Web側は `src/lib/alarm/native.ts`・`src/lib/timer/core.ts`）。アラームは `schedule`（絶対時刻）、タイマーは `timer`（押した時点＋指定秒数の**固定時刻のアラーム**。AlarmKitのカウントダウン＝`AlarmConfiguration.timer` は、ウィジェット拡張のLive Activityが無いと鳴らないおそれがあるため使わない）。
 
 - **iOS 26以降だけ。** それより前は `query` に `available: false` を返し、カードは「iOS 26以降が必要」と出す。AlarmKitは `OTHER_LDFLAGS` の `-weak_framework AlarmKit` で弱くリンクする（iOS 18〜25で起動できなくならないように。`check-consistency.mjs` が確かめる）
 - 初回の予約で許可を求める。利用目的は `Japanese-Info.plist` の `NSAlarmKitUsageDescription`
-- 予約できるのは今から7日以内。予約済みの一覧（`query` の `alarms`）は、Morrowが予約した固定時刻のものだけ
+- アラームを予約できるのは今から7日以内。タイマーは1秒〜24時間
+- 予約済みの一覧（`query` の `alarms`）は、Morrowが予約した固定時刻のアラームのうちタイマーでないもの。`timers` はタイマーとして予約したもの（idと設定した秒数）。固定時刻のアラームはタイマーと区別して返らないので、タイマーの印（id→秒数）は端末の `UserDefaults` にだけ持ち、`query` で鳴り終えた・止めた印を消す
+- `query` が `timers` を返さない旧アプリでは、カードが「アプリを更新」と出す
 - 睡眠モード（ヘルスケアの睡眠スケジュール）の起床時刻は変えない（他のアプリから変える公開APIが無い）
-- **subpcにXcodeが無いので、Swiftのコンパイルは配布のCIかMac miniの事前検証で確かめる。** 鳴動は実機で未確認
+- **subpcにXcodeが無いので、Swiftのコンパイルは配布のCIかMac miniの事前検証で確かめる。** 鳴動と、固定時刻のアラームが秒どおりに鳴るかは実機で未確認
 
 ### チャットの画像添付（#1157）
 

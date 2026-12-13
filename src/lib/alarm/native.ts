@@ -50,6 +50,17 @@ export async function scheduleAlarm(at: number, label: string): Promise<NativeSc
   }
 }
 
+/** 押した時点から `seconds` 秒後に鳴るタイマーを開始する（#1674）。初回は殻がAlarmKitの許可を求める。 */
+export async function startTimer(seconds: number, label: string): Promise<NativeScheduleResult> {
+  const handler = nativeHandler();
+  if (!handler) return { status: "unavailable" };
+  try {
+    return readNativeScheduleReply(await handler.postMessage({ action: "timer", seconds, label }));
+  } catch {
+    return { status: "failed" };
+  }
+}
+
 /** Morrowが予約したアラームを取り消す。 */
 export async function cancelAlarm(id: string): Promise<boolean> {
   const handler = nativeHandler();
