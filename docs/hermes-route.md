@@ -677,7 +677,7 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 
 ### アラームカード（#1646）
 
-「明日は8時に起きる」「7時に起こして」には、Hermesが `show_alarm_card`（`args: { time: "HH:mm", date?: "YYYY-MM-DD", label? }`）を呼び、チャットにアラームカードが出る（`src/components/hermes/alarm-card.tsx`・`src/lib/alarm/`・殻の `ios/Morrow/AlarmProvider.swift`）。鳴らす時刻はカードを出した時点で決め（日付が無ければ次に来るその時刻。過去・7日より先は断る）、「アラームを設定」を押すとiOSアプリの殻がAlarmKit（iOS 26以降）で1回限りのアラームを予約する。同じ分の予約が残っていれば「取り消す」を出す。ブラウザ・iOS 26より前ではその旨だけを出す。**時刻はMorrowのサーバー・DBに送らない・残さない。** iPhoneの睡眠モード（睡眠スケジュール）の起床時刻は他のアプリから変えられない（公開APIが無い）ので、Morrowのアラームが別に鳴る。**ブリッジの更新は不要。**
+「明日は8時に起きる」「7時に起こして」には、Hermesが `show_alarm_card`（`args: { time: "HH:mm", date?: "YYYY-MM-DD", label? }`）を呼び、チャットにアラームカードが出る（`src/components/hermes/alarm-card.tsx`・`src/lib/alarm/`・殻の `ios/Morrow/AlarmProvider.swift`）。鳴らす時刻はカードを出した時点で決め（日付が無ければ次に来るその時刻。過去・7日より先は断る）、「アラームを設定」を押すとiOSアプリの殻がAlarmKit（iOS 26以降）で1回限りのアラームを予約する。カードは表示のたびに予約中のMorrowのアラームを殻から読み直し、一覧と「取り消す」を出す。ほかに予約中があれば「置き換える（新しい方を設定できてから古い方を消す）／追加する」を選ばせる。`time` を省いた呼び出し（「アラームを見せて」）は一覧と取り消しだけのカードになる。ブラウザ・iOS 26より前ではその旨だけを、Webの反映より古いアプリでは「アプリを更新」を出す。スヌーズは付けない（Live Activityの画面が要るため。計画レビューの判断1）。**時刻はMorrowのサーバー・DBに送らない・残さない。** iPhoneの睡眠モード（睡眠スケジュール）の起床時刻は他のアプリから変えられない（公開APIが無い）ので、Morrowのアラームが別に鳴る。**ブリッジの更新は不要。**
 
 反映（人の作業。Morrowの本番反映とTestFlightの新ビルドの後）:
 

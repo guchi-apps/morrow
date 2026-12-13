@@ -20,8 +20,11 @@ const LABEL_LIMIT = 40;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Hermesが添える手掛かり。`time` は日本時間の「HH:mm」、`date` は「YYYY-MM-DD」（省けば次に来るその時刻）。 */
-export type AlarmCardRequest = { time: string; date: string | null; label: string | null };
+/**
+ * Hermesが添える手掛かり。`time` は日本時間の「HH:mm」、`date` は「YYYY-MM-DD」（省けば次に来るその時刻）。
+ * `time` が null は時刻の指定なし（「アラームを見せて」。予約中の一覧だけを出す）、空文字は読めない時刻。
+ */
+export type AlarmCardRequest = { time: string | null; date: string | null; label: string | null };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value === "string") {
@@ -63,14 +66,16 @@ function readLabel(value: unknown): string | null {
 /**
  * ストリームの `tool.start` がカードの呼び出しなら読む。それ以外（ふつうの提案を含む）は null。
  * 時刻が読めない呼び出しもカードにする（`time` が空のカードは「時刻を読み取れませんでした」と出す）——
- * nullにすると確認待ちの提案として保存しに行き、知らない道具として断られるだけになるため。
+ * nullを返すと確認待ちの提案として保存しに行き、知らない道具として断られるだけになるため。
+ * 時刻が無い呼び出しは、予約中のアラームの一覧と取り消しだけのカードにする。
  */
 export function parseAlarmCardEvent(name: unknown, rawArgs: unknown): AlarmCardRequest | null {
   if (typeof name !== "string" || !/(^|_)morrow_propose_action$/.test(name)) return null;
   const top = asRecord(rawArgs);
   if (!top || top.tool !== ALARM_CARD_TOOL) return null;
   const args = asRecord(top.args) ?? {};
-  return { time: readTime(args.time) ?? "", date: readDate(args.date), label: readLabel(args.label) };
+  const absent = args.time === undefined || args.time === null || (typeof args.time === "string" && args.time.trim() === "");
+  return { time: absent ? null : (readTime(args.time) ?? ""), date: readDate(args.date), label: readLabel(args.label) };
 }
 
 export type AlarmTarget =
@@ -93,7 +98,7 @@ function jstEpoch(date: string, time: string): number {
  * 過去・7日より先は断る（日付の読み違いで黙って別の日に作らない）。
  */
 export function resolveAlarmTarget(request: AlarmCardRequest, now: number): AlarmTarget {
-  if (!readTime(request.time)) return { ok: false, reason: "no_time" };
+  if (request.time === null || !readTime(request.time)) return { ok: false, reason: "no_time" };
   let at: number;
   if (request.date) {
     at = jstEpoch(request.date, request.time);
@@ -165,4 +170,14 @@ export function readNativeScheduleReply(reply: unknown): NativeScheduleResult {
 /** 同じ時刻（分単位）のアラームがすでにあるか。押し直しで二重に作らない。 */
 export function existingAlarmAt(alarms: NativeAlarmStatus["alarms"], at: number): { id: string; at: number } | null {
   return alarms.find((alarm) => Math.floor(alarm.at / 60_000) === Math.floor(at / 60_000)) ?? null;
+}
+
+/**
+ * アラームを設定できないときの説明。iPhoneアプリの中なのに口が無いのは、Webの反映より古いアプリ（#1646より前の版）。
+ * `hasHandler` は殻の口があるか、`inApp` はUAに `MorrowIOS/` があるか。
+ */
+export function alarmUnavailableText(hasHandler: boolean, inApp: boolean): string {
+  if (hasHandler) return "このiPhoneではアラームを設定できません（iOS 26以降が必要です）。";
+  if (inApp) return "アラームの設定には新しい版のMorrowアプリが必要です。TestFlightからアプリを更新してください。";
+  return "アラームはiPhoneアプリ（iOS 26以降）でだけ設定できます。";
 }

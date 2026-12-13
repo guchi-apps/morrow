@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  alarmUnavailableText,
   alarmWhenLabel,
   existingAlarmAt,
   parseAlarmCardEvent,
@@ -31,6 +32,12 @@ describe("アラームカードの呼び出し（#1646）", () => {
     assert.equal(parseActivityCardEvent(NAME, args), null);
     assert.equal(parseAlarmCardEvent(NAME, { tool: "show_activity_card", args: {} }), null);
     assert.equal(parseAlarmCardEvent("mcp__aide__create_event", args), null);
+  });
+
+  it("時刻の指定が無ければ一覧だけのカード（null）", () => {
+    assert.deepEqual(parseAlarmCardEvent(NAME, { tool: "show_alarm_card", args: {} }), { time: null, date: null, label: null });
+    assert.deepEqual(parseAlarmCardEvent(NAME, { tool: "show_alarm_card" }), { time: null, date: null, label: null });
+    assert.deepEqual(resolveAlarmTarget({ time: null, date: null, label: null }, NOW), { ok: false, reason: "no_time" });
   });
 
   it("読めない時刻・日付は空にする（カードで知らせる）", () => {
@@ -80,6 +87,12 @@ describe("殻の口の答え（#1646）", () => {
     assert.deepEqual(readNativeScheduleReply({ status: "scheduled", id: "x" }), { status: "scheduled", id: "x" });
     assert.deepEqual(readNativeScheduleReply({ status: "scheduled" }), { status: "failed" });
     assert.deepEqual(readNativeScheduleReply({ status: "denied" }), { status: "denied" });
+  });
+
+  it("設定できない理由は、古いアプリ・iOS 26より前・ブラウザで分ける", () => {
+    assert.match(alarmUnavailableText(true, true), /iOS 26以降が必要/);
+    assert.match(alarmUnavailableText(false, true), /アプリを更新/);
+    assert.match(alarmUnavailableText(false, false), /iPhoneアプリ/);
   });
 
   it("同じ分の予約済みを見つける", () => {
