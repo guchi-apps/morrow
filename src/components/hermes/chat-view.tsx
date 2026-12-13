@@ -326,6 +326,20 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   const sendBlocked = busy || restoring;
 
   useEffect(() => {
+    // 完了した最新の返信だけを渡す。ストリーム途中の内容は共有しない。
+    const reply = [...chat.items].reverse().find((item) => item.kind === "assistant" && item.done && item.text.trim());
+    if (!reply || reply.kind !== "assistant") return;
+    const share = () => {
+      const handlers = (window as unknown as { webkit?: { messageHandlers?: Record<string, { postMessage: (body: unknown) => Promise<unknown> } | undefined> } }).webkit?.messageHandlers;
+      // ウィジェットは補助表示なので、非対応環境や共有失敗は会話を止めない。
+      void handlers?.morrowChatWidget?.postMessage({ text: reply.text }).catch(() => {});
+    };
+    share();
+    window.addEventListener("morrow-widget-token", share);
+    return () => window.removeEventListener("morrow-widget-token", share);
+  }, [chat.items]);
+
+  useEffect(() => {
     turnRef.current = chat.turnId;
   }, [chat.turnId]);
 

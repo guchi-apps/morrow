@@ -28,7 +28,19 @@ enum WidgetToken {
         ]
     }
 
+    static func currentOwner() -> String? {
+        var query = baseQuery
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data, let stored = try? JSONDecoder().decode(Stored.self, from: data)
+        else { return nil }
+        return stored.owner
+    }
+
     static func save(token: String, owner: String) {
+        if currentOwner() != owner { ChatWidgetBridge.clear() }
         guard let data = try? JSONEncoder().encode(Stored(token: token, owner: owner)) else { return }
         SecItemDelete(baseQuery as CFDictionary)
         var query = baseQuery

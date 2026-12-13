@@ -237,3 +237,9 @@ WKWebViewにはWeb Pushが無いため、アプリはAPNsで通知を受ける�
 ## アプリアイコンのバッジ（#1144）
 
 WKWebViewには Badging API が無いので、殻が `BadgeProvider.swift` の口 `morrowBadge`（`WKScriptMessageHandlerWithReply`）で `UNUserNotificationCenter.setBadgeCount` を呼ぶ。Webからは `postMessage({ count })`（0で消す）。Morrowのオリジンのメインフレームにだけ答える。通知の許可（`.badge`）が前提で、無ければOSが表示しない。Web側は `src/lib/app-badge.ts`（口が無ければ `navigator.setAppBadge`）で、未読メール件数を `AppBadgeSync` が開いたとき・戻ったとき・1分ごとに合わせる。**口の名前を変えるときは両方を揃える**（`test/app-badge.test.ts`）。設定の正は `User.appBadgeEnabled`（設定画面のスイッチ）。
+
+### チャットのウィジェット
+
+ホーム画面で「チャット」の小・中サイズを追加すると、アプリで表示した直近の返信と入力への入口が表示されます。押すとアプリのチャットが開きます。ロック画面の横長サイズは本文を表示せず、チャットを開く入口になります。返信はホーム画面で他の人にも見える可能性があります。ログアウトすると共有した返信は消去されます。
+
+本体と拡張のApp Group `group.com.gucchii.morrow.widget` を署名に含めてビルドし、実機またはシミュレータにインストールしてください。ログイン後にチャットで返信を受け取り、ホーム画面へ小・中サイズを追加して表示とタップ後の遷移を確認します。ロック画面にも横長サイズを追加し、本文が出ないこととタップ後の遷移を確認します。ログアウト後に表示が消えることも確認します。更新の時刻はiOSが決めます。

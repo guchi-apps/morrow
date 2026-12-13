@@ -227,7 +227,7 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 
 今の天気（場所・取得時刻・気温・降水量・雨の見通し・注意報/警報）を出すウィジェット（`ios/MorrowWidget/`。小・中・大とロック画面の横長）。**表示する地点はウィジェットごとに「ウィジェットを編集」で選ぶ**（#1491。`PlaceIntent.swift`。現在地〔既定〕・自宅・天気画面で登録した地点）。**ウィジェットは自分で現在地を取り（`NSWidgetWantsLocation`。本体の位置許可が前提）、サーバーの `POST /api/widget/weather` から天気をまとめて受け取る。** 天気の取得・雨の判定・警報の読み取りはWebと同じものを使い、Swiftに二重に持たない（`src/lib/widget/weather-core.ts`・`test/widget.test.ts`）。
 
-- **認証はウィジェット専用のトークン**（`src/lib/widget/token.ts`）。ウィジェットはWKWebViewのCookieを使えないので、本体がログイン中に `POST /api/widget/token`（ログイン必須）で受け取り、**キーチェーンの共有グループ `$(AppIdentifierPrefix)com.gucchii.morrow.shared`** へ置く（`ios/Morrow/WidgetToken.swift`。App Groupは使わない＝Apple Developerでの登録が要らない）。署名つきで状態を持たない（`VAPID_PRIVATE_KEY` からHKDFで用途専用の鍵を導く。**未設定なら発行も検証も閉じる**）。**30日で切れ、アプリを開くたび（最短30分おき）発行し直す。個別の失効はできない**ので、許可の取り消しは天気の取得のたびの `decideAccess()` で効かせる。**このトークンで呼べるのは天気の取得・登録地点の名前の一覧（`GET /api/widget/places`）・注目のニュースの見出し（`GET /api/widget/news`。#1527）だけ**（認証・許可判定は `src/lib/widget/auth.ts` の `authorizeWidgetRequest()` に1つ）
+- **認証はウィジェット専用のトークン**（`src/lib/widget/token.ts`）。ウィジェットはWKWebViewのCookieを使えないので、本体がログイン中に `POST /api/widget/token`（ログイン必須）で受け取り、**キーチェーンの共有グループ `$(AppIdentifierPrefix)com.gucchii.morrow.shared`** へ置く（`ios/Morrow/WidgetToken.swift`。トークン自体はApp Groupへ置かない）。署名つきで状態を持たない（`VAPID_PRIVATE_KEY` からHKDFで用途専用の鍵を導く。**未設定なら発行も検証も閉じる**）。**30日で切れ、アプリを開くたび（最短30分おき）発行し直す。個別の失効はできない**ので、許可の取り消しは天気の取得のたびの `decideAccess()` で効かせる。**このトークンで呼べるのは天気の取得・登録地点の名前の一覧（`GET /api/widget/places`）・注目のニュースの見出し（`GET /api/widget/news`。#1527）だけ**（認証・許可判定は `src/lib/widget/auth.ts` の `authorizeWidgetRequest()` に1つ）
 - **位置はURLではなく本文で送り**（アクセスログに残さない）、小数2桁に丸め、DB・ログに残さない。位置が無ければ自宅（`dashboardHomePlace()`）。呼び出しは `readJsonObject()`
 - **地点の選択は本文の `place`**（`"here"`／`"home"`／`"place:<WeatherPlaceのid>"`。読み取りは純粋な `place-select.ts`。Swiftの `WidgetPlaceEntity` のidと `check-consistency.mjs` が照合）。位置を送るのは現在地のときだけ。登録地点は持ち主の行だけを引き、無ければ404 `place_not_found`（ウィジェットは「地点が見つかりません」で選び直しを促す）。`place` の無い本文は#1482の形として読む。控えは地点ごとに分けて持つ
 - **状態の分け方（#537と同じ）**: 401＝トークン不正・期限切れ／403＝許可されていない／**503＝許可を確認できなかった（拒否ではない）**／404＝自宅が無い／502＝予報を取れなかった。ウィジェットは401・403で控えを捨ててログイン案内、それ以外の失敗では控えを使う（控えは利用者の印〔`widgetOwnerStamp()`〕がいまのトークンと同じときだけ）
@@ -238,6 +238,11 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 - **ウィジェットを押すと、そのウィジェットの地点の天気画面が開く**（#1503。`WidgetState.tapURL`）。応答の `place` に小数2桁の座標を載せ、登録・自宅は `/weather?n=<名前>&lat=&lon=`、現在地は `/weather?here=1&lat=&lon=`（サーバーの `weatherHref()`・`hereHref()` と形を揃える）。座標の無い古い控え・取得失敗・ログアウトは従来どおり `/weather`
 - **ウィジェットのキーチェーンのグループ・読み書きの鍵・宛先・Bundle ID（`com.gucchii.morrow.Widget`）はSwift側に二重に持つ**。`ios/scripts/check-consistency.mjs` が照合する。配布判定（`ios-changes.mjs`）の対象にも `ios/MorrowWidget*` を入れてある
 - 更新は30分ごとを依頼するが、実際の間隔はiOSが決める。**追加ターゲットの署名（App IDの自動登録）はCI（`-allowProvisioningUpdates`）で初めて通る**ので、失敗したらApple Developerで `com.gucchii.morrow.Widget` を登録する（人の作業）。実機の確認手順は `ios/README.md`「ウィジェット」
+
+### チャットのウィジェット（#1666）
+
+ホーム画面の小・中サイズに直近の返信、ロック画面の横長に本文を含まない入口を出す。押すと `/chat` が開き、入力・送信はアプリで行う。WidgetKitは直接のテキスト入力に対応しない。
+本体のチャット画面が完了した最新の返信（最大500文字）を `morrowChatWidget` 経由でApp Group `group.com.gucchii.morrow.widget` に保存し、更新を通知する。ウィジェットは共有キーチェーンの利用者の印と一致するときだけ表示する。ログアウト・ログイン画面への遷移や利用者の切り替え時は共有内容を消す。更新は30分後を依頼するが実際の時刻はiOSが決める。ホーム画面の内容は他の人にも見える可能性がある。署名にApp Groupの登録が必要。
 
 ### 注目のニュースのウィジェット（#1527）
 

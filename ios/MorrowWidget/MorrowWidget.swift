@@ -8,6 +8,7 @@ struct MorrowWidgetBundle: WidgetBundle {
     var body: some Widget {
         WeatherWidget()
         NewsWidget()
+        ChatWidget()
     }
 }
 
