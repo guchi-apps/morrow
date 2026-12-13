@@ -7,7 +7,9 @@ import { ConnectionList } from "@/components/settings/connection-list";
 import { PushKindsCard } from "@/components/settings/push-kinds-card";
 import { NotificationSettings } from "@/components/settings/notification-settings";
 import { PaletteCard } from "@/components/settings/palette-card";
+import { SessionCard } from "@/components/settings/session-card";
 import { getCurrentUser } from "@/lib/auth-user";
+import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { listConnections } from "@/lib/mcp/connections";
 import { pushPublicKey } from "@/lib/push/config";
 import { PALETTE_COOKIE, resolvePalette } from "@/lib/palette";
@@ -49,6 +51,8 @@ export default async function SettingsPage({ searchParams }: Props) {
         </header>
 
         <PaletteCard initialPalette={palette} />
+
+        {isHermesProfileOwner(user) && <SessionCard />}
 
         {/* VAPIDの公開鍵はここでpropsとして渡す（#79）。`NEXT_PUBLIC_*` に置くとビルド時に
             バンドルへ焼き込まれ、鍵を差し替えるたびに再ビルドが要る。理由の詳細は

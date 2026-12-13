@@ -64,6 +64,10 @@ final class WebViewModel: NSObject, ObservableObject {
             AlarmBridge(), contentWorld: .page, name: AlarmBridge.handlerName
         )
 
+        configuration.userContentController.addScriptMessageHandler(
+            ChatWidgetBridge(), contentWorld: .page, name: ChatWidgetBridge.handlerName
+        )
+
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
 
@@ -411,6 +415,7 @@ extension WebViewModel: WKNavigationDelegate {
                     PageCache.clearAll()
                     // ウィジェットのトークンも消す（ログアウト・取り消し・別アカウントでウィジェットに天気を残さない。#1482）
                     WidgetToken.remove()
+                    ChatWidgetBridge.clear()
                     cachedPage = nil
                 } else {
                     scheduleSlowFallback(for: url)
@@ -496,6 +501,7 @@ extension WebViewModel: WKNavigationDelegate {
                let token = dict["token"] as? String, let owner = dict["owner"] as? String {
                 WidgetToken.save(token: token, owner: owner)
                 WidgetToken.markRefreshed()
+                _ = try? await webView.evaluateJavaScript("window.dispatchEvent(new Event('morrow-widget-token'))")
             }
         }
     }

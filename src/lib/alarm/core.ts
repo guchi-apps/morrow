@@ -20,8 +20,12 @@ const LABEL_LIMIT = 40;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** この時刻より前に言う「明日」の朝は、寝る前の発言とみなして当日の朝にする（#1660）。 */
+const LATE_NIGHT_END_HOUR = 4;
+
 /**
- * Hermesが添える手掛かり。`time` は日本時間の「HH:mm」、`date` は「YYYY-MM-DD」（省けば次に来るその時刻）。
+ * Hermesが添える手掛かり。`time` は日本時間の「HH:mm」、`date` は「YYYY-MM-DD」か、利用者が「明日」と言った回の
+ * `"tomorrow"`（省けば次に来るその時刻）。
  * `time` が null は時刻の指定なし（「アラームを見せて」。予約中の一覧だけを出す）、空文字は読めない時刻。
  */
 export type AlarmCardRequest = { time: string | null; date: string | null; label: string | null };
@@ -49,6 +53,7 @@ function readTime(value: unknown): string | null {
 
 function readDate(value: unknown): string | null {
   if (typeof value !== "string") return null;
+  if (value.trim() === "tomorrow") return "tomorrow";
   const match = /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(value);
   if (!match) return null;
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
@@ -94,13 +99,26 @@ function jstEpoch(date: string, time: string): number {
 }
 
 /**
+ * 「明日」の日付を決める。0時を過ぎて寝る前に言う「明日の朝」は暦の翌日ではなく直近の朝、起きた後に言えば翌日。
+ * 端末の時刻を知っているのはこちらなので、Hermesには日付へ直させない（#1660）。
+ */
+function tomorrowEpoch(time: string, now: number): number {
+  const today = jstEpoch(jstDateOf(now), time);
+  const lateNight = new Date(now + JST_OFFSET_MS).getUTCHours() < LATE_NIGHT_END_HOUR;
+  const morning = Number(time.slice(0, 2)) < 12;
+  return lateNight && morning && today > now ? today : today + DAY_MS;
+}
+
+/**
  * 鳴らす時刻（エポックミリ秒）を決める。日付が無ければ、今日のその時刻がまだ先なら今日、過ぎていれば明日。
  * 過去・7日より先は断る（日付の読み違いで黙って別の日に作らない）。
  */
 export function resolveAlarmTarget(request: AlarmCardRequest, now: number): AlarmTarget {
   if (request.time === null || !readTime(request.time)) return { ok: false, reason: "no_time" };
   let at: number;
-  if (request.date) {
+  if (request.date === "tomorrow") {
+    at = tomorrowEpoch(request.time, now);
+  } else if (request.date) {
     at = jstEpoch(request.date, request.time);
   } else {
     at = jstEpoch(jstDateOf(now), request.time);

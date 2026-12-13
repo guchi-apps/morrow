@@ -227,7 +227,7 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 
 今の天気（場所・取得時刻・気温・降水量・雨の見通し・注意報/警報）を出すウィジェット（`ios/MorrowWidget/`。小・中・大とロック画面の横長）。**表示する地点はウィジェットごとに「ウィジェットを編集」で選ぶ**（#1491。`PlaceIntent.swift`。現在地〔既定〕・自宅・天気画面で登録した地点）。**ウィジェットは自分で現在地を取り（`NSWidgetWantsLocation`。本体の位置許可が前提）、サーバーの `POST /api/widget/weather` から天気をまとめて受け取る。** 天気の取得・雨の判定・警報の読み取りはWebと同じものを使い、Swiftに二重に持たない（`src/lib/widget/weather-core.ts`・`test/widget.test.ts`）。
 
-- **認証はウィジェット専用のトークン**（`src/lib/widget/token.ts`）。ウィジェットはWKWebViewのCookieを使えないので、本体がログイン中に `POST /api/widget/token`（ログイン必須）で受け取り、**キーチェーンの共有グループ `$(AppIdentifierPrefix)com.gucchii.morrow.shared`** へ置く（`ios/Morrow/WidgetToken.swift`。App Groupは使わない＝Apple Developerでの登録が要らない）。署名つきで状態を持たない（`VAPID_PRIVATE_KEY` からHKDFで用途専用の鍵を導く。**未設定なら発行も検証も閉じる**）。**30日で切れ、アプリを開くたび（最短30分おき）発行し直す。個別の失効はできない**ので、許可の取り消しは天気の取得のたびの `decideAccess()` で効かせる。**このトークンで呼べるのは天気の取得・登録地点の名前の一覧（`GET /api/widget/places`）・注目のニュースの見出し（`GET /api/widget/news`。#1527）だけ**（認証・許可判定は `src/lib/widget/auth.ts` の `authorizeWidgetRequest()` に1つ）
+- **認証はウィジェット専用のトークン**（`src/lib/widget/token.ts`）。ウィジェットはWKWebViewのCookieを使えないので、本体がログイン中に `POST /api/widget/token`（ログイン必須）で受け取り、**キーチェーンの共有グループ `$(AppIdentifierPrefix)com.gucchii.morrow.shared`** へ置く（`ios/Morrow/WidgetToken.swift`。トークン自体はApp Groupへ置かない）。署名つきで状態を持たない（`VAPID_PRIVATE_KEY` からHKDFで用途専用の鍵を導く。**未設定なら発行も検証も閉じる**）。**30日で切れ、アプリを開くたび（最短30分おき）発行し直す。個別の失効はできない**ので、許可の取り消しは天気の取得のたびの `decideAccess()` で効かせる。**このトークンで呼べるのは天気の取得・登録地点の名前の一覧（`GET /api/widget/places`）・注目のニュースの見出し（`GET /api/widget/news`。#1527）だけ**（認証・許可判定は `src/lib/widget/auth.ts` の `authorizeWidgetRequest()` に1つ）
 - **位置はURLではなく本文で送り**（アクセスログに残さない）、小数2桁に丸め、DB・ログに残さない。位置が無ければ自宅（`dashboardHomePlace()`）。呼び出しは `readJsonObject()`
 - **地点の選択は本文の `place`**（`"here"`／`"home"`／`"place:<WeatherPlaceのid>"`。読み取りは純粋な `place-select.ts`。Swiftの `WidgetPlaceEntity` のidと `check-consistency.mjs` が照合）。位置を送るのは現在地のときだけ。登録地点は持ち主の行だけを引き、無ければ404 `place_not_found`（ウィジェットは「地点が見つかりません」で選び直しを促す）。`place` の無い本文は#1482の形として読む。控えは地点ごとに分けて持つ
 - **状態の分け方（#537と同じ）**: 401＝トークン不正・期限切れ／403＝許可されていない／**503＝許可を確認できなかった（拒否ではない）**／404＝自宅が無い／502＝予報を取れなかった。ウィジェットは401・403で控えを捨ててログイン案内、それ以外の失敗では控えを使う（控えは利用者の印〔`widgetOwnerStamp()`〕がいまのトークンと同じときだけ）
@@ -238,6 +238,12 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 - **ウィジェットを押すと、そのウィジェットの地点の天気画面が開く**（#1503。`WidgetState.tapURL`）。応答の `place` に小数2桁の座標を載せ、登録・自宅は `/weather?n=<名前>&lat=&lon=`、現在地は `/weather?here=1&lat=&lon=`（サーバーの `weatherHref()`・`hereHref()` と形を揃える）。座標の無い古い控え・取得失敗・ログアウトは従来どおり `/weather`
 - **ウィジェットのキーチェーンのグループ・読み書きの鍵・宛先・Bundle ID（`com.gucchii.morrow.Widget`）はSwift側に二重に持つ**。`ios/scripts/check-consistency.mjs` が照合する。配布判定（`ios-changes.mjs`）の対象にも `ios/MorrowWidget*` を入れてある
 - 更新は30分ごとを依頼するが、実際の間隔はiOSが決める。**追加ターゲットの署名（App IDの自動登録）はCI（`-allowProvisioningUpdates`）で初めて通る**ので、失敗したらApple Developerで `com.gucchii.morrow.Widget` を登録する（人の作業）。実機の確認手順は `ios/README.md`「ウィジェット」
+
+### チャットのウィジェット（#1666）
+
+ホーム画面の小・中サイズに直近の返信、ロック画面の横長に本文を含まない入口を出す。押すと `/chat` が開き、入力・送信はアプリで行う。WidgetKitは直接のテキスト入力に対応しない。
+本体のチャット画面が完了した最新の返信（最大500文字）を `morrowChatWidget` 経由でApp Group `group.com.gucchii.morrow.widget` に保存し、更新を通知する。ウィジェットは共有キーチェーンの利用者の印と一致するときだけ表示する。ログアウト・ログイン画面への遷移や利用者の切り替え時は共有内容を消す。更新は30分後を依頼するが実際の時刻はiOSが決める。ホーム画面の内容は他の人にも見える可能性がある。署名にApp Groupの登録が必要。
+ウィジェットは更新時に `GET /api/widget/access` で権限と所有者を確認する。401・403なら該当する返信を消し、通信できないときも本文を隠す。再取得が遅れた場合に備え、30分後に本文なしの表示へ切り替える。
 
 ### 注目のニュースのウィジェット（#1527）
 
@@ -460,6 +466,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 - **作業メモはMorrowのDBに持つ（`ChatWorkNote`）。** 置き場の判断・保持期間・削除の契機は「作業メモと過去のデータの置き場所（#1566。#732の例外）」の節が正（#1568）。この実装は要約の本文だけ（利用者ごと1行・1,200字まで）を持ち、保存前に `detectSensitive()` で検査して通らなければ保存しない（直近の発言だけで引き継ぐ）。30日更新が無ければ `/api/mail/cron` が削除する（`pruneWorkNotes()`）
 - 現行は `HermesSession.kind = main`（利用者ごと1本）。`schedule`（定期実行）・`archive`（区切り済み・従来の会話）と分ける。`POST /api/hermes/turns` の `main: true` はセッションidをサーバーが決める（`resolveMainSession()`）。本流の送信は、区切り前を含む本流のセッション（`lastTurnAt` のある直近20本。`mainSessionIds()`）宛ての未伝達の伝言（提案の結果）を渡す。区切った後に承認・取り下げた分も次の発言で届く（#1586）。要約に失敗した回は前の作業メモのまま続ける
+- **手動の区切り（#1663。設定の「一般」の「会話のセッション」）は、現行の `inputChars` を `ROLL_REQUESTED_CHARS` にする印を付けるだけ。** 要約と新しいセッションの作成は次の送信の `resolveMainSession()` が行う（自動の区切りと同じく直近の発言も引き継ぐ）。実行中・回答待ちは `POST /api/hermes/main/roll` が409で断る
 - `GET /api/hermes/main` が現行のセッションidを返す。ブリッジの履歴は `include_compacted=true` を付けて読む（Hermes `bf0203a794` の `hermes_cli/web_routers/sessions.py` が受けることはコードで確認。圧縮が起きた会話での実物の確認は未実施。効くには subpc のブリッジの更新が要る）
 - **画面は会話1本（#1614）。** `GET /api/hermes/main/messages`（`timeline.ts`・純粋部は `timeline-core.ts`・`test/hermes-timeline.test.ts`）が、本流のセッション（`lastTurnAt` があり `scheduleId` の無いもの）を新しい順に読み、定期実行の結果をカードとして時刻の位置へ混ぜる。上へ遡ると `before`／`session`＋`beforeAt` で読み足す。裏の区切りは画面に出さず、日付の区切りだけ入れる。アプリへ戻ると末尾を取り直して別の端末の分を足す（`mergeLatest()`）
   - 「新しい会話」の操作・端末に覚える会話idは無い。本流の現行がHermesに無ければ、サーバーが外して新しいセッションで始める

@@ -37,3 +37,18 @@ export function rollReason(input: RollInput): RollReason | null {
   if (current.inputChars > ROLL_INPUT_CHARS) return "size";
   return null;
 }
+
+/**
+ * 利用者が「新しいセッションにする」を押した印（#1663）。現行の入力の累計をこの値にすると、次の送信で
+ * `rollReason()` が区切る（DBの列は増やさない。実行中なら区切らない条件もそのまま効く）。
+ */
+export const ROLL_REQUESTED_CHARS = ROLL_INPUT_CHARS + 1;
+
+/** 設定の画面に出すセッションの状態。`pending`は次の送信で区切る（手動の印・自動の条件のどちらでも）。 */
+export type SessionState = "none" | "busy" | "pending" | "ready";
+
+export function sessionState(input: RollInput): SessionState {
+  if (input.busy) return "busy";
+  if (!input.current) return "none";
+  return rollReason(input) ? "pending" : "ready";
+}

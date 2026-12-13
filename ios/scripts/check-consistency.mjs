@@ -110,6 +110,22 @@ export function checkConsistency() {
     problems.push(`保存済みの画面で隠すクラスがWebの入力欄にありません: ${hidden}`);
   }
 
+  // チャットの共有先とWebからの口は、両ターゲットとWebで同じ値にする。
+  const chatBridge = read("ios/Morrow/ChatWidgetBridge.swift");
+  const chatWidget = read("ios/MorrowWidget/ChatWidget.swift");
+  const chatView = read("src/components/hermes/chat-view.tsx");
+  const suite = chatBridge.match(/suite = "([^"]+)"/)?.[1];
+  const chatKey = chatBridge.match(/key = "([^"]+)"/)?.[1];
+  if (!suite || !chatWidget.includes(`suite = "${suite}"`)) problems.push("チャットの共有先が一致しません");
+  for (const path of ["ios/Morrow.entitlements", "ios/MorrowWidget.entitlements"]) {
+    if (!suite || !read(path).includes(`<string>${suite}</string>`)) problems.push(`${path} にチャットの共有先がありません`);
+  }
+  if (!chatKey || !chatWidget.includes(`key = "${chatKey}"`)) problems.push("チャットの共有キーが一致しません");
+  const chatHandler = chatBridge.match(/handlerName = "([^"]+)"/)?.[1];
+  if (!chatHandler || !chatView.includes(`handlers?.${chatHandler}`) || !webViewModel.includes("ChatWidgetBridge.handlerName")) {
+    problems.push("チャットの共有口が一致しません");
+  }
+
   // ウィジェット（#1482）: キーチェーンの共有グループ・読み書きの鍵・天気APIの宛先
   const widgetWrite = read("ios/Morrow/WidgetToken.swift");
   const widgetRead = read("ios/MorrowWidget/TokenStore.swift");
