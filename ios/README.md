@@ -11,7 +11,8 @@
 | 対応 | iPhone（縦向き）・iPad（縦横・全向き）・iOS 18以上。iPadでもiPhone互換モードにならず、Web側の `md`（768px以上）の2カラム表示になる（#482） |
 | 認証シートの戻り先 | `morrow://auth-callback` |
 | Push Notifications | 使う（#475。APNs）。`Morrow.entitlements` の `aps-environment` |
-| Associated Domains / App Group | 使わない（初版スコープ外） |
+| Associated Domains | 使う（#619。Universal Links。`Morrow.entitlements` の `applinks:aide-bot.gucchii.com`） |
+| App Group | `group.com.gucchii.morrow.widget`（チャットのウィジェットが返信を受け取るために使う。本体・ウィジェットの両方の entitlements に持つ） |
 
 ## 更新が要る場所
 
@@ -185,7 +186,7 @@ PRのマージとTestFlight確認は別です。**この表が埋まるまで #4
 
 `MorrowWidget/`（Widget Extension。Bundle ID `com.gucchii.morrow.Widget`）。今の天気を、ホーム画面の小・中・大とロック画面の横長に出す。仕組み・認証は `CLAUDE.md`「ホーム画面・ロック画面のウィジェット」。
 
-- トークンはキーチェーンの共有グループ（`$(AppIdentifierPrefix)com.gucchii.morrow.shared`）で本体から受け取る。**App Groupは使わない**
+- トークンはキーチェーンの共有グループ（`$(AppIdentifierPrefix)com.gucchii.morrow.shared`）で本体から受け取る。**トークンはApp Groupへ置かない**（App Groupを使うのはチャットのウィジェットだけ）
 - ビルド確認は `ios/scripts/remote-build-check.sh`（署名なし。ウィジェットも一緒にビルド・埋め込みされる）。**署名・実機はMacで本人が行う**
 - **押すとその地点の天気画面が開く**（#1503）。現在地のウィジェットは取得した位置、自宅・登録地点は名前と座標で開く
 - **地点はウィジェットごとに選ぶ**（#1491。`MorrowWidget/PlaceIntent.swift`）。長押し→「ウィジェットを編集」の「地点」で、現在地（既定）・自宅・天気画面で登録した地点（`GET /api/widget/places`）から選ぶ。#1491より前に置いたウィジェットは現在地のまま
