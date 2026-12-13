@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   ALARM_TARGET_ERRORS,
+  alarmReplaceLabel,
   alarmUnavailableText,
   alarmWhenLabel,
   existingAlarmAt,
@@ -27,6 +28,9 @@ const ALARM_CHANGED_EVENT = "morrow:alarm-changed";
 
 const BUTTON = "min-h-11 rounded-xl px-4 py-1.5 text-sm disabled:opacity-50";
 const DENIED_TEXT = "アラームが許可されていません。iPhoneの設定 → Morrow → アラームで許可してください。";
+
+/** 押した時点の判定。コンポーネント内に `Date.now()` を書くと、React Compilerのlintが描画中の呼び出しと誤って見なすため外に置く。 */
+const hasPassed = (at: number) => at <= Date.now();
 
 type Load = { state: "loading" } | { state: "ready"; status: NativeAlarmStatus };
 
@@ -76,7 +80,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
     if (!target.ok) return;
     setBusy(true);
     setMessage(null);
-    if (target.at <= Date.now()) return finish({ tone: "error", text: ALARM_TARGET_ERRORS.past });
+    if (hasPassed(target.at)) return finish({ tone: "error", text: ALARM_TARGET_ERRORS.past });
     const result = await scheduleAlarm(target.at, target.label);
     if (result.status !== "scheduled") {
       const text =
@@ -104,6 +108,10 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
   }
 
   const unavailable = status && !status.available;
+  // 2件以上をまとめて消す置き換えは強調せず、残す方（追加する）を強調する
+  const replaceClass = others.length > 1 ? "border border-border" : "bg-accent font-semibold text-on-accent";
+  const addClass = others.length > 1 ? "bg-accent font-semibold text-on-accent" : "border border-border";
+  const replaceLabel = others.length > 0 ? alarmReplaceLabel(others.length, others[0].at, now) : "";
 
   return (
     <section aria-label="アラーム" className="w-full max-w-[420px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
@@ -139,10 +147,10 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
           <>
             {others.length > 0 ? (
               <div className="mt-3 flex gap-2">
-                <button type="button" disabled={busy} className={`${BUTTON} flex-1 bg-accent font-semibold text-on-accent`} onClick={() => void schedule(true)}>
-                  置き換える
+                <button type="button" disabled={busy} className={`${BUTTON} flex-1 ${replaceClass}`} onClick={() => void schedule(true)}>
+                  {replaceLabel}
                 </button>
-                <button type="button" disabled={busy} className={`${BUTTON} flex-1 border border-border`} onClick={() => void schedule(false)}>
+                <button type="button" disabled={busy} className={`${BUTTON} flex-1 ${addClass}`} onClick={() => void schedule(false)}>
                   追加する
                 </button>
               </div>
