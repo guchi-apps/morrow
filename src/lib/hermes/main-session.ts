@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 
 import { createKeyedLock } from "./keyed-lock";
 import { activeTurnOfSession } from "./turn-pump";
-import { rollReason, type RollReason } from "./session-roll-core";
+import { rollReason, ROLL_REQUESTED_CHARS, sessionState, type RollReason, type SessionState } from "./session-roll-core";
 import { buildWorkNoteContext } from "./work-note-core";
 import { getWorkNote, rollWorkNote } from "./work-note";
 
@@ -73,6 +73,35 @@ export async function resolveMainSession(userId: string, now: Date = new Date())
     context: buildWorkNoteContext(await getWorkNote(userId), result.recent),
     rolled: reason,
   };
+}
+
+export interface MainSessionStatus {
+  state: SessionState;
+  /** 現行セッションを始めた時刻（ISO）。無ければnull。 */
+  since: string | null;
+}
+
+/** 現行の本流の状態（#1663）。 */
+export async function mainSessionStatus(userId: string, now: Date = new Date()): Promise<MainSessionStatus> {
+  const current = await currentMainSession(userId);
+  const busy = current ? activeTurnOfSession(userId, current.sessionId) !== null : false;
+  return { state: sessionState({ now, current, busy }), since: current?.createdAt.toISOString() ?? null };
+}
+
+/**
+ * 次の送信で区切るように印を付ける（#1663）。要約と新しいセッションの作成は、次の送信の `resolveMainSession()` が行う。
+ * 送信の準備中と重ならないよう `lockMainSession()` を持ち、実行中・回答待ちなら何もせず `busy` を返す。
+ */
+export async function requestMainRoll(userId: string, now: Date = new Date()): Promise<MainSessionStatus> {
+  const release = await lockMainSession(userId);
+  try {
+    const status = await mainSessionStatus(userId, now);
+    if (status.state !== "ready") return status;
+    await db.hermesSession.updateMany({ where: { userId, kind: "main" }, data: { inputChars: ROLL_REQUESTED_CHARS } });
+    return { ...status, state: "pending" };
+  } finally {
+    release();
+  }
 }
 
 /** ターンを始めたセッションを本流の現行にする（他の現行は外す）。新しく作った回・初回に呼ぶ。 */

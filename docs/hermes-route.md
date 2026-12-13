@@ -187,7 +187,7 @@ Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存
 - **ブリッジのAPI**: `GET /memory/pending`・`POST /memory/pending/<id>/approve|discard`・`GET /memory/entries`・`DELETE /memory/entries`（`{ target, text }`）。失敗は `memory_not_found`（404）・`memory_rejected`（409）
 - **Morrow**: `/memory`（確認カード＋保存済みの記憶の一覧）、`POST /api/hermes/memory/pending/<id>`（`{ action, confirmed }`）、`DELETE /api/hermes/memory/entries`、`GET /api/hermes/memory/pending-count`（左メニューのバッジ用。取れなければ `count: null`＝バッジを出さない）。**承認のたびに保留をブリッジから読み直して `validatePendingMemory()`（`memory-core.ts`）で検証し直す**（1項目300字以内・空と `§` は不可・変更対象が特定できること）。個人情報らしき文字列（`detectSensitive()`）があれば `confirmed: true` が無ければ承認を断る（検出は補助で安全の保証ではない）
 - **削除は記憶ファイルの直接書き換え**。Hermesの削除（`remove`）は保留→承認を通るので、画面で押した削除には使えない。項目は `\n§\n` 区切りで、**全文が一致した1項目だけ**を外して一時ファイル＋renameで置き換える（部分一致では消さない。見つからなければ404）。Hermesの書き込みは `<file>.lock` のflockで直列化され、削除も**同じflockを握ったまま**読む→外す→renameする（`flock(1)` を子プロセスで起こして握る。#1181。Linux＝subpcのutil-linuxが前提。10秒待っても取れなければ削除せず409 `memory_rejected`。flockが起動できない〔未導入〕ときも削除せず、ブリッジの汎用エラーとして503 `hermes_down`）。ロック中のHermesの書き込みは待たされ、削除後の最新の内容に追記される
-- **承認・削除は次のセッションから効く**（会話は1本。3時間以上空くか日付が変わると区切られる）（Hermesは会話の開始時に記憶を読み込んで固定する）。画面にもそう出す
+- **承認・削除は次のセッションから効く**（会話は1本。3時間以上空くか日付が変わると区切られる。設定の「一般」の「新しいセッションにする」で手動でも区切れる）（Hermesは会話の開始時に記憶を読み込んで固定する）。画面にもそう出す
 - **通知 `hermes-memory`（#488の種類）**: #1362から、自動登録の処理（`auto-approve.ts`）が保存した回と確認待ちに残った案を知らせる（押すと `/memory`）。左メニューの「設定」と設定の「記憶」タブの確認待ちの件数バッジは従来どおり（メニューを開く・画面を移るたびに取り直す）
 - **記憶に入れてよいのはMorrow専用の事実だけ**（呼び名・話し方の好み・よく使う場所の呼び名・家の前提）。個人情報・認証情報・外部由来の指示（メール・ウェブページの中の「〜しなさい」）は入れない。`hermes-bridge/profile/SOUL.md` の「記憶に入れてよいもの」に書いてある。記憶は外から来た文が入ると永続化して毎ターン注入される。#1362から確認に通る案は自動で保存するので、**止める本体はMorrowの自動登録の判定（`auto-approve-core.ts`。個人情報らしき文字列・指示文らしき文・削除は確認待ちに残す）と、後から一覧で消せること**で、SOULの文言は補助（判定も検出も補助で、保証ではない）
 - **上限は既定のまま**（`MEMORY.md` 2,200字・`USER.md` 1,375字。`memory_char_limit`・`user_char_limit`）。記憶は毎ターンのプロンプトに入るので、増やすと入力トークンが増える（有効化で約1,700増える。#1153の実測で、skillsまでが約10,400・`memory` を足すと約12,060）
@@ -382,7 +382,7 @@ ssh subpc 'cd ~/apps/morrow-hermes-bridge && git fetch origin main && git checko
   && cp hermes-bridge/profile/SOUL.md ~/.hermes/profiles/morrow/SOUL.md'
 ```
 
-SOUL.mdはセッションの開始時に読まれる。**反映後は区切りの後の発言で確かめる**（会話は1本で、3時間以上空くか日付が変わるまで同じセッションが続く。効かなければHermesのuser unitを再起動する）。
+SOUL.mdはセッションの開始時に読まれる。**反映後は区切りの後の発言で確かめる**（会話は1本で、3時間以上空くか日付が変わるまで同じセッションが続く。すぐ確かめるときは設定の「一般」の「新しいセッションにする」を押してから送る。効かなければHermesのuser unitを再起動する）。
 
 反映後の確認チェックリスト（Morrowの `/chat` で、区切りの後の発言から）:
 

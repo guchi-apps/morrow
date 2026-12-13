@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { jstDay, rollReason, ROLL_IDLE_MS, ROLL_INPUT_CHARS } from "../src/lib/hermes/session-roll-core.ts";
+import { jstDay, rollReason, sessionState, ROLL_IDLE_MS, ROLL_INPUT_CHARS, ROLL_REQUESTED_CHARS } from "../src/lib/hermes/session-roll-core.ts";
 import { buildWorkNoteContext, buildWorkNotePrompt, parseWorkNoteReply, WORK_NOTE_MAX } from "../src/lib/hermes/work-note-core.ts";
 
 const at = (iso: string) => new Date(iso);
@@ -43,4 +43,16 @@ test("プロンプトと添付文は会話をデータの枠で渡す", () => {
   const context = buildWorkNoteContext("- メモ", [{ role: "user", text: "ありがとう" }]);
   assert.match(context ?? "", /作業メモ/);
   assert.match(context ?? "", /直前の会話/);
+});
+
+test("手動の印を付けると次の送信で区切り、実行中は区切らない", () => {
+  const now = at("2026-12-12T03:00:00Z");
+  const current = { lastTurnAt: at("2026-12-12T02:50:00Z"), createdAt: at("2026-12-12T00:00:00Z"), inputChars: 0 };
+  assert.equal(sessionState({ now, current, busy: false }), "ready");
+  const marked = { ...current, inputChars: ROLL_REQUESTED_CHARS };
+  assert.equal(rollReason({ now, current: marked, busy: false }), "size");
+  assert.equal(sessionState({ now, current: marked, busy: false }), "pending");
+  assert.equal(rollReason({ now, current: marked, busy: true }), null);
+  assert.equal(sessionState({ now, current: marked, busy: true }), "busy");
+  assert.equal(sessionState({ now, current: null, busy: false }), "none");
 });
