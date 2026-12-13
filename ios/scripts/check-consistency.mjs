@@ -92,6 +92,18 @@ export function checkConsistency() {
     if (!pbxproj.includes(`INFOPLIST_KEY_${key} =`)) problems.push(`pbxproj に ${key} がありません`);
   }
 
+  // チャットのアラームカード（#1646）: 口の名前・登録・許可の文言
+  const alarmSwift = read("ios/Morrow/AlarmProvider.swift");
+  const alarmHandler = alarmSwift.match(/handlerName = "([^"]+)"/)?.[1];
+  if (!alarmHandler || alarmHandler !== read("src/lib/alarm/core.ts").match(/NATIVE_ALARM_HANDLER = "([^"]+)"/)?.[1]) {
+    problems.push(`アラームの口の名前が一致しません: Swift=${alarmHandler}`);
+  }
+  if (!webViewModel.includes("AlarmBridge.handlerName")) problems.push("WebViewModel.swift がアラームの口を登録していません");
+  if (!read("ios/Japanese-Info.plist").includes("<key>NSAlarmKitUsageDescription</key>")) {
+    problems.push("Japanese-Info.plist に NSAlarmKitUsageDescription がありません");
+  }
+  if (!/-weak_framework",\s*AlarmKit/.test(pbxproj)) problems.push("pbxproj が AlarmKit を弱くリンクしていません（iOS 18〜25で起動できなくなる）");
+
   // 保存済みの画面で隠す入力欄（#1544）: Swiftが指すクラス名がWebの入力欄に付いていること
   const hidden = read("ios/Morrow/CachedPageView.swift").match(/<style>\.([\w-]+)\{display:none/)?.[1];
   if (!hidden || !new RegExp(`className="${hidden}[ "]`).test(read("src/components/hermes/chat-composer.tsx"))) {

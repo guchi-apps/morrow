@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 
 import { PROPOSE_TOOL_NAME } from "../hermes-bridge/propose-mcp.ts";
 import { ACTIVITY_CARD_TOOL } from "@/lib/activity/core";
+import { ALARM_CARD_TOOL } from "@/lib/alarm/core";
 import { HERMES_PROPOSAL_TOOLS } from "@/lib/hermes/proposal-core";
 
 /** Hermesの SOUL.md の正本（#1148）。指示文は保証にならないが、道具の表とずれていないことは固定する。 */
@@ -45,6 +46,12 @@ describe("hermes-bridge/profile/SOUL.md", () => {
 
   it("生活の区切りの一言は、記録せず活動記録カードを出すと書いている（#1466）", () => {
     for (const key of ["おやすみ", "睡眠", ACTIVITY_CARD_TOOL, "suggest", "action"]) {
+      assert.ok(soul.includes(key), `${key} がSOULに無い`);
+    }
+  });
+
+  it("起きる時刻・アラームの一言はアラームカードを出し、設定したとは言わないと書いている（#1646）", () => {
+    for (const key of [ALARM_CARD_TOOL, "time", "date", "label", "睡眠モード", "設定した"]) {
       assert.ok(soul.includes(key), `${key} がSOULに無い`);
     }
   });

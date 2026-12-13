@@ -675,6 +675,18 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 | 3 | カードで「睡眠を開始」→「終了」 | YoteiFlowの記録に反映される |
 | 4 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only activity-goodnight,activity-dayoff` | 違反0で、注意が出ない |
 
+### アラームカード（#1646）
+
+「明日は8時に起きる」「7時に起こして」には、Hermesが `show_alarm_card`（`args: { time: "HH:mm", date?: "YYYY-MM-DD", label? }`）を呼び、チャットにアラームカードが出る（`src/components/hermes/alarm-card.tsx`・`src/lib/alarm/`・殻の `ios/Morrow/AlarmProvider.swift`）。鳴らす時刻はカードを出した時点で決め（日付が無ければ次に来るその時刻。過去・7日より先は断る）、「アラームを設定」を押すとiOSアプリの殻がAlarmKit（iOS 26以降）で1回限りのアラームを予約する。カードは表示のたびに予約中のMorrowのアラームを殻から読み直し、一覧と「取り消す」を出す。ほかに予約中があれば「置き換える（新しい方を設定できてから古い方を消す）／追加する」を選ばせる。`time` を省いた呼び出し（「アラームを見せて」）は一覧と取り消しだけのカードになる。ブラウザ・iOS 26より前ではその旨だけを、Webの反映より古いアプリでは「アプリを更新」を出す。スヌーズは付けない（Live Activityの画面が要るため。計画レビューの判断1）。**時刻はMorrowのサーバー・DBに送らない・残さない。** iPhoneの睡眠モード（睡眠スケジュール）の起床時刻は他のアプリから変えられない（公開APIが無い）ので、Morrowのアラームが別に鳴る。**ブリッジの更新は不要。**
+
+反映（人の作業。Morrowの本番反映とTestFlightの新ビルドの後）:
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「明日は8時に起きる」と送るとアラームカードが出る |
+| 2 | iOS 26以降のiPhoneのアプリでカードの「アラームを設定」を押す | 初回に許可を求められ、ロック画面にアラームの予定が出る。時刻に鳴る |
+| 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only alarm-wakeup` | 違反0で、注意が出ない |
+
 ## 金融情報の読み取り（#1598・aide#1020）
 
 口座の残高・投資資産の増減・定期払いの支払い割合・クレジットカードと還元率を、AIDEの `get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards` で答える。引き落とし予定を聞かれたときは `list_card_withdrawals`（契約は `docs/external-tool-contracts.md`）。読み取りだけで、専用のscopeは無いのでAIDEの繋ぎ直しは要らない。ブリッジの更新も要らない。

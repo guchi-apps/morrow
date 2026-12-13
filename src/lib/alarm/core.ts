@@ -1,0 +1,183 @@
+/**
+ * チャットのアラームカード（#1646）のうち、DB・ネットワーク・ブラウザに触れない部分。`test/alarm-card.test.ts` が固定する。
+ * クライアントのカードからもimportするので、Prisma・AIDEの呼び出しを持ち込まない。
+ *
+ * iPhoneの睡眠モード（睡眠スケジュール）の起床時刻を他のアプリから変える公開APIは無いので、iOSアプリの殻が
+ * AlarmKit（iOS 26以降）でMorrowのアラームを予約する。Hermesは「◯時に起きる」などの一言に `morrow_propose_action` の
+ * `tool: "show_alarm_card"` でカードを呼ぶだけで、予約は利用者がカードのボタンを押したときに端末で行う。
+ * **確認待ちの提案ではない**（保存・通知・件数のどれにも入れない）。時刻はどこにも保存しない。
+ */
+
+export const ALARM_CARD_TOOL = "show_alarm_card";
+
+/** 殻の口の名前（`ios/Morrow/AlarmProvider.swift` の `handlerName`。`ios/scripts/check-consistency.mjs` が照合する）。 */
+export const NATIVE_ALARM_HANDLER = "morrowAlarm";
+
+/** 予約できる先の上限。日付を読み違えた呼び出しで遠い先のアラームを作らない。 */
+export const ALARM_MAX_AHEAD_MS = 7 * 24 * 60 * 60 * 1000;
+
+const LABEL_LIMIT = 40;
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Hermesが添える手掛かり。`time` は日本時間の「HH:mm」、`date` は「YYYY-MM-DD」（省けば次に来るその時刻）。
+ * `time` が null は時刻の指定なし（「アラームを見せて」。予約中の一覧だけを出す）、空文字は読めない時刻。
+ */
+export type AlarmCardRequest = { time: string | null; date: string | null; label: string | null };
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+function readTime(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(value);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return `${String(hour).padStart(2, "0")}:${match[2]}`;
+}
+
+function readDate(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(value);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+function readLabel(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const flat = value.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+  return flat === "" ? null : flat.slice(0, LABEL_LIMIT);
+}
+
+/**
+ * ストリームの `tool.start` がカードの呼び出しなら読む。それ以外（ふつうの提案を含む）は null。
+ * 時刻が読めない呼び出しもカードにする（`time` が空のカードは「時刻を読み取れませんでした」と出す）——
+ * nullを返すと確認待ちの提案として保存しに行き、知らない道具として断られるだけになるため。
+ * 時刻が無い呼び出しは、予約中のアラームの一覧と取り消しだけのカードにする。
+ */
+export function parseAlarmCardEvent(name: unknown, rawArgs: unknown): AlarmCardRequest | null {
+  if (typeof name !== "string" || !/(^|_)morrow_propose_action$/.test(name)) return null;
+  const top = asRecord(rawArgs);
+  if (!top || top.tool !== ALARM_CARD_TOOL) return null;
+  const args = asRecord(top.args) ?? {};
+  const absent = args.time === undefined || args.time === null || (typeof args.time === "string" && args.time.trim() === "");
+  return { time: absent ? null : (readTime(args.time) ?? ""), date: readDate(args.date), label: readLabel(args.label) };
+}
+
+export type AlarmTarget =
+  | { ok: true; at: number; label: string }
+  | { ok: false; reason: "no_time" | "past" | "too_far" };
+
+/** 日本時間の日付（YYYY-MM-DD）。 */
+export function jstDateOf(ms: number): string {
+  return new Date(ms + JST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function jstEpoch(date: string, time: string): number {
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  return Date.UTC(year, month - 1, day, hour, minute) - JST_OFFSET_MS;
+}
+
+/**
+ * 鳴らす時刻（エポックミリ秒）を決める。日付が無ければ、今日のその時刻がまだ先なら今日、過ぎていれば明日。
+ * 過去・7日より先は断る（日付の読み違いで黙って別の日に作らない）。
+ */
+export function resolveAlarmTarget(request: AlarmCardRequest, now: number): AlarmTarget {
+  if (request.time === null || !readTime(request.time)) return { ok: false, reason: "no_time" };
+  let at: number;
+  if (request.date) {
+    at = jstEpoch(request.date, request.time);
+  } else {
+    at = jstEpoch(jstDateOf(now), request.time);
+    if (at <= now) at += DAY_MS;
+  }
+  if (at <= now) return { ok: false, reason: "past" };
+  if (at - now > ALARM_MAX_AHEAD_MS) return { ok: false, reason: "too_far" };
+  return { ok: true, at, label: request.label ?? "起床" };
+}
+
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+/** カードの見出しの時刻。「今日」「明日」はその言葉で、それ以外は「12月16日(水)」。 */
+export function alarmWhenLabel(at: number, now: number): string {
+  const local = new Date(at + JST_OFFSET_MS);
+  const time = `${local.getUTCHours()}:${String(local.getUTCMinutes()).padStart(2, "0")}`;
+  const target = jstDateOf(at);
+  if (target === jstDateOf(now)) return `今日 ${time}`;
+  if (target === jstDateOf(now + DAY_MS)) return `明日 ${time}`;
+  return `${local.getUTCMonth() + 1}月${local.getUTCDate()}日(${WEEKDAYS[local.getUTCDay()]}) ${time}`;
+}
+
+export const ALARM_TARGET_ERRORS: Record<Exclude<AlarmTarget, { ok: true }>["reason"], string> = {
+  no_time: "時刻を読み取れませんでした。「7時に起こして」のように時刻を添えて頼み直してください。",
+  past: "その時刻はもう過ぎています。",
+  too_far: "7日より先のアラームはここからは設定できません。",
+};
+
+/** 殻の `query` の答え。読めない値は「使えない」に倒す。 */
+export type NativeAlarmStatus = {
+  available: boolean;
+  /** 許可の状態（`notDetermined`・`authorized`・`denied`）。 */
+  authorization: "notDetermined" | "authorized" | "denied" | null;
+  /** Morrowが予約済みのアラーム（固定の時刻のものだけ）。 */
+  alarms: { id: string; at: number }[];
+};
+
+export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
+  const record = asRecord(reply);
+  if (!record || record.available !== true) return { available: false, authorization: null, alarms: [] };
+  const authorization =
+    record.authorization === "notDetermined" || record.authorization === "authorized" || record.authorization === "denied"
+      ? record.authorization
+      : null;
+  const alarms = Array.isArray(record.alarms)
+    ? record.alarms.flatMap((item) => {
+        const alarm = asRecord(item);
+        return alarm && typeof alarm.id === "string" && typeof alarm.at === "number" && Number.isFinite(alarm.at)
+          ? [{ id: alarm.id, at: alarm.at }]
+          : [];
+      })
+    : [];
+  return { available: true, authorization, alarms };
+}
+
+export type NativeScheduleResult =
+  | { status: "scheduled"; id: string }
+  | { status: "denied" | "unavailable" | "failed" | "rejected" };
+
+export function readNativeScheduleReply(reply: unknown): NativeScheduleResult {
+  const record = asRecord(reply);
+  if (record?.status === "scheduled" && typeof record.id === "string" && record.id !== "") return { status: "scheduled", id: record.id };
+  if (record?.status === "denied" || record?.status === "unavailable" || record?.status === "rejected") return { status: record.status };
+  return { status: "failed" };
+}
+
+/** 同じ時刻（分単位）のアラームがすでにあるか。押し直しで二重に作らない。 */
+export function existingAlarmAt(alarms: NativeAlarmStatus["alarms"], at: number): { id: string; at: number } | null {
+  return alarms.find((alarm) => Math.floor(alarm.at / 60_000) === Math.floor(at / 60_000)) ?? null;
+}
+
+/**
+ * アラームを設定できないときの説明。iPhoneアプリの中なのに口が無いのは、Webの反映より古いアプリ（#1646より前の版）。
+ * `hasHandler` は殻の口があるか、`inApp` はUAに `MorrowIOS/` があるか。
+ */
+export function alarmUnavailableText(hasHandler: boolean, inApp: boolean): string {
+  if (hasHandler) return "このiPhoneではアラームを設定できません（iOS 26以降が必要です）。";
+  if (inApp) return "アラームの設定には新しい版のMorrowアプリが必要です。TestFlightからアプリを更新してください。";
+  return "アラームはiPhoneアプリ（iOS 26以降）でだけ設定できます。";
+}
