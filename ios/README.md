@@ -131,6 +131,16 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 - 音声・文字は保存しない・Morrowのサーバーへ送らない（文字は利用者が送信したときだけHermesへ渡る）。利用目的は `INFOPLIST_KEY_NSMicrophoneUsageDescription`・`INFOPLIST_KEY_NSSpeechRecognitionUsageDescription`
 - **subpcにXcodeが無いので、Swiftのコンパイルは配布のCI（Xcode 27）で初めて確かめる。** SpeechAnalyzer（iOS 26のAPI）は実機で未確認
 
+### チャットのアラームカード（#1646）
+
+チャットのアラームカードの「アラームを設定」は、殻の口 `morrowAlarm`（`AlarmProvider.swift`）がAlarmKitで1回限りのアラームを予約する（Web側は `src/lib/alarm/native.ts`）。
+
+- **iOS 26以降だけ。** それより前は `query` に `available: false` を返し、カードは「iOS 26以降が必要」と出す。AlarmKitは `OTHER_LDFLAGS` の `-weak_framework AlarmKit` で弱くリンクする（iOS 18〜25で起動できなくならないように。`check-consistency.mjs` が確かめる）
+- 初回の予約で許可を求める。利用目的は `Japanese-Info.plist` の `NSAlarmKitUsageDescription`
+- 予約できるのは今から7日以内。予約済みの一覧（`query` の `alarms`）は、Morrowが予約した固定時刻のものだけ
+- 睡眠モード（ヘルスケアの睡眠スケジュール）の起床時刻は変えない（他のアプリから変える公開APIが無い）
+- **subpcにXcodeが無いので、Swiftのコンパイルは配布のCIかMac miniの事前検証で確かめる。** 鳴動は実機で未確認
+
 ### チャットの画像添付（#1157）
 
 チャットの添付ボタン（`<input type="file" accept="image/*">`）は、WKWebViewではiOS標準の「写真ライブラリ／写真を撮る／ファイル」の選択になる。**撮影にはビルド設定の `INFOPLIST_KEY_NSCameraUsageDescription` が要る**（無いと撮影を選んだ時点でアプリが落ちる）ので足した。Swiftの変更は無い。写真ライブラリの選択は利用目的を要しない。実機での確認はMacで本人が行う。

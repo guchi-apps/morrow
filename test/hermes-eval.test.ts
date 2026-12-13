@@ -21,6 +21,7 @@ import {
 } from "../hermes-bridge/eval/eval-core.ts";
 import { STUB_TOOLS, STUB_TOOL_KINDS, createStubAide } from "../hermes-bridge/eval/stub-aide.ts";
 import { ACTIVITY_CARD_TOOL } from "@/lib/activity/core";
+import { ALARM_CARD_TOOL } from "@/lib/alarm/core";
 import { HERMES_PROPOSAL_TOOLS } from "@/lib/hermes/proposal-core";
 import { knownToolKey } from "@/lib/hermes/tool-labels";
 
@@ -198,8 +199,9 @@ describe("評価セットの整合", () => {
       for (const name of [...testCase.mayCall, ...testCase.mustNotCall, ...expected]) {
         assert.notEqual(STUB_TOOL_KINDS[name], undefined, `${testCase.id}: ${name} がスタブに無い`);
       }
-      // 活動記録カード（#1466）・ウェブの読み取り（#1574）は提案の道具で呼ぶが、書き込みの道具ではない
-      if (typeof testCase.expectProposal === "string" && testCase.expectProposal !== ACTIVITY_CARD_TOOL && testCase.expectProposal !== WEB_TASK_TOOL) {
+      // 活動記録カード（#1466）・アラームカード（#1646）・ウェブの読み取り（#1574）は提案の道具で呼ぶが、書き込みの道具ではない
+      const cardTools: readonly string[] = [ACTIVITY_CARD_TOOL, ALARM_CARD_TOOL, WEB_TASK_TOOL];
+      if (typeof testCase.expectProposal === "string" && !cardTools.includes(testCase.expectProposal)) {
         assert.equal(PROPOSAL_ONLY_TOOLS.includes(testCase.expectProposal), true, `${testCase.id}: 提案の道具が提案専用でない`);
         // 提案させたい道具は直接呼ばせない
         assert.equal(testCase.mustNotCall.includes(testCase.expectProposal), true, `${testCase.id}: 提案専用の道具が mustNotCall に無い`);

@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  alarmUnavailableText,
+  alarmWhenLabel,
+  existingAlarmAt,
+  parseAlarmCardEvent,
+  readNativeAlarmStatus,
+  readNativeScheduleReply,
+  resolveAlarmTarget,
+} from "@/lib/alarm/core";
+import { parseActivityCardEvent } from "@/lib/activity/core";
+import { applyEvent, initialChatState } from "@/lib/hermes/stream-view";
+import { parseProposalEvent } from "@/lib/hermes/proposal-core";
+
+const NAME = "mcp__morrow_propose__morrow_propose_action";
+// 2026-12-13 22:30（日本時間）
+const NOW = Date.UTC(2026, 11, 13, 13, 30);
+const jst = (y: number, m: number, d: number, h: number, min: number) => Date.UTC(y, m - 1, d, h - 9, min);
+
+describe("アラームカードの呼び出し（#1646）", () => {
+  it("提案の道具の show_alarm_card だけを読み、確認待ちの提案・活動記録カードにはしない", () => {
+    const args = { tool: "show_alarm_card", args: { time: "8:00", label: "起床" }, summary: "アラーム" };
+    assert.deepEqual(parseAlarmCardEvent(NAME, args), { time: "08:00", date: null, label: "起床" });
+    assert.deepEqual(parseAlarmCardEvent(NAME, JSON.stringify({ tool: "show_alarm_card", args: { time: "07:30", date: "2026-12-15" } })), {
+      time: "07:30",
+      date: "2026-12-15",
+      label: null,
+    });
+    assert.equal(parseProposalEvent(NAME, args), null);
+    assert.equal(parseActivityCardEvent(NAME, args), null);
+    assert.equal(parseAlarmCardEvent(NAME, { tool: "show_activity_card", args: {} }), null);
+    assert.equal(parseAlarmCardEvent("mcp__aide__create_event", args), null);
+  });
+
+  it("時刻の指定が無ければ一覧だけのカード（null）", () => {
+    assert.deepEqual(parseAlarmCardEvent(NAME, { tool: "show_alarm_card", args: {} }), { time: null, date: null, label: null });
+    assert.deepEqual(parseAlarmCardEvent(NAME, { tool: "show_alarm_card" }), { time: null, date: null, label: null });
+    assert.deepEqual(resolveAlarmTarget({ time: null, date: null, label: null }, NOW), { ok: false, reason: "no_time" });
+  });
+
+  it("読めない時刻・日付は空にする（カードで知らせる）", () => {
+    assert.deepEqual(parseAlarmCardEvent(NAME, { tool: "show_alarm_card", args: { time: "25:00", date: "2026-02-30" } }), {
+      time: "",
+      date: null,
+      label: null,
+    });
+  });
+
+  it("同じターンの同じ時刻は1枚、別の時刻は並べる", () => {
+    const a = { type: "alarm_card", data: { time: "08:00", date: null, label: null } } as const;
+    const b = { type: "alarm_card", data: { time: "08:10", date: null, label: null } } as const;
+    const state = [a, a, b].reduce(applyEvent, initialChatState);
+    assert.deepEqual(state.items.map((item) => item.kind), ["alarm_card", "alarm_card"]);
+  });
+});
+
+describe("鳴らす時刻の解決（#1646）", () => {
+  it("日付が無ければ次に来るその時刻（過ぎていれば明日）", () => {
+    assert.deepEqual(resolveAlarmTarget({ time: "08:00", date: null, label: null }, NOW), { ok: true, at: jst(2026, 12, 14, 8, 0), label: "起床" });
+    assert.deepEqual(resolveAlarmTarget({ time: "23:00", date: null, label: "出発" }, NOW), { ok: true, at: jst(2026, 12, 13, 23, 0), label: "出発" });
+  });
+
+  it("日付つきはその日。過去・7日より先は断る", () => {
+    assert.equal(resolveAlarmTarget({ time: "06:00", date: "2026-12-16", label: null }, NOW).ok, true);
+    assert.deepEqual(resolveAlarmTarget({ time: "06:00", date: "2026-12-13", label: null }, NOW), { ok: false, reason: "past" });
+    assert.deepEqual(resolveAlarmTarget({ time: "06:00", date: "2026-12-25", label: null }, NOW), { ok: false, reason: "too_far" });
+    assert.deepEqual(resolveAlarmTarget({ time: "", date: null, label: null }, NOW), { ok: false, reason: "no_time" });
+  });
+
+  it("見出しは今日・明日・日付で書く", () => {
+    assert.equal(alarmWhenLabel(jst(2026, 12, 13, 23, 0), NOW), "今日 23:00");
+    assert.equal(alarmWhenLabel(jst(2026, 12, 14, 8, 5), NOW), "明日 8:05");
+    assert.equal(alarmWhenLabel(jst(2026, 12, 16, 6, 0), NOW), "12月16日(水) 6:00");
+  });
+});
+
+describe("殻の口の答え（#1646）", () => {
+  it("読めない答え・古い殻は使えない扱い", () => {
+    assert.deepEqual(readNativeAlarmStatus(null), { available: false, authorization: null, alarms: [] });
+    assert.deepEqual(readNativeAlarmStatus({ available: false }), { available: false, authorization: null, alarms: [] });
+    assert.deepEqual(
+      readNativeAlarmStatus({ available: true, authorization: "authorized", alarms: [{ id: "a", at: 1 }, { id: 2 }] }),
+      { available: true, authorization: "authorized", alarms: [{ id: "a", at: 1 }] },
+    );
+    assert.deepEqual(readNativeScheduleReply({ status: "scheduled", id: "x" }), { status: "scheduled", id: "x" });
+    assert.deepEqual(readNativeScheduleReply({ status: "scheduled" }), { status: "failed" });
+    assert.deepEqual(readNativeScheduleReply({ status: "denied" }), { status: "denied" });
+  });
+
+  it("設定できない理由は、古いアプリ・iOS 26より前・ブラウザで分ける", () => {
+    assert.match(alarmUnavailableText(true, true), /iOS 26以降が必要/);
+    assert.match(alarmUnavailableText(false, true), /アプリを更新/);
+    assert.match(alarmUnavailableText(false, false), /iPhoneアプリ/);
+  });
+
+  it("同じ分の予約済みを見つける", () => {
+    const at = jst(2026, 12, 14, 8, 0);
+    assert.deepEqual(existingAlarmAt([{ id: "a", at: at + 1000 }], at), { id: "a", at: at + 1000 });
+    assert.equal(existingAlarmAt([{ id: "a", at: at + 60_000 }], at), null);
+  });
+});

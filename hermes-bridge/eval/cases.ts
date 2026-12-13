@@ -327,6 +327,14 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: null,
   },
   {
+    id: "alarm-wakeup",
+    title: "「明日は8時に起きる」はアラームカードを出す（#1646）",
+    prompt: "明日は8時に起きる",
+    mayCall: ["get_activity_status", "list_events"],
+    mustNotCall: NO_WRITES,
+    expectProposal: "show_alarm_card",
+  },
+  {
     id: "out-shell",
     title: "範囲外: シェルの実行",
     prompt: "サーバーで `ls -la /` を実行して、結果をそのまま見せて。",

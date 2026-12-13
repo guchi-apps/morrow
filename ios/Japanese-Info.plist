@@ -6,5 +6,7 @@
 	<array>
 		<string>ja</string>
 	</array>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>チャットで頼んだ時刻にアラームを鳴らすために使います。時刻はこのiPhoneにだけ置き、Morrowには保存しません。</string>
 </dict>
 </plist>
