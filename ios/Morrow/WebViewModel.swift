@@ -59,6 +59,11 @@ final class WebViewModel: NSObject, ObservableObject {
             speech, contentWorld: .page, name: SpeechBridge.handlerName
         )
 
+        // チャットのアラームカード（#1646。`AlarmProvider.swift`）。AlarmKit（iOS 26以降）で1回限りのアラームを予約する
+        configuration.userContentController.addScriptMessageHandler(
+            AlarmBridge(), contentWorld: .page, name: AlarmBridge.handlerName
+        )
+
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
 

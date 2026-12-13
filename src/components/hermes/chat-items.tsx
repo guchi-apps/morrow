@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ActivityCard } from "@/components/hermes/activity-card";
+import { AlarmCard } from "@/components/hermes/alarm-card";
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
 import { ProposalCard } from "@/components/hermes/proposal-card";
 import { WebTaskCard } from "@/components/hermes/web-task-card";
@@ -143,6 +144,9 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 
     case "activity_card":
       return <ActivityCard request={item.request} />;
+
+    case "alarm_card":
+      return <AlarmCard request={item.request} />;
 
     case "approval":
       return <ApprovalCard item={item} turnId={turnId} onApproval={onApproval} />;

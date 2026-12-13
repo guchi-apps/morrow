@@ -1,4 +1,5 @@
 import { parseActivityCardEvent } from "@/lib/activity/core";
+import { parseAlarmCardEvent } from "@/lib/alarm/core";
 import { autoRegisterAfterTurn } from "@/lib/hermes/auto-approve";
 import { hermesClient } from "@/lib/hermes/client";
 import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
@@ -137,6 +138,13 @@ export async function pumpTurn(options: {
           if (card) {
             webGate.started(event.data.args, toolCount, event.data.toolId);
             log.push({ type: "activity_card", data: card });
+            continue;
+          }
+          // アラームカード（#1646）も提案ではない。予約は利用者が押したときに端末（iOSアプリの殻）が行う
+          const alarm = parseAlarmCardEvent(event.data.name, event.data.args);
+          if (alarm) {
+            webGate.started(event.data.args, toolCount, event.data.toolId);
+            log.push({ type: "alarm_card", data: alarm });
             continue;
           }
           // ウェブの読み取りの依頼（#1574）は提案ではない。受けるのは道具の結果が届いてから（URLは引数から取らない）
