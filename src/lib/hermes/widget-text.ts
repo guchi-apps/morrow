@@ -31,7 +31,7 @@ export function widgetText(markdown: string): WidgetText {
 
   const segments: WidgetSegment[] = [];
   let depth = 0;
-  for (const piece of lines.join("\n").split(/([\u0001\u0002])/)) {
+  for (const piece of lines.join("\n").trim().split(/([\u0001\u0002])/)) {
     if (piece === OPEN) depth += 1;
     else if (piece === CLOSE) depth -= 1;
     else if (piece) {
