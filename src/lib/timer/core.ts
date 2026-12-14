@@ -107,6 +107,25 @@ export function timerLengthLabel(seconds: number): string {
   return parts.join("");
 }
 
+/** 鳴るまでの残り秒（切り上げ。過ぎていれば0）。`endsAt` はエポックミリ秒（#1692）。 */
+export function timerRemainingSeconds(endsAt: number, now: number): number {
+  return Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
+
+/** 数え下げの表示。「0:05」「2:47」「1:02:03」。 */
+export function timerClockLabel(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const rest = String(safe % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+}
+
+/** 残りの割合（0〜1）。進み具合の帯の長さ。 */
+export function timerRemainingRatio(endsAt: number, seconds: number, now: number): number {
+  return seconds > 0 ? Math.min(1, Math.max(0, (endsAt - now) / 1000 / seconds)) : 0;
+}
+
 /**
  * タイマーを使えないときの説明。iPhoneアプリの中なのに口が無いのは、Webの反映より古いアプリ（#1674より前の版）。
  * `hasHandler` は殻の口があるか、`inApp` はUAに `MorrowIOS/` があるか。

@@ -147,8 +147,11 @@ export const ALARM_TARGET_ERRORS: Record<Exclude<AlarmTarget, { ok: true }>["rea
   too_far: "7日より先のアラームはここからは設定できません。",
 };
 
-/** 殻の口が返す実行中のタイマー（#1674）。`seconds` はAlarmKitの設定値（残り秒そのものではない）。 */
-export type NativeTimer = { id: string; seconds: number };
+/**
+ * 殻の口が返す実行中のタイマー（#1674）。`seconds` は設定した長さ（残り秒そのものではない）。
+ * `endsAt` は鳴る時刻（エポックミリ秒。#1692）で、残り時間の表示に使う。古い殻は返さない。
+ */
+export type NativeTimer = { id: string; seconds: number; endsAt?: number };
 
 /** 殻の `query` の答え。読めない値は「使えない」に倒す。 */
 export type NativeAlarmStatus = {
@@ -187,7 +190,13 @@ export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
     ? record.timers.flatMap((item) => {
         const timer = asRecord(item);
         return timer && typeof timer.id === "string" && typeof timer.seconds === "number" && Number.isFinite(timer.seconds) && timer.seconds > 0
-          ? [{ id: timer.id, seconds: timer.seconds }]
+          ? [
+              {
+                id: timer.id,
+                seconds: timer.seconds,
+                ...(typeof timer.endsAt === "number" && Number.isFinite(timer.endsAt) ? { endsAt: timer.endsAt } : {}),
+              },
+            ]
           : [];
       })
     : [];

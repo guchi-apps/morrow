@@ -9,7 +9,10 @@ import {
   TIMER_MAX_SECONDS,
   parseTimerCardEvent,
   resolveTimerTarget,
+  timerClockLabel,
   timerLengthLabel,
+  timerRemainingRatio,
+  timerRemainingSeconds,
   timerUnavailableText,
 } from "@/lib/timer/core";
 import { STARTED_TIMERS_KEY, markStartedTimer, startedTimerOf, unmarkStartedTimer } from "@/lib/timer/started";
@@ -161,5 +164,31 @@ describe("開始した印（#1681）", () => {
     assert.equal(startedTimerOf("card-x", 1000, broken), null);
     markStartedTimer("card-d", "timer-d", 1000, null);
     assert.equal(startedTimerOf("card-d", 2000, null), "timer-d");
+  });
+});
+
+describe("残り時間の表示（#1692）", () => {
+  it("殻が返す終了時刻を読み、無い・読めない値は持たない", () => {
+    const status = readNativeAlarmStatus({
+      available: true,
+      authorization: "authorized",
+      alarms: [],
+      timers: [{ id: "t1", seconds: 180, endsAt: 1_000_000 }, { id: "t2", seconds: 60, endsAt: "x" }],
+    });
+    assert.deepEqual(status.timers, [{ id: "t1", seconds: 180, endsAt: 1_000_000 }, { id: "t2", seconds: 60 }]);
+  });
+
+  it("残り秒は切り上げで、過ぎたら0", () => {
+    assert.equal(timerRemainingSeconds(180_000, 0), 180);
+    assert.equal(timerRemainingSeconds(180_000, 179_001), 1);
+    assert.equal(timerRemainingSeconds(180_000, 200_000), 0);
+    assert.equal(timerRemainingRatio(180_000, 180, 90_000), 0.5);
+    assert.equal(timerRemainingRatio(180_000, 180, 200_000), 0);
+  });
+
+  it("数え下げの表示", () => {
+    assert.equal(timerClockLabel(5), "0:05");
+    assert.equal(timerClockLabel(167), "2:47");
+    assert.equal(timerClockLabel(3723), "1:02:03");
   });
 });
