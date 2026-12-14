@@ -12,6 +12,7 @@ import {
   timerLengthLabel,
   timerUnavailableText,
 } from "@/lib/timer/core";
+import { STARTED_TIMERS_KEY, markStartedTimer, startedTimerOf } from "@/lib/timer/started";
 
 const NAME = "mcp__morrow_propose__morrow_propose_action";
 
@@ -120,5 +121,36 @@ describe("殻の口のタイマー一覧（#1674）", () => {
     assert.match(timerUnavailableText(true, true), /iOS 26以降が必要/);
     assert.match(timerUnavailableText(false, true), /アプリを更新/);
     assert.match(timerUnavailableText(false, false), /iPhoneアプリ/);
+  });
+});
+
+describe("開始した印（#1681）", () => {
+  function fakeStorage() {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      values,
+    };
+  }
+
+  it("カードのidごとに覚え、取り消しで外し、24時間を過ぎた印は捨てる", () => {
+    const storage = fakeStorage();
+    markStartedTimer("card-a", "timer-a", 1000, storage);
+    assert.equal(startedTimerOf("card-a", 2000, storage), "timer-a");
+    assert.equal(startedTimerOf("card-b", 2000, storage), null);
+    assert.equal(startedTimerOf(undefined, 2000, storage), null);
+    markStartedTimer("card-a", null, 3000, storage);
+    assert.equal(startedTimerOf("card-a", 3000, storage), null);
+    markStartedTimer("card-c", "timer-c", 1000, storage);
+    assert.equal(startedTimerOf("card-c", 1000 + 24 * 60 * 60 * 1000 + 1, storage), null);
+  });
+
+  it("保存した値が壊れていても読め、保存できなければメモリで覚える", () => {
+    const broken = fakeStorage();
+    broken.values.set(STARTED_TIMERS_KEY, "{壊れた");
+    assert.equal(startedTimerOf("card-x", 1000, broken), null);
+    markStartedTimer("card-d", "timer-d", 1000, null);
+    assert.equal(startedTimerOf("card-d", 2000, null), "timer-d");
   });
 });

@@ -152,7 +152,8 @@ export async function pumpTurn(options: {
           const timer = parseTimerCardEvent(event.data.name, event.data.args);
           if (timer) {
             webGate.started(event.data.args, toolCount, event.data.toolId);
-            log.push({ type: "timer_card", data: timer });
+            // 受け直しても同じidになる（溜めたイベントをそのまま流す）。開始済みの印の鍵（#1681）
+            log.push({ type: "timer_card", data: { ...timer, cardId: crypto.randomUUID() } });
             continue;
           }
           // ウェブの読み取りの依頼（#1574）は提案ではない。受けるのは道具の結果が届いてから（URLは引数から取らない）

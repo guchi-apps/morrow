@@ -12,16 +12,21 @@ import {
   timerUnavailableText,
   type TimerCardRequest,
 } from "@/lib/timer/core";
+import { markStartedTimer, startedTimerOf } from "@/lib/timer/started";
 
 /**
  * タイマーカード（#1674）。iOSアプリ（iOS 26以降）の殻がAlarmKitのタイマーを開始する。
  * アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**（秒数はカードを出した時点で決める）。
  * 表示のたびに実行中のタイマーを殻から読み直し、一覧と取り消しを出す。秒数はMorrowのどこにも保存しない。
+ * 開始した印（カードのid→タイマーのid）だけは端末に覚え、カードが作り直されても二重に開始させない（#1681）。
  * アラームと同じ許可（AlarmKit）を使う。
  */
 
 /** どれかのカードで開始・取り消ししたら、ほかのカードも読み直す。 */
 const TIMER_CHANGED_EVENT = "morrow:timer-changed";
+
+/** 実行中の一覧がある間、鳴り終えた分を外すために読み直す間隔。 */
+const POLL_MS = 2000;
 
 const BUTTON = "min-h-11 rounded-xl px-4 py-1.5 text-sm disabled:opacity-50";
 const DENIED_TEXT = "タイマーが許可されていません。iPhoneの設定 → Morrow → アラームで許可してください。";
@@ -32,13 +37,16 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
-  /** このカードから開始したタイマー。殻の一覧にまだ出ていない間も取り消せるように持つ。 */
-  const [startedId, setStartedId] = useState<string | null>(null);
+  /** このカードから開始したタイマー。鳴り終えた後もボタンは出し直さない。 */
+  const [startedId, setStartedId] = useState<string | null>(() => startedTimerOf(request.cardId));
 
   const refresh = useCallback(async () => {
     const status = await alarmStatus();
     setLoad({ state: "ready", status });
-  }, []);
+    // 作り直される前のカードで開始した回を拾う
+    const marked = startedTimerOf(request.cardId);
+    if (marked) setStartedId(marked);
+  }, [request.cardId]);
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
@@ -59,7 +67,17 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
   const inApp = typeof navigator !== "undefined" && /MorrowIOS\//.test(navigator.userAgent);
   // 古いアプリは `available: true` のままタイマーの口を持たない（`timers` を返さない）
   const supported = status?.timersSupported ?? false;
-  const others = (status?.timers ?? []).filter((timer) => timer.id !== startedId);
+  // 一覧は殻が返すものだけ（鳴り終えた・止めたタイマーは外れる）
+  const rows = status?.timers ?? [];
+  const hasRows = rows.length > 0;
+
+  useEffect(() => {
+    if (!hasRows) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [hasRows, refresh]);
 
   async function start() {
     if (!target.ok || busy) return;
@@ -77,6 +95,7 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
       setBusy(false);
       return;
     }
+    markStartedTimer(request.cardId, result.id);
     setStartedId(result.id);
     setMessage({ tone: "info", text: `${timerLengthLabel(target.seconds)}のタイマーを開始しました。` });
     window.dispatchEvent(new Event(TIMER_CHANGED_EVENT));
@@ -90,7 +109,10 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
     setMessage(null);
     const ok = await cancelAlarm(id);
     if (ok) {
-      if (id === startedId) setStartedId(null);
+      if (id === startedId) {
+        markStartedTimer(request.cardId, null);
+        setStartedId(null);
+      }
       setMessage({ tone: "info", text: "タイマーを取り消しました。" });
       window.dispatchEvent(new Event(TIMER_CHANGED_EVENT));
       await refresh();
@@ -99,12 +121,6 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
     }
     setBusy(false);
   }
-
-  // 開始したタイマーは、殻の一覧に出ていても1行にまとめる（同じidを2行にしない）
-  const rows = [
-    ...(startedId && target.ok ? [{ id: startedId, seconds: target.seconds }] : []),
-    ...others.map((timer) => ({ id: timer.id, seconds: timer.seconds })),
-  ];
 
   return (
     <section aria-label="タイマー" className="w-full max-w-[420px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">

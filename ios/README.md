@@ -138,7 +138,7 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 
 - **iOS 26以降だけ。** それより前は `query` に `available: false` を返し、カードは「iOS 26以降が必要」と出す。AlarmKitは `OTHER_LDFLAGS` の `-weak_framework AlarmKit` で弱くリンクする（iOS 18〜25で起動できなくならないように。`check-consistency.mjs` が確かめる）
 - 初回の予約で許可を求める。利用目的は `Japanese-Info.plist` の `NSAlarmKitUsageDescription`
-- アラームを予約できるのは今から7日以内。タイマーは1秒〜24時間
+- アラームを予約できるのは今から7日以内。タイマーは1秒〜24時間。タイマーが鳴る時刻は許可を得た後に決める（#1681）
 - 予約済みの一覧（`query` の `alarms`）は、Morrowが予約した固定時刻のアラームのうちタイマーでないもの。`timers` はタイマーとして予約したもの（idと設定した秒数）。固定時刻のアラームはタイマーと区別して返らないので、タイマーの印（id→秒数）は端末の `UserDefaults` にだけ持ち、`query` で鳴り終えた・止めた印を消す
 - `query` が `timers` を返さない旧アプリでは、カードが「アプリを更新」と出す
 - 睡眠モード（ヘルスケアの睡眠スケジュール）の起床時刻は変えない（他のアプリから変える公開APIが無い）
