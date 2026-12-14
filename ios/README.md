@@ -136,7 +136,8 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 
 チャットのアラームカードの「アラームを設定」とタイマーカードの「タイマーを開始」は、殻の口 `morrowAlarm`（`AlarmProvider.swift`）がAlarmKitで予約する（Web側は `src/lib/alarm/native.ts`・`src/lib/timer/core.ts`）。アラームは `schedule`（絶対時刻）、タイマーは `timer`（押した時点＋指定秒数の**固定時刻のアラーム**。AlarmKitのカウントダウン＝`AlarmConfiguration.timer` は、ウィジェット拡張のLive Activityが無いと鳴らないおそれがあるため使わない）。
 
-- **iOS 26以降だけ。** それより前は `query` に `available: false` を返し、カードは「iOS 26以降が必要」と出す。AlarmKitは `OTHER_LDFLAGS` の `-weak_framework AlarmKit` で弱くリンクする（iOS 18〜25で起動できなくならないように。`check-consistency.mjs` が確かめる）
+- **Apple Watchへの通知（#1675）は別の口（`watchQuery`・`watchSchedule`・`watchCancel`）で、AlarmKitではなくローカル通知（`UNUserNotificationCenter`）を予約する。** iOS 18以降で使える。Watchへ転送されるのはiPhoneがロック中などに限られる
+- **（アラーム・タイマーは）iOS 26以降だけ。** それより前は `query` に `available: false` を返し、カードは「iOS 26以降が必要」と出す。AlarmKitは `OTHER_LDFLAGS` の `-weak_framework AlarmKit` で弱くリンクする（iOS 18〜25で起動できなくならないように。`check-consistency.mjs` が確かめる）
 - 初回の予約で許可を求める。利用目的は `Japanese-Info.plist` の `NSAlarmKitUsageDescription`
 - アラームを予約できるのは今から7日以内。タイマーは1秒〜24時間。タイマーが鳴る時刻は許可を得た後に決める（#1681）
 - 予約済みの一覧（`query` の `alarms`）は、Morrowが予約した固定時刻のアラームのうちタイマーでないもの。`timers` はタイマーとして予約したもの（idと設定した秒数）。固定時刻のアラームはタイマーと区別して返らないので、タイマーの印（id→秒数）は端末の `UserDefaults` にだけ持ち、`query` で鳴り終えた・止めた印を消す

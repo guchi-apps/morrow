@@ -29,22 +29,22 @@ export function isNativeAlarmShell(): boolean {
 }
 
 /** 使えるか・許可・予約済みのMorrowのアラーム。許可は求めない。 */
-export async function alarmStatus(): Promise<NativeAlarmStatus> {
+export async function alarmStatus(target?: "watch"): Promise<NativeAlarmStatus> {
   const handler = nativeHandler();
   if (!handler) return readNativeAlarmStatus(null);
   try {
-    return readNativeAlarmStatus(await handler.postMessage({ action: "query" }));
+    return readNativeAlarmStatus(await handler.postMessage({ action: target === "watch" ? "watchQuery" : "query" }));
   } catch {
     return readNativeAlarmStatus(null);
   }
 }
 
 /** 1回限りのアラームを予約する。初回は殻がAlarmKitの許可を求める。 */
-export async function scheduleAlarm(at: number, label: string): Promise<NativeScheduleResult> {
+export async function scheduleAlarm(at: number, label: string, target?: "watch"): Promise<NativeScheduleResult> {
   const handler = nativeHandler();
   if (!handler) return { status: "unavailable" };
   try {
-    return readNativeScheduleReply(await handler.postMessage({ action: "schedule", at, label }));
+    return readNativeScheduleReply(await handler.postMessage({ action: target === "watch" ? "watchSchedule" : "schedule", at, label }));
   } catch {
     return { status: "failed" };
   }
@@ -62,11 +62,11 @@ export async function startTimer(seconds: number, label: string): Promise<Native
 }
 
 /** Morrowが予約したアラームを取り消す。 */
-export async function cancelAlarm(id: string): Promise<boolean> {
+export async function cancelAlarm(id: string, target?: "watch"): Promise<boolean> {
   const handler = nativeHandler();
   if (!handler) return false;
   try {
-    const reply = (await handler.postMessage({ action: "cancel", id })) as { status?: unknown } | null;
+    const reply = (await handler.postMessage({ action: target === "watch" ? "watchCancel" : "cancel", id })) as { status?: unknown } | null;
     return reply?.status === "ok";
   } catch {
     return false;
