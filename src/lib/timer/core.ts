@@ -25,6 +25,8 @@ export type TimerCardRequest = {
   seconds: number | null;
   label: string | null;
   error: "unreadable" | "too_long" | null;
+  /** カードを見分けるid（中継が付ける。画面が作り直されても開始済みを引けるように。#1681）。 */
+  cardId?: string;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
