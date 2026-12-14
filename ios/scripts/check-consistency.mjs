@@ -135,6 +135,13 @@ export function checkConsistency() {
     if (!suite || !read(path).includes(`<string>${suite}</string>`)) problems.push(`${path} にチャットの共有先がありません`);
   }
   if (!chatKey || !chatWidget.includes(`key = "${chatKey}"`)) problems.push("チャットの共有キーが一致しません");
+  // 太字の区間の鍵（#1696）: Webが送る名前と、本体・ウィジェットが読む名前を揃える
+  const widgetTextSource = read("src/lib/hermes/widget-text.ts");
+  for (const name of ["segments", "text", "bold"]) {
+    if (!widgetTextSource.includes(`${name}:`) || ![chatBridge, chatWidget].every((source) => source.includes(`"${name}"`))) {
+      problems.push(`チャットの共有の鍵が一致しません: ${name}`);
+    }
+  }
   const chatHandler = chatBridge.match(/handlerName = "([^"]+)"/)?.[1];
   if (!chatHandler || !chatView.includes(`handlers?.${chatHandler}`) || !webViewModel.includes("ChatWidgetBridge.handlerName")) {
     problems.push("チャットの共有口が一致しません");

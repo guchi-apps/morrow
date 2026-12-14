@@ -16,7 +16,17 @@ struct ChatWidget: Widget {
 
 struct ChatEntry: TimelineEntry {
     let date: Date
-    let text: String
+    let text: AttributedString
+
+    init(date: Date, text: String) {
+        self.date = date
+        self.text = AttributedString(text)
+    }
+
+    init(date: Date, reply: AttributedString) {
+        self.date = date
+        self.text = reply
+    }
 }
 
 struct ChatProvider: TimelineProvider {
@@ -69,7 +79,16 @@ struct ChatProvider: TimelineProvider {
               let text = reply["text"] as? String, !text.isEmpty else {
             return ChatEntry(date: now, text: "チャットを開いてメッセージを送ってみましょう。")
         }
-        return ChatEntry(date: now, text: text)
+        guard let segments = reply["segments"] as? [[String: Any]], !segments.isEmpty else {
+            return ChatEntry(date: now, text: text)
+        }
+        var styled = AttributedString()
+        for segment in segments {
+            var part = AttributedString(segment["text"] as? String ?? "")
+            if segment["bold"] as? Bool == true { part.font = .caption.bold() }
+            styled += part
+        }
+        return ChatEntry(date: now, reply: styled)
     }
 }
 
@@ -81,21 +100,10 @@ struct ChatWidgetView: View {
         if family == .accessoryRectangular {
             Label("チャットを開く", systemImage: "bubble.left.and.bubble.right")
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(entry.text)
-                    .font(.subheadline)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .privacySensitive()
-                HStack {
-                    Text("メッセージを入力")
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                }
+            Text(entry.text)
                 .font(.caption)
-                .foregroundStyle(.blue)
-                .padding(8)
-                .background(.blue.opacity(0.08), in: Capsule())
-            }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .privacySensitive()
         }
     }
 }
