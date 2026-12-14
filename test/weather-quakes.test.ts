@@ -103,13 +103,14 @@ test("震度を持たない後続の報で、震度を消さない（計画レ�
   assert.deepEqual(majorQuakes(quakes, NOW).map((quake) => quake.maxIntensity), ["5-"]);
 });
 
-test("24時間より前・先の地震は出さない。件数は5件まで", () => {
+test("24時間より前・先の地震は出さない。6件以上でも全件を返す（古い本震を落とさない）", () => {
   const quakes = parseQuakeList([detailed]);
   assert.equal(localQuakes(quakes, "03211", Date.parse("2026-12-15T01:54:00+09:00")).length, 0);
   const many = Array.from({ length: 7 }, (_, i) => ({ ...detailed, eid: `e${i}`, at: `2026-12-14T1${i}:00:00+09:00` }));
   const local = localQuakes(parseQuakeList(many), "03211", NOW);
-  assert.equal(local.length, 5);
+  assert.equal(local.length, 7);
   assert.equal(local[0].quake.eid, "e6");
+  assert.equal(local[6].quake.eid, "e0");
 });
 
 test("全国の大きな地震は最大震度5弱以上・24時間", () => {
