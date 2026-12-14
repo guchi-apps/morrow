@@ -27,6 +27,7 @@ import { peekMailChatDraft, takeMailChatDraft } from "@/lib/hermes/mail-chat-dra
 import { AideAlert } from "./aide-alert";
 import { describeHermesError, type ChatConnection } from "@/lib/hermes/errors";
 import type { ActiveTurnInfo } from "@/lib/hermes/turn-pump";
+import { widgetText } from "@/lib/hermes/widget-text";
 import {
   addPendingInterrupt,
   deliverInterrupts,
@@ -332,7 +333,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     const share = () => {
       const handlers = (window as unknown as { webkit?: { messageHandlers?: Record<string, { postMessage: (body: unknown) => Promise<unknown> } | undefined> } }).webkit?.messageHandlers;
       // ウィジェットは補助表示なので、非対応環境や共有失敗は会話を止めない。
-      void handlers?.morrowChatWidget?.postMessage({ text: reply }).catch(() => {});
+      void handlers?.morrowChatWidget?.postMessage(widgetText(reply)).catch(() => {});
     };
     share();
     window.addEventListener("morrow-widget-token", share);
