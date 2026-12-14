@@ -87,6 +87,22 @@ test("震度速報しか無い段階は、地点の都道府県の最大震度�
   assert.deepEqual(localQuakes(quakes, "04205", NOW), []);
 });
 
+test("震度を持たない後続の報で、震度を消さない（計画レビューの2例）", () => {
+  // 震度速報 → 震源に関する情報（int: []）の間（震源・震度情報の前）も、震度速報の震度を使い続ける
+  const [early] = localQuakes(parseQuakeList([hypocenter, preliminary]), "03202", Date.parse("2026-12-14T01:56:30+09:00"));
+  assert.equal(early.intensity, "3");
+  assert.equal(early.preliminary, true);
+  assert.equal(early.quake.epicenter, "岩手県沖");
+
+  // 震源・震度情報 → 顕著な地震の震源要素更新のお知らせ（int: []・maxi 空）でも、地点の欄と全国の5弱以上から消さない
+  const update = {
+    ...major, ctt: "20261214042500", rdt: "2026-12-14T06:25:00+09:00", ttl: "顕著な地震の震源要素更新のお知らせ", maxi: "", int: [], json: "w.json",
+  };
+  const quakes = parseQuakeList([update, major]);
+  assert.equal(localQuakes(quakes, "07201", NOW)[0].intensity, "5-");
+  assert.deepEqual(majorQuakes(quakes, NOW).map((quake) => quake.maxIntensity), ["5-"]);
+});
+
 test("24時間より前・先の地震は出さない。件数は5件まで", () => {
   const quakes = parseQuakeList([detailed]);
   assert.equal(localQuakes(quakes, "03211", Date.parse("2026-12-15T01:54:00+09:00")).length, 0);
