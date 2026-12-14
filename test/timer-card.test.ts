@@ -12,7 +12,7 @@ import {
   timerLengthLabel,
   timerUnavailableText,
 } from "@/lib/timer/core";
-import { STARTED_TIMERS_KEY, markStartedTimer, startedTimerOf } from "@/lib/timer/started";
+import { STARTED_TIMERS_KEY, markStartedTimer, startedTimerOf, unmarkStartedTimer } from "@/lib/timer/started";
 
 const NAME = "mcp__morrow_propose__morrow_propose_action";
 
@@ -140,10 +140,19 @@ describe("開始した印（#1681）", () => {
     assert.equal(startedTimerOf("card-a", 2000, storage), "timer-a");
     assert.equal(startedTimerOf("card-b", 2000, storage), null);
     assert.equal(startedTimerOf(undefined, 2000, storage), null);
-    markStartedTimer("card-a", null, 3000, storage);
+    unmarkStartedTimer("timer-a", 3000, storage);
     assert.equal(startedTimerOf("card-a", 3000, storage), null);
     markStartedTimer("card-c", "timer-c", 1000, storage);
     assert.equal(startedTimerOf("card-c", 1000 + 24 * 60 * 60 * 1000 + 1, storage), null);
+  });
+
+  it("別のカードから取り消しても、開始したカードの印が外れる（#1685）", () => {
+    const storage = fakeStorage();
+    markStartedTimer("card-e", "timer-e", 1000, storage);
+    markStartedTimer("card-f", "timer-f", 1000, storage);
+    unmarkStartedTimer("timer-e", 2000, storage);
+    assert.equal(startedTimerOf("card-e", 2000, storage), null);
+    assert.equal(startedTimerOf("card-f", 2000, storage), "timer-f");
   });
 
   it("保存した値が壊れていても読め、保存できなければメモリで覚える", () => {

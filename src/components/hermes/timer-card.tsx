@@ -12,7 +12,7 @@ import {
   timerUnavailableText,
   type TimerCardRequest,
 } from "@/lib/timer/core";
-import { markStartedTimer, startedTimerOf } from "@/lib/timer/started";
+import { markStartedTimer, startedTimerOf, unmarkStartedTimer } from "@/lib/timer/started";
 
 /**
  * タイマーカード（#1674）。iOSアプリ（iOS 26以降）の殻がAlarmKitのタイマーを開始する。
@@ -22,7 +22,7 @@ import { markStartedTimer, startedTimerOf } from "@/lib/timer/started";
  * アラームと同じ許可（AlarmKit）を使う。
  */
 
-/** どれかのカードで開始・取り消ししたら、ほかのカードも読み直す。 */
+/** どれかのカードで開始・取り消ししたら、ほかのカードも読み直す。取り消しは `detail` にタイマーのidを載せる。 */
 const TIMER_CHANGED_EVENT = "morrow:timer-changed";
 
 /** 実行中の一覧がある間、鳴り終えた分を外すために読み直す間隔。 */
@@ -36,7 +36,7 @@ type Load = { state: "loading" } | { state: "ready"; status: NativeAlarmStatus }
 export function TimerCard({ request }: { request: TimerCardRequest }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<{ tone: "info" | "error"; text: string; timerId?: string } | null>(null);
   /** このカードから開始したタイマー。鳴り終えた後もボタンは出し直さない。 */
   const [startedId, setStartedId] = useState<string | null>(() => startedTimerOf(request.cardId));
 
@@ -50,7 +50,15 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
-    const onChanged = () => void refresh();
+    const onChanged = (event: Event) => {
+      // 取り消されたタイマーがこのカードの開始分なら、開始済みの表示を戻す（#1685）
+      const cancelled = (event as CustomEvent<string | null>).detail;
+      if (cancelled) {
+        setStartedId((current) => (current === cancelled ? null : current));
+        setMessage((current) => (current?.timerId === cancelled ? null : current));
+      }
+      void refresh();
+    };
     const onVisible = () => {
       if (document.visibilityState === "visible") void refresh();
     };
@@ -97,7 +105,7 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
     }
     markStartedTimer(request.cardId, result.id);
     setStartedId(result.id);
-    setMessage({ tone: "info", text: `${timerLengthLabel(target.seconds)}のタイマーを開始しました。` });
+    setMessage({ tone: "info", text: `${timerLengthLabel(target.seconds)}のタイマーを開始しました。`, timerId: result.id });
     window.dispatchEvent(new Event(TIMER_CHANGED_EVENT));
     await refresh();
     setBusy(false);
@@ -109,12 +117,9 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
     setMessage(null);
     const ok = await cancelAlarm(id);
     if (ok) {
-      if (id === startedId) {
-        markStartedTimer(request.cardId, null);
-        setStartedId(null);
-      }
+      unmarkStartedTimer(id);
+      window.dispatchEvent(new CustomEvent(TIMER_CHANGED_EVENT, { detail: id }));
       setMessage({ tone: "info", text: "タイマーを取り消しました。" });
-      window.dispatchEvent(new Event(TIMER_CHANGED_EVENT));
       await refresh();
     } else {
       setMessage({ tone: "error", text: "取り消せませんでした。" });
