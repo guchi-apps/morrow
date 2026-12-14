@@ -157,3 +157,14 @@ describe("0時を過ぎてからの起床（#1655）", () => {
     assert.deepEqual(resolveAlarmTarget({ time: "08:00", date: null, label: null }, late), { ok: true, at: jst(2026, 12, 14, 8, 0), label: "起床" });
   });
 });
+
+
+describe("Apple Watchへの通知", () => {
+  it("通知先をカードへ渡し、既存のiPhoneアラームと区別する", () => {
+    const watch = parseAlarmCardEvent(NAME, { tool: "show_alarm_card", args: { time: "14:28", target: "watch" } });
+    assert.deepEqual(watch, { time: "14:28", date: null, label: null, target: "watch" });
+    assert.equal(resolveAlarmTarget(watch!, NOW).ok, true);
+    const phone = parseAlarmCardEvent(NAME, { tool: "show_alarm_card", args: { time: "14:28" } });
+    assert.equal(phone?.target, undefined);
+  });
+});

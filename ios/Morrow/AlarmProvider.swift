@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import WebKit
+import UserNotifications
 #if canImport(AlarmKit)
 import AlarmKit
 #endif
@@ -34,6 +35,10 @@ final class AlarmBridge: NSObject, WKScriptMessageHandlerWithReply {
               origin.host == AppConfig.baseURL.host,
               let body = message.body as? [String: Any]
         else { return (["status": "rejected", "available": false] as [String: Any], nil) }
+
+        if let action = body["action"] as? String, action.hasPrefix("watch") {
+            return (await WatchNotifications.handle(body, maxAhead: Self.maxAhead), nil)
+        }
 
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
@@ -186,3 +191,63 @@ enum MorrowAlarms {
     }
 }
 #endif
+
+
+/// Watchへの転送はiOSの通知設定と端末の状態に依存する。予約は端末内にだけ保持する。
+private enum WatchNotifications {
+    private static let prefix = "morrow-watch-alarm-"
+
+    static func handle(_ body: [String: Any], maxAhead: TimeInterval) async -> [String: Any] {
+        let center = UNUserNotificationCenter.current()
+        switch body["action"] as? String {
+        case "watchQuery":
+            let settings = await center.notificationSettings()
+            let authorization: String
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral: authorization = "authorized"
+            case .denied: authorization = "denied"
+            default: authorization = "notDetermined"
+            }
+            let requests = await center.pendingNotificationRequests()
+            let alarms: [[String: Any]] = requests.compactMap { request in
+                guard request.identifier.hasPrefix(prefix),
+                      let trigger = request.trigger as? UNCalendarNotificationTrigger,
+                      let date = trigger.nextTriggerDate() else { return nil }
+                return ["id": request.identifier, "at": date.timeIntervalSince1970 * 1000]
+            }
+            return ["available": true, "authorization": authorization, "alarms": alarms]
+        case "watchSchedule":
+            guard let at = (body["at"] as? NSNumber)?.doubleValue, at.isFinite else { return ["status": "rejected"] }
+            let date = Date(timeIntervalSince1970: at / 1000)
+            guard date.timeIntervalSinceNow > 0, date.timeIntervalSinceNow <= maxAhead else { return ["status": "rejected"] }
+            do {
+                guard try await center.requestAuthorization(options: [.alert, .sound, .badge]) else { return ["status": "denied"] }
+                let raw = (body["label"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let content = UNMutableNotificationContent()
+                content.title = raw.isEmpty ? "お知らせ" : String(raw.prefix(40))
+                content.body = "指定した時刻です。"
+                content.sound = .default
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+                var components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+                // calendarを省くと端末の暦（和暦など）で年が解釈され、鳴らない時刻になる
+                components.calendar = calendar
+                components.timeZone = calendar.timeZone
+                let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                let id = prefix + UUID().uuidString
+                try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+                return ["status": "scheduled", "id": id]
+            } catch {
+                return ["status": "failed"]
+            }
+        case "watchCancel":
+            guard let id = body["id"] as? String, id.hasPrefix(prefix), UUID(uuidString: String(id.dropFirst(prefix.count))) != nil else {
+                return ["status": "rejected"]
+            }
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+            return ["status": "ok"]
+        default:
+            return ["status": "rejected"]
+        }
+    }
+}

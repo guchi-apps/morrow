@@ -28,7 +28,7 @@ const LATE_NIGHT_END_HOUR = 4;
  * `"tomorrow"`（省けば次に来るその時刻）。
  * `time` が null は時刻の指定なし（「アラームを見せて」。予約中の一覧だけを出す）、空文字は読めない時刻。
  */
-export type AlarmCardRequest = { time: string | null; date: string | null; label: string | null };
+export type AlarmCardRequest = { time: string | null; date: string | null; label: string | null; target?: "watch" };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value === "string") {
@@ -80,7 +80,7 @@ export function parseAlarmCardEvent(name: unknown, rawArgs: unknown): AlarmCardR
   if (!top || top.tool !== ALARM_CARD_TOOL) return null;
   const args = asRecord(top.args) ?? {};
   const absent = args.time === undefined || args.time === null || (typeof args.time === "string" && args.time.trim() === "");
-  return { time: absent ? null : (readTime(args.time) ?? ""), date: readDate(args.date), label: readLabel(args.label) };
+  return { time: absent ? null : (readTime(args.time) ?? ""), date: readDate(args.date), label: readLabel(args.label), ...(args.target === "watch" ? { target: "watch" as const } : {}) };
 }
 
 export type AlarmTarget =
@@ -126,7 +126,7 @@ export function resolveAlarmTarget(request: AlarmCardRequest, now: number): Alar
   }
   if (at <= now) return { ok: false, reason: "past" };
   if (at - now > ALARM_MAX_AHEAD_MS) return { ok: false, reason: "too_far" };
-  return { ok: true, at, label: request.label ?? "起床" };
+  return { ok: true, at, label: request.label ?? (request.target === "watch" ? "お知らせ" : "起床") };
 }
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];

@@ -60,17 +60,23 @@ export function startedTimerOf(cardId: string | undefined, now = Date.now(), sto
   return load(storage, now).get(cardId)?.id ?? null;
 }
 
-/** 開始した印を付ける（`timerId` が null なら外す）。 */
-export function markStartedTimer(cardId: string | undefined, timerId: string | null, now = Date.now(), storage = browserStorage()): void {
+/** 開始した印を付ける。 */
+export function markStartedTimer(cardId: string | undefined, timerId: string, now = Date.now(), storage = browserStorage()): void {
   if (!cardId) return;
   const marks = load(storage, now);
-  if (timerId === null) {
+  const mark = { id: timerId, at: now };
+  marks.set(cardId, mark);
+  memory.set(cardId, mark);
+  save(storage, marks);
+}
+
+/** 取り消したタイマーの印を外す。取り消したのがどのカードでも、開始したカードの印が外れる（#1685）。 */
+export function unmarkStartedTimer(timerId: string, now = Date.now(), storage = browserStorage()): void {
+  const marks = load(storage, now);
+  for (const [cardId, mark] of marks) {
+    if (mark.id !== timerId) continue;
     marks.delete(cardId);
     memory.delete(cardId);
-  } else {
-    const mark = { id: timerId, at: now };
-    marks.set(cardId, mark);
-    memory.set(cardId, mark);
   }
   save(storage, marks);
 }

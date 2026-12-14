@@ -27,6 +27,7 @@ import { alarmStatus, cancelAlarm, isNativeAlarmShell, scheduleAlarm } from "@/l
 const ALARM_CHANGED_EVENT = "morrow:alarm-changed";
 
 const BUTTON = "min-h-11 rounded-xl px-4 py-1.5 text-sm disabled:opacity-50";
+const WATCH_DENIED_TEXT = "通知が許可されていません。iPhoneの設定 → 通知 → Morrowで許可してください。";
 const DENIED_TEXT = "アラームが許可されていません。iPhoneの設定 → Morrow → アラームで許可してください。";
 
 /** 押した時点の判定。コンポーネント内に `Date.now()` を書くと、React Compilerのlintが描画中の呼び出しと誤って見なすため外に置く。 */
@@ -45,10 +46,10 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
 
   const refresh = useCallback(async () => {
-    const status = await alarmStatus();
+    const status = await alarmStatus(request.target);
     setNow(Date.now());
     setLoad({ state: "ready", status });
-  }, []);
+  }, [request.target]);
 
   useEffect(() => {
     void Promise.resolve().then(refresh);
@@ -81,32 +82,33 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
     setBusy(true);
     setMessage(null);
     if (hasPassed(target.at)) return finish({ tone: "error", text: ALARM_TARGET_ERRORS.past });
-    const result = await scheduleAlarm(target.at, target.label);
+    const result = await scheduleAlarm(target.at, target.label, request.target);
     if (result.status !== "scheduled") {
       const text =
         result.status === "denied"
-          ? DENIED_TEXT
+          ? (request.target === "watch" ? WATCH_DENIED_TEXT : DENIED_TEXT)
           : result.status === "unavailable"
             ? alarmUnavailableText(isNativeAlarmShell(), /MorrowIOS\//.test(navigator.userAgent))
-            : "アラームを設定できませんでした。時計アプリやロック画面で確かめてください。";
+            : request.target === "watch" ? "通知を設定できませんでした。通知の設定を確認してください。" : "アラームを設定できませんでした。時計アプリやロック画面で確かめてください。";
       return finish({ tone: "error", text });
     }
     // 新しい方を設定できてから古い方を消す（失敗して何も鳴らない状態を作らない）
-    const failed = replace ? (await Promise.all(others.map((alarm) => cancelAlarm(alarm.id)))).filter((ok) => !ok).length : 0;
+    const failed = replace ? (await Promise.all(others.map((alarm) => cancelAlarm(alarm.id, request.target)))).filter((ok) => !ok).length : 0;
     return finish(
       failed > 0
-        ? { tone: "error", text: `アラームを設定しました。ほかの${failed}件は取り消せませんでした。` }
-        : { tone: "info", text: replace ? "アラームを置き換えました。" : "アラームを設定しました。" },
+        ? { tone: "error", text: `${request.target === "watch" ? "通知" : "アラーム"}を設定しました。ほかの${failed}件は取り消せませんでした。` }
+        : { tone: "info", text: replace ? "予約を置き換えました。" : (request.target === "watch" ? "通知を設定しました。" : "アラームを設定しました。") },
     );
   }
 
   async function cancel(id: string) {
     setBusy(true);
     setMessage(null);
-    const ok = await cancelAlarm(id);
-    return finish(ok ? { tone: "info", text: "アラームを取り消しました。" } : { tone: "error", text: "取り消せませんでした。" });
+    const ok = await cancelAlarm(id, request.target);
+    return finish(ok ? { tone: "info", text: request.target === "watch" ? "通知を取り消しました。" : "アラームを取り消しました。" } : { tone: "error", text: "取り消せませんでした。" });
   }
 
+  const watch = request.target === "watch";
   const unavailable = status && !status.available;
   // 2件以上をまとめて消す置き換えは強調せず、残す方（追加する）を強調する
   const replaceClass = others.length > 1 ? "border border-border" : "bg-accent font-semibold text-on-accent";
@@ -118,7 +120,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 font-semibold">
           <AlarmClock aria-hidden className="size-4" />
-          アラーム
+          {watch ? "Apple Watchへの通知" : "アラーム"}
         </span>
         {scheduled ? <span className="rounded-full bg-accent-surface px-2 py-px text-xs text-accent">設定済み</span> : null}
       </div>
@@ -135,7 +137,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
       {load.state === "loading" ? <p className="mt-2 text-muted">確認しています…</p> : null}
 
       {unavailable ? (
-        <p className="mt-2 text-xs text-muted">{alarmUnavailableText(isNativeAlarmShell(), /MorrowIOS\//.test(navigator.userAgent))}</p>
+        <p className="mt-2 text-xs text-muted">{watch ? "Apple Watchへの通知には新しい版のiPhoneアプリが必要です。" : alarmUnavailableText(isNativeAlarmShell(), /MorrowIOS\//.test(navigator.userAgent))}</p>
       ) : null}
 
       {target.ok && status?.available ? (
@@ -156,17 +158,17 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
               </div>
             ) : (
               <button type="button" disabled={busy} className={`${BUTTON} mt-3 w-full bg-accent font-semibold text-on-accent`} onClick={() => void schedule(false)}>
-                アラームを設定
+                {watch ? "通知を設定" : "アラームを設定"}
               </button>
             )}
-            {status.authorization === "denied" ? <p className="mt-2 text-xs text-danger">{DENIED_TEXT}</p> : null}
+            {status.authorization === "denied" ? <p className="mt-2 text-xs text-danger">{watch ? WATCH_DENIED_TEXT : DENIED_TEXT}</p> : null}
           </>
         )
       ) : null}
 
       {status?.available && (others.length > 0 || listOnly) ? (
         <div className="mt-3">
-          <p className="text-xs text-muted">{target.ok ? "ほかに予約中のアラーム" : "予約中のアラーム"}</p>
+          <p className="text-xs text-muted">{target.ok ? watch ? "ほかに予約中の通知" : "ほかに予約中のアラーム" : watch ? "予約中の通知" : "予約中のアラーム"}</p>
           {others.length === 0 ? <p className="mt-1 text-sm">ありません。</p> : null}
           <ul className="mt-1 divide-y divide-border">
             {others.map((alarm) => (
@@ -181,7 +183,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
         </div>
       ) : null}
 
-      {status?.available ? <p className="mt-2 text-xs text-muted">睡眠モードの起床時刻は変わりません。Morrowのアラームが別に鳴ります。</p> : null}
+      {status?.available ? <p className="mt-2 text-xs text-muted">{watch ? "iPhoneがロック中で、Apple Watchを装着してロック解除し、Morrowの通知転送を許可している必要があります。無音で振動させるにはWatchの消音モードと触覚通知を確認してください。集中モードなどの設定で通知が届かない場合があります。" : "睡眠モードの起床時刻は変わりません。Morrowのアラームが別に鳴ります。"}</p> : null}
 
       {message ? (
         <p role="status" className={`mt-2 text-xs ${message.tone === "error" ? "text-danger" : "text-muted"}`}>
