@@ -29,7 +29,7 @@ const maxIntensity = (values: (Intensity | null)[]): Intensity | null =>
 export const MAJOR_INTENSITY: Intensity = "5-";
 /** 地点の揺れ・全国の大きな地震を見る期間 */
 export const QUAKE_WINDOW_MS = 24 * 60 * 60 * 1000;
-/** 地点の揺れの最大件数 */
+/** 地点の揺れの一覧に表示する最大件数（件数・最大震度・「観測なし」の判定は全件で行う） */
 export const LOCAL_QUAKE_LIMIT = 5;
 
 const QUAKE_TITLES = new Set(["震度速報", "震源に関する情報", "震源・震度情報"]);
@@ -160,8 +160,7 @@ export function localQuakes(quakes: Quake[], municipalityCode: string, now: numb
       const pref = quake.prefectures.find((item) => item.code === prefCode);
       return pref?.maxIntensity ? [{ quake, intensity: pref.maxIntensity, preliminary: true }] : [];
     })
-    .sort((a, b) => b.quake.occurredAt - a.quake.occurredAt)
-    .slice(0, LOCAL_QUAKE_LIMIT);
+    .sort((a, b) => b.quake.occurredAt - a.quake.occurredAt);
 }
 
 /** 全国で24時間以内に最大震度5弱以上の地震（新しい順） */
