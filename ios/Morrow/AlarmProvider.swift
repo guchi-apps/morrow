@@ -15,7 +15,7 @@ import AlarmKit
 ///
 /// Webからは `window.webkit.messageHandlers.morrowAlarm.postMessage({ action, ... })` で呼ぶ
 /// （`src/lib/alarm/native.ts`・`src/lib/alarm/core.ts`・`src/lib/timer/core.ts`。名前・形を変えるときは両方を揃える）。
-/// - `query`: `{ available, authorization, alarms: [{ id, at }], timers: [{ id, seconds, endsAt }] }`（許可は求めない。`at`・`endsAt` はエポックミリ秒）
+/// - `query`: `{ available, authorization, alarms: [{ id, at }], timers: [{ id, seconds, endsAt }], timerActivity: true }`（許可は求めない。`at`・`endsAt` はエポックミリ秒）
 /// - `schedule`（`at`・`label`）: `{ status: "scheduled", id }` か `{ status: "denied" | "unavailable" | "failed" | "rejected" }`。初回は許可を求める
 /// - `timer`（`seconds`・`label`）: 押した時点から `seconds` 秒後に鳴るタイマー（#1674）。返す形は `schedule` と同じ
 /// - `cancel`（`id`）: `{ status: "ok" | "failed" | "rejected" }`
@@ -135,6 +135,8 @@ enum MorrowAlarms {
             "authorization": authorizationName(manager.authorizationState),
             "alarms": alarms,
             "timers": timers,
+            // タイマーの残り時間をライブアクティビティに出せる（#1692）。出せないアプリはこれを返さない
+            "timerActivity": true,
         ]
     }
 
@@ -182,7 +184,7 @@ enum MorrowAlarms {
         guard await authorize() else { return ["status": "denied"] }
         let attributes = AlarmAttributes<MorrowAlarmMetadata>(
             presentation: AlarmPresentation(alert: alert(label: label)),
-            tintColor: Color("AccentColor")
+            tintColor: MorrowAlarmMetadata.tint
         )
         let configuration = AlarmManager.AlarmConfiguration<MorrowAlarmMetadata>.alarm(
             schedule: .fixed(date),
@@ -206,7 +208,7 @@ enum MorrowAlarms {
                 alert: alert(label: label),
                 countdown: AlarmPresentation.Countdown(title: LocalizedStringResource(stringLiteral: label))
             ),
-            tintColor: Color("AccentColor")
+            tintColor: MorrowAlarmMetadata.tint
         )
         let configuration = AlarmManager.AlarmConfiguration<MorrowAlarmMetadata>.timer(
             duration: seconds,

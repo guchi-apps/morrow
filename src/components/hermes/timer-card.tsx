@@ -253,7 +253,9 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
       ) : null}
 
       {status?.available && supported && target.ok ? (
-        <p className="mt-2 text-xs text-muted">押した時点から数えます。画面を閉じても鳴り、ロック画面でも残り時間を確認できます。</p>
+        <p className="mt-2 text-xs text-muted">
+          押した時点から数えます。画面を閉じても鳴ります。{status.timerActivity ? "ロック画面でも残り時間を確認できます。" : ""}
+        </p>
       ) : null}
 
       {message ? (
