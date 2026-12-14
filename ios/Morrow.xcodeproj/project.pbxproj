@@ -50,6 +50,11 @@
 			path = MorrowWidget;
 			sourceTree = "<group>";
 		};
+		4B52A2203061842200F8C8D5 /* MorrowShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MorrowShared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,6 +80,7 @@
 			children = (
 				4B52A1F33061842200F8C8D5 /* Morrow */,
 				4B52A2023061842200F8C8D5 /* MorrowWidget */,
+				4B52A2203061842200F8C8D5 /* MorrowShared */,
 				4B52A1F23061842200F8C8D5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -107,6 +113,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				4B52A1F33061842200F8C8D5 /* Morrow */,
+				4B52A2203061842200F8C8D5 /* MorrowShared */,
 			);
 			name = Morrow;
 			productName = Morrow;
@@ -127,6 +134,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				4B52A2023061842200F8C8D5 /* MorrowWidget */,
+				4B52A2203061842200F8C8D5 /* MorrowShared */,
 			);
 			name = MorrowWidget;
 			productName = MorrowWidget;
@@ -440,6 +448,11 @@
 				INFOPLIST_FILE = MorrowWidget-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AlarmKit,
+				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -467,6 +480,11 @@
 				INFOPLIST_FILE = MorrowWidget-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AlarmKit,
+				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

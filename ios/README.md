@@ -134,13 +134,14 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 
 ### チャットのアラーム・タイマーカード（#1646・#1674）
 
-チャットのアラームカードの「アラームを設定」とタイマーカードの「タイマーを開始」は、殻の口 `morrowAlarm`（`AlarmProvider.swift`）がAlarmKitで予約する（Web側は `src/lib/alarm/native.ts`・`src/lib/timer/core.ts`）。アラームは `schedule`（絶対時刻）、タイマーは `timer`（押した時点＋指定秒数の**固定時刻のアラーム**。AlarmKitのカウントダウン＝`AlarmConfiguration.timer` は、ウィジェット拡張のLive Activityが無いと鳴らないおそれがあるため使わない）。
+チャットのアラームカードの「アラームを設定」とタイマーカードの「タイマーを開始」は、殻の口 `morrowAlarm`（`AlarmProvider.swift`）がAlarmKitで予約する（Web側は `src/lib/alarm/native.ts`・`src/lib/timer/core.ts`）。アラームは `schedule`（絶対時刻）、タイマーは `timer`（押した時点から指定秒数の**カウントダウン**＝`AlarmConfiguration.timer`。#1692）。残り時間のライブアクティビティはウィジェット拡張の `TimerLiveActivity.swift` が描き（型は両ターゲットに入る `MorrowShared/`。本体の `Info.plist` に `NSSupportsLiveActivities`）、**これが無いとタイマーが鳴らないことがある**。
 
 - **Apple Watchへの通知（#1675）は別の口（`watchQuery`・`watchSchedule`・`watchCancel`）で、AlarmKitではなくローカル通知（`UNUserNotificationCenter`）を予約する。** iOS 18以降で使える。Watchへ転送されるのはiPhoneがロック中などに限られる
 - **（アラーム・タイマーは）iOS 26以降だけ。** それより前は `query` に `available: false` を返し、カードは「iOS 26以降が必要」と出す。AlarmKitは `OTHER_LDFLAGS` の `-weak_framework AlarmKit` で弱くリンクする（iOS 18〜25で起動できなくならないように。`check-consistency.mjs` が確かめる）
 - 初回の予約で許可を求める。利用目的は `Japanese-Info.plist` の `NSAlarmKitUsageDescription`
 - アラームを予約できるのは今から7日以内。タイマーは1秒〜24時間。タイマーが鳴る時刻は許可を得た後に決める（#1681）
-- 予約済みの一覧（`query` の `alarms`）は、Morrowが予約した固定時刻のアラームのうちタイマーでないもの。`timers` はタイマーとして予約したもの（idと設定した秒数）。固定時刻のアラームはタイマーと区別して返らないので、タイマーの印（id→秒数）は端末の `UserDefaults` にだけ持ち、`query` で鳴り終えた・止めた印を消す
+- 予約済みの一覧（`query` の `alarms`）は、Morrowが予約した固定時刻のアラームのうちタイマーでないもの。`timers` はタイマーとして予約したもの（idと設定した秒数・鳴る時刻 `endsAt`）。AlarmKitは区別も終了時刻も返さないので、タイマーの印（id→秒数・終了時刻）は端末の `UserDefaults` にだけ持ち、`query` で鳴り終えた・止めた印を消す。**一時停止を足すと終了時刻がずれる**
+- **実機の確認（#1692）**: 30秒・3分のタイマーが指定どおりに鳴る／カード・ロック画面・Dynamic Islandの残り時間が数え下がる／取り消すとライブアクティビティが消える／ライブアクティビティを設定でオフにしても鳴る
 - `query` が `timers` を返さない旧アプリでは、カードが「アプリを更新」と出す
 - 睡眠モード（ヘルスケアの睡眠スケジュール）の起床時刻は変えない（他のアプリから変える公開APIが無い）
 - **subpcにXcodeが無いので、Swiftのコンパイルは配布のCIかMac miniの事前検証で確かめる。** 鳴動と、固定時刻のアラームが秒どおりに鳴るかは実機で未確認

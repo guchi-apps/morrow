@@ -8,5 +8,8 @@
 	</array>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>チャットで頼んだアラームやタイマーを鳴らすために使います。鳴らす時刻はこのiPhoneにだけ置き、Morrowには保存しません。</string>
+	<!-- タイマーの残り時間をライブアクティビティに出す（#1692） -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 </dict>
 </plist>

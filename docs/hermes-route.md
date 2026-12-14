@@ -689,14 +689,14 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 
 ### タイマーカード（#1674）
 
-「3分タイマーをかけて」「10分測って」には、Hermesが `show_timer_card`（`args: { seconds, label? }`）を呼び、チャットにタイマーカードが出る（`src/components/hermes/timer-card.tsx`・`src/lib/timer/`・殻の `ios/Morrow/AlarmProvider.swift` の `morrowAlarm` の `timer`）。アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**（`Date(timeIntervalSinceNow: seconds)` の**固定時刻のアラーム**として予約する）。**AlarmKitのカウントダウン（`AlarmConfiguration.timer`）は使わない**——Appleのドキュメントが、カウントダウン表示にはウィジェット拡張のLive Activityが要り、無いとシステムがアラームを消して鳴らさないことがあるとしているため。固定時刻のアラームはタイマーと区別して返らないので、殻が `UserDefaults` に印（id→秒数）を残し、`query` の `timers` と `alarms` を分ける（鳴り終えた・止めた印は消す）。`seconds` は1〜86,400（24時間）の整数で、「3分」は180、「1分30秒」は90。読めない・範囲外の秒数はカードで理由を出し、近い値に丸めない。開始すると実行中のタイマーの一覧と「取り消す」を出し、`seconds` を省いた呼び出し（「タイマーを見せて」）は一覧と取り消しだけのカードになる。アラームと同じ許可（AlarmKit）を使い、初回は許可を得た時点から数える。開始済みの印（カードのid→タイマーのid）はブラウザの `localStorage` にだけ24時間持ち、画面の移動や受け直しでカードが作り直されても開始ボタンを出し直さない（`src/lib/timer/started.ts`・#1681）。実行中の一覧は殻が返すものだけで、並んでいる間は2秒ごとに読み直して鳴り終えた分を外す。ブラウザ・iOS 26より前・Webの反映より古いアプリ（`query` が `timers` を返さない）では、使えない旨を出す。**秒数・ラベルはMorrowのサーバー・DBに送らない・残さない**（端末の `UserDefaults` のid→秒数と、`localStorage` のid同士の印だけ）。**ブリッジの更新は不要**（`morrow_propose_action` の汎用の道具で呼ぶ）。
+「3分タイマーをかけて」「10分測って」には、Hermesが `show_timer_card`（`args: { seconds, label? }`）を呼び、チャットにタイマーカードが出る（`src/components/hermes/timer-card.tsx`・`src/lib/timer/`・殻の `ios/Morrow/AlarmProvider.swift` の `morrowAlarm` の `timer`）。アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**で、**AlarmKitのカウントダウン（`AlarmConfiguration.timer`）**として予約する（#1692）。残り時間は、ロック画面とDynamic Islandではウィジェット拡張のライブアクティビティ（`ios/MorrowWidget/TimerLiveActivity.swift`。型は本体と共有する `ios/MorrowShared/`）が出し、チャットのカードは1秒ごとに数え下げる。**描く側が無いと、システムがアラームを消して鳴らさないことがある**（Appleの資料）。AlarmKitは終了時刻を返さないので、殻が予約時に `UserDefaults` へ印（id→秒数・終了時刻）を控え、`query` の `timers`（`endsAt` つき）と `alarms` を分ける（鳴り終えた・止めた印は消す）。このためライブアクティビティに一時停止は置かない（止められると残り時間がずれる）。一時停止・取り消しのボタンは無く、取り消しはカードから行う。`seconds` は1〜86,400（24時間）の整数で、「3分」は180、「1分30秒」は90。読めない・範囲外の秒数はカードで理由を出し、近い値に丸めない。開始すると実行中のタイマーの一覧と「取り消す」を出し、`seconds` を省いた呼び出し（「タイマーを見せて」）は一覧と取り消しだけのカードになる。アラームと同じ許可（AlarmKit）を使い、初回は許可を得た時点から数える。開始済みの印（カードのid→タイマーのid）はブラウザの `localStorage` にだけ24時間持ち、画面の移動や受け直しでカードが作り直されても開始ボタンを出し直さない（`src/lib/timer/started.ts`・#1681）。実行中の一覧は殻が返すものだけで、並んでいる間は2秒ごとに読み直して鳴り終えた分を外す。ブラウザ・iOS 26より前・Webの反映より古いアプリ（`query` が `timers` を返さない）では、使えない旨を出す。**秒数・ラベルはMorrowのサーバー・DBに送らない・残さない**（端末の `UserDefaults` のid→秒数と、`localStorage` のid同士の印だけ）。**ブリッジの更新は不要**（`morrow_propose_action` の汎用の道具で呼ぶ）。
 
 反映（人の作業。Morrowの本番反映とTestFlightの新ビルドの後）:
 
 | # | 作業 | 確かめ方 |
 |---|---|---|
 | 1 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「3分タイマーをかけて」と送るとタイマーカードが出る |
-| 2 | iOS 26以降のiPhoneのアプリでカードの「タイマーを開始」を押す | 30秒・3分のタイマーが指定どおりに鳴る（固定時刻のアラームで予約するため、秒が丸められないかを実機で確かめる。丸められるならLive Activityを足す別Issueにする） |
+| 2 | iOS 26以降のiPhoneのアプリでカードの「タイマーを開始」を押す | 30秒・3分のタイマーが指定どおりに鳴る。カードの残り時間が数え下がり、ロック画面とDynamic Islandにも残り時間が出て、取り消すと消える（#1692。実機で未確認） |
 | 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only timer-countdown` | 違反0で、注意が出ない |
 
 ## 金融情報の読み取り（#1598・aide#1020）
