@@ -811,3 +811,5 @@ pnpm hermes-eval:compare hermes-bridge/eval/results/<結果>.json               
 ### Apple Watchへの通知（#1675）
 
 `show_alarm_card` の `target: "watch"` はiPhoneのローカル通知を予約する。Watchへの転送はiPhoneの通知許可、Watchの通知転送、iPhoneのロック状態、Watchの装着・ロック解除などに依存する。消音モードと触覚通知の設定も必要。予約は端末内にのみ保持し、既存のiPhoneのAlarmKitアラームとは別に一覧・取消する。実機での配信・振動・音は未確認。
+
+AlarmKitを使わないのは、実機で試した結果による（2026-12-14）。Appleの資料は、AlarmKitのアラームがペアリング済みのApple Watchにも出るとするが（[Scheduling an alarm with AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit)）、公開版のタイマーカードで試すとWatchは反応しなかった（原因は未特定）。時刻だけの指定に限り、乗換の降車時刻の自動計算は含まない。

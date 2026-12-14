@@ -224,6 +224,8 @@ private enum WatchNotifications {
                 var calendar = Calendar(identifier: .gregorian)
                 calendar.timeZone = TimeZone(secondsFromGMT: 0)!
                 var components = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+                // calendarを省くと端末の暦（和暦など）で年が解釈され、鳴らない時刻になる
+                components.calendar = calendar
                 components.timeZone = calendar.timeZone
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
                 let id = prefix + UUID().uuidString
