@@ -4,7 +4,7 @@ import { KmoniView } from "@/components/weather/kmoni-view";
 import { dayLabel, jstDayKey, jstTimeLabel } from "@/lib/day-key";
 import { cn } from "@/lib/utils";
 import { KMONI_PAGE, KMONI_TERMS_PAGE } from "@/lib/weather/kmoni-core";
-import { intensityLabel, intensityRank, type Intensity, type Quake } from "@/lib/weather/quake-core";
+import { LOCAL_QUAKE_LIMIT, intensityLabel, intensityRank, type Intensity, type Quake } from "@/lib/weather/quake-core";
 import { JMA_QUAKE_PAGE, JMA_TSUNAMI_PAGE, currentTsunami, quakesAt } from "@/lib/weather/quakes";
 import type { Coordinates } from "@/lib/weather/rain-check";
 
@@ -131,7 +131,7 @@ export async function QuakePanel({ point, showKmoni, now }: { point: Coordinates
                   <p className="text-xs text-muted">24時間以内に、{place}で揺れは観測されていません。</p>
                 ) : (
                   <ul>
-                    {local.map((item) => (
+                    {local.slice(0, LOCAL_QUAKE_LIMIT).map((item) => (
                       <QuakeRow
                         key={item.quake.eid}
                         quake={item.quake}
