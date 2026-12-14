@@ -69,7 +69,7 @@ export function SessionCard() {
           {state === "pending" ? (
             <>
               <p className="text-sm font-medium text-fair">✓ 次の送信から新しいセッションになります</p>
-              <p className="text-xs text-muted">これまでの要点は作業メモで引き継ぎます</p>
+              <p className="text-xs text-muted">要点を作業メモにまとめて引き継ぎます。まとめられないときは、前の作業メモのまま始まります</p>
             </>
           ) : state === "none" ? (
             <p className="text-sm font-medium">次の送信は新しいセッションで始まります</p>

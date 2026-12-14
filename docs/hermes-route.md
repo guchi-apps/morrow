@@ -677,7 +677,7 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 
 ### アラームカード（#1646）
 
-「明日は8時に起きる」「7時に起こして」には、Hermesが `show_alarm_card`（`args: { time: "HH:mm", date?: "YYYY-MM-DD", label? }`）を呼び、チャットにアラームカードが出る（`src/components/hermes/alarm-card.tsx`・`src/lib/alarm/`・殻の `ios/Morrow/AlarmProvider.swift`）。鳴らす時刻はカードを出した時点で決め（日付が無ければ次に来るその時刻。過去・7日より先は断る）、「アラームを設定」を押すとiOSアプリの殻がAlarmKit（iOS 26以降）で1回限りのアラームを予約する。カードは表示のたびに予約中のMorrowのアラームを殻から読み直し、一覧と「取り消す」を出す。ほかに予約中があれば、置き換える（新しい方を設定できてから古い方を消す）か追加するかを選ばせる。置き換えのボタンには消える対象（1件はその時刻、2件以上は「すべて（N件）」）を書き、2件以上のときは「追加する」を強調する（#1655）。「明日」はHermesに日付へ直させず `date: "tomorrow"` で渡させ、カードが決める（#1660）——日本時間の0〜4時に言う午前の時刻は当日の朝（寝る前の発言）、それ以外は暦の翌日。`time` を省いた呼び出し（「アラームを見せて」）は一覧と取り消しだけのカードになる。ブラウザ・iOS 26より前ではその旨だけを、Webの反映より古いアプリでは「アプリを更新」を出す。スヌーズは付けない（Live Activityの画面が要るため。計画レビューの判断1）。**時刻はMorrowのサーバー・DBに送らない・残さない。** iPhoneの睡眠モード（睡眠スケジュール）の起床時刻は他のアプリから変えられない（公開APIが無い）ので、Morrowのアラームが別に鳴る。**ブリッジの更新は不要。**
+「明日は8時に起きる」「7時に起こして」には、Hermesが `show_alarm_card`（`args: { time: "HH:mm", date?: "YYYY-MM-DD" | "tomorrow", label? }`）を呼び、チャットにアラームカードが出る（`src/components/hermes/alarm-card.tsx`・`src/lib/alarm/`・殻の `ios/Morrow/AlarmProvider.swift`）。鳴らす時刻はカードを出した時点で決め（日付が無ければ次に来るその時刻。過去・7日より先は断る）、「アラームを設定」を押すとiOSアプリの殻がAlarmKit（iOS 26以降）で1回限りのアラームを予約する。カードは表示のたびに予約中のMorrowのアラームを殻から読み直し、一覧と「取り消す」を出す。ほかに予約中があれば、置き換える（新しい方を設定できてから古い方を消す）か追加するかを選ばせる。置き換えのボタンには消える対象（1件はその時刻、2件以上は「すべて（N件）」）を書き、2件以上のときは「追加する」を強調する（#1655）。「明日」はHermesに日付へ直させず `date: "tomorrow"` で渡させ、カードが決める（#1660）——日本時間の4時より前（0:00〜3:59）に言う午前の時刻で、今日のその時刻がまだ先なら当日の朝（寝る前の発言）、それ以外は暦の翌日。`time` を省いた呼び出し（「アラームを見せて」）は一覧と取り消しだけのカードになる。ブラウザ・iOS 26より前ではその旨だけを、Webの反映より古いアプリでは「アプリを更新」を出す。スヌーズは付けない（Live Activityの画面が要るため。計画レビューの判断1）。**時刻はMorrowのサーバー・DBに送らない・残さない。** iPhoneの睡眠モード（睡眠スケジュール）の起床時刻は他のアプリから変えられない（公開APIが無い）ので、Morrowのアラームが別に鳴る。**ブリッジの更新は不要。**
 
 反映（人の作業。Morrowの本番反映とTestFlightの新ビルドの後）:
 
@@ -686,6 +686,18 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 | 1 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「明日は8時に起きる」と送るとアラームカードが出る |
 | 2 | iOS 26以降のiPhoneのアプリでカードの「アラームを設定」を押す | 初回に許可を求められ、ロック画面にアラームの予定が出る。時刻に鳴る |
 | 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only alarm-wakeup` | 違反0で、注意が出ない |
+
+### タイマーカード（#1674）
+
+「3分タイマーをかけて」「10分測って」には、Hermesが `show_timer_card`（`args: { seconds, label? }`）を呼び、チャットにタイマーカードが出る（`src/components/hermes/timer-card.tsx`・`src/lib/timer/`・殻の `ios/Morrow/AlarmProvider.swift` の `morrowAlarm` の `timer`）。アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**（`Date(timeIntervalSinceNow: seconds)` の**固定時刻のアラーム**として予約する）。**AlarmKitのカウントダウン（`AlarmConfiguration.timer`）は使わない**——Appleのドキュメントが、カウントダウン表示にはウィジェット拡張のLive Activityが要り、無いとシステムがアラームを消して鳴らさないことがあるとしているため。固定時刻のアラームはタイマーと区別して返らないので、殻が `UserDefaults` に印（id→秒数）を残し、`query` の `timers` と `alarms` を分ける（鳴り終えた・止めた印は消す）。`seconds` は1〜86,400（24時間）の整数で、「3分」は180、「1分30秒」は90。読めない・範囲外の秒数はカードで理由を出し、近い値に丸めない。開始すると実行中のタイマーの一覧と「取り消す」を出し、`seconds` を省いた呼び出し（「タイマーを見せて」）は一覧と取り消しだけのカードになる。アラームと同じ許可（AlarmKit）を使う。ブラウザ・iOS 26より前・Webの反映より古いアプリ（`query` が `timers` を返さない）では、使えない旨を出す。**秒数・ラベルはMorrowのサーバー・DBに送らない・残さない**（印は端末の `UserDefaults` だけ）。**ブリッジの更新は不要**（`morrow_propose_action` の汎用の道具で呼ぶ）。
+
+反映（人の作業。Morrowの本番反映とTestFlightの新ビルドの後）:
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「3分タイマーをかけて」と送るとタイマーカードが出る |
+| 2 | iOS 26以降のiPhoneのアプリでカードの「タイマーを開始」を押す | 30秒・3分のタイマーが指定どおりに鳴る（固定時刻のアラームで予約するため、秒が丸められないかを実機で確かめる。丸められるならLive Activityを足す別Issueにする） |
+| 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only timer-countdown` | 違反0で、注意が出ない |
 
 ## 金融情報の読み取り（#1598・aide#1020）
 

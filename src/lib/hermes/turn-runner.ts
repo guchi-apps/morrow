@@ -1,5 +1,6 @@
 import { parseActivityCardEvent } from "@/lib/activity/core";
 import { parseAlarmCardEvent } from "@/lib/alarm/core";
+import { parseTimerCardEvent } from "@/lib/timer/core";
 import { autoRegisterAfterTurn } from "@/lib/hermes/auto-approve";
 import { hermesClient } from "@/lib/hermes/client";
 import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
@@ -145,6 +146,13 @@ export async function pumpTurn(options: {
           if (alarm) {
             webGate.started(event.data.args, toolCount, event.data.toolId);
             log.push({ type: "alarm_card", data: alarm });
+            continue;
+          }
+          // タイマーカード（#1674）も同じ。開始は利用者が押したときに端末（iOSアプリの殻）が行う
+          const timer = parseTimerCardEvent(event.data.name, event.data.args);
+          if (timer) {
+            webGate.started(event.data.args, toolCount, event.data.toolId);
+            log.push({ type: "timer_card", data: timer });
             continue;
           }
           // ウェブの読み取りの依頼（#1574）は提案ではない。受けるのは道具の結果が届いてから（URLは引数から取らない）

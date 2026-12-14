@@ -11,7 +11,8 @@
 | 対応 | iPhone（縦向き）・iPad（縦横・全向き）・iOS 18以上。iPadでもiPhone互換モードにならず、Web側の `md`（768px以上）の2カラム表示になる（#482） |
 | 認証シートの戻り先 | `morrow://auth-callback` |
 | Push Notifications | 使う（#475。APNs）。`Morrow.entitlements` の `aps-environment` |
-| Associated Domains / App Group | 使わない（初版スコープ外） |
+| Associated Domains | 使う（#619。Universal Links。`Morrow.entitlements` の `applinks:aide-bot.gucchii.com`） |
+| App Group | `group.com.gucchii.morrow.widget`（チャットのウィジェットが返信を受け取るために使う。本体・ウィジェットの両方の entitlements に持つ） |
 
 ## 更新が要る場所
 
@@ -131,15 +132,17 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 - 音声・文字は保存しない・Morrowのサーバーへ送らない（文字は利用者が送信したときだけHermesへ渡る）。利用目的は `INFOPLIST_KEY_NSMicrophoneUsageDescription`・`INFOPLIST_KEY_NSSpeechRecognitionUsageDescription`
 - **subpcにXcodeが無いので、Swiftのコンパイルは配布のCI（Xcode 27）で初めて確かめる。** SpeechAnalyzer（iOS 26のAPI）は実機で未確認
 
-### チャットのアラームカード（#1646）
+### チャットのアラーム・タイマーカード（#1646・#1674）
 
-チャットのアラームカードの「アラームを設定」は、殻の口 `morrowAlarm`（`AlarmProvider.swift`）がAlarmKitで1回限りのアラームを予約する（Web側は `src/lib/alarm/native.ts`）。
+チャットのアラームカードの「アラームを設定」とタイマーカードの「タイマーを開始」は、殻の口 `morrowAlarm`（`AlarmProvider.swift`）がAlarmKitで予約する（Web側は `src/lib/alarm/native.ts`・`src/lib/timer/core.ts`）。アラームは `schedule`（絶対時刻）、タイマーは `timer`（押した時点＋指定秒数の**固定時刻のアラーム**。AlarmKitのカウントダウン＝`AlarmConfiguration.timer` は、ウィジェット拡張のLive Activityが無いと鳴らないおそれがあるため使わない）。
 
 - **iOS 26以降だけ。** それより前は `query` に `available: false` を返し、カードは「iOS 26以降が必要」と出す。AlarmKitは `OTHER_LDFLAGS` の `-weak_framework AlarmKit` で弱くリンクする（iOS 18〜25で起動できなくならないように。`check-consistency.mjs` が確かめる）
 - 初回の予約で許可を求める。利用目的は `Japanese-Info.plist` の `NSAlarmKitUsageDescription`
-- 予約できるのは今から7日以内。予約済みの一覧（`query` の `alarms`）は、Morrowが予約した固定時刻のものだけ
+- アラームを予約できるのは今から7日以内。タイマーは1秒〜24時間
+- 予約済みの一覧（`query` の `alarms`）は、Morrowが予約した固定時刻のアラームのうちタイマーでないもの。`timers` はタイマーとして予約したもの（idと設定した秒数）。固定時刻のアラームはタイマーと区別して返らないので、タイマーの印（id→秒数）は端末の `UserDefaults` にだけ持ち、`query` で鳴り終えた・止めた印を消す
+- `query` が `timers` を返さない旧アプリでは、カードが「アプリを更新」と出す
 - 睡眠モード（ヘルスケアの睡眠スケジュール）の起床時刻は変えない（他のアプリから変える公開APIが無い）
-- **subpcにXcodeが無いので、Swiftのコンパイルは配布のCIかMac miniの事前検証で確かめる。** 鳴動は実機で未確認
+- **subpcにXcodeが無いので、Swiftのコンパイルは配布のCIかMac miniの事前検証で確かめる。** 鳴動と、固定時刻のアラームが秒どおりに鳴るかは実機で未確認
 
 ### チャットの画像添付（#1157）
 
@@ -185,7 +188,7 @@ PRのマージとTestFlight確認は別です。**この表が埋まるまで #4
 
 `MorrowWidget/`（Widget Extension。Bundle ID `com.gucchii.morrow.Widget`）。今の天気を、ホーム画面の小・中・大とロック画面の横長に出す。仕組み・認証は `CLAUDE.md`「ホーム画面・ロック画面のウィジェット」。
 
-- トークンはキーチェーンの共有グループ（`$(AppIdentifierPrefix)com.gucchii.morrow.shared`）で本体から受け取る。**App Groupは使わない**
+- トークンはキーチェーンの共有グループ（`$(AppIdentifierPrefix)com.gucchii.morrow.shared`）で本体から受け取る。**トークンはApp Groupへ置かない**（App Groupを使うのはチャットのウィジェットだけ）
 - ビルド確認は `ios/scripts/remote-build-check.sh`（署名なし。ウィジェットも一緒にビルド・埋め込みされる）。**署名・実機はMacで本人が行う**
 - **押すとその地点の天気画面が開く**（#1503）。現在地のウィジェットは取得した位置、自宅・登録地点は名前と座標で開く
 - **地点はウィジェットごとに選ぶ**（#1491。`MorrowWidget/PlaceIntent.swift`）。長押し→「ウィジェットを編集」の「地点」で、現在地（既定）・自宅・天気画面で登録した地点（`GET /api/widget/places`）から選ぶ。#1491より前に置いたウィジェットは現在地のまま
