@@ -100,6 +100,11 @@ describe("タイマーの長さの表記（#1674）", () => {
 });
 
 describe("殻の口のタイマー一覧（#1674）", () => {
+  it("ロック画面の残り時間は、印を返すアプリだけで案内する", () => {
+    assert.equal(readNativeAlarmStatus({ available: true, timers: [], timerActivity: true }).timerActivity, true);
+    assert.equal(readNativeAlarmStatus({ available: true, timers: [] }).timerActivity, false);
+  });
+
   it("タイマーはidと秒数で読み、読めない値は捨てる。古い殻は timersSupported が false", () => {
     assert.deepEqual(
       readNativeAlarmStatus({
@@ -108,7 +113,7 @@ describe("殻の口のタイマー一覧（#1674）", () => {
         alarms: [],
         timers: [{ id: "t1", seconds: 180 }, { id: 2, seconds: 10 }, { id: "t2", seconds: 0 }],
       }),
-      { available: true, authorization: "authorized", alarms: [], timers: [{ id: "t1", seconds: 180 }], timersSupported: true },
+      { available: true, authorization: "authorized", alarms: [], timers: [{ id: "t1", seconds: 180 }], timersSupported: true, timerActivity: false },
     );
     // 古い殻は timers を返さない（タイマーの口が無い）
     assert.deepEqual(readNativeAlarmStatus({ available: true, authorization: "authorized", alarms: [] }), {
@@ -116,7 +121,7 @@ describe("殻の口のタイマー一覧（#1674）", () => {
       authorization: "authorized",
       alarms: [],
       timers: [],
-      timersSupported: false,
+      timersSupported: false, timerActivity: false,
     });
   });
 

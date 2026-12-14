@@ -98,6 +98,9 @@ export function checkConsistency() {
   if (!alarmHandler || alarmHandler !== read("src/lib/alarm/core.ts").match(/NATIVE_ALARM_HANDLER = "([^"]+)"/)?.[1]) {
     problems.push(`アラームの口の名前が一致しません: Swift=${alarmHandler}`);
   }
+  if (!alarmSwift.includes('"timerActivity": true') || !read("src/lib/alarm/core.ts").includes("record.timerActivity === true")) {
+    problems.push("タイマーのライブアクティビティの印（timerActivity）が揃っていません");
+  }
   if (!webViewModel.includes("AlarmBridge.handlerName")) problems.push("WebViewModel.swift がアラームの口を登録していません");
   if (!read("ios/Japanese-Info.plist").includes("<key>NSAlarmKitUsageDescription</key>")) {
     problems.push("Japanese-Info.plist に NSAlarmKitUsageDescription がありません");
@@ -116,6 +119,15 @@ export function checkConsistency() {
   }
   if (!read("ios/Japanese-Info.plist").includes("<key>NSSupportsLiveActivities</key>")) {
     problems.push("Japanese-Info.plist に NSSupportsLiveActivities がありません");
+  }
+
+  // アラーム・タイマーの差し色: ウィジェット拡張はアセットカタログを持たないので、値を二重に持つ
+  const accent = JSON.parse(read("ios/Morrow/Assets.xcassets/AccentColor.colorset/Contents.json")).colors[0].color.components;
+  const tint = read("ios/MorrowShared/AlarmMetadata.swift").match(
+    /tint = Color\(red: (0x\w+) \/ 255\.0, green: (0x\w+) \/ 255\.0, blue: (0x\w+) \/ 255\.0\)/,
+  );
+  if (!tint || [accent.red, accent.green, accent.blue].some((value, i) => Number(value) !== Number(tint[i + 1]))) {
+    problems.push("MorrowAlarmMetadata.tint が AccentColor と一致しません");
   }
 
   // 保存済みの画面で隠す入力欄（#1544）: Swiftが指すクラス名がWebの入力欄に付いていること

@@ -87,5 +87,7 @@ function inline(value: string): string {
     // 組にならなかった太字の記号
     .replace(/\*\*/g, "");
 
-  return text.replace(/\u0000(\d+)\u0000/g, (_, index: string) => held[Number(index)]);
+  // URLの中にコードやエスケープした記号があると目印が入れ子になるので、中身もさらに戻す
+  const restore = (value: string): string => value.replace(/\u0000(\d+)\u0000/g, (_, index: string) => restore(held[Number(index)]));
+  return restore(text);
 }
