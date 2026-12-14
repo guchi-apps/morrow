@@ -69,7 +69,7 @@ enum MorrowAlarms {
             guard interval > 0, interval <= maxAhead else { return ["status": "rejected"] }
             let raw = (body["label"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let label = raw.isEmpty ? "起床" : String(raw.prefix(40))
-            return await schedule(at: date, label: label)
+            return await schedule(label: label) { date }
         case "timer":
             guard let seconds = (body["seconds"] as? NSNumber)?.doubleValue,
                   seconds >= 1, seconds <= Self.maxTimerSeconds else { return ["status": "rejected"] }
@@ -140,13 +140,19 @@ enum MorrowAlarms {
         UserDefaults.standard.set(timers, forKey: timerStoreKey)
     }
 
-    private static func schedule(at date: Date, label: String, timerSeconds: TimeInterval? = nil) async -> [String: Any] {
+    /// `makeDate` は**許可を得た後に**呼ぶ（初回の許可ダイアログの間に短いタイマーの時刻が過ぎないように。#1681）。
+    private static func schedule(
+        label: String,
+        timerSeconds: TimeInterval? = nil,
+        makeDate: () -> Date
+    ) async -> [String: Any] {
         let manager = AlarmManager.shared
         var state = manager.authorizationState
         if state == .notDetermined {
             state = (try? await manager.requestAuthorization()) ?? .denied
         }
         guard state == .authorized else { return ["status": "denied"] }
+        let date = makeDate()
 
         let stop = AlarmButton(text: "止める", textColor: .white, systemImageName: "stop.circle")
         let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: label), stopButton: stop)
@@ -173,10 +179,10 @@ enum MorrowAlarms {
         }
     }
 
-    /// 押した時点から `seconds` 秒後に鳴るタイマー（#1674）。**固定時刻のアラーム**として予約する
+    /// 押した時点（初回は許可した時点）から `seconds` 秒後に鳴るタイマー（#1674）。**固定時刻のアラーム**として予約する
     /// （AlarmKitのカウントダウン表示はウィジェット拡張のLive Activityが要るため使わない。`AlarmConfiguration.timer` は使わない）。
     private static func startTimer(seconds: TimeInterval, label: String) async -> [String: Any] {
-        return await schedule(at: Date(timeIntervalSinceNow: seconds), label: label, timerSeconds: seconds)
+        return await schedule(label: label, timerSeconds: seconds) { Date(timeIntervalSinceNow: seconds) }
     }
 }
 #endif
