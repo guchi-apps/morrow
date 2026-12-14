@@ -12,6 +12,7 @@ import {
   toolCallFor,
   withReceivedDate,
 } from "@/lib/mail/suggest-core";
+import { parseAnalyzeReply } from "@/lib/mail/analyze-core";
 import { paymentBlocker, receiptUrl } from "@/lib/mail/payment-receipt";
 import { subscriptionLink, type SubscriptionFields } from "@/lib/mail/subscription-link";
 
@@ -435,5 +436,17 @@ describe("本文の時刻の時差（#1693）", () => {
     assert.ok(!("utcOffset" in first.fields));
     const again = normalizeSuggestion("payment", first.fields)!;
     assert.deepEqual(again.fields, first.fields);
+  });
+
+  it("光熱費の使用量を当て直す経路でも日時が変わらない", () => {
+    const reply = JSON.stringify({
+      summary: "要約",
+      points: [],
+      suggestions: [{ kind: "payment", fields: { place: "電力会社", name: "電気料金", amount: 1000, date: "2026-12-14", time: "13:07", utcOffset: "-08:00" } }],
+      utilityBill: { kind: "electricity", billingMonth: "2026-12", amountYen: 1000, usageValue: 10, usageUnit: "kWh", confidence: 0.9 },
+    });
+    const s = parseAnalyzeReply(reply)!.suggest.suggestions[0]!;
+    assert.equal(s.kind, "payment");
+    if (s.kind === "payment") assert.deepEqual([s.fields.date, s.fields.time, s.fields.usage], ["2026-12-15", "06:07", "10kWh"]);
   });
 });
