@@ -183,7 +183,7 @@ export const SUGGEST_RULES: readonly string[] = [
   "reason は候補の理由を日本語で80文字以内",
   "confidence は 0〜1。本文から確かに読み取れたものだけ高くする",
   "本文に書かれていない値は推測しない。読み取れない項目は null にする（金額・日付・時刻を埋め合わせない）",
-  "payment の amount は円建ての合計（整数）。外貨建てなら円へ換算せず amount を null にして originalAmount・originalCurrency（ISO 4217）に元の金額を入れる。date は購入日（YYYY-MM-DD）で、メールの受信日を使わない。time は購入時刻（HH:MM）が本文に書かれているときだけ入れ、無ければ null",
+  "payment の amount は円建ての合計（整数）。外貨建てなら円へ換算せず amount を null にして originalAmount・originalCurrency（ISO 4217）に元の金額を入れる。date は購入日（YYYY-MM-DD）で、メールの受信日を使わない。time は購入時刻（HH:MM）が本文に書かれているときだけ入れ、無ければ null。time は必ず24時間表記の HH:MM にする（01:07PM は 13:07）。date・time は本文のタイムゾーンのままにして時差の換算は自分でせず、その時刻にタイムゾーンの表記（PST・PDT・UTC・GMT・-0800 など）があれば utcOffset にUTCとの時差（+HH:MM・-HH:MM。PSTなら -08:00、UTCなら +00:00）を入れる。表記が無ければ utcOffset は null（言語・通貨・差出人から推測しない）",
   "payment の place は支払先（店名・サービスの提供元。例: Amazon・関西電力）、name は品目（例: 電気料金・○○プラン 1か月）。place が本文から分からなければ null",
   "payment の items は、注文確認・レシートのように品目が分かれて金額が書かれているときだけ、1品目1行で name・amount（値引き後の円の整数）・quantity（数量。分からなければ null）を入れる。送料・手数料も金額があれば1行にする。品目ごとの金額が分からなければ items は空配列にして name にまとめる",
   "payment の usage は電気・ガスの請求のときだけ、本文に書かれた使用量を単位つきで入れる（例: 250kWh・12m3）。電気・ガスの請求は items を空配列にして1件の支払いにまとめる。本文に使用量が無ければ null で、推測しない",
@@ -257,6 +257,7 @@ export const SUGGEST_EXAMPLE = {
         amount: 1000,
         date: "2026-11-05",
         time: null,
+        utcOffset: null,
         items: [{ name: "品目", amount: 1000, quantity: 1 }],
         usage: null,
         originalAmount: null,
@@ -304,6 +305,21 @@ export function utilityUsage(value: string): string | null {
   return match ? `${match[1]}${match[2]!.toLowerCase() === "m3" ? "m3" : "kWh"}` : null;
 }
 
+const UTC_OFFSET = /^([+-])(0\d|1[0-4]):([0-5]\d)$/;
+const JST_OFFSET_MINUTES = 9 * 60;
+
+/**
+ * 本文に書かれた日付・時刻（`utcOffset` の時差のもの）を日本時間にする（#1693）。換算はモデルに任せない（日付をまたぐ計算を誤りうる）。
+ * 日付と時刻がそろい、時差が読めるときだけ直す。それ以外は日本時間とみなしてそのまま返す。
+ */
+function toJstDateTime(date: string | null, time: string | null, utcOffset: unknown): { date: string | null; time: string | null } {
+  const offset = typeof utcOffset === "string" ? UTC_OFFSET.exec(utcOffset) : null;
+  if (!date || !time || !offset) return { date, time };
+  const minutes = (offset[1] === "-" ? -1 : 1) * (Number(offset[2]) * 60 + Number(offset[3]));
+  const jst = new Date(Date.parse(`${date}T${time}:00Z`) + (JST_OFFSET_MINUTES - minutes) * 60_000).toISOString();
+  return { date: jst.slice(0, 10), time: jst.slice(11, 16) };
+}
+
 function paymentFields(raw: Record<string, unknown>): PaymentFields | null {
   const name = text(raw.name, TITLE_LIMIT);
   const place = optionalText(raw.place, PLACE_LIMIT);
@@ -317,7 +333,8 @@ function paymentFields(raw: Record<string, unknown>): PaymentFields | null {
   // 電気・ガスは内訳に分けず1行で送る（Asset Managerは品目があると使用量を品名へ足さない。#1202）
   const utility = rawUsage ? utilityUsage(rawUsage) : null;
   const usage = utility ?? rawUsage;
-  const date = validDate(raw.date);
+  // 本文の時刻が海外のものなら日本時間へ直す（#1693）。換算後の値に `utcOffset` は持たないので、再検証で二重には直らない
+  const { date, time } = toJstDateTime(validDate(raw.date), validTime(raw.time), raw.utcOffset);
   return {
     place,
     name: utility && name === "" && place === null ? items[0]!.name : name,
@@ -327,7 +344,7 @@ function paymentFields(raw: Record<string, unknown>): PaymentFields | null {
     // 受信日で補った印は承認後の検証でも残す（登録の控えで購入日と区別するため。#903）
     ...(date && raw.dateEstimated === true ? { dateEstimated: true } : {}),
     // 日付の無い時刻は使わない
-    time: date ? validTime(raw.time) : null,
+    time: date ? time : null,
     items: utility ? [] : items,
     usage,
     originalAmount: originalAmount !== null && currency !== null ? originalAmount : null,
