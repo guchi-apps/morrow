@@ -9,6 +9,12 @@ struct MorrowWidgetBundle: WidgetBundle {
         WeatherWidget()
         NewsWidget()
         ChatWidget()
+        // タイマーの残り時間（#1692）。AlarmKitはiOS 26以降
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            TimerLiveActivity()
+        }
+        #endif
     }
 }
 

@@ -8,13 +8,14 @@ import AlarmKit
 
 /// チャットのアラームカード（#1646）とタイマーカード（#1674）。AlarmKit（iOS 26以降）でMorrowの1回限りのアラームを予約する口。
 /// iPhoneの睡眠モード（睡眠スケジュール）の起床時刻を他のアプリから変える公開APIは無いので、Morrowのアラームが別に鳴る。
-/// タイマーは押した時点＋指定秒数の**固定時刻のアラーム**として予約する（AlarmKitのカウントダウン表示はウィジェット拡張の
-/// Live Activityが要り、無いとシステムがアラームを消して鳴らさないことがあるため使わない）。
-/// 予約した時刻はMorrowのサーバーへ送らない・保存しない（AlarmKitが端末に持つだけ）。タイマーの印だけ `UserDefaults` に残す。
+/// タイマーはAlarmKitのカウントダウンとして予約し、残り時間はウィジェット拡張のライブアクティビティ（#1692。
+/// `MorrowWidget/TimerLiveActivity.swift`）が出す。**描く側が無いとシステムがアラームを消して鳴らさないことがある。**
+/// 一時停止は置かない（AlarmKitは終了時刻を返さないので、予約時に控えた時刻でチャットの残り時間を出している）。
+/// 予約した時刻はMorrowのサーバーへ送らない・保存しない。タイマーの印（秒数・終了時刻）だけ `UserDefaults` に残す。
 ///
 /// Webからは `window.webkit.messageHandlers.morrowAlarm.postMessage({ action, ... })` で呼ぶ
 /// （`src/lib/alarm/native.ts`・`src/lib/alarm/core.ts`・`src/lib/timer/core.ts`。名前・形を変えるときは両方を揃える）。
-/// - `query`: `{ available, authorization, alarms: [{ id, at }], timers: [{ id, seconds }] }`（許可は求めない。`at` はエポックミリ秒）
+/// - `query`: `{ available, authorization, alarms: [{ id, at }], timers: [{ id, seconds, endsAt }] }`（許可は求めない。`at`・`endsAt` はエポックミリ秒）
 /// - `schedule`（`at`・`label`）: `{ status: "scheduled", id }` か `{ status: "denied" | "unavailable" | "failed" | "rejected" }`。初回は許可を求める
 /// - `timer`（`seconds`・`label`）: 押した時点から `seconds` 秒後に鳴るタイマー（#1674）。返す形は `schedule` と同じ
 /// - `cancel`（`id`）: `{ status: "ok" | "failed" | "rejected" }`
@@ -51,16 +52,13 @@ final class AlarmBridge: NSObject, WKScriptMessageHandlerWithReply {
 }
 
 #if canImport(AlarmKit)
-/// アラームに添える情報。今は持たない（AlarmKitの型の都合で必要）。
-@available(iOS 26.0, *)
-struct MorrowAlarmMetadata: AlarmMetadata {}
-
 @available(iOS 26.0, *)
 enum MorrowAlarms {
     /// タイマーの長さの上限（Web側の `TIMER_MAX_SECONDS` と同じ24時間）。
     private static let maxTimerSeconds: TimeInterval = 24 * 60 * 60
-    /// タイマーとして予約した固定時刻のアラームの印（id → 秒数）。AlarmKitはタイマーとアラームを区別して返さないため、
+    /// タイマーとして予約したものの印（id → 秒数と終了時刻）。AlarmKitは区別も終了時刻も返さないため、
     /// この端末の `UserDefaults` にだけ持つ（サーバー・DBへは送らない）。鳴り終えた・止めたidは `query` で消す。
+    /// #1692より前の印は秒数だけ（固定時刻のアラームなので、終了時刻は予約の時刻から分かる）。
     private static let timerStoreKey = "morrowAlarmTimers"
 
     static func handle(_ body: [String: Any], maxAhead: TimeInterval) async -> [String: Any] {
@@ -74,7 +72,7 @@ enum MorrowAlarms {
             guard interval > 0, interval <= maxAhead else { return ["status": "rejected"] }
             let raw = (body["label"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let label = raw.isEmpty ? "起床" : String(raw.prefix(40))
-            return await schedule(label: label) { date }
+            return await scheduleAlarm(label: label, date: date)
         case "timer":
             guard let seconds = (body["seconds"] as? NSNumber)?.doubleValue,
                   seconds >= 1, seconds <= Self.maxTimerSeconds else { return ["status": "rejected"] }
@@ -110,24 +108,28 @@ enum MorrowAlarms {
         var timers: [[String: Any]] = []
         let marked = storedTimers()
         var activeIds = Set<String>()
-        if let list = try? manager.alarms {
-            for alarm in list {
-                // 鳴り終えた・止めたものは出さない（鳴っている最中も一覧から外す）
-                guard alarm.state == .scheduled || alarm.state == .countdown || alarm.state == .paused else { continue }
-                guard case .fixed(let date)? = alarm.schedule else { continue }
-                let id = alarm.id.uuidString
+        let list = try? manager.alarms
+        for alarm in list ?? [] {
+            // 鳴り終えた・止めたものは出さない（鳴っている最中も一覧から外す）
+            guard alarm.state == .scheduled || alarm.state == .countdown || alarm.state == .paused else { continue }
+            let id = alarm.id.uuidString
+            var fixedDate: Date?
+            if case .fixed(let date)? = alarm.schedule { fixedDate = date }
+            if let mark = marked[id] {
                 activeIds.insert(id)
-                if let seconds = marked[id] {
-                    // タイマー（#1674）。押した時点から `seconds` 秒の固定時刻アラームとして予約している
-                    timers.append(["id": id, "seconds": seconds])
-                } else {
-                    alarms.append(["id": id, "at": date.timeIntervalSince1970 * 1000])
-                }
+                var timer: [String: Any] = ["id": id, "seconds": mark.seconds]
+                if let endsAt = mark.endsAt ?? fixedDate { timer["endsAt"] = endsAt.timeIntervalSince1970 * 1000 }
+                timers.append(timer)
+            } else if let date = fixedDate {
+                activeIds.insert(id)
+                alarms.append(["id": id, "at": date.timeIntervalSince1970 * 1000])
             }
         }
-        // 鳴り終えた・止めたタイマーの印を消す（消し忘れると、次に同じidが来たときにアラームとして出す）
-        let remaining = marked.filter { activeIds.contains($0.key) }
-        if remaining.count != marked.count { setStoredTimers(remaining) }
+        // 鳴り終えた・止めたタイマーの印を消す。一覧を読めなかった回は消さない（実行中のタイマーを見失う）
+        if list != nil {
+            let remaining = marked.filter { activeIds.contains($0.key) }
+            if remaining.count != marked.count { setStoredTimers(remaining) }
+        }
         return [
             "available": true,
             "authorization": authorizationName(manager.authorizationState),
@@ -136,33 +138,50 @@ enum MorrowAlarms {
         ]
     }
 
-    private static func storedTimers() -> [String: Double] {
+    private struct TimerMark {
+        let seconds: Double
+        /// 鳴る時刻（エポック秒で保存する）。#1692より前の印には無い。
+        let endsAt: Date?
+    }
+
+    private static func storedTimers() -> [String: TimerMark] {
         let raw = UserDefaults.standard.dictionary(forKey: timerStoreKey) ?? [:]
-        return raw.compactMapValues { ($0 as? NSNumber)?.doubleValue }
+        return raw.compactMapValues { value in
+            if let seconds = value as? NSNumber { return TimerMark(seconds: seconds.doubleValue, endsAt: nil) }
+            guard let entry = value as? [String: Any], let seconds = entry["seconds"] as? NSNumber else { return nil }
+            let endsAt = (entry["endsAt"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+            return TimerMark(seconds: seconds.doubleValue, endsAt: endsAt)
+        }
     }
 
-    private static func setStoredTimers(_ timers: [String: Double]) {
-        UserDefaults.standard.set(timers, forKey: timerStoreKey)
+    private static func setStoredTimers(_ timers: [String: TimerMark]) {
+        let raw: [String: Any] = timers.mapValues { mark in
+            var entry: [String: Any] = ["seconds": mark.seconds]
+            if let endsAt = mark.endsAt { entry["endsAt"] = endsAt.timeIntervalSince1970 }
+            return entry
+        }
+        UserDefaults.standard.set(raw, forKey: timerStoreKey)
     }
 
-    /// `makeDate` は**許可を得た後に**呼ぶ（初回の許可ダイアログの間に短いタイマーの時刻が過ぎないように。#1681）。
-    private static func schedule(
-        label: String,
-        timerSeconds: TimeInterval? = nil,
-        makeDate: () -> Date
-    ) async -> [String: Any] {
+    /// まだ決まっていなければ許可を求める。
+    private static func authorize() async -> Bool {
         let manager = AlarmManager.shared
         var state = manager.authorizationState
         if state == .notDetermined {
             state = (try? await manager.requestAuthorization()) ?? .denied
         }
-        guard state == .authorized else { return ["status": "denied"] }
-        let date = makeDate()
+        return state == .authorized
+    }
 
+    private static func alert(label: String) -> AlarmPresentation.Alert {
         let stop = AlarmButton(text: "止める", textColor: .white, systemImageName: "stop.circle")
-        let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: label), stopButton: stop)
+        return AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: label), stopButton: stop)
+    }
+
+    private static func scheduleAlarm(label: String, date: Date) async -> [String: Any] {
+        guard await authorize() else { return ["status": "denied"] }
         let attributes = AlarmAttributes<MorrowAlarmMetadata>(
-            presentation: AlarmPresentation(alert: alert),
+            presentation: AlarmPresentation(alert: alert(label: label)),
             tintColor: Color("AccentColor")
         )
         let configuration = AlarmManager.AlarmConfiguration<MorrowAlarmMetadata>.alarm(
@@ -171,23 +190,39 @@ enum MorrowAlarms {
         )
         let id = UUID()
         do {
-            _ = try await manager.schedule(id: id, configuration: configuration)
-            if let timerSeconds = timerSeconds {
-                // 固定時刻のアラームとして予約するので、アラームとの区別をこの端末にだけ残す（#1674）
-                var timers = storedTimers()
-                timers[id.uuidString] = timerSeconds
-                setStoredTimers(timers)
-            }
+            _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
             return ["status": "scheduled", "id": id.uuidString]
         } catch {
             return ["status": "failed"]
         }
     }
 
-    /// 押した時点（初回は許可した時点）から `seconds` 秒後に鳴るタイマー（#1674）。**固定時刻のアラーム**として予約する
-    /// （AlarmKitのカウントダウン表示はウィジェット拡張のLive Activityが要るため使わない。`AlarmConfiguration.timer` は使わない）。
+    /// 押した時点（初回は許可した時点。#1681）から `seconds` 秒後に鳴るタイマー（#1674）。AlarmKitのカウントダウンにして、
+    /// 残り時間をライブアクティビティに出す（#1692）。
     private static func startTimer(seconds: TimeInterval, label: String) async -> [String: Any] {
-        return await schedule(label: label, timerSeconds: seconds) { Date(timeIntervalSinceNow: seconds) }
+        guard await authorize() else { return ["status": "denied"] }
+        let attributes = AlarmAttributes<MorrowAlarmMetadata>(
+            presentation: AlarmPresentation(
+                alert: alert(label: label),
+                countdown: AlarmPresentation.Countdown(title: LocalizedStringResource(stringLiteral: label))
+            ),
+            tintColor: Color("AccentColor")
+        )
+        let configuration = AlarmManager.AlarmConfiguration<MorrowAlarmMetadata>.timer(
+            duration: seconds,
+            attributes: attributes
+        )
+        let id = UUID()
+        do {
+            let endsAt = Date(timeIntervalSinceNow: seconds)
+            _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+            var timers = storedTimers()
+            timers[id.uuidString] = TimerMark(seconds: seconds, endsAt: endsAt)
+            setStoredTimers(timers)
+            return ["status": "scheduled", "id": id.uuidString]
+        } catch {
+            return ["status": "failed"]
+        }
     }
 }
 #endif

@@ -50,6 +50,11 @@
 			path = MorrowWidget;
 			sourceTree = "<group>";
 		};
+		4B52A2203061842200F8C8D5 /* MorrowShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MorrowShared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,6 +80,7 @@
 			children = (
 				4B52A1F33061842200F8C8D5 /* Morrow */,
 				4B52A2023061842200F8C8D5 /* MorrowWidget */,
+				4B52A2203061842200F8C8D5 /* MorrowShared */,
 				4B52A1F23061842200F8C8D5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -107,6 +113,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				4B52A1F33061842200F8C8D5 /* Morrow */,
+				4B52A2203061842200F8C8D5 /* MorrowShared */,
 			);
 			name = Morrow;
 			productName = Morrow;
@@ -127,6 +134,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				4B52A2023061842200F8C8D5 /* MorrowWidget */,
+				4B52A2203061842200F8C8D5 /* MorrowShared */,
 			);
 			name = MorrowWidget;
 			productName = MorrowWidget;
@@ -369,7 +377,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.70.0;
+				MARKETING_VERSION = 6.71.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -415,7 +423,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.70.0;
+				MARKETING_VERSION = 6.71.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -440,12 +448,17 @@
 				INFOPLIST_FILE = MorrowWidget-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AlarmKit,
+				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 6.70.0;
+				MARKETING_VERSION = 6.71.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -467,12 +480,17 @@
 				INFOPLIST_FILE = MorrowWidget-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					AlarmKit,
+				);
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 6.70.0;
+				MARKETING_VERSION = 6.71.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

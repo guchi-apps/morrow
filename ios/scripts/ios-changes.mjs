@@ -28,6 +28,9 @@ export const DISTRIBUTED_PATHSPEC = [
   "ios/MorrowWidget",
   "ios/MorrowWidget.entitlements",
   "ios/MorrowWidget-Info.plist",
+  // 本体とウィジェットの両方に入る型（#1692）と、本体の Info.plist の追加分
+  "ios/MorrowShared",
+  "ios/Japanese-Info.plist",
   ":(exclude,glob)**/*.md",
 ];
 

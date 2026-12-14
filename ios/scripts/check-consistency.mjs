@@ -104,6 +104,20 @@ export function checkConsistency() {
   }
   if (!/-weak_framework",\s*AlarmKit/.test(pbxproj)) problems.push("pbxproj が AlarmKit を弱くリンクしていません（iOS 18〜25で起動できなくなる）");
 
+  // タイマーのライブアクティビティ（#1692）: カウントダウンで予約するなら、描く側と型の共有が要る
+  if (!read("ios/MorrowWidget/TimerLiveActivity.swift").includes("ActivityConfiguration(for: AlarmAttributes<MorrowAlarmMetadata>.self)")) {
+    problems.push("ウィジェット拡張にタイマーのライブアクティビティがありません（無いとタイマーが鳴らないことがある）");
+  }
+  if (!read("ios/MorrowWidget/MorrowWidget.swift").includes("TimerLiveActivity()")) {
+    problems.push("ウィジェットの一覧にタイマーのライブアクティビティがありません");
+  }
+  if ((pbxproj.match(/4B52A2203061842200F8C8D5 \/\* MorrowShared \*\/,/g) ?? []).length < 3) {
+    problems.push("MorrowShared が本体とウィジェットの両方のターゲットに入っていません");
+  }
+  if (!read("ios/Japanese-Info.plist").includes("<key>NSSupportsLiveActivities</key>")) {
+    problems.push("Japanese-Info.plist に NSSupportsLiveActivities がありません");
+  }
+
   // 保存済みの画面で隠す入力欄（#1544）: Swiftが指すクラス名がWebの入力欄に付いていること
   const hidden = read("ios/Morrow/CachedPageView.swift").match(/<style>\.([\w-]+)\{display:none/)?.[1];
   if (!hidden || !new RegExp(`className="${hidden}[ "]`).test(read("src/components/hermes/chat-composer.tsx"))) {
@@ -121,6 +135,13 @@ export function checkConsistency() {
     if (!suite || !read(path).includes(`<string>${suite}</string>`)) problems.push(`${path} にチャットの共有先がありません`);
   }
   if (!chatKey || !chatWidget.includes(`key = "${chatKey}"`)) problems.push("チャットの共有キーが一致しません");
+  // 太字の区間の鍵（#1696）: Webが送る名前と、本体・ウィジェットが読む名前を揃える
+  const widgetTextSource = read("src/lib/hermes/widget-text.ts");
+  for (const name of ["segments", "text", "bold"]) {
+    if (!widgetTextSource.includes(`${name}:`) || ![chatBridge, chatWidget].every((source) => source.includes(`"${name}"`))) {
+      problems.push(`チャットの共有の鍵が一致しません: ${name}`);
+    }
+  }
   const chatHandler = chatBridge.match(/handlerName = "([^"]+)"/)?.[1];
   if (!chatHandler || !chatView.includes(`handlers?.${chatHandler}`) || !webViewModel.includes("ChatWidgetBridge.handlerName")) {
     problems.push("チャットの共有口が一致しません");

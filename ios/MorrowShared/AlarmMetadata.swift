@@ -1,0 +1,8 @@
+#if canImport(AlarmKit)
+import AlarmKit
+
+/// アラーム・タイマーに添える情報。今は持たない（AlarmKitの型の都合で必要）。
+/// 本体アプリが予約し、ウィジェット拡張がライブアクティビティ（#1692）を描くので、両方のターゲットに入れる。
+@available(iOS 26.0, *)
+nonisolated struct MorrowAlarmMetadata: AlarmMetadata {}
+#endif
