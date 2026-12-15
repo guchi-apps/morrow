@@ -11,7 +11,7 @@ import {
   timelineQuery,
   type TimelineEntry,
 } from "@/lib/hermes/timeline-core";
-import { beforeSent, dayBreaks, focusItemId, initialChatState, mergeLatest, prependTimeline, startTurn } from "@/lib/hermes/stream-view";
+import { beforeSent, dayBreaks, focusItemId, initialChatState, mergeLatest, prependTimeline, startTurn, timeLabels } from "@/lib/hermes/stream-view";
 
 const message = (role: "user" | "assistant", text: string, at: number): HistoryMessage => ({ role, text, at });
 const session = (sessionId: string, createdAt: number) => ({ sessionId, createdAt });
@@ -125,5 +125,39 @@ describe("会話1本の画面の並び（#1614）", () => {
     const before = Date.parse("2026-12-01T23:59:00+09:00");
     const state = prependTimeline(initialChatState, [entry("user", "夜", before), entry("assistant", "はい", before), entry("user", "朝", before + 2 * minute)], null);
     assert.deepEqual([...dayBreaks(state.items).values()], ["2026-12-01", "2026-12-02"]);
+  });
+});
+
+describe("発言の上に出す時刻（#1704）", () => {
+  const T = (h: number, m: number, day = 15) => Date.UTC(2026, 11, day, h - 9, m); // 日本時間
+  const itemsOf = (messages: HistoryMessage[]) => prependTimeline(initialChatState, messages.map((m) => ({ type: "message" as const, sessionId: "s", role: m.role, text: m.text, at: m.at })), null).items;
+
+  it("最初の発言に出し、同じ5分の枠の続きは省く", () => {
+    const items = itemsOf([
+      message("user", "a", T(12, 41)),
+      message("assistant", "b", T(12, 42)),
+      message("user", "c", T(12, 44)),
+      message("assistant", "d", T(12, 45)),
+    ]);
+    const labels = timeLabels(items);
+    assert.deepEqual([...labels.values()], ["12:41", "12:45"]);
+    assert.equal(labels.get(items[3].id), "12:45");
+  });
+
+  it("古い分を先頭へ足しても、先頭より後ろの発言の時刻は変わらない", () => {
+    const base = [message("user", "a", T(12, 6)), message("assistant", "b", T(12, 9)), message("user", "c", T(12, 12))];
+    const before = itemsOf(base.slice(1));
+    const after = itemsOf(base);
+    const labelOf = (items: ReturnType<typeof itemsOf>, text: string) => timeLabels(items).get((items.find((i) => i.kind !== "tool" && "text" in i && i.text === text) as { id: number }).id);
+    assert.equal(labelOf(after, "c"), labelOf(before, "c"));
+  });
+
+  it("日付が変わったら5分以内でも出す。時刻の無い発言は数えない", () => {
+    const items = itemsOf([
+      message("user", "a", T(23, 59, 14)),
+      { role: "assistant", text: "b", at: null },
+      message("user", "c", T(0, 1, 15)),
+    ]);
+    assert.deepEqual([...timeLabels(items).values()], ["23:59", "00:01"]);
   });
 });

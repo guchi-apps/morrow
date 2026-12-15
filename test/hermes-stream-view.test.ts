@@ -550,6 +550,14 @@ describe("実行中ターンへのつなぎ直しと状況の表示（#1358）",
     assert.equal(fixed.activityAt, 88_000);
   });
 
+  it("受け直した返信の時刻は、開始〜最後の動きの間へ収める（#1704）", () => {
+    let state = attachTurn(initialChatState, "t1", 99_000, 100_000, "こんにちは");
+    state = applyEventAt(state, { type: "message.delta", data: { text: "はい" } }, 100_000);
+    assert.equal(state.items.find((i) => i.kind === "assistant")?.kind === "assistant" && (state.items.find((i) => i.kind === "assistant") as { at?: number }).at, 100_000);
+    const fixed = correctTurnTimes(state, { startedAgoMs: 200_000, lastActivityAgoMs: 12_000, tool: null }, 100_000);
+    assert.equal((fixed.items.find((i) => i.kind === "assistant") as { at?: number }).at, 88_000);
+  });
+
   it("終わっていたら直さない", () => {
     const ended = endTurn(attachTurn(initialChatState, "t1", 0, 0));
     assert.equal(correctTurnTimes(ended, { startedAgoMs: 1, lastActivityAgoMs: 1, tool: null }, 10), ended);
