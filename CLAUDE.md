@@ -472,6 +472,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **手動の区切り（#1663。設定の「一般」の「会話のセッション」）は、現行の `inputChars` を `ROLL_REQUESTED_CHARS` にする印を付けるだけ。** 要約と新しいセッションの作成は次の送信の `resolveMainSession()` が行う（自動の区切りと同じく直近の発言も引き継ぐ）。実行中・回答待ちは `POST /api/hermes/main/roll` が409で断る
 - `GET /api/hermes/main` が現行のセッションidを返す。ブリッジの履歴は `include_compacted=true` を付けて読む（Hermes `bf0203a794` の `hermes_cli/web_routers/sessions.py` が受けることはコードで確認。圧縮が起きた会話での実物の確認は未実施。効くには subpc のブリッジの更新が要る）
 - **画面は会話1本（#1614）。** `GET /api/hermes/main/messages`（`timeline.ts`・純粋部は `timeline-core.ts`・`test/hermes-timeline.test.ts`）が、本流のセッション（`lastTurnAt` があり `scheduleId` の無いもの）を新しい順に読み、定期実行の結果をカードとして時刻の位置へ混ぜる。上へ遡ると `before`／`session`＋`beforeAt` で読み足す。裏の区切りは画面に出さず、日付の区切りだけ入れる。アプリへ戻ると末尾を取り直して別の端末の分を足す（`mergeLatest()`）
+  - **発言の上に小さく投稿時刻（日本時間の `12:41`）を出す（#1704。`timeLabels()`・`ChatTimeLabel`）。** 自分の発言と返信だけで、直前に出した時刻から5分以内・時刻の無い項目は省き、日付が変わった最初の発言には必ず出す。定期実行のカードは自分の日時を出すので出した時刻として数える。道具の表示・確認カードには出さない。返信の時刻は、生中継では書き始めた時刻（つなぎ直しは `correctTurnTimes()` が開始〜最後の動きへ収める）、履歴の復元ではHermesの記録の時刻で、再読み込みで数分ずれうる
   - 「新しい会話」の操作・端末に覚える会話idは無い。本流の現行がHermesに無ければ、サーバーが外して新しいセッションで始める
   - **メールは会話ではなく発言へ結ぶ**（`ChatTurnMark`。会話id・Hermesの発言の時刻・メールidだけで、本文は持たない。時刻はターンの後に履歴から読む）。予定・タスクの紐づけは10分以内の続きにも効かせ、家計簿の元メールidの補完には広げない。**メールIDを鍵にする控えなので `rekey.ts` で付け替える**
   - 定期実行の結果は次の本流の発言で1回だけ秘書へ伝える（`HermesSession.resultReportedAt`。指示ではなくデータの枠）

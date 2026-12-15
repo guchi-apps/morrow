@@ -1,6 +1,6 @@
 import type { ActivityCardRequest } from "../activity/core.ts";
 import type { AlarmCardRequest } from "../alarm/core.ts";
-import { jstDayKey } from "../day-key.ts";
+import { jstDayKey, jstTimeLabel } from "../day-key.ts";
 import type { TimerCardRequest } from "../timer/core.ts";
 import { parseClarifyQuestions, type BridgeEvent, type BridgeEventType, type ClarifyAnswer, type ClarifyQuestion, type HermesUsage } from "./contract.ts";
 import { stripImageMarkers } from "./image-core.ts";
@@ -225,7 +225,17 @@ export function correctTurnTimes(
       }
     }
   }
-  return { ...state, items, turnStartedAt: now - info.startedAgoMs, activityAt: lastActivity, signalAt: lastActivity };
+  // 受け直したイベントは届いた瞬間の時刻で数えられるので、このターンの返信の時刻は開始〜最後の動きの間へ収める（#1704）
+  const startedAt = now - info.startedAgoMs;
+  const turnFrom = lastUserIndex({ ...state, items }) + 1;
+  if (items.slice(turnFrom).some((item) => item.kind === "assistant" && typeof item.at === "number" && item.at > lastActivity)) {
+    items = items.map((item, i) =>
+      i >= turnFrom && item.kind === "assistant" && typeof item.at === "number" && item.at > lastActivity
+        ? { ...item, at: Math.max(startedAt, lastActivity) }
+        : item,
+    );
+  }
+  return { ...state, items, turnStartedAt: startedAt, activityAt: lastActivity, signalAt: lastActivity };
 }
 
 /** 1つの会話の履歴（#929）を並びへ戻す（「過去の会話」#1614）。発言の文だけで、道具のチップ・結果カードは復元しない。 */
@@ -245,7 +255,7 @@ export function restoreFromHistory(
     items.push(
       m.role === "user"
         ? { kind: "user", id: nextId++, text, ...(stripped.images > 0 ? { images: stripped.images } : {}), ...(typeof m.at === "number" ? { at: m.at } : {}) }
-        : { kind: "assistant", id: nextId++, text, done: true, restored: m.tools?.length ? "tool" : "reply" },
+        : { kind: "assistant", id: nextId++, text, done: true, restored: m.tools?.length ? "tool" : "reply", ...(typeof m.at === "number" ? { at: m.at } : {}) },
     );
   }
   if (items.length === 0) return { ...state, sessionId };
@@ -376,6 +386,33 @@ export function dayBreaks(items: readonly ChatItem[]): Map<number, string> {
     current = day;
   }
   return breaks;
+}
+
+/** 前に出した時刻からこれ以上離れたら、次の発言にも時刻を出す（#1704）。 */
+export const TIME_LABEL_GAP_MS = 5 * 60_000;
+
+/**
+ * 発言の上に出す時刻（#1704）。項目のid → `12:41`（日本時間）。
+ * 自分の発言と返信だけに出し、直前に出した時刻から5分以内・時刻の無い項目は省く。日付が変わった最初の発言には必ず出す。
+ * 定期実行のカードはカード自身が日時を出すので、出した時刻として数える。
+ */
+export function timeLabels(items: readonly ChatItem[]): Map<number, string> {
+  const labels = new Map<number, string>();
+  let anchor: number | null = null;
+  for (const item of items) {
+    const at = "at" in item && typeof item.at === "number" ? item.at : null;
+    if (at === null) continue;
+    if (item.kind === "schedule") {
+      anchor = at;
+      continue;
+    }
+    if (item.kind !== "user" && item.kind !== "assistant") continue;
+    if (anchor === null || jstDayKey(new Date(at)) !== jstDayKey(new Date(anchor)) || at - anchor >= TIME_LABEL_GAP_MS) {
+      labels.set(item.id, jstTimeLabel(new Date(at)));
+      anchor = at;
+    }
+  }
+  return labels;
 }
 
 /**
@@ -558,7 +595,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
       const last = state.items.length - 1;
       const item = state.items[last];
       if (item?.kind === "assistant" && !item.done) return replaceAt(state, last, { ...item, text: item.text + text });
-      return push(state, (id) => ({ kind: "assistant", id, text, done: false }));
+      return push(state, (id) => ({ kind: "assistant", id, text, done: false, at: now }));
     }
 
     case "tool.start": {
@@ -680,7 +717,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
           next = replaceAt(next, last, { ...item, text: finalText, done: true });
         } else if (!next.items.slice(lastUserIndex(next) + 1).some((i) => i.kind === "assistant")) {
           // 途中の本文が1つも届かなかった回（まとめて届いた）だけ、全文を1つの吹き出しにする
-          next = push(next, (id) => ({ kind: "assistant", id, text: finalText, done: true }));
+          next = push(next, (id) => ({ kind: "assistant", id, text: finalText, done: true, at: now }));
         }
       }
       if (event.data.status === "interrupted") next = addNotice(next, "info", "止めました。");

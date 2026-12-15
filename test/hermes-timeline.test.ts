@@ -11,7 +11,7 @@ import {
   timelineQuery,
   type TimelineEntry,
 } from "@/lib/hermes/timeline-core";
-import { beforeSent, dayBreaks, focusItemId, initialChatState, mergeLatest, prependTimeline, startTurn } from "@/lib/hermes/stream-view";
+import { beforeSent, dayBreaks, focusItemId, initialChatState, mergeLatest, prependTimeline, startTurn, timeLabels } from "@/lib/hermes/stream-view";
 
 const message = (role: "user" | "assistant", text: string, at: number): HistoryMessage => ({ role, text, at });
 const session = (sessionId: string, createdAt: number) => ({ sessionId, createdAt });
@@ -125,5 +125,31 @@ describe("会話1本の画面の並び（#1614）", () => {
     const before = Date.parse("2026-12-01T23:59:00+09:00");
     const state = prependTimeline(initialChatState, [entry("user", "夜", before), entry("assistant", "はい", before), entry("user", "朝", before + 2 * minute)], null);
     assert.deepEqual([...dayBreaks(state.items).values()], ["2026-12-01", "2026-12-02"]);
+  });
+});
+
+describe("発言の上に出す時刻（#1704）", () => {
+  const T = (h: number, m: number, day = 15) => Date.UTC(2026, 11, day, h - 9, m); // 日本時間
+  const itemsOf = (messages: HistoryMessage[]) => prependTimeline(initialChatState, messages.map((m) => ({ type: "message" as const, sessionId: "s", role: m.role, text: m.text, at: m.at })), null).items;
+
+  it("最初の発言に出し、5分以内の続きは省く。5分ちょうどで出す", () => {
+    const items = itemsOf([
+      message("user", "a", T(12, 41)),
+      message("assistant", "b", T(12, 41)),
+      message("user", "c", T(12, 45)),
+      message("assistant", "d", T(12, 46)),
+    ]);
+    const labels = timeLabels(items);
+    assert.deepEqual([...labels.values()], ["12:41", "12:46"]);
+    assert.equal(labels.get(items[3].id), "12:46");
+  });
+
+  it("日付が変わったら5分以内でも出す。時刻の無い発言は数えない", () => {
+    const items = itemsOf([
+      message("user", "a", T(23, 59, 14)),
+      { role: "assistant", text: "b", at: null },
+      message("user", "c", T(0, 1, 15)),
+    ]);
+    assert.deepEqual([...timeLabels(items).values()], ["23:59", "00:01"]);
   });
 });

@@ -200,6 +200,13 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 }
 
 /** 自分の発言（添付カード・画像・本文）。送っている途中の表示（`pending-send.tsx`）も使う。 */
+/** 発言の上に出す小さな時刻（#1704。`timeLabels()` が決める）。自分の発言は右、返信は左に寄せる。 */
+export function ChatTimeLabel({ label, side }: { label: string; side: "user" | "assistant" }) {
+  return (
+    <p className={`-mb-1 px-1 text-[11px] tabular-nums text-muted ${side === "user" ? "self-end" : "self-start"}`}>{label}</p>
+  );
+}
+
 export function UserMessage({ text, images, imageSrcs, mail }: { text: string; images?: number; imageSrcs?: string[]; mail?: { id: string; subject: string | null; from: string | null } | null }) {
   return (
     <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">

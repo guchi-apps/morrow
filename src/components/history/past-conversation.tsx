@@ -1,12 +1,12 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
-import { UserMessage } from "@/components/hermes/chat-items";
+import { ChatTimeLabel, UserMessage } from "@/components/hermes/chat-items";
 import type { HistoryMessage } from "@/lib/hermes/contract";
-import { initialChatState, restoreFromHistory } from "@/lib/hermes/stream-view";
+import { initialChatState, restoreFromHistory, timeLabels } from "@/lib/hermes/stream-view";
 
 type Page = { messages: HistoryMessage[]; hasMore: boolean };
 
@@ -57,6 +57,7 @@ export function PastConversation({ sessionId }: { sessionId: string }) {
 
   const oldestAt = messages?.find((m) => m.at !== null)?.at ?? null;
   const items = messages ? restoreFromHistory(initialChatState, sessionId, messages).items : [];
+  const times = timeLabels(items);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -80,15 +81,23 @@ export function PastConversation({ sessionId }: { sessionId: string }) {
         </p>
       )}
       {failure !== null && <p role="status" className="text-xs text-red-700 dark:text-red-300">{failure}</p>}
-      {items.map((item) =>
-        item.kind === "user" ? (
-          <UserMessage key={item.id} text={item.text} images={item.images} />
+      {items.map((item) => {
+        const label = times.get(item.id);
+        const time = label ? <ChatTimeLabel label={label} side={item.kind === "user" ? "user" : "assistant"} /> : null;
+        return item.kind === "user" ? (
+          <Fragment key={item.id}>
+            {time}
+            <UserMessage text={item.text} images={item.images} />
+          </Fragment>
         ) : item.kind === "assistant" ? (
-          <div key={item.id} className="min-w-0 max-w-[88%] self-start rounded-2xl rounded-bl-sm border border-border bg-surface px-3.5 py-2">
-            <ChatMarkdown text={item.text} streaming={false} />
-          </div>
-        ) : null,
-      )}
+          <Fragment key={item.id}>
+            {time}
+            <div className="min-w-0 max-w-[88%] self-start rounded-2xl rounded-bl-sm border border-border bg-surface px-3.5 py-2">
+              <ChatMarkdown text={item.text} streaming={false} />
+            </div>
+          </Fragment>
+        ) : null;
+      })}
       {!loading && failure === null && items.length === 0 && <p className="text-xs text-muted">この会話に表示できる発言はありません。</p>}
     </div>
   );
