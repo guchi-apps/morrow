@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { QUAKE_LOCATION_RESYNC_EVENT } from "@/components/quake/quake-location-sync";
 import { cn } from "@/lib/utils";
 
 export type QuakePointRow = {
@@ -31,6 +32,8 @@ export function QuakePointsCard({ rows }: { rows: QuakePointRow[] }) {
       const body = row.key === "home" ? { home: next } : row.key === "current" ? { current: next } : { placeId: row.key, notify: next };
       const response = await fetch("/api/quake/settings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       if (!response.ok) throw new Error("保存できませんでした");
+      // 現在地をオンへ戻したら、保存した位置が消えているので10分の制限を外して送り直す（#1709）
+      if (row.key === "current" && next) window.dispatchEvent(new Event(QUAKE_LOCATION_RESYNC_EVENT));
       router.refresh();
     } catch {
       setState((current) => ({ ...current, [row.key]: !next }));

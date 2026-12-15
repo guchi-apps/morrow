@@ -6,6 +6,8 @@ import { locateOnce, locatePermission } from "@/lib/geolocation";
 
 const MIN_INTERVAL_MS = 10 * 60 * 1000;
 const STORAGE_KEY = "morrow-quake-location-at";
+/** 現在地の通知をオンへ戻した直後に、10分の制限を外して位置を送り直させる合図（#1709） */
+export const QUAKE_LOCATION_RESYNC_EVENT = "morrow-quake-location-resync";
 
 /**
  * 地震の通知に使う「最後の現在地」を、アプリを開いたとき・前面に戻ったときに送る（#1703。Hermes profileの持ち主のレイアウトだけに置く）。
@@ -33,10 +35,20 @@ export function QuakeLocationSync() {
         // 取れない・送れない回は次の機会に（通知は自宅・登録地点でも動く）
       }
     };
+    const resync = () => {
+      try {
+        sessionStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // 控えが使えなくても送り直しは続ける
+      }
+      void sync();
+    };
     void sync();
     document.addEventListener("visibilitychange", sync);
+    window.addEventListener(QUAKE_LOCATION_RESYNC_EVENT, resync);
     return () => {
       stopped = true;
+      window.removeEventListener(QUAKE_LOCATION_RESYNC_EVENT, resync);
       document.removeEventListener("visibilitychange", sync);
     };
   }, []);
