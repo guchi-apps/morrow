@@ -388,29 +388,32 @@ export function dayBreaks(items: readonly ChatItem[]): Map<number, string> {
   return breaks;
 }
 
-/** 前に出した時刻からこれ以上離れたら、次の発言にも時刻を出す（#1704）。 */
-export const TIME_LABEL_GAP_MS = 5 * 60_000;
+/** 時刻を出す区切りの幅（#1704）。同じ5分の枠（12:00〜12:04）の発言には、最初の1つにだけ出す。 */
+export const TIME_LABEL_SLOT_MS = 5 * 60_000;
 
 /**
  * 発言の上に出す時刻（#1704）。項目のid → `12:41`（日本時間）。
- * 自分の発言と返信だけに出し、直前に出した時刻から5分以内・時刻の無い項目は省く。日付が変わった最初の発言には必ず出す。
- * 定期実行のカードはカード自身が日時を出すので、出した時刻として数える。
+ * 自分の発言と返信だけに出す。直前の時刻つきの項目と同じ5分の枠・同じ日なら省く（直前だけで決まるので、
+ * 古い分を先頭へ読み足しても、すでに出ている発言の時刻は変わらない）。日付が変わった最初の発言には必ず出す。
+ * 定期実行のカードはカード自身が日時を出すので、直前の項目として数える。
  */
 export function timeLabels(items: readonly ChatItem[]): Map<number, string> {
   const labels = new Map<number, string>();
-  let anchor: number | null = null;
+  let previous: number | null = null;
   for (const item of items) {
     const at = "at" in item && typeof item.at === "number" ? item.at : null;
     if (at === null) continue;
     if (item.kind === "schedule") {
-      anchor = at;
+      previous = at;
       continue;
     }
     if (item.kind !== "user" && item.kind !== "assistant") continue;
-    if (anchor === null || jstDayKey(new Date(at)) !== jstDayKey(new Date(anchor)) || at - anchor >= TIME_LABEL_GAP_MS) {
-      labels.set(item.id, jstTimeLabel(new Date(at)));
-      anchor = at;
-    }
+    const same =
+      previous !== null &&
+      jstDayKey(new Date(at)) === jstDayKey(new Date(previous)) &&
+      Math.floor(at / TIME_LABEL_SLOT_MS) === Math.floor(previous / TIME_LABEL_SLOT_MS);
+    if (!same) labels.set(item.id, jstTimeLabel(new Date(at)));
+    previous = at;
   }
   return labels;
 }

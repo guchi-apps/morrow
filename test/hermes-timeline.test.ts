@@ -132,16 +132,24 @@ describe("発言の上に出す時刻（#1704）", () => {
   const T = (h: number, m: number, day = 15) => Date.UTC(2026, 11, day, h - 9, m); // 日本時間
   const itemsOf = (messages: HistoryMessage[]) => prependTimeline(initialChatState, messages.map((m) => ({ type: "message" as const, sessionId: "s", role: m.role, text: m.text, at: m.at })), null).items;
 
-  it("最初の発言に出し、5分以内の続きは省く。5分ちょうどで出す", () => {
+  it("最初の発言に出し、同じ5分の枠の続きは省く", () => {
     const items = itemsOf([
       message("user", "a", T(12, 41)),
-      message("assistant", "b", T(12, 41)),
-      message("user", "c", T(12, 45)),
-      message("assistant", "d", T(12, 46)),
+      message("assistant", "b", T(12, 42)),
+      message("user", "c", T(12, 44)),
+      message("assistant", "d", T(12, 45)),
     ]);
     const labels = timeLabels(items);
-    assert.deepEqual([...labels.values()], ["12:41", "12:46"]);
-    assert.equal(labels.get(items[3].id), "12:46");
+    assert.deepEqual([...labels.values()], ["12:41", "12:45"]);
+    assert.equal(labels.get(items[3].id), "12:45");
+  });
+
+  it("古い分を先頭へ足しても、先頭より後ろの発言の時刻は変わらない", () => {
+    const base = [message("user", "a", T(12, 6)), message("assistant", "b", T(12, 9)), message("user", "c", T(12, 12))];
+    const before = itemsOf(base.slice(1));
+    const after = itemsOf(base);
+    const labelOf = (items: ReturnType<typeof itemsOf>, text: string) => timeLabels(items).get((items.find((i) => i.kind !== "tool" && "text" in i && i.text === text) as { id: number }).id);
+    assert.equal(labelOf(after, "c"), labelOf(before, "c"));
   });
 
   it("日付が変わったら5分以内でも出す。時刻の無い発言は数えない", () => {

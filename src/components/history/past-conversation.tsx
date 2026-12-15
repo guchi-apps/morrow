@@ -6,7 +6,8 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
 import { ChatTimeLabel, UserMessage } from "@/components/hermes/chat-items";
 import type { HistoryMessage } from "@/lib/hermes/contract";
-import { initialChatState, restoreFromHistory, timeLabels } from "@/lib/hermes/stream-view";
+import { dayLabel, jstDayKey } from "@/lib/day-key";
+import { dayBreaks, initialChatState, restoreFromHistory, timeLabels } from "@/lib/hermes/stream-view";
 
 type Page = { messages: HistoryMessage[]; hasMore: boolean };
 
@@ -58,6 +59,8 @@ export function PastConversation({ sessionId }: { sessionId: string }) {
   const oldestAt = messages?.find((m) => m.at !== null)?.at ?? null;
   const items = messages ? restoreFromHistory(initialChatState, sessionId, messages).items : [];
   const times = timeLabels(items);
+  const breaks = dayBreaks(items);
+  const today = jstDayKey(new Date());
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -84,13 +87,20 @@ export function PastConversation({ sessionId }: { sessionId: string }) {
       {items.map((item) => {
         const label = times.get(item.id);
         const time = label ? <ChatTimeLabel label={label} side={item.kind === "user" ? "user" : "assistant"} /> : null;
+        const dayBreak = breaks.has(item.id) ? (
+          <p className="flex items-center gap-2 py-1 text-[11px] text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+            {breaks.get(item.id) === today ? "今日" : dayLabel(breaks.get(item.id) as string)}
+          </p>
+        ) : null;
         return item.kind === "user" ? (
           <Fragment key={item.id}>
+            {dayBreak}
             {time}
             <UserMessage text={item.text} images={item.images} />
           </Fragment>
         ) : item.kind === "assistant" ? (
           <Fragment key={item.id}>
+            {dayBreak}
             {time}
             <div className="min-w-0 max-w-[88%] self-start rounded-2xl rounded-bl-sm border border-border bg-surface px-3.5 py-2">
               <ChatMarkdown text={item.text} streaming={false} />
