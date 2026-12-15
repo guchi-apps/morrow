@@ -80,6 +80,8 @@ export type ChatItem =
   | { kind: "assistant"; id: number; text: string; done: boolean; restored?: "tool" | "reply"; at?: number | null; sessionId?: string }
   /** 定期実行の結果（#1614）。`text` がnullは実行中、または読めなかった。 */
   | { kind: "schedule"; id: number; sessionId: string; at: number; title: string | null; text: string | null; running: boolean }
+  /** 地震の通知（#1703）。モデルを呼ばずMorrowが作るカード。 */
+  | { kind: "quake"; id: number; alertId: string; at: number; alertKind: "predicted" | "observed" | "none"; placeLabel: string; intensity: string; epicenter: string | null; magnitude: string | null }
   | {
       kind: "tool";
       id: number;
@@ -268,6 +270,10 @@ export function restoreWebTasks(state: ChatState, tasks: ReadonlyArray<{ id: str
 
 /** 会話1本の履歴の1件を、画面の項目にする。空の発言はnull。 */
 function itemOfEntry(entry: TimelineEntry, id: number): ChatItem | null {
+  if (entry.type === "quake") {
+    const { id: alertId, at, kind, placeLabel, intensity, epicenter, magnitude } = entry;
+    return { kind: "quake", id, alertId, at, alertKind: kind, placeLabel, intensity, epicenter, magnitude };
+  }
   if (entry.type === "schedule") {
     const { sessionId, at, title, text, running } = entry;
     return { kind: "schedule", id, sessionId, at, title, text, running };
@@ -293,8 +299,8 @@ function itemsOfEntries(entries: readonly TimelineEntry[], firstId: number): { i
 
 /** 会話1本の古いページ（#1614）を先頭へ足す。開いた直後の末尾のページにも使う。 */
 export function prependTimeline(state: ChatState, entries: readonly TimelineEntry[], older: TimelineCursor | null): ChatState {
-  const shown = new Set(state.items.flatMap((item) => (item.kind === "schedule" ? [item.sessionId] : [])));
-  const fresh = entries.filter((entry) => entry.type !== "schedule" || !shown.has(entry.sessionId));
+  const shown = new Set(state.items.flatMap((item) => (item.kind === "schedule" ? [item.sessionId] : item.kind === "quake" ? [item.alertId] : [])));
+  const fresh = entries.filter((entry) => (entry.type === "schedule" ? !shown.has(entry.sessionId) : entry.type === "quake" ? !shown.has(entry.id) : true));
   const { items, nextId } = itemsOfEntries(fresh, state.nextId);
   return { ...state, items: [...items, ...state.items], nextId, older };
 }
@@ -343,6 +349,19 @@ export function mergeLatest(state: ChatState, entries: readonly TimelineEntry[],
   });
   // 定期実行のカードは個別に足す・中身を新しくする
   for (const entry of entries) {
+    if (entry.type === "quake") {
+      // 地震のカード。推定が震度4以上へ上がった回は中身を新しくする
+      const found = next.items.findIndex((item) => item.kind === "quake" && item.alertId === entry.id);
+      if (found >= 0) {
+        next = replaceAt(next, found, itemOfEntry(entry, next.items[found].id) as ChatItem);
+        continue;
+      }
+      const position = next.items.findIndex((item) => "at" in item && typeof item.at === "number" && item.at > entry.at);
+      const list = next.items.slice();
+      list.splice(position < 0 ? list.length : position, 0, itemOfEntry(entry, next.nextId) as ChatItem);
+      next = { ...next, items: list, nextId: next.nextId + 1 };
+      continue;
+    }
     if (entry.type !== "schedule") continue;
     const index = next.items.findIndex((item) => item.kind === "schedule" && item.sessionId === entry.sessionId);
     if (index >= 0) {

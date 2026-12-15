@@ -1,6 +1,6 @@
 "use client";
 
-import { ListChecks, Mail, MessageSquare, Newspaper, Settings, Sun } from "lucide-react";
+import { Activity, ListChecks, Mail, MessageSquare, Newspaper, Settings, Sun } from "lucide-react";
 import Link from "next/link";
 
 import { AppLogo } from "@/components/brand/app-icon";
@@ -20,6 +20,8 @@ type Props = {
   /** メールの画面を開いているか（#683）。 */
   isMailActive: boolean;
   isWeatherActive: boolean;
+  /** 地震の画面を開いているか（#1703）。Hermes profileの持ち主にだけリンクを出す。 */
+  isQuakeActive?: boolean;
   /** チャットの画面を開いているか（#794）。 */
   isChatActive: boolean;
   /** 「確認待ち」の画面の件数（#1421）。 */
@@ -47,6 +49,7 @@ export function ConversationRail({
   isTopicsActive,
   isMailActive,
   isWeatherActive,
+  isQuakeActive = false,
   isChatActive,
   pendingCount,
   pendingProposalCount,
@@ -112,6 +115,22 @@ export function ConversationRail({
           <Sun className="size-3.5 text-muted" aria-hidden="true" />
           天気
         </Link>
+
+        {/* 地震（#1703）。強震モニタ・通知する地点・揺れの一覧。通知と強震モニタは持ち主だけなので、リンクも持ち主にだけ出す。 */}
+        {showHermesProfile && (
+          <Link
+            href="/quake"
+            onClick={onNavigate}
+            aria-current={isQuakeActive ? "page" : undefined}
+            className={cn(
+              "mx-2.5 mt-1 flex items-center gap-1.5 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+              isQuakeActive && "bg-rail-active",
+            )}
+          >
+            <Activity className="size-3.5 text-muted" aria-hidden="true" />
+            地震
+          </Link>
+        )}
 
         {/* メール（#683）。未読数（#877）は画面と同じ短期キャッシュ経由で後から流す。 */}
         <Link

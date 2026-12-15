@@ -138,7 +138,13 @@ function ensureVapid(): void {
 export async function sendPushToUser(
   userId: string,
   payload: PushPayload,
-  options: { kind?: PushKind; /** 睡眠中でも保留せず送る（重要な通知。#1563） */ urgent?: boolean } = {},
+  options: {
+    kind?: PushKind;
+    /** 睡眠中でも保留せず送る（重要な通知。#1563） */
+    urgent?: boolean;
+    /** 配信サービスが圏外の端末へ預かる時間（秒）。遅れて届くと害になる通知（地震。#1703）だけ短くする。Web Pushは緊急度も高にする */
+    ttlSeconds?: number;
+  } = {},
 ): Promise<number> {
   // 通知の種類が分かる送信は、睡眠中なら送らず保留する（1日の上限は設けない。`urgent` は保留しない。#1563）（#1555。保留は種類だけ積み、
   // 起床の出来事でまとめて1通届ける）。**止める場所はここ1か所**。種類の無い送信（試しに送る・まとめ通知そのもの）は止めない。
@@ -155,15 +161,15 @@ export async function sendPushToUser(
     }
   }
 
-  return sendPushImmediately(userId, payload);
+  return sendPushImmediately(userId, payload, { ttlSeconds: options.ttlSeconds });
 }
 
 /** 保留の判定を通さずに送る。まとめ通知（起床時）の送信に使う。 */
-export async function sendPushImmediately(userId: string, payload: PushPayload): Promise<number> {
+export async function sendPushImmediately(userId: string, payload: PushPayload, options: { ttlSeconds?: number } = {}): Promise<number> {
   // Web PushとAPNs（iOSアプリ。#475）は互いに独立。片方の失敗・未設定でもう片方を止めない
   const [web, apns] = await Promise.all([
-    sendWebPushToUser(userId, payload),
-    sendApnsToUser(userId, payload).catch((error) => {
+    sendWebPushToUser(userId, payload, options.ttlSeconds),
+    sendApnsToUser(userId, payload, options).catch((error) => {
       console.error(`[aide-bot] APNsの送信で想定外の失敗: ${error instanceof Error ? error.message : "不明"}`);
       return 0;
     }),
@@ -173,7 +179,7 @@ export async function sendPushImmediately(userId: string, payload: PushPayload):
 }
 
 /** Web Pushの購読へ送る。VAPIDが未設定なら（APNsだけの構成でも）ここだけ飛ばす。 */
-async function sendWebPushToUser(userId: string, payload: PushPayload): Promise<number> {
+async function sendWebPushToUser(userId: string, payload: PushPayload, ttlSeconds?: number): Promise<number> {
   const subscriptions = await db.pushSubscription.findMany({ where: { userId } });
   if (subscriptions.length === 0) return 0;
 
@@ -195,7 +201,7 @@ async function sendWebPushToUser(userId: string, payload: PushPayload): Promise<
           keys: { p256dh: subscription.p256dh, auth: subscription.auth },
         },
         body,
-        { TTL: PUSH_TTL_SECONDS, timeout: PUSH_TIMEOUT_MS },
+        { TTL: ttlSeconds ?? PUSH_TTL_SECONDS, timeout: PUSH_TIMEOUT_MS, ...(ttlSeconds ? { urgency: "high" as const } : {}) },
       );
 
       delivered += 1;

@@ -85,6 +85,8 @@ model User {
   chatThreads           ChatThread[]
   webTasks              WebTask[]
   hermesActionLogs      HermesActionLog[]
+  quakeSetting          QuakeSetting?
+  quakeAlerts           QuakeAlert[]
 }
 
 // --- APIの消費量（#51） ---
@@ -298,13 +300,13 @@ model Topic {
   lead    String @db.VarChar(200)
 
   /// 出典の記事URL。`safeNoticeUrl()` を通した http(s) の絶対URLだけを入れる。
-  url         String @db.VarChar(500)
+  url         String  @db.VarChar(500)
   /// `url` のSHA-256（hex 64文字）。一意制約はこちらに張る（`PushSubscription.endpointHash` と同じ手）。
-  urlHash     String @db.VarChar(64)
+  urlHash     String  @db.VarChar(64)
   /// 媒体名（「NHK」など）。モデルが書いたもの。
-  sourceName  String @db.VarChar(120)
+  sourceName  String  @db.VarChar(120)
   /// 記事の日付（`2026-09-02` の形）。モデルが書いたもので、取れなければ空文字。
-  publishedOn String @default("") @db.VarChar(10)
+  publishedOn String  @default("") @db.VarChar(10)
   /// 元記事が共有用に指定している画像（og:image。#1269）のURL。取れなければnull。画像そのものは持たない。
   imageUrl    String? @db.VarChar(1000)
   /// 元記事の紹介文（og:description。#1269）。詳細画面に出す。取れなければnull。
@@ -379,19 +381,19 @@ model HermesSchedule {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  title    String @db.VarChar(60)
+  title      String   @db.VarChar(60)
   /// Hermesへ送る依頼の文。
-  prompt   String @db.Text
+  prompt     String   @db.Text
   /// 曜日のビット列（日曜=bit0 … 土曜=bit6）。
-  daysMask Int
+  daysMask   Int
   /// 日本時間。30分刻み。
-  hour     Int
-  minute   Int
-  enabled  Boolean @default(true)
+  hour       Int
+  minute     Int
+  enabled    Boolean  @default(true)
   /// 登録・時刻の変更・再開の時刻。これより前の予定の時刻には実行しない。
-  armedAt  DateTime @default(now())
+  armedAt    DateTime @default(now())
   /// 登録した提案のid（同じ提案から二重に作らない）。
-  proposalId String? @unique @db.VarChar(40)
+  proposalId String?  @unique @db.VarChar(40)
 
   /// 二重実行止め（`<日付> HH:MM`）。実行を始める前に書く。
   lastRunKey    String?   @db.VarChar(24)
@@ -414,10 +416,12 @@ model WeatherPlace {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  name      String   @db.VarChar(40)
-  latitude  Float
-  longitude Float
-  createdAt DateTime @default(now())
+  name        String   @db.VarChar(40)
+  latitude    Float
+  longitude   Float
+  /// 震度1以上の地震を通知する地点か（#1703）。既定はオフ（自宅と現在地は `QuakeSetting`）。
+  quakeNotify Boolean  @default(false)
+  createdAt   DateTime @default(now())
 
   @@unique([userId, latitude, longitude])
   @@index([userId, createdAt])
@@ -566,19 +570,19 @@ model MailLink {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   /// AIDEのメッセージID（最大320文字）。
-  messageId  String  @db.VarChar(320)
+  messageId    String  @db.VarChar(320)
   /// event / task。
-  kind       String  @db.VarChar(10)
+  kind         String  @db.VarChar(10)
   /// AIDEの予定id（`list_events` の events[].id）またはタスクid（`taskId`）。
-  targetId   String  @db.VarChar(120)
+  targetId     String  @db.VarChar(120)
   /// 予定だけ: そのカレンダーのid（`events[].calendarId`）。
-  calendarId String? @db.VarChar(200)
+  calendarId   String? @db.VarChar(200)
   /// 紐づけ時点の題名（画面にそのまま出す短い文）。
-  title      String  @db.VarChar(200)
+  title        String  @db.VarChar(200)
   /// 紐づけ時点の日付（YYYY-MM-DD。予定の日・タスクの期限。無ければnull）。
-  dateText   String? @db.VarChar(10)
+  dateText     String? @db.VarChar(10)
   /// created（メールから作成した）/ manual（あとから紐づけた）/ chat（メールについてのHermesのチャットで作成した。#1284）。
-  source     String  @db.VarChar(10)
+  source       String  @db.VarChar(10)
   /// メールの `Message-ID` ヘッダー（識別子だけ。#1417）。フォルダを移してIDが変わったメールを探し直すのに使う。
   /// ヘッダーの無いメール・対応前の紐づけ・保存時に読めなかった回はnull。
   rfcMessageId String? @db.VarChar(998)
@@ -598,21 +602,21 @@ model MailLink {
 /// Hermesのセッションidと、それを始めたMorrowの利用者の対応（#937）。履歴取得・継続ターンの所有者照合に使う。
 /// 持つのはidと持ち主だけ（会話の本文は持たない）。この表に無いセッションは持ち主不明として新規会話扱いにする。
 model HermesSession {
-  sessionId String   @id @db.VarChar(128)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
+  sessionId        String    @id @db.VarChar(128)
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt        DateTime  @default(now())
   /// メール本文の画面から始めた会話（#1284）のメッセージID（`/mail/<id>`）。それ以外の会話はnull。件名・本文は持たない。
-  mailMessageId String? @db.VarChar(320)
+  mailMessageId    String?   @db.VarChar(320)
   /// 定期実行（#1363）が始めた会話の定期実行id。設定を消しても会話は残るので外部キーにしない。
-  scheduleId    String? @db.VarChar(40)
+  scheduleId       String?   @db.VarChar(40)
   /// 会話の種類（#1564）。`main`＝利用者が話す本流の裏のセッション（利用者ごとに1本だけ現行）、`schedule`＝定期実行、
   /// `archive`＝区切り済み・従来の会話。既存の行は移行時に `archive`。
-  kind          String   @default("archive") @db.VarChar(16)
+  kind             String    @default("archive") @db.VarChar(16)
   /// 最後にターンを始めた時刻（区切りの「間が空いた」判定）。
-  lastTurnAt    DateTime?
+  lastTurnAt       DateTime?
   /// このセッションへ送った入力の文字数の累計（区切りの「入力量」判定。本文は持たない）。
-  inputChars    Int      @default(0)
+  inputChars       Int       @default(0)
   /// 定期実行の結果を本流の秘書へ伝えた時刻（#1614）。定期実行の会話以外はnull。返答の本文は持たない。
   resultReportedAt DateTime?
 
@@ -626,18 +630,18 @@ model HermesSession {
 /// 会話1本（#1614）の発言ごとの印。発言は（会話id・Hermesの時刻）で指し、本文は持たない。
 /// いまはメールを添えて頼んだ発言にメールを結ぶためだけに使う（話題のまとまりは次の段階で足す）。
 model ChatTurnMark {
-  id            String   @id @default(cuid())
+  id            String      @id @default(cuid())
   userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  sessionId     String   @db.VarChar(128)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId     String      @db.VarChar(128)
   /// Hermesの発言の時刻（履歴の `at` と一致する。Morrowの時計ではない）。
   at            DateTime
   /// その発言に添えたメール（`/mail/<id>`）。件名・本文は持たない。
-  mailMessageId String?  @db.VarChar(320)
+  mailMessageId String?     @db.VarChar(320)
   /// その発言のテーマ（#1626）。テーマを消すと外れる。
   threadId      String?
   thread        ChatThread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
-  createdAt     DateTime @default(now())
+  createdAt     DateTime    @default(now())
 
   @@unique([userId, sessionId, at])
   @@index([userId, mailMessageId])
@@ -647,11 +651,11 @@ model ChatTurnMark {
 /// 会話の発言をまとめる「テーマ」（#1626）。持つのは名前だけで、発言の本文は持たない。名前は会話由来の文面をDBに持つ例外（#732）で、
 /// 利用者の削除・テーマの削除・365日動きが無い、で消える。
 model ChatThread {
-  id        String   @id @default(cuid())
+  id        String         @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String   @db.VarChar(64)
-  createdAt DateTime @default(now())
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String         @db.VarChar(64)
+  createdAt DateTime       @default(now())
   /// そのテーマの最後の発言の時刻（Hermesの時刻）。
   lastAt    DateTime
   marks     ChatTurnMark[]
@@ -786,16 +790,16 @@ model SecretaryEvent {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  type String @db.VarChar(40)
+  type       String   @db.VarChar(40)
   /// 重複防止の鍵。受けた出来事は `<source>:<eventId>`、保留・送信の控えは `held:<cuid>`・`pushed:<cuid>`。
-  dedupeKey String @db.VarChar(200)
+  dedupeKey  String   @db.VarChar(200)
   occurredAt DateTime
   /// 相手のid（活動のidなど。無ければnull）。
-  refId String? @db.VarChar(120)
+  refId      String?  @db.VarChar(120)
   /// 活動が睡眠か（`ref.kind` が `sleep`）。活動の名前・題名は持たない。
-  isSleep Boolean @default(false)
+  isSleep    Boolean  @default(false)
   /// `held`・`pushed` のときの通知の種類（`PushKind`）。
-  pushKind String? @db.VarChar(40)
+  pushKind   String?  @db.VarChar(40)
 
   /// 通知した時刻（`held` は、まとめ通知で届けた時刻）。
   notifiedAt DateTime?
@@ -845,4 +849,52 @@ model WebTask {
   @@index([userId, sessionId])
   @@index([userId, status])
   @@index([createdAt])
+}
+
+/// 地震の通知（#1703）の設定と、最後の現在地。Hermes profileの持ち主だけが使う。
+/// **現在地は1件だけ**（座標は小数2桁≒1km。市町村コードと名前を保存時に引いて持つ）。アプリを開いたときに更新し、
+/// 24時間たったら通知の判定に使わず、掃除（`/api/mail/cron`）で消す。通知をオフにしたときも消す。
+model QuakeSetting {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// 自宅（AIDEの地点）で通知するか
+  notifyHome    Boolean @default(true)
+  /// 最後の現在地で通知するか
+  notifyCurrent Boolean @default(true)
+
+  currentLatitude         Float?
+  currentLongitude        Float?
+  currentMunicipalityCode String?   @db.VarChar(8)
+  currentName             String?   @db.VarChar(40)
+  currentAt               DateTime?
+
+  updatedAt DateTime @updatedAt
+}
+
+/// 送った地震の通知の控え（#1703）。チャットのカード（会話の時刻の位置に混ぜる）と、重複止めを兼ねる。
+/// 持つのは地震の公開情報（震源名・規模）と、利用者の地点の名前・震度だけで、座標は持たない。7日で掃除（`/api/mail/cron`）。
+model QuakeAlert {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// 気象庁の地震ID（`20261215112024`）
+  eventId    String    @db.VarChar(20)
+  /// `predicted`（緊急地震速報からの推定）／`observed`（気象庁の震度情報）／`none`（推定したが観測されなかった）
+  kind       String    @db.VarChar(12)
+  /// 通知した地点の名前（「自宅・実家」など）
+  placeLabel String    @db.VarChar(120)
+  /// 地点の最も強い震度（気象庁のコード。`2`・`5-`）。`none` は空文字
+  intensity  String    @db.VarChar(4)
+  epicenter  String?   @db.VarChar(40)
+  magnitude  String?   @db.VarChar(8)
+  /// 発震時刻
+  occurredAt DateTime
+  createdAt  DateTime  @default(now())
+  /// 次の本流の発言で秘書へ伝えた時刻（指示ではなくデータの枠。#1703）
+  reportedAt DateTime?
+
+  @@unique([userId, eventId, kind])
+  @@index([userId, createdAt])
 }

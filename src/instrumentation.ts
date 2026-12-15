@@ -10,4 +10,10 @@ export async function register(): Promise<void> {
   const { sendAccessHeartbeat } = await import("@/lib/access/client");
   void sendAccessHeartbeat();
   setInterval(() => void sendAccessHeartbeat(), 4 * 60 * 1000).unref();
+
+  // 地震の通知（#1703）。`QUAKE_ALERT_ENABLED=1` のときだけ常駐の取得を始める（開発・CI・ビルドでは起動しない）
+  if (process.env.QUAKE_ALERT_ENABLED === "1") {
+    const { startQuakeLoop } = await import("@/lib/quake/alert");
+    startQuakeLoop();
+  }
 }

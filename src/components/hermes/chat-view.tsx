@@ -777,9 +777,14 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     if (snapshot !== null && !resumeFrom) check();
     document.addEventListener("visibilitychange", check);
     window.addEventListener("online", check);
+    // 開いている間は30秒ごとにも取り直す（地震の通知カード〔#1703〕が、画面を開いたままでも並びに出るように）。表に出ている間だけ
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30_000);
     return () => {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("online", check);
+      window.clearInterval(timer);
       checkAbortRef.current?.abort();
     };
   }, [refresh, snapshot, resumeFrom]);

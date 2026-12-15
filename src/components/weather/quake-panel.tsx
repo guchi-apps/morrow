@@ -21,7 +21,7 @@ const INTENSITY_CLASS: Record<Intensity, string> = {
   "7": "bg-warn-danger text-white",
 };
 
-function ExternalLink({ href, children, className }: { href: string; children: string; className?: string }) {
+export function ExternalLink({ href, children, className }: { href: string; children: string; className?: string }) {
   return (
     <a href={href} target="_blank" rel="noreferrer" className={cn("underline underline-offset-2", className)}>
       {children} ↗
@@ -29,7 +29,7 @@ function ExternalLink({ href, children, className }: { href: string; children: s
   );
 }
 
-function IntensityBadge({ intensity, caption }: { intensity: Intensity; caption?: string }) {
+export function IntensityBadge({ intensity, caption }: { intensity: Intensity; caption?: string }) {
   return (
     <span className={cn("inline-flex min-w-12 flex-col items-center rounded-[7px] px-1.5 py-0.5 leading-tight", INTENSITY_CLASS[intensity])}>
       <span className="text-[0.8125rem] font-extrabold">{intensityLabel(intensity)}</span>
@@ -45,9 +45,9 @@ const whenLabel = (at: number, now: number) => {
   return { day: name, time: jstTimeLabel(date) };
 };
 
-const depthLabel = (depthKm: number | null) => (depthKm === null ? null : depthKm === 0 ? "ごく浅い" : `深さ約${depthKm}km`);
+export const depthLabel = (depthKm: number | null) => (depthKm === null ? null : depthKm === 0 ? "ごく浅い" : `深さ約${depthKm}km`);
 
-function QuakeRow({ quake, badge, meta, now }: { quake: Quake; badge: React.ReactNode; meta: (string | null)[]; now: number }) {
+export function QuakeRow({ quake, badge, meta, now }: { quake: Quake; badge: React.ReactNode; meta: (string | null)[]; now: number }) {
   const when = whenLabel(quake.occurredAt, now);
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border py-1.5 last:border-b-0">
