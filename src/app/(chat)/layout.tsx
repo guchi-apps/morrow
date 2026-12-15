@@ -5,6 +5,7 @@ import { ChatShell } from "@/components/chat/chat-shell";
 import { AppBadgeSync } from "@/components/app-badge-sync";
 import { MailUnreadBadge } from "@/components/chat/mail-unread-badge";
 import { PendingArchiveSync } from "@/components/mail/pending-archive-sync";
+import { QuakeLocationSync } from "@/components/quake/quake-location-sync";
 import { APP_VERSION } from "@/lib/app-version";
 import { getCurrentUser } from "@/lib/auth-user";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
@@ -46,6 +47,8 @@ export default async function ChatLayout({ children }: { children: React.ReactNo
     >
       <AppBadgeSync enabled={user.appBadgeEnabled} />
       <PendingArchiveSync />
+      {/* 地震の通知に使う最後の現在地（#1703）。位置の許可が済んでいるときだけ、約1km単位で1件を送る */}
+      {hermesOwner && <QuakeLocationSync />}
       {children}
     </ChatShell>
   );

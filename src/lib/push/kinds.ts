@@ -16,6 +16,7 @@ export const PUSH_KINDS = [
   "hermes-reply",
   "hermes-schedule",
   "work-apply",
+  "quake",
 ] as const;
 
 export type PushKind = (typeof PUSH_KINDS)[number];
@@ -116,6 +117,17 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
       title: "出張の申請を確認してください",
       body: "（見本）12/15の出張の事前申請がまだです",
       url: "/",
+    },
+  },
+  // 地震の通知（#1703）。寝ている間も保留せず、有効期限は短い（遅れて届いても意味が無い）。押すと地震の画面（強震モニタ）を開く。
+  quake: {
+    label: "地震",
+    hint: "「地震」の画面で選んだ地点（自宅・登録地点・最後の現在地）で震度1以上になりそうなとき（緊急地震速報からの推定）と、気象庁が震度1以上を発表したときに知らせます。推定は実際とずれることがあります。寝ている間も保留せず届きます。",
+    when: "緊急地震速報・気象庁の震度情報を受けたとき",
+    sample: {
+      title: "地震：自宅で震度2くらいの揺れの予測",
+      body: "（見本）緊急地震速報からの推定です。実際とずれることがあります。",
+      url: "/quake",
     },
   },
 };

@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { getCurrentUser } from "@/lib/auth-user";
+import { clearCurrentLocation } from "@/lib/quake/settings";
 import { getRequestOrigin } from "@/lib/request-origin";
 import { signOutThisApp } from "@/lib/supabase/sign-out";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +14,14 @@ import { createClient } from "@/lib/supabase/server";
  * ログアウトさせられることを避けるため。
  */
 export async function POST(request: NextRequest) {
+  // 地震の通知に使う最後の現在地は、ログアウトで消す（#1703。位置は個人情報）。失敗してもログアウトは止めない
+  try {
+    const user = await getCurrentUser();
+    if (user) await clearCurrentLocation(user.id);
+  } catch (error) {
+    console.error("[aide-bot] ログアウト時に最後の現在地を消せなかった", error instanceof Error ? error.message : error);
+  }
+
   const supabase = await createClient();
 
   // このアプリのセッションだけを終わらせる。共有Supabaseの他アプリ・他端末は巻き込まない（#292）。

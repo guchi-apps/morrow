@@ -7,6 +7,7 @@ import {
   apnsCredentials,
   apnsOrigin,
   buildApnsBody,
+  apnsExpiration,
   collapseId,
   createProviderToken,
   shouldDeleteToken,
@@ -91,6 +92,7 @@ function sendOne(
   token: string,
   body: string,
   collapse: string | null,
+  expiration: string | null,
 ): Promise<SendResult> {
   return new Promise((resolve, reject) => {
     const request = session.request({
@@ -101,6 +103,7 @@ function sendOne(
       "apns-push-type": "alert",
       "apns-priority": "10",
       ...(collapse ? { "apns-collapse-id": collapse } : {}),
+      ...(expiration ? { "apns-expiration": expiration } : {}),
     });
 
     request.setTimeout(10_000, () => request.close(constants.NGHTTP2_CANCEL));
@@ -133,7 +136,7 @@ function sendOne(
  * 利用者のiOSアプリ全端末へ送り、届いた件数を返す。**例外は投げない**（`sendPushToUser()` と同じ方針）。
  * 失効したトークン（410など）はその場で消す。
  */
-export async function sendApnsToUser(userId: string, message: ApnsMessage): Promise<number> {
+export async function sendApnsToUser(userId: string, message: ApnsMessage, options: { ttlSeconds?: number } = {}): Promise<number> {
   const credentials = apnsCredentials();
   if (!credentials) return 0;
 
@@ -142,6 +145,7 @@ export async function sendApnsToUser(userId: string, message: ApnsMessage): Prom
 
   const body = buildApnsBody(message);
   const collapse = collapseId(message.tag);
+  const expiration = apnsExpiration(options.ttlSeconds, Date.now() / 1000);
   let delivered = 0;
 
   for (const environment of ["production", "sandbox"] as const) {
@@ -162,7 +166,7 @@ export async function sendApnsToUser(userId: string, message: ApnsMessage): Prom
     try {
       for (const device of targets) {
         try {
-          const result = await sendOne(session, credentials, device.token, body, collapse);
+          const result = await sendOne(session, credentials, device.token, body, collapse, expiration);
 
           if (result.status === 200) {
             delivered += 1;

@@ -54,6 +54,11 @@ export async function currentTsunami(now = Date.now()): Promise<TsunamiResult> {
   }
 }
 
+/** 直近の地震の一覧（通知の判定用。30秒のキャッシュを天気画面と共有する）。取れなければ投げる */
+export async function recentQuakes(): Promise<Quake[]> {
+  return parseQuakeList(await fetchJson(QUAKE_LIST_URL, LIST_TTL_MS));
+}
+
 export type PlaceQuakes =
   | { status: "ok"; municipality: string; local: LocalQuake[]; major: Quake[] }
   /** 海上など、市町村が決まらない地点（全国の大きな地震だけ出す） */

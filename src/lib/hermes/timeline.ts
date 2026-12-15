@@ -10,9 +10,13 @@ import { dateTimeLabel } from "./schedule-core";
 import {
   collectSessionBlocks,
   mergeEntries,
+  quakeNote,
   scheduleNote,
   scheduleRange,
+  QUAKE_NOTE_MAX_ITEMS,
+  QUAKE_NOTE_WINDOW_MS,
   SCHEDULE_NOTE_MAX_ITEMS,
+  TIMELINE_MAX_QUAKES,
   TIMELINE_MAX_SCHEDULES,
   TIMELINE_MAX_SESSIONS,
   type TimelineCursor,
@@ -102,8 +106,7 @@ export async function loadTimeline(user: { id: string; email: string | null }, c
     select: { sessionId: true, createdAt: true, scheduleId: true },
   });
   const cards = scheduled.slice(0, TIMELINE_MAX_SCHEDULES);
-  const next: TimelineCursor | null =
-    sessionNext ?? (scheduled.length > TIMELINE_MAX_SCHEDULES ? { before: cards[cards.length - 1].createdAt.getTime() } : null);
+  const scheduleNext: TimelineCursor | null = scheduled.length > TIMELINE_MAX_SCHEDULES ? { before: cards[cards.length - 1].createdAt.getTime() } : null;
   const titles = await scheduleTitles(user.id, cards.map((row) => row.scheduleId as string));
   const scheduleEntries: TimelineEntry[] = await Promise.all(
     cards.map(async (row) => {
@@ -113,6 +116,28 @@ export async function loadTimeline(user: { id: string; email: string | null }, c
       return { type: "schedule", sessionId: row.sessionId, at: row.createdAt.getTime(), title: titles.get(row.scheduleId as string) ?? null, text, running };
     }),
   );
+
+  // 地震の通知（#1703）。定期実行と同じ時刻の範囲で、同じ並びに混ぜる。上限を超えたら続きを読めるようにする
+  const quakeRows = await db.quakeAlert.findMany({
+    where: {
+      userId: user.id,
+      createdAt: { ...(range.lower !== null ? { gte: new Date(range.lower) } : {}), ...(range.upper !== null ? { lt: new Date(range.upper) } : {}) },
+    },
+    orderBy: { createdAt: "desc" },
+    take: TIMELINE_MAX_QUAKES + 1,
+  });
+  const quakeCards = quakeRows.slice(0, TIMELINE_MAX_QUAKES);
+  const quakeNext: TimelineCursor | null = quakeRows.length > TIMELINE_MAX_QUAKES ? { before: quakeCards[quakeCards.length - 1].createdAt.getTime() } : null;
+  const quakeEntries: TimelineEntry[] = quakeCards.map((row) => ({
+    type: "quake" as const,
+    id: row.id,
+    at: row.createdAt.getTime(),
+    kind: row.kind === "observed" || row.kind === "none" ? row.kind : "predicted",
+    placeLabel: row.placeLabel,
+    intensity: row.intensity,
+    epicenter: row.epicenter,
+    magnitude: row.magnitude,
+  }));
 
   const marks = await mailMarks(user.id, blocks.map((block) => block.sessionId));
   const mailIds = [...new Set(marks.map((mark) => mark.mailMessageId).filter(isMailMessageId))].slice(-MAIL_HEADER_LIMIT);
@@ -134,8 +159,11 @@ export async function loadTimeline(user: { id: string; email: string | null }, c
     }),
   );
 
+  // カードが上限を超えた回は、より新しい側（読んだ範囲の下端）から続ける
+  const oldest = [scheduleNext, quakeNext].filter((cursor): cursor is { before: number } => cursor !== null && "before" in cursor).sort((a, b) => b.before - a.before)[0] ?? null;
+  const next: TimelineCursor | null = sessionNext ?? oldest;
   const current = await currentMainSession(user.id);
-  return { entries: mergeEntries(messageEntries, scheduleEntries), next, currentSessionId: current?.sessionId ?? null };
+  return { entries: mergeEntries(messageEntries, [...scheduleEntries, ...quakeEntries]), next, currentSessionId: current?.sessionId ?? null };
 }
 
 /**
@@ -172,4 +200,39 @@ export async function markScheduleNotesReported(userId: string, sessionIds: stri
   await db.hermesSession
     .updateMany({ where: { userId, sessionId: { in: sessionIds } }, data: { resultReportedAt: new Date() } })
     .catch((error) => console.error("[aide-bot] 定期実行の伝達を記録できなかった", error instanceof Error ? error.message : error));
+}
+
+/** 地震の通知の伝達（#1703）。まだ秘書へ伝えていない直近24時間の分を、次の本流の発言の先頭へデータの枠で添える */
+export async function pendingQuakeNotes(userId: string, now: Date = new Date()): Promise<{ text: string; ids: string[] }> {
+  try {
+    const rows = await db.quakeAlert.findMany({
+      where: { userId, reportedAt: null, createdAt: { gt: new Date(now.getTime() - QUAKE_NOTE_WINDOW_MS) } },
+      orderBy: { createdAt: "desc" },
+      take: QUAKE_NOTE_MAX_ITEMS,
+    });
+    if (rows.length === 0) return { text: "", ids: [] };
+    return {
+      text: quakeNote(
+        rows.reverse().map((row) => ({
+          kind: row.kind,
+          at: dateTimeLabel(row.createdAt),
+          placeLabel: row.placeLabel,
+          intensity: row.intensity,
+          epicenter: row.epicenter,
+          magnitude: row.magnitude,
+        })),
+      ),
+      ids: rows.map((row) => row.id),
+    };
+  } catch (error) {
+    console.error("[aide-bot] 地震の通知を秘書へ伝える準備に失敗した", error instanceof Error ? error.message : error);
+    return { text: "", ids: [] };
+  }
+}
+
+export async function markQuakeNotesReported(userId: string, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await db.quakeAlert
+    .updateMany({ where: { userId, id: { in: ids } }, data: { reportedAt: new Date() } })
+    .catch((error) => console.error("[aide-bot] 地震の通知の伝達を記録できなかった", error instanceof Error ? error.message : error));
 }
