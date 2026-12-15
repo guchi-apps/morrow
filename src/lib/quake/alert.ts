@@ -165,7 +165,14 @@ async function pollEew(): Promise<void> {
     if (s.seen.has(key)) return;
     s.seen.add(key);
     if (s.seen.size > 200) s.seen.delete(s.seen.values().next().value as string);
-    await handleEew(eew);
+    // 通知処理の失敗は取得の失敗に数えず、同じ速報を次回に再試行できるよう処理済みから外す（#1709）
+    try {
+      await handleEew(eew);
+    } catch (error) {
+      s.seen.delete(key);
+      console.warn("[quake] 緊急地震速報の通知処理に失敗しました（次回に再試行します）", error instanceof Error ? error.message : error);
+    }
+    return;
   } catch (error) {
     s.eewFailures += 1;
     // 続けて失敗しても毎回は出さない（3回目と、そのあと30回ごと）
