@@ -167,11 +167,13 @@ export type NativeAlarmStatus = {
    * これが false のときは「アプリを更新」を出す。
    */
   timersSupported: boolean;
+  /** 残り時間をロック画面へ出せるか（#1692のライブアクティビティ）。それより前のアプリは返さない。 */
+  timerActivity: boolean;
 };
 
 export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
   const record = asRecord(reply);
-  if (!record || record.available !== true) return { available: false, authorization: null, alarms: [], timers: [], timersSupported: false };
+  if (!record || record.available !== true) return { available: false, authorization: null, alarms: [], timers: [], timersSupported: false, timerActivity: false };
   const authorization =
     record.authorization === "notDetermined" || record.authorization === "authorized" || record.authorization === "denied"
       ? record.authorization
@@ -200,7 +202,7 @@ export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
           : [];
       })
     : [];
-  return { available: true, authorization, alarms, timers, timersSupported };
+  return { available: true, authorization, alarms, timers, timersSupported, timerActivity: record.timerActivity === true };
 }
 
 export type NativeScheduleResult =

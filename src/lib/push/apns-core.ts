@@ -99,6 +99,15 @@ export function buildApnsBody(message: ApnsMessage): string {
   });
 }
 
+/**
+ * `apns-expiration`（UNIX秒）。有効期限を指定した通知（地震など、遅れて届くと害になるもの。#1703）だけ付ける。
+ * 指定が無ければnull（Appleの既定＝配信できなければ破棄されない範囲で預かる）。0以下は付けない。
+ */
+export function apnsExpiration(ttlSeconds: number | undefined, nowSeconds: number): string | null {
+  if (!ttlSeconds || ttlSeconds <= 0) return null;
+  return String(Math.floor(nowSeconds) + Math.floor(ttlSeconds));
+}
+
 /** `apns-collapse-id`（64バイトまで）。同じ理由の通知を端末側でも上書きする。 */
 export function collapseId(tag: string | undefined): string | null {
   if (!tag) return null;

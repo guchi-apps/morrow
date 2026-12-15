@@ -303,6 +303,8 @@ jobs:
           # （guchi-apps/docs の standards/ports.md「ポート番号は 1Password で管理しない」。#5）。
           {
             printf '%s\n' "NODE_ENV=production" "PORT=3103"
+            # 地震の通知の常駐取得（#1703）。シークレットではなく設定値。1で緊急地震速報・震度情報の取得を始める
+            printf '%s\n' "QUAKE_ALERT_ENABLED=1"
             printf '%s\n' "APP_COMMIT_SHA=${APP_COMMIT_SHA}"
             printf '%s\n' "DATABASE_URL=${DATABASE_URL}"
             printf '%s\n' "MIGRATE_DATABASE_URL=${MIGRATE_DATABASE_URL}"

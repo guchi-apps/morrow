@@ -15,14 +15,14 @@ struct TimerLiveActivity: Widget {
                 HStack {
                     Label { TimerTitle(attributes: context.attributes) } icon: { Image(systemName: "timer") }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(context.attributes.tintColor)
+                        .foregroundStyle(MorrowAlarmMetadata.tint)
                     Spacer()
                     Text("Morrow").font(.caption).foregroundStyle(.secondary)
                 }
                 TimerRemaining(mode: context.state.mode)
                     .font(.system(size: 44, weight: .semibold))
                 TimerProgress(mode: context.state.mode)
-                    .tint(context.attributes.tintColor)
+                    .tint(MorrowAlarmMetadata.tint)
             }
             .padding(16)
         } dynamicIsland: { context in
@@ -30,7 +30,7 @@ struct TimerLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     Label { TimerTitle(attributes: context.attributes) } icon: { Image(systemName: "timer") }
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(context.attributes.tintColor)
+                        .foregroundStyle(MorrowAlarmMetadata.tint)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     TimerRemaining(mode: context.state.mode)
@@ -39,20 +39,20 @@ struct TimerLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     TimerProgress(mode: context.state.mode)
-                        .tint(context.attributes.tintColor)
+                        .tint(MorrowAlarmMetadata.tint)
                 }
             } compactLeading: {
-                Image(systemName: "timer").foregroundStyle(context.attributes.tintColor)
+                Image(systemName: "timer").foregroundStyle(MorrowAlarmMetadata.tint)
             } compactTrailing: {
                 // 幅を指定しないと、数え下げる文字がDynamic Islandを横いっぱいに広げる
                 TimerRemaining(mode: context.state.mode)
-                    .foregroundStyle(context.attributes.tintColor)
+                    .foregroundStyle(MorrowAlarmMetadata.tint)
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 56)
             } minimal: {
-                Image(systemName: "timer").foregroundStyle(context.attributes.tintColor)
+                Image(systemName: "timer").foregroundStyle(MorrowAlarmMetadata.tint)
             }
-            .keylineTint(context.attributes.tintColor)
+            .keylineTint(MorrowAlarmMetadata.tint)
         }
     }
 }

@@ -27,7 +27,7 @@ import { linkSessionToMail, mailContextFor, mailOfSession } from "@/lib/hermes/m
 import { isMailMessageId } from "@/lib/mail/contract";
 import { markWebNotesReported, pendingWebNotes } from "@/lib/web-task/store";
 import { currentMainSession, demoteMainSession, lockMainSession, mainSessionIds, promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
-import { markScheduleNotesReported, pendingScheduleNotes } from "@/lib/hermes/timeline";
+import { markQuakeNotesReported, markScheduleNotesReported, pendingQuakeNotes, pendingScheduleNotes } from "@/lib/hermes/timeline";
 import { recentMailOfSession } from "@/lib/hermes/turn-mark";
 
 /**
@@ -167,7 +167,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   // - 前の発言以降に実行・取り下げされた提案は、先頭に付けてHermesへ伝える（送れたら伝達済みにする）
   // - 天気について聞く指示なら、現在地（無ければ自宅）の予報を添える（#930。失敗してもターンは止めない）
   // - 予定・タスクなど今日の状態を聞く指示なら、取得済みの値を添える（#1149。同じ会話・同じ日は一度だけ。失敗してもターンは止めない）
-  const [mail, continuingMail, notes, webNotes, weatherContext, todayContext, scheduleNotes] = await Promise.all([
+  const [mail, continuingMail, notes, webNotes, weatherContext, todayContext, scheduleNotes, quakeNotes] = await Promise.all([
     startMail ? mailContextFor(user, startMail) : null,
     !continuing ? null : useMain ? (startMail ? null : recentMailOfSession(user.id, continuing)) : mailOfSession(user.id, continuing),
     notesSessions.length > 0 ? pendingHermesNotes(user.id, notesSessions) : { text: "", ids: [] as string[] },
@@ -177,6 +177,8 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
     todayContextFor(user.id, continuing, text),
     // 定期実行の結果（#1614）は、本流の次の発言で1回だけ秘書へ伝える
     useMain ? pendingScheduleNotes(user.id) : { text: "", ids: [] as string[] },
+    // 地震の通知（#1703）も同じく、本流の次の発言で1回だけ伝える
+    useMain ? pendingQuakeNotes(user.id) : { text: "", ids: [] as string[] },
   ]);
   // メールが読めなければ会話を始めない（メールの無い会話にしない）
   if (mail && !mail.ok) {
@@ -188,7 +190,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   const linkedMail = startMail ?? continuingMail;
 
   const prompt = buildPrompt(
-    [main?.context, mailContext?.prompt, notes.text, webNotes.text, scheduleNotes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
+    [main?.context, mailContext?.prompt, notes.text, webNotes.text, scheduleNotes.text, quakeNotes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
     text,
   );
 
@@ -231,6 +233,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   await markNotesReported(user.id, notes.ids);
   await markWebNotesReported(user.id, webNotes.ids);
   await markScheduleNotesReported(user.id, scheduleNotes.ids);
+  await markQuakeNotesReported(user.id, quakeNotes.ids);
 
   // ブリッジのストリームはブラウザの接続と無関係に読み切る（#1000）。画面が離れても（iOSで別アプリへ移るなど）ターンは続き、
   // 戻った画面は `turns/<id>/events` で続きを受ける。止めるのは「止める」と1ターンの上限だけ

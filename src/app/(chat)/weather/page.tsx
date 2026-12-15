@@ -10,6 +10,7 @@ import { PlacesAccordion } from "@/components/weather/places-accordion";
 import { WeatherHeader } from "@/components/weather/weather-header";
 import { DaySummaryPanel } from "@/components/weather/day-summary";
 import { HourlyStrip, WeatherIcon } from "@/components/weather/hourly-strip";
+import { QuakeLink } from "@/components/quake/quake-link";
 import { QuakePanel } from "@/components/weather/quake-panel";
 import { WarningPanel } from "@/components/weather/warning-panel";
 import { getCurrentUser } from "@/lib/auth-user";
@@ -264,9 +265,9 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
                   <WarningPanel point={selected} />
                 </Suspense>
 
-                {/* 地震（#1664）。既定で閉じた欄。強震モニタはHermes profileの持ち主だけ（本人だけに見せる私的使用の扱い） */}
+                {/* 地震（#1664）。持ち主は「地震」の画面（#1703）へのリンクと津波の帯だけ。それ以外の利用者は従来の欄（強震モニタは出さない） */}
                 <Suspense key={`quake:${keyOf(selected)}`} fallback={<p className="text-xs text-muted">地震情報を確認中…</p>}>
-                  <QuakePanel point={selected} showKmoni={isHermesProfileOwner(user)} now={now.getTime()} />
+                  {isHermesProfileOwner(user) ? <QuakeLink now={now.getTime()} /> : <QuakePanel point={selected} showKmoni={false} now={now.getTime()} />}
                 </Suspense>
 
                 {!detail ? (

@@ -45,18 +45,19 @@ export function KmoniView() {
   // 親の <details> の開閉・画面内にあるか・アプリが表にあるか
   useEffect(() => {
     const wrap = wrapRef.current;
-    const details = wrap?.closest("details");
-    if (!wrap || !details) return;
-    const onToggle = () => setOpen(details.open);
+    if (!wrap) return;
+    // 折りたたみ（`<details>`）の中ならその開閉に合わせ、独立した画面（地震の画面。#1703）では常に開いているものとして扱う
+    const details = wrap.closest("details");
+    const onToggle = () => setOpen(details ? details.open : true);
     onToggle();
-    details.addEventListener("toggle", onToggle);
+    details?.addEventListener("toggle", onToggle);
     const observer = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting));
     observer.observe(wrap);
     const onVisibility = () => setVisible(document.visibilityState === "visible");
     onVisibility();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      details.removeEventListener("toggle", onToggle);
+      details?.removeEventListener("toggle", onToggle);
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -166,7 +167,7 @@ export function KmoniView() {
         className={cn("w-full max-w-[413px] rounded-[10px] bg-white", shown.kind !== "live" && "opacity-40")}
         style={{ aspectRatio: `${CANVAS_W} / ${MAP_H}` }}
       />
-      <p className="text-[0.6875rem] text-muted">リアルタイム震度（地表）・1秒ごと。この欄を開いて画面に見えている間だけ更新します。</p>
+      <p className="text-[0.6875rem] text-muted">リアルタイム震度（地表）・1秒ごと。画面に見えている間だけ更新します。</p>
     </div>
   );
 }

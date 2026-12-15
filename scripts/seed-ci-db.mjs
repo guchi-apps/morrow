@@ -387,11 +387,26 @@ async function main() {
   await db.weatherPlace.deleteMany({ where: { userId: user.id } });
   await db.weatherPlace.createMany({
     data: [
-      { userId: user.id, name: "三条市", latitude: 37.64, longitude: 138.96 },
+      { userId: user.id, name: "三条市", latitude: 37.64, longitude: 138.96, quakeNotify: true },
       { userId: user.id, name: "燕市", latitude: 37.67, longitude: 138.88 },
     ],
   });
   console.log("[aide-bot] 天気の登録地点を2件投入しました");
+
+  // 地震の通知（#1703）のダミー。通知する地点の設定と、チャットのカード（予測・実測・観測なし）。実在しない震源・地名。
+  await db.quakeSetting.deleteMany({ where: { userId: user.id } });
+  await db.quakeSetting.create({
+    data: { userId: user.id, notifyHome: true, notifyCurrent: true, currentLatitude: 37.64, currentLongitude: 138.96, currentMunicipalityCode: "15205", currentName: "三条市", currentAt: new Date(now.getTime() - 30 * 60 * 1000) },
+  });
+  await db.quakeAlert.deleteMany({ where: { userId: user.id } });
+  await db.quakeAlert.createMany({
+    data: [
+      { userId: user.id, eventId: "20260101000001", kind: "predicted", placeLabel: "三条市・自宅", intensity: "3", epicenter: "架空の沖", magnitude: "5.8", occurredAt: new Date(now.getTime() - 40 * 60 * 1000), createdAt: new Date(now.getTime() - 40 * 60 * 1000) },
+      { userId: user.id, eventId: "20260101000001", kind: "observed", placeLabel: "三条市", intensity: "2", epicenter: "架空の沖", magnitude: "5.8", occurredAt: new Date(now.getTime() - 40 * 60 * 1000), createdAt: new Date(now.getTime() - 35 * 60 * 1000) },
+      { userId: user.id, eventId: "20260101000002", kind: "none", placeLabel: "", intensity: "", epicenter: "架空の湾", magnitude: "4.9", occurredAt: new Date(now.getTime() - 3 * 60 * 60 * 1000), createdAt: new Date(now.getTime() - 3 * 60 * 60 * 1000) },
+    ],
+  });
+  console.log("[aide-bot] 地震の通知の設定と記録を投入しました");
 
   // メールから登録した内容の控え（#750）のダミー。メール本体はAIDEにあるので、存在しないIDでも画面に出るのは詳細を開いたときだけ。
   await db.mailFlowRecord.deleteMany({ where: { userId: user.id } });

@@ -18,6 +18,7 @@ import type { ClarifyAnswer, ClarifyQuestion } from "@/lib/hermes/contract";
 import { isRepoQuestion } from "@/lib/hermes/issue-repos-core";
 import { splitLinks } from "@/lib/hermes/linkify";
 import { dateTimeLabel } from "@/lib/hermes/schedule-core";
+import { isIntensity, intensityLabel } from "@/lib/weather/quake-core";
 import type { ProposalView } from "@/lib/hermes/proposal-core";
 import type { ChatItem } from "@/lib/hermes/stream-view";
 import { cleanNote, diffNoteLines } from "@/lib/note/core";
@@ -65,6 +66,9 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 
     case "schedule":
       return <ScheduleCard item={item} />;
+
+    case "quake":
+      return <QuakeCard item={item} />;
 
     case "assistant":
       return (
@@ -200,6 +204,13 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 }
 
 /** 自分の発言（添付カード・画像・本文）。送っている途中の表示（`pending-send.tsx`）も使う。 */
+/** 発言の上に出す小さな時刻（#1704。`timeLabels()` が決める）。自分の発言は右、返信は左に寄せる。 */
+export function ChatTimeLabel({ label, side }: { label: string; side: "user" | "assistant" }) {
+  return (
+    <p className={`-mb-1 px-1 text-[11px] tabular-nums text-muted ${side === "user" ? "self-end" : "self-start"}`}>{label}</p>
+  );
+}
+
 export function UserMessage({ text, images, imageSrcs, mail }: { text: string; images?: number; imageSrcs?: string[]; mail?: { id: string; subject: string | null; from: string | null } | null }) {
   return (
     <div className="flex max-w-[85%] flex-col items-end gap-1 self-end">
@@ -546,6 +557,40 @@ function ScheduleCard({ item }: { item: Extract<ChatItem, { kind: "schedule" }> 
           <p className="text-xs text-muted">{item.running ? "実行中です。" : "結果を読み込めませんでした。"}</p>
         )}
       </div>
+    </section>
+  );
+}
+
+/** 地震の通知（#1703）。会話の並びの、通知した時刻の位置に出る。モデルを呼ばずMorrowが作る。 */
+function QuakeCard({ item }: { item: Extract<ChatItem, { kind: "quake" }> }) {
+  const level = isIntensity(item.intensity) ? intensityLabel(item.intensity) : item.intensity;
+  const where = [item.epicenter, item.magnitude ? `M${item.magnitude}` : null].filter(Boolean).join(" ");
+  const heading =
+    item.alertKind === "observed"
+      ? `${item.placeLabel}で震度${level}を観測`
+      : item.alertKind === "none"
+        ? "先にお知らせした揺れは、観測されませんでした"
+        : `${item.placeLabel}で震度${level}くらいの揺れの予測`;
+  const note =
+    item.alertKind === "observed"
+      ? "気象庁の発表です。"
+      : item.alertKind === "none"
+        ? "気象庁の発表では、登録した地点で震度1以上は観測されませんでした。"
+        : "緊急地震速報からの推定です。公式の予報ではなく、実際とずれることがあります。";
+  return (
+    <section className="w-full max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded-full bg-rail-active px-2 py-px text-xs text-muted">{item.alertKind === "observed" ? "🌐 観測" : item.alertKind === "none" ? "🌐 結果" : "🌐 予測"}</span>
+        <span className="min-w-0 break-words font-semibold">{heading}</span>
+        <span className="ml-auto text-xs text-muted tabular-nums">{dateTimeLabel(new Date(item.at))}</span>
+      </div>
+      <p className="mt-1.5 text-xs text-muted">
+        {where ? `${where}。` : ""}
+        {note}
+      </p>
+      <Link href="/quake" className="mt-1.5 inline-block text-xs font-semibold text-accent underline underline-offset-2">
+        地震の画面を開く
+      </Link>
     </section>
   );
 }

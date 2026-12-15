@@ -84,18 +84,18 @@ describe("殻の口の答え（#1646）", () => {
       authorization: null,
       alarms: [],
       timers: [],
-      timersSupported: false,
+      timersSupported: false, timerActivity: false,
     });
     assert.deepEqual(readNativeAlarmStatus({ available: false }), {
       available: false,
       authorization: null,
       alarms: [],
       timers: [],
-      timersSupported: false,
+      timersSupported: false, timerActivity: false,
     });
     assert.deepEqual(
       readNativeAlarmStatus({ available: true, authorization: "authorized", alarms: [{ id: "a", at: 1 }, { id: 2 }] }),
-      { available: true, authorization: "authorized", alarms: [{ id: "a", at: 1 }], timers: [], timersSupported: false },
+      { available: true, authorization: "authorized", alarms: [{ id: "a", at: 1 }], timers: [], timersSupported: false, timerActivity: false },
     );
     assert.deepEqual(readNativeScheduleReply({ status: "scheduled", id: "x" }), { status: "scheduled", id: "x" });
     assert.deepEqual(readNativeScheduleReply({ status: "scheduled" }), { status: "failed" });

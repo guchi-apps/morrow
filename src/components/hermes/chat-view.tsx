@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 
 import { HEADER_ICON_BUTTON, useHeaderSlot, useHeaderStatusSlot } from "@/components/chat/header-actions";
 import { ChatComposer } from "@/components/hermes/chat-composer";
-import { ChatItemView, ThinkingChip } from "@/components/hermes/chat-items";
+import { ChatItemView, ChatTimeLabel, ThinkingChip } from "@/components/hermes/chat-items";
 import { ChatReviews } from "@/components/hermes/chat-reviews";
 import { ChatgptQuotaGauge } from "@/components/hermes/chatgpt-quota-gauge";
 import { NextChips } from "@/components/hermes/next-chips";
@@ -63,6 +63,7 @@ import {
   busyIndicator,
   correctTurnTimes,
   dayBreaks,
+  timeLabels,
   focusItemId,
   mergeLatest,
   prependTimeline,
@@ -777,9 +778,14 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     if (snapshot !== null && !resumeFrom) check();
     document.addEventListener("visibilitychange", check);
     window.addEventListener("online", check);
+    // 開いている間は30秒ごとにも取り直す（地震の通知カード〔#1703〕が、画面を開いたままでも並びに出るように）。表に出ている間だけ
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30_000);
     return () => {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("online", check);
+      window.clearInterval(timer);
       checkAbortRef.current?.abort();
     };
   }, [refresh, snapshot, resumeFrom]);
@@ -978,6 +984,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   const pendingShown = pending.filter((proposal) => !inChat.has(proposal.id));
   const empty = chat.items.length === 0 && pendingShown.length === 0 && !restoring && !outgoing;
   const breaks = dayBreaks(chat.items);
+  const times = timeLabels(chat.items);
   const today = jstDayKey(new Date(now));
   // 声かけ（#1546）の後ろに会話が続いていなければ、チップを出す（会話を始めたら「◯時点」として薄く残す）
   // 返答ごとの「次に頼めそうなこと」（#1548）。送り始めたら消す
@@ -1102,6 +1109,9 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
                   <p className="flex items-center gap-2 py-1 text-[11px] text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
                     {breaks.get(item.id) === today ? "今日" : dayLabel(breaks.get(item.id) as string)}
                   </p>
+                )}
+                {times.has(item.id) && (
+                  <ChatTimeLabel label={times.get(item.id) as string} side={item.kind === "user" ? "user" : "assistant"} />
                 )}
                 <div data-chat-item={item.id} className="flex min-w-0 flex-col empty:hidden">
                   <ChatItemView

@@ -32,6 +32,11 @@ describe("widgetText", () => {
     assert.equal(plain("https://example.com/a_b_c と snake_case_name と `a**b**`"), "https://example.com/a_b_c と snake_case_name と a**b**");
   });
 
+  it("URLの中のエスケープやコードも元に戻し、内部の目印を残さない", () => {
+    assert.equal(plain("https://example.com/a\\_b と https://example.com/`x` です"), "https://example.com/a_b と https://example.com/x です");
+    assert.equal(plain("<https://example.com/a\\_b>"), "https://example.com/a_b");
+  });
+
   it("表は1行ずつにし、罫線・区切り線・コードの囲みは落とす", () => {
     const source = "| 項目 | 時刻 |\n|---|:---:|\n| 歯医者 | 10:00 |\n\n---\n```sh\nls -a\n```\n> 引用";
     assert.equal(plain(source), "項目　時刻\n歯医者　10:00\nls -a\n引用");

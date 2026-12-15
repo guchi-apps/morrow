@@ -1,6 +1,6 @@
 import type { ActivityCardRequest } from "../activity/core.ts";
 import type { AlarmCardRequest } from "../alarm/core.ts";
-import { jstDayKey } from "../day-key.ts";
+import { jstDayKey, jstTimeLabel } from "../day-key.ts";
 import type { TimerCardRequest } from "../timer/core.ts";
 import { parseClarifyQuestions, type BridgeEvent, type BridgeEventType, type ClarifyAnswer, type ClarifyQuestion, type HermesUsage } from "./contract.ts";
 import { stripImageMarkers } from "./image-core.ts";
@@ -80,6 +80,8 @@ export type ChatItem =
   | { kind: "assistant"; id: number; text: string; done: boolean; restored?: "tool" | "reply"; at?: number | null; sessionId?: string }
   /** 定期実行の結果（#1614）。`text` がnullは実行中、または読めなかった。 */
   | { kind: "schedule"; id: number; sessionId: string; at: number; title: string | null; text: string | null; running: boolean }
+  /** 地震の通知（#1703）。モデルを呼ばずMorrowが作るカード。 */
+  | { kind: "quake"; id: number; alertId: string; at: number; alertKind: "predicted" | "observed" | "none"; placeLabel: string; intensity: string; epicenter: string | null; magnitude: string | null }
   | {
       kind: "tool";
       id: number;
@@ -225,7 +227,17 @@ export function correctTurnTimes(
       }
     }
   }
-  return { ...state, items, turnStartedAt: now - info.startedAgoMs, activityAt: lastActivity, signalAt: lastActivity };
+  // 受け直したイベントは届いた瞬間の時刻で数えられるので、このターンの返信の時刻は開始〜最後の動きの間へ収める（#1704）
+  const startedAt = now - info.startedAgoMs;
+  const turnFrom = lastUserIndex({ ...state, items }) + 1;
+  if (items.slice(turnFrom).some((item) => item.kind === "assistant" && typeof item.at === "number" && item.at > lastActivity)) {
+    items = items.map((item, i) =>
+      i >= turnFrom && item.kind === "assistant" && typeof item.at === "number" && item.at > lastActivity
+        ? { ...item, at: Math.max(startedAt, lastActivity) }
+        : item,
+    );
+  }
+  return { ...state, items, turnStartedAt: startedAt, activityAt: lastActivity, signalAt: lastActivity };
 }
 
 /** 1つの会話の履歴（#929）を並びへ戻す（「過去の会話」#1614）。発言の文だけで、道具のチップ・結果カードは復元しない。 */
@@ -245,7 +257,7 @@ export function restoreFromHistory(
     items.push(
       m.role === "user"
         ? { kind: "user", id: nextId++, text, ...(stripped.images > 0 ? { images: stripped.images } : {}), ...(typeof m.at === "number" ? { at: m.at } : {}) }
-        : { kind: "assistant", id: nextId++, text, done: true, restored: m.tools?.length ? "tool" : "reply" },
+        : { kind: "assistant", id: nextId++, text, done: true, restored: m.tools?.length ? "tool" : "reply", ...(typeof m.at === "number" ? { at: m.at } : {}) },
     );
   }
   if (items.length === 0) return { ...state, sessionId };
@@ -268,6 +280,10 @@ export function restoreWebTasks(state: ChatState, tasks: ReadonlyArray<{ id: str
 
 /** 会話1本の履歴の1件を、画面の項目にする。空の発言はnull。 */
 function itemOfEntry(entry: TimelineEntry, id: number): ChatItem | null {
+  if (entry.type === "quake") {
+    const { id: alertId, at, kind, placeLabel, intensity, epicenter, magnitude } = entry;
+    return { kind: "quake", id, alertId, at, alertKind: kind, placeLabel, intensity, epicenter, magnitude };
+  }
   if (entry.type === "schedule") {
     const { sessionId, at, title, text, running } = entry;
     return { kind: "schedule", id, sessionId, at, title, text, running };
@@ -293,8 +309,8 @@ function itemsOfEntries(entries: readonly TimelineEntry[], firstId: number): { i
 
 /** 会話1本の古いページ（#1614）を先頭へ足す。開いた直後の末尾のページにも使う。 */
 export function prependTimeline(state: ChatState, entries: readonly TimelineEntry[], older: TimelineCursor | null): ChatState {
-  const shown = new Set(state.items.flatMap((item) => (item.kind === "schedule" ? [item.sessionId] : [])));
-  const fresh = entries.filter((entry) => entry.type !== "schedule" || !shown.has(entry.sessionId));
+  const shown = new Set(state.items.flatMap((item) => (item.kind === "schedule" ? [item.sessionId] : item.kind === "quake" ? [item.alertId] : [])));
+  const fresh = entries.filter((entry) => (entry.type === "schedule" ? !shown.has(entry.sessionId) : entry.type === "quake" ? !shown.has(entry.id) : true));
   const { items, nextId } = itemsOfEntries(fresh, state.nextId);
   return { ...state, items: [...items, ...state.items], nextId, older };
 }
@@ -343,6 +359,19 @@ export function mergeLatest(state: ChatState, entries: readonly TimelineEntry[],
   });
   // 定期実行のカードは個別に足す・中身を新しくする
   for (const entry of entries) {
+    if (entry.type === "quake") {
+      // 地震のカード。推定が震度4以上へ上がった回は中身を新しくする
+      const found = next.items.findIndex((item) => item.kind === "quake" && item.alertId === entry.id);
+      if (found >= 0) {
+        next = replaceAt(next, found, itemOfEntry(entry, next.items[found].id) as ChatItem);
+        continue;
+      }
+      const position = next.items.findIndex((item) => "at" in item && typeof item.at === "number" && item.at > entry.at);
+      const list = next.items.slice();
+      list.splice(position < 0 ? list.length : position, 0, itemOfEntry(entry, next.nextId) as ChatItem);
+      next = { ...next, items: list, nextId: next.nextId + 1 };
+      continue;
+    }
     if (entry.type !== "schedule") continue;
     const index = next.items.findIndex((item) => item.kind === "schedule" && item.sessionId === entry.sessionId);
     if (index >= 0) {
@@ -376,6 +405,36 @@ export function dayBreaks(items: readonly ChatItem[]): Map<number, string> {
     current = day;
   }
   return breaks;
+}
+
+/** 時刻を出す区切りの幅（#1704）。同じ5分の枠（12:00〜12:04）の発言には、最初の1つにだけ出す。 */
+export const TIME_LABEL_SLOT_MS = 5 * 60_000;
+
+/**
+ * 発言の上に出す時刻（#1704）。項目のid → `12:41`（日本時間）。
+ * 自分の発言と返信だけに出す。直前の時刻つきの項目と同じ5分の枠・同じ日なら省く（直前だけで決まるので、
+ * 古い分を先頭へ読み足しても、すでに出ている発言の時刻は変わらない）。日付が変わった最初の発言には必ず出す。
+ * 定期実行のカードはカード自身が日時を出すので、直前の項目として数える。
+ */
+export function timeLabels(items: readonly ChatItem[]): Map<number, string> {
+  const labels = new Map<number, string>();
+  let previous: number | null = null;
+  for (const item of items) {
+    const at = "at" in item && typeof item.at === "number" ? item.at : null;
+    if (at === null) continue;
+    if (item.kind === "schedule") {
+      previous = at;
+      continue;
+    }
+    if (item.kind !== "user" && item.kind !== "assistant") continue;
+    const same =
+      previous !== null &&
+      jstDayKey(new Date(at)) === jstDayKey(new Date(previous)) &&
+      Math.floor(at / TIME_LABEL_SLOT_MS) === Math.floor(previous / TIME_LABEL_SLOT_MS);
+    if (!same) labels.set(item.id, jstTimeLabel(new Date(at)));
+    previous = at;
+  }
+  return labels;
 }
 
 /**
@@ -558,7 +617,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
       const last = state.items.length - 1;
       const item = state.items[last];
       if (item?.kind === "assistant" && !item.done) return replaceAt(state, last, { ...item, text: item.text + text });
-      return push(state, (id) => ({ kind: "assistant", id, text, done: false }));
+      return push(state, (id) => ({ kind: "assistant", id, text, done: false, at: now }));
     }
 
     case "tool.start": {
@@ -680,7 +739,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
           next = replaceAt(next, last, { ...item, text: finalText, done: true });
         } else if (!next.items.slice(lastUserIndex(next) + 1).some((i) => i.kind === "assistant")) {
           // 途中の本文が1つも届かなかった回（まとめて届いた）だけ、全文を1つの吹き出しにする
-          next = push(next, (id) => ({ kind: "assistant", id, text: finalText, done: true }));
+          next = push(next, (id) => ({ kind: "assistant", id, text: finalText, done: true, at: now }));
         }
       }
       if (event.data.status === "interrupted") next = addNotice(next, "info", "止めました。");
