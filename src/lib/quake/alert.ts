@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { dashboardHomePlace } from "@/lib/dashboard/places";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
+import { recordThenSend } from "@/lib/quake/record-core";
 import { countSubscriptions, sendPushToUser } from "@/lib/push/subscriptions";
 import { alertText, isFresh, observedPoints, parseEew, predictedPoints, shouldRenotify, type AlertPoint, type Eew, type PointIntensity } from "@/lib/quake/core";
 import { isIntensity, type Intensity } from "@/lib/weather/quake-core";
@@ -39,10 +40,12 @@ type State = {
   lastEewOkAt: number | null;
   listFailures: number;
   seen: Set<string>;
+  /** 控えを書き始めて、プッシュの送信を終えていない通知の鍵（再試行で送る。#1713） */
+  unsent: Set<string>;
 };
 
 const globalState = globalThis as unknown as { __quakeState?: State };
-const state = (): State => (globalState.__quakeState ??= { started: false, latest: null, eewFailures: 0, lastEewOkAt: null, listFailures: 0, seen: new Set() });
+const state = (): State => (globalState.__quakeState ??= { started: false, latest: null, eewFailures: 0, lastEewOkAt: null, listFailures: 0, seen: new Set(), unsent: new Set() });
 
 /** 画面用: 取得の状態と、鮮度のある速報 */
 export function quakeSourceStatus(now = Date.now()): { enabled: boolean; eewOk: boolean; eew: Eew | null } {
@@ -101,20 +104,22 @@ async function record(userId: string, kind: "predicted" | "observed", hits: Poin
     magnitude: meta.magnitude?.slice(0, 8) ?? null,
     occurredAt: new Date(meta.occurredAt),
   };
-  const existing = await db.quakeAlert.findUnique({ where: { userId_eventId_kind: { userId, eventId: meta.eventId, kind } } });
-  if (existing) {
+  await recordThenSend({
+    key: `${userId}:${meta.eventId}:${kind}`,
+    unsent: state().unsent,
+    store: {
+      find: () => db.quakeAlert.findUnique({ where: { userId_eventId_kind: { userId, eventId: meta.eventId, kind } } }),
+      create: () => db.quakeAlert.create({ data: { userId, eventId: meta.eventId, kind, ...data } }),
+      update: (existing) => db.quakeAlert.update({ where: { id: existing.id }, data: { ...data, createdAt: new Date(), reportedAt: null } }),
+      isDuplicate: (error) => typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002",
+    },
     // 推定が震度4以上へ上がった回だけ、控えを更新して送り直す
-    if (kind !== "predicted" || !isIntensity(existing.intensity) || !shouldRenotify(existing.intensity, hits[0].intensity)) return;
-    await db.quakeAlert.update({ where: { id: existing.id }, data: { ...data, createdAt: new Date(), reportedAt: null } });
-  } else {
-    try {
-      await db.quakeAlert.create({ data: { userId, eventId: meta.eventId, kind, ...data } });
-    } catch {
-      return; // 同時に作られた側が送る
-    }
-  }
-  if (!canPush()) return;
-  await sendPushToUser(userId, { title: view.title, body: view.body, url: "/quake", tag: `quake-${meta.eventId}-${kind}` }, { kind: QUAKE_PUSH_KIND, urgent: true, ttlSeconds: PUSH_TTL_SECONDS });
+    shouldResend: (existing) => kind === "predicted" && isIntensity(existing.intensity) && shouldRenotify(existing.intensity, hits[0].intensity),
+    send: async () => {
+      if (!canPush()) return;
+      await sendPushToUser(userId, { title: view.title, body: view.body, url: "/quake", tag: `quake-${meta.eventId}-${kind}` }, { kind: QUAKE_PUSH_KIND, urgent: true, ttlSeconds: PUSH_TTL_SECONDS });
+    },
+  });
 }
 
 /** 緊急地震速報1件の処理。予測が震度1以上の地点があれば通知する */
@@ -136,12 +141,15 @@ export async function handleQuakeList(now = Date.now()): Promise<void> {
   const points = await alertPoints(userId, now);
   if (points.length === 0) return;
   const predicted = new Set((await db.quakeAlert.findMany({ where: { userId, kind: "predicted", eventId: { in: quakes.map((quake) => quake.eid) } }, select: { eventId: true } })).map((row) => row.eventId));
+  // 1件の失敗で残りの地震を止めない。失敗は最後に投げて、次の回に再試行する
+  const failures: unknown[] = [];
   for (const quake of quakes) {
     const hits = observedPoints(quake, points);
     const meta: Meta = { eventId: quake.eid, occurredAt: quake.occurredAt, epicenter: quake.epicenter, magnitude: quake.magnitude, maxIntensity: quake.maxIntensity };
-    if (hits && hits.length > 0) await record(userId, "observed", hits, meta);
+    if (hits && hits.length > 0) await record(userId, "observed", hits, meta).catch((error: unknown) => void failures.push(error));
     else if (hits && predicted.has(quake.eid)) await recordNone(userId, meta);
   }
+  if (failures.length > 0) throw failures[0];
 }
 
 /** 推定したが観測されなかった地震の控え（カードだけ。プッシュはしない） */
