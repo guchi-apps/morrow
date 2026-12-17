@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MAX_SEND_ATTEMPTS, RETRY_DELAYS_MS, recordThenSend, type Retry } from "@/lib/quake/record-core";
+import { MAX_SEND_ATTEMPTS, RETRY_DELAYS_MS, recordEach, recordThenSend, type Retry } from "@/lib/quake/record-core";
 
 type Row = { intensity: number };
 
@@ -174,4 +174,22 @@ test("控えの読み書きの失敗は打ち切らない", async () => {
   fail.create = null;
   await run(2);
   assert.equal(db.sent, 1);
+});
+
+test("待ち時間中の件があればまとめた結果は waiting になり、成功と区別できる", async () => {
+  const handle = async (item: "done" | "waiting") => item;
+  assert.equal(await recordEach(["done", "waiting", "done"], handle), "waiting");
+  assert.equal(await recordEach(["done", "done"], handle), "done");
+  assert.equal(await recordEach([], handle), "done");
+});
+
+test("1件が失敗しても残りを処理し、最初の失敗を投げる", async () => {
+  const handled: number[] = [];
+  const run = recordEach([1, 2, 3], async (item) => {
+    handled.push(item);
+    if (item < 3) throw new Error(`失敗${item}`);
+    return "waiting";
+  });
+  await assert.rejects(run, /失敗1/);
+  assert.deepEqual(handled, [1, 2, 3]);
 });
