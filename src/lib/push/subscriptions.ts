@@ -4,6 +4,7 @@ import webpush from "web-push";
 
 import { db } from "@/lib/db";
 import { countApnsDevices, sendApnsToUser, usersWithApnsDevices } from "@/lib/push/apns";
+import { combineDeliveries, type Delivery } from "@/lib/push/delivery-core";
 import type { PushKind } from "@/lib/push/kinds";
 import { deviceLabelFromUserAgent } from "@/lib/push/subscriptions-core";
 import { decidePush, recordHeld } from "@/lib/secretary/events";
@@ -144,6 +145,8 @@ export async function sendPushToUser(
     urgent?: boolean;
     /** 配信サービスが圏外の端末へ預かる時間（秒）。遅れて届くと害になる通知（地震。#1703）だけ短くする。Web Pushは緊急度も高にする */
     ttlSeconds?: number;
+    /** 送ろうとした端末のどれにも届かなかった回に投げる（送る端末が無い回は投げない）。呼び出し側が再試行する送信だけに付ける（#1717） */
+    throwOnTotalFailure?: boolean;
   } = {},
 ): Promise<number> {
   // 通知の種類が分かる送信は、睡眠中なら送らず保留する（1日の上限は設けない。`urgent` は保留しない。#1563）（#1555。保留は種類だけ積み、
@@ -161,37 +164,39 @@ export async function sendPushToUser(
     }
   }
 
-  return sendPushImmediately(userId, payload, { ttlSeconds: options.ttlSeconds });
+  return sendPushImmediately(userId, payload, { ttlSeconds: options.ttlSeconds, throwOnTotalFailure: options.throwOnTotalFailure });
 }
 
 /** 保留の判定を通さずに送る。まとめ通知（起床時）の送信に使う。 */
-export async function sendPushImmediately(userId: string, payload: PushPayload, options: { ttlSeconds?: number } = {}): Promise<number> {
-  // Web PushとAPNs（iOSアプリ。#475）は互いに独立。片方の失敗・未設定でもう片方を止めない
-  const [web, apns] = await Promise.all([
+export async function sendPushImmediately(userId: string, payload: PushPayload, options: { ttlSeconds?: number; throwOnTotalFailure?: boolean } = {}): Promise<number> {
+  // Web PushとAPNs（iOSアプリ。#475）は互いに独立。片方の失敗・未設定でもう片方を止めない。
+  // 両方の終わりを待ってから合成する（片方が先に例外になっても、もう片方が届いていれば送れた扱い。#1717）
+  const results = await Promise.allSettled([
     sendWebPushToUser(userId, payload, options.ttlSeconds),
-    sendApnsToUser(userId, payload, options).catch((error) => {
+    sendApnsToUser(userId, payload, options).catch((error): Delivery => {
       console.error(`[aide-bot] APNsの送信で想定外の失敗: ${error instanceof Error ? error.message : "不明"}`);
-      return 0;
+      return { delivered: 0, failed: 1 };
     }),
   ]);
 
-  return web + apns;
+  return combineDeliveries(results, options);
 }
 
 /** Web Pushの購読へ送る。VAPIDが未設定なら（APNsだけの構成でも）ここだけ飛ばす。 */
-async function sendWebPushToUser(userId: string, payload: PushPayload, ttlSeconds?: number): Promise<number> {
+async function sendWebPushToUser(userId: string, payload: PushPayload, ttlSeconds?: number): Promise<Delivery> {
   const subscriptions = await db.pushSubscription.findMany({ where: { userId } });
-  if (subscriptions.length === 0) return 0;
+  if (subscriptions.length === 0) return { delivered: 0, failed: 0 };
 
   if (!isPushConfigured()) {
     console.error("[aide-bot] VAPIDの鍵が未設定のためWeb Pushを送れない");
-    return 0;
+    return { delivered: 0, failed: 0 };
   }
 
   ensureVapid();
 
   const body = JSON.stringify(payload);
   let delivered = 0;
+  let failed = 0;
 
   for (const subscription of subscriptions) {
     try {
@@ -220,6 +225,7 @@ async function sendWebPushToUser(userId: string, payload: PushPayload, ttlSecond
         continue;
       }
 
+      failed += 1;
       // 鍵の不一致・Pushサービス側の障害・名前解決の失敗など。
       //
       // **ステータスコードだけをログに出さないこと。** 通信そのものが成立しなかった場合
@@ -232,5 +238,5 @@ async function sendWebPushToUser(userId: string, payload: PushPayload, ttlSecond
     }
   }
 
-  return delivered;
+  return { delivered, failed };
 }

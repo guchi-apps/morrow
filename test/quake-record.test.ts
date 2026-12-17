@@ -7,7 +7,7 @@ type Row = { intensity: number };
 
 function setup() {
   const unsent = new Set<string>();
-  const db = { row: null as Row | null, sent: 0 };
+  const db = { row: null as Row | null, sent: 0, renews: [] as boolean[] };
   const fail = { create: null as unknown, createAfterCommit: false, update: false, send: false };
   const run = (intensity: number) =>
     recordThenSend<Row>({
@@ -20,8 +20,9 @@ function setup() {
           db.row = { intensity };
           if (fail.createAfterCommit) throw new Error("connection lost");
         },
-        update: async () => {
+        update: async (_existing, renew) => {
           if (fail.update) throw new Error("update failed");
+          db.renews.push(renew);
           db.row = { intensity };
         },
         isDuplicate: (error) => (error as { code?: unknown }).code === "P2002",
@@ -97,4 +98,23 @@ test("一意制約違反は同時に作った側に任せて送らない", async
   await run(2);
   assert.equal(db.sent, 0);
   assert.equal(unsent.size, 0);
+});
+
+test("送信の再試行だけの回は、控えを新しい知らせとして書き直さない", async () => {
+  const { db, fail, run } = setup();
+  fail.send = true;
+  await assert.rejects(run(2), /send failed/);
+  fail.send = false;
+  await run(2);
+  assert.deepEqual(db.renews, [false]);
+});
+
+test("震度が上がった回だけ書き直し、その送信の再試行では書き直さない", async () => {
+  const { db, fail, run } = setup();
+  await run(2);
+  fail.send = true;
+  await assert.rejects(run(4), /send failed/);
+  fail.send = false;
+  await run(4);
+  assert.deepEqual(db.renews, [true, false]);
 });

@@ -110,14 +110,15 @@ async function record(userId: string, kind: "predicted" | "observed", hits: Poin
     store: {
       find: () => db.quakeAlert.findUnique({ where: { userId_eventId_kind: { userId, eventId: meta.eventId, kind } } }),
       create: () => db.quakeAlert.create({ data: { userId, eventId: meta.eventId, kind, ...data } }),
-      update: (existing) => db.quakeAlert.update({ where: { id: existing.id }, data: { ...data, createdAt: new Date(), reportedAt: null } }),
+      // 送信の再試行だけの回は、秘書へ伝達済みのカードを未伝達へ戻さない（#1717）
+      update: (existing, renew) => db.quakeAlert.update({ where: { id: existing.id }, data: renew ? { ...data, createdAt: new Date(), reportedAt: null } : data }),
       isDuplicate: (error) => typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002",
     },
     // 推定が震度4以上へ上がった回だけ、控えを更新して送り直す
     shouldResend: (existing) => kind === "predicted" && isIntensity(existing.intensity) && shouldRenotify(existing.intensity, hits[0].intensity),
     send: async () => {
       if (!canPush()) return;
-      await sendPushToUser(userId, { title: view.title, body: view.body, url: "/quake", tag: `quake-${meta.eventId}-${kind}` }, { kind: QUAKE_PUSH_KIND, urgent: true, ttlSeconds: PUSH_TTL_SECONDS });
+      await sendPushToUser(userId, { title: view.title, body: view.body, url: "/quake", tag: `quake-${meta.eventId}-${kind}` }, { kind: QUAKE_PUSH_KIND, urgent: true, ttlSeconds: PUSH_TTL_SECONDS, throwOnTotalFailure: true });
     },
   });
 }

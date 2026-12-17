@@ -1,6 +1,7 @@
 import { connect, constants, type ClientHttp2Session } from "node:http2";
 
 import { db } from "@/lib/db";
+import type { Delivery } from "@/lib/push/delivery-core";
 import { deviceLabelFromUserAgent } from "@/lib/push/subscriptions-core";
 import {
   APNS_TOPIC,
@@ -133,20 +134,21 @@ function sendOne(
 }
 
 /**
- * 利用者のiOSアプリ全端末へ送り、届いた件数を返す。**例外は投げない**（`sendPushToUser()` と同じ方針）。
+ * 利用者のiOSアプリ全端末へ送り、届いた件数と送れなかった件数を返す。端末ごとの送信失敗は投げない（DBの失敗は投げる）。
  * 失効したトークン（410など）はその場で消す。
  */
-export async function sendApnsToUser(userId: string, message: ApnsMessage, options: { ttlSeconds?: number } = {}): Promise<number> {
+export async function sendApnsToUser(userId: string, message: ApnsMessage, options: { ttlSeconds?: number } = {}): Promise<Delivery> {
   const credentials = apnsCredentials();
-  if (!credentials) return 0;
+  if (!credentials) return { delivered: 0, failed: 0 };
 
   const devices = await db.apnsDevice.findMany({ where: { userId } });
-  if (devices.length === 0) return 0;
+  if (devices.length === 0) return { delivered: 0, failed: 0 };
 
   const body = buildApnsBody(message);
   const collapse = collapseId(message.tag);
   const expiration = apnsExpiration(options.ttlSeconds, Date.now() / 1000);
   let delivered = 0;
+  let failed = 0;
 
   for (const environment of ["production", "sandbox"] as const) {
     const targets = devices.filter((device) => device.environment === environment);
@@ -160,6 +162,7 @@ export async function sendApnsToUser(userId: string, message: ApnsMessage, optio
       session.on("error", () => {});
     } catch (error) {
       console.error(`[aide-bot] APNsへ接続できない: ${error instanceof Error ? error.message : "不明"}`);
+      failed += targets.length;
       continue;
     }
 
@@ -185,10 +188,13 @@ export async function sendApnsToUser(userId: string, message: ApnsMessage, optio
             continue;
           }
 
+          failed += 1;
           console.error(
             `[aide-bot] APNsの送信に失敗した: ${device.deviceLabel} (${result.status} ${result.reason ?? "不明"})`,
           );
         } catch (error) {
+          // 200の後のDB更新の失敗もここへ来る。届いた分は delivered に数えてあるので、合成側は失敗と読まない
+          failed += 1;
           // 通信が成立しなかった場合はstatusが無いので、メッセージを残す（Web Pushと同じ理由）
           console.error(
             `[aide-bot] APNsの送信に失敗した: ${device.deviceLabel} (${(error instanceof Error ? error.message : "不明").slice(0, 200)})`,
@@ -200,5 +206,5 @@ export async function sendApnsToUser(userId: string, message: ApnsMessage, optio
     }
   }
 
-  return delivered;
+  return { delivered, failed };
 }
