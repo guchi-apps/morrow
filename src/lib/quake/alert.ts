@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { dashboardHomePlace } from "@/lib/dashboard/places";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
-import { recordThenSend } from "@/lib/quake/record-core";
+import { recordThenSend, type Retry } from "@/lib/quake/record-core";
 import { countSubscriptions, sendPushToUser } from "@/lib/push/subscriptions";
 import { alertText, isFresh, observedPoints, parseEew, predictedPoints, shouldRenotify, type AlertPoint, type Eew, type PointIntensity } from "@/lib/quake/core";
 import { isIntensity, type Intensity } from "@/lib/weather/quake-core";
@@ -40,12 +40,12 @@ type State = {
   lastEewOkAt: number | null;
   listFailures: number;
   seen: Set<string>;
-  /** 控えを書き始めて、プッシュの送信を終えていない通知の鍵（再試行で送る。#1713） */
-  unsent: Set<string>;
+  /** 控えを書き始めて、プッシュの送信を終えていない通知の鍵と再試行の状態（#1713・#1721） */
+  unsent: Map<string, Retry>;
 };
 
 const globalState = globalThis as unknown as { __quakeState?: State };
-const state = (): State => (globalState.__quakeState ??= { started: false, latest: null, eewFailures: 0, lastEewOkAt: null, listFailures: 0, seen: new Set(), unsent: new Set() });
+const state = (): State => (globalState.__quakeState ??= { started: false, latest: null, eewFailures: 0, lastEewOkAt: null, listFailures: 0, seen: new Set(), unsent: new Map() });
 
 /** 画面用: 取得の状態と、鮮度のある速報 */
 export function quakeSourceStatus(now = Date.now()): { enabled: boolean; eewOk: boolean; eew: Eew | null } {
@@ -91,7 +91,7 @@ const canPush = () => process.env.NODE_ENV === "production";
 type Meta = { eventId: string; occurredAt: number; epicenter: string | null; magnitude: string | null; maxIntensity: Intensity | null };
 
 /** 通知の控え（チャットのカード）を作り、プッシュを送る。控えの一意制約で、同じ地震・種類は1回 */
-async function record(userId: string, kind: "predicted" | "observed", hits: PointIntensity[], meta: Meta): Promise<void> {
+async function record(userId: string, kind: "predicted" | "observed", hits: PointIntensity[], meta: Meta): Promise<"done" | "waiting"> {
   const view = alertText(kind, hits, meta.epicenter, meta.magnitude, meta.maxIntensity);
   const data = {
     placeLabel: hits
@@ -104,7 +104,7 @@ async function record(userId: string, kind: "predicted" | "observed", hits: Poin
     magnitude: meta.magnitude?.slice(0, 8) ?? null,
     occurredAt: new Date(meta.occurredAt),
   };
-  await recordThenSend({
+  return recordThenSend({
     key: `${userId}:${meta.eventId}:${kind}`,
     unsent: state().unsent,
     store: {
@@ -120,17 +120,18 @@ async function record(userId: string, kind: "predicted" | "observed", hits: Poin
       if (!canPush()) return;
       await sendPushToUser(userId, { title: view.title, body: view.body, url: "/quake", tag: `quake-${meta.eventId}-${kind}` }, { kind: QUAKE_PUSH_KIND, urgent: true, ttlSeconds: PUSH_TTL_SECONDS, throwOnTotalFailure: true });
     },
+    onGiveUp: () => console.warn(`[quake] プッシュを届けられないため再試行を打ち切ります（${meta.eventId}・${kind}）`),
   });
 }
 
-/** 緊急地震速報1件の処理。予測が震度1以上の地点があれば通知する */
-export async function handleEew(eew: Eew, now = Date.now()): Promise<void> {
-  if (!isFresh(eew.originAt, now) || !eew.usable) return;
+/** 緊急地震速報1件の処理。予測が震度1以上の地点があれば通知する。再試行の待ち時間中は `waiting` */
+export async function handleEew(eew: Eew, now = Date.now()): Promise<"done" | "waiting"> {
+  if (!isFresh(eew.originAt, now) || !eew.usable) return "done";
   const userId = await quakeRecipient();
-  if (!userId) return;
+  if (!userId) return "done";
   const hits = predictedPoints(eew, await alertPoints(userId, now));
-  if (hits.length === 0) return;
-  await record(userId, "predicted", hits, { eventId: eew.eventId, occurredAt: eew.originAt, epicenter: eew.epicenter, magnitude: String(eew.magnitude), maxIntensity: eew.maxIntensity });
+  if (hits.length === 0) return "done";
+  return record(userId, "predicted", hits, { eventId: eew.eventId, occurredAt: eew.originAt, epicenter: eew.epicenter, magnitude: String(eew.magnitude), maxIntensity: eew.maxIntensity });
 }
 
 /** 気象庁の震度情報の処理。市町村別の震度が出た地震で、地点が震度1以上なら通知する。予測したのに観測されなければ控えだけ残す */
@@ -176,7 +177,8 @@ async function pollEew(): Promise<void> {
     if (s.seen.size > 200) s.seen.delete(s.seen.values().next().value as string);
     // 通知処理の失敗は取得の失敗に数えず、同じ速報を次回に再試行できるよう処理済みから外す（#1709）
     try {
-      await handleEew(eew);
+      // 再試行の待ち時間中は処理済みにせず、次の回にもう一度渡す（後続の報が無くても再試行する）
+      if ((await handleEew(eew)) === "waiting") s.seen.delete(key);
     } catch (error) {
       s.seen.delete(key);
       console.warn("[quake] 緊急地震速報の通知処理に失敗しました（次回に再試行します）", error instanceof Error ? error.message : error);

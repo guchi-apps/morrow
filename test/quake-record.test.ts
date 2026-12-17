@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { recordThenSend } from "@/lib/quake/record-core";
+import { MAX_SEND_ATTEMPTS, RETRY_DELAYS_MS, recordThenSend, type Retry } from "@/lib/quake/record-core";
 
 type Row = { intensity: number };
 
 function setup() {
-  const unsent = new Set<string>();
+  const unsent = new Map<string, Retry>();
+  const clock = { now: 0, gaveUp: 0 };
   const db = { row: null as Row | null, sent: 0, renews: [] as boolean[] };
   const fail = { create: null as unknown, createAfterCommit: false, update: false, send: false };
-  const run = (intensity: number) =>
+  // 既定では呼ぶたびに最長の待ち時間を進める（待ち時間の確認は `now` を止めて `at` を使う）
+  const at = (intensity: number) =>
     recordThenSend<Row>({
+      now: () => clock.now,
+      onGiveUp: () => void (clock.gaveUp += 1),
       key: "u:e:predicted",
       unsent,
       store: {
@@ -33,7 +37,11 @@ function setup() {
         db.sent += 1;
       },
     });
-  return { unsent, db, fail, run };
+  const run = (intensity: number) => {
+    clock.now += RETRY_DELAYS_MS.at(-1) as number;
+    return at(intensity);
+  };
+  return { unsent, db, fail, clock, at, run };
 }
 
 test("送り終えた控えがあれば送らない", async () => {
@@ -117,4 +125,53 @@ test("震度が上がった回だけ書き直し、その送信の再試行で�
   fail.send = false;
   await run(4);
   assert.deepEqual(db.renews, [true, false]);
+});
+
+test("失敗の後は間隔を広げ、待ち時間中は何もしない", async () => {
+  const { db, fail, clock, at } = setup();
+  fail.send = true;
+  await assert.rejects(at(2), /send failed/);
+  for (const delay of RETRY_DELAYS_MS.slice(0, 2)) {
+    clock.now += delay - 1;
+    assert.equal(await at(2), "waiting");
+    clock.now += 1;
+    await assert.rejects(at(2), /send failed/);
+  }
+  assert.deepEqual(db.renews, [false, false]);
+});
+
+test("送信の失敗は上限で打ち切る", async () => {
+  const { db, fail, clock, run } = setup();
+  fail.send = true;
+  for (let i = 0; i < MAX_SEND_ATTEMPTS; i += 1) await assert.rejects(run(2), /send failed/);
+  fail.send = false;
+  assert.equal(await run(2), "done");
+  assert.equal(db.sent, 0);
+  assert.equal(clock.gaveUp, 1);
+});
+
+test("打ち切った後でも、震度が上がった回は待たずに送る", async () => {
+  const { db, fail, at, run } = setup();
+  fail.send = true;
+  for (let i = 0; i < MAX_SEND_ATTEMPTS; i += 1) await assert.rejects(run(2), /send failed/);
+  fail.send = false;
+  await at(4);
+  assert.equal(db.sent, 1);
+});
+
+test("出し直しの控えの更新が失敗し続けても、間隔を空ける", async () => {
+  const { fail, at, run } = setup();
+  await run(2);
+  fail.update = true;
+  await assert.rejects(at(4), /update failed/);
+  assert.equal(await at(4), "waiting");
+});
+
+test("控えの読み書きの失敗は打ち切らない", async () => {
+  const { db, fail, run } = setup();
+  fail.create = new Error("db timeout");
+  for (let i = 0; i < MAX_SEND_ATTEMPTS * 2; i += 1) await assert.rejects(run(2), /db timeout/);
+  fail.create = null;
+  await run(2);
+  assert.equal(db.sent, 1);
 });
