@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth-user";
 import { db } from "@/lib/db";
 import { readJsonObject } from "@/lib/json-body";
+import { forgetSentBadge } from "@/lib/push/badge-state";
 
 /** アプリアイコンのバッジのオン・オフ（#1144）。`{ "enabled": true | false }`。 */
 
@@ -18,5 +19,6 @@ export async function PATCH(request: Request) {
   }
 
   await db.user.update({ where: { id: user.id }, data: { appBadgeEnabled: body.enabled } });
+  forgetSentBadge(user.id);
   return NextResponse.json({ ok: true, enabled: body.enabled });
 }

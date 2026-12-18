@@ -221,7 +221,13 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 
 ### アプリアイコンのバッジ（#1144）
 
-未読メール件数（メニューのバッジと同じ `unreadMailCount()`。`src/lib/mail/unread-count.ts`）をアイコンへ出す。口は殻の `morrowBadge`（`ios/Morrow/BadgeProvider.swift`）→ `navigator.setAppBadge`（`src/lib/app-badge.ts`）。`AppBadgeSync` が `(chat)` レイアウトで開いたとき・戻ったとき・1分ごとに `GET /api/mail/unread-count` を引いて合わせる（**アプリを閉じている間の新着は反映しない**。APNsの `aps.badge` は未読総数と通知対象がずれるため見送り）。オン・オフは `User.appBadgeEnabled`（既定オン。`PATCH /api/settings/app-badge`・設定画面のスイッチ）。オフの回は件数を取りに行かない。取れなかった回は前の表示のまま（0と混ぜない）。
+未読メール件数（メニューのバッジと同じ `unreadMailCount()`。`src/lib/mail/unread-count.ts`）をアイコンへ出す。口は殻の `morrowBadge`（`ios/Morrow/BadgeProvider.swift`）→ `navigator.setAppBadge`（`src/lib/app-badge.ts`）。`AppBadgeSync` が `(chat)` レイアウトで開いたとき・戻ったとき・1分ごとに `GET /api/mail/unread-count` を引いて合わせる。オン・オフは `User.appBadgeEnabled`（既定オン。`PATCH /api/settings/app-badge`・設定画面のスイッチ）。オフの回は件数を取りに行かない。取れなかった回は前の表示のまま（0と混ぜない）。
+
+**アプリを閉じている間はサーバーが合わせる（#1729）。** `/api/mail/cron`・`/api/mail/push` の新着確認の後に `pushMailBadges()`（`src/lib/mail/badge-push.ts`）が未読を取り直し、バッジだけのAPNs通知（`aps.badge` のみ。音もバナーも出ない・睡眠中も送る）を送る。通知の種類のオン・オフには関わらない。
+
+- **`apns-expiration: 0` で送る。** 圏外の端末にAPNsが預かれる通知は原則1件で、保管させるとメール通知などを押し出す
+- 同じ件数は15分間送り直さない（`src/lib/push/badge-state.ts`。プロセス内）。端末の数字がサーバーの知らないところで変わる経路（件数の口・設定の変更・端末登録）では `forgetSentBadge()` で控えを消す——**そうした経路を足すときもここを通す**
+- 一部のアカウントが読めない回は送らない。ブラウザ版（Web Push）は対象外
 
 ### ホーム画面・ロック画面のウィジェット（#1482）
 
