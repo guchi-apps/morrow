@@ -2,6 +2,7 @@ import { NextResponse, after } from "next/server";
 
 import { hasValidBearer } from "@/lib/bearer-auth";
 import { pruneArchiveLog } from "@/lib/mail/archive-log";
+import { pushMailBadges } from "@/lib/mail/badge-push";
 import { pruneAnalyses } from "@/lib/mail/analysis-store";
 import { pruneListSummaries } from "@/lib/mail/list-summary";
 import { pruneWorkNotes } from "@/lib/hermes/work-note";
@@ -43,6 +44,8 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error("[aide-bot] メールの確認に失敗した", error);
     }
+    // アプリを閉じている端末のバッジを未読件数へ合わせる（#1729）。自動アーカイブの後に数える
+    await pushMailBadges();
     // 30日更新の無い作業メモを掃除する（#1564）
     await pruneWorkNotes().catch((error: unknown) => console.error("[aide-bot] 作業メモの掃除に失敗した", error));
     // 365日動きの無い会話のテーマを掃除する（#1626）

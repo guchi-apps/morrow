@@ -221,7 +221,13 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 
 ### アプリアイコンのバッジ（#1144）
 
-未読メール件数（メニューのバッジと同じ `unreadMailCount()`。`src/lib/mail/unread-count.ts`）をアイコンへ出す。口は殻の `morrowBadge`（`ios/Morrow/BadgeProvider.swift`）→ `navigator.setAppBadge`（`src/lib/app-badge.ts`）。`AppBadgeSync` が `(chat)` レイアウトで開いたとき・戻ったとき・1分ごとに `GET /api/mail/unread-count` を引いて合わせる（**アプリを閉じている間の新着は反映しない**。APNsの `aps.badge` は未読総数と通知対象がずれるため見送り）。オン・オフは `User.appBadgeEnabled`（既定オン。`PATCH /api/settings/app-badge`・設定画面のスイッチ）。オフの回は件数を取りに行かない。取れなかった回は前の表示のまま（0と混ぜない）。
+未読メール件数（メニューのバッジと同じ `unreadMailCount()`。`src/lib/mail/unread-count.ts`）をアイコンへ出す。口は殻の `morrowBadge`（`ios/Morrow/BadgeProvider.swift`）→ `navigator.setAppBadge`（`src/lib/app-badge.ts`）。`AppBadgeSync` が `(chat)` レイアウトで開いたとき・戻ったとき・1分ごとに `GET /api/mail/unread-count` を引いて合わせる。オン・オフは `User.appBadgeEnabled`（既定オン。`PATCH /api/settings/app-badge`・設定画面のスイッチ）。オフの回は件数を取りに行かない。取れなかった回は前の表示のまま（0と混ぜない）。
+
+**アプリを閉じている間はサーバーが合わせる（#1729）。** `/api/mail/cron`・`/api/mail/push` の新着確認の後に `pushMailBadges()`（`src/lib/mail/badge-push.ts`）が未読を取り直し、バッジだけのAPNs通知（`aps.badge` のみ。音もバナーも出ない・睡眠中も送る）を送る。通知の種類のオン・オフには関わらない。
+
+- **`apns-expiration: 0` で送る。** 圏外の端末にAPNsが預かれる通知は原則1件で、保管させるとメール通知などを押し出す
+- 同じ件数は15分間送り直さない（`src/lib/push/badge-state.ts`。プロセス内）。端末の数字がサーバーの知らないところで変わる経路（件数の口・設定の変更・端末登録）では `forgetSentBadge()` で控えを消す——**そうした経路を足すときもここを通す**
+- 一部のアカウントが読めない回は送らない。ブラウザ版（Web Push）は対象外
 
 ### ホーム画面・ロック画面のウィジェット（#1482）
 
@@ -643,10 +649,12 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - 開発DBのシード（`scripts/seed-ci-db.mjs`）の使用量ダミーもGPT-6系にしてある。**`modelSettings` は
   シードしない**（null＝全用途が既定の状態を最初に確かめられるように）
 
-## 確認待ちの画面（`/`。#1421）
+## 起動画面と確認待ちの画面（`/pending`。#1421・#1730）
 
-**トップ（`/`）は「確認待ち」**で、いま自分が動く必要があるものだけを出す（`src/components/pending/pending-view.tsx`）。#573の天気・ニュースのダッシュボードは廃止し、
-予定やタスクの一覧全体は載せない（台帳の写しを作らない）。通知・ログイン後の戻り先・`/notices`・`/c/<ID>` の転送は `/` のまま。
+**起動の入口（`/`）はチャット（`/chat`）へ転送する**（#1730。PWA・iOSの殻・ログイン直後が通る。チャットを使えない持ち主以外は `/pending` へ）。左メニューもチャットが先頭。iOSの画面の控え（`PageCache`）は `/` を `/chat` の鍵で読む。
+
+**確認待ち（`/pending`）**は、いま自分が動く必要があるものだけを出す（`src/components/pending/pending-view.tsx`）。#573の天気・ニュースのダッシュボードは廃止し、
+予定やタスクの一覧全体は載せない（台帳の写しを作らない）。確認待ちを指す通知・画面内リンクは `/pending`。ログイン後の戻り先の既定・`/notices`・`/c/<ID>` の転送は `/`（＝チャット）。
 
 - **今日やる**: 未完了タスクのうち、期限が今日以前のものと、期限が無く予定日が今日以前のもの（`todayTasks()`。`src/lib/pending/pending-core.ts`・`test/pending.test.ts`）。
   取り方はメールの紐づけ候補と同じ3通り＋続き（`fetchOpenTaskResponses()`）。**時刻のある期限は `2026-12-05T15:00:00+09:00` の形で返るので日付へ直してから読む**。画面は開くたびに取り直す

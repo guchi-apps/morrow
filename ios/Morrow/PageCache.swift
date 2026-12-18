@@ -26,7 +26,8 @@ enum PageCache {
     /// 保存・表示の対象になる画面のキー（パス＋クエリ）。対象外なら nil
     static func key(for url: URL) -> String? {
         guard AppConfig.isAppURL(url) else { return nil }
-        let path = url.path.isEmpty ? "/" : url.path
+        // `/` はチャットへ転送されるだけの入口（#1730）。圏外で起動した回もチャットの控えを出す
+        let path = url.path.isEmpty || url.path == "/" ? "/chat" : url.path
         if excludedPrefixes.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) { return nil }
         if let query = url.query, !query.isEmpty { return path + "?" + query }
         return path

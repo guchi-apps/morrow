@@ -11,6 +11,7 @@ import {
   apnsCredentials,
   apnsOrigin,
   buildApnsBody,
+  buildApnsBadgeBody,
   collapseId,
   createProviderToken,
   normalizeP8,
@@ -89,6 +90,12 @@ describe("トークン・本文", () => {
       url: "/x",
     });
     assert.equal("thread-id" in JSON.parse(buildApnsBody({ title: "t", body: "b", url: "/" })).aps, false);
+  });
+
+  it("バッジだけの本文は alert も sound も持たない", () => {
+    assert.deepEqual(JSON.parse(buildApnsBadgeBody(3)), { aps: { badge: 3 } });
+    assert.deepEqual(JSON.parse(buildApnsBadgeBody(0)), { aps: { badge: 0 } });
+    assert.deepEqual(JSON.parse(buildApnsBadgeBody(100000)), { aps: { badge: 9999 } });
   });
 
   it("collapse-id は64バイトに収める", () => {

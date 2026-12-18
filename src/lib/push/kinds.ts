@@ -116,7 +116,7 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
     sample: {
       title: "出張の申請を確認してください",
       body: "（見本）12/15の出張の事前申請がまだです",
-      url: "/",
+      url: "/pending",
     },
   },
   // 地震の通知（#1703）。寝ている間も保留せず、有効期限は短い（遅れて届いても意味が無い）。押すと地震の画面（強震モニタ）を開く。

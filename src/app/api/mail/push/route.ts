@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 
 import { readJsonObject } from "@/lib/json-body";
+import { pushMailBadges } from "@/lib/mail/badge-push";
 import { bearerToken, gmailPushConfigFrom, jwtKeyId, parsePushBody, verifyPushToken } from "@/lib/mail/gmail-push-core";
 import { googleJwks } from "@/lib/mail/google-jwks";
 import { checkMailFromPush } from "@/lib/mail/triage";
@@ -60,6 +61,7 @@ export async function POST(request: Request) {
     } catch (error) {
       console.error("[aide-bot] push通知からのメールの確認に失敗した", error instanceof Error ? error.message : error);
     }
+    await pushMailBadges();
   });
 
   return new NextResponse(null, { status: 204 });

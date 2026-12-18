@@ -46,7 +46,7 @@ export function MobileTabBar({
 }: Props) {
   const tabs = [
     {
-      href: "/",
+      href: "/pending",
       label: "確認待ち",
       Icon: ListChecks,
       active: isDashboardActive,
