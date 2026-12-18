@@ -200,7 +200,7 @@ export function PendingView({ showApprovals }: { showApprovals: boolean }) {
             {reviews?.failed && <Failed onRetry={reload}>記憶・スキルの案を取得できませんでした。{reviews.error}</Failed>}
             <div className="flex flex-col gap-3 px-4 py-1 md:px-7">
               {proposalItems.map((proposal) => (
-                <ProposalCard key={proposal.id} proposal={proposal} onChange={changeProposal} back="/" />
+                <ProposalCard key={proposal.id} proposal={proposal} onChange={changeProposal} back="/pending" />
               ))}
               {reviewItems.map((review) => {
                 const chat = {
@@ -383,7 +383,7 @@ function MailRow({ mail, onDismissed }: { mail: PendingMail; onDismissed: () => 
   return (
     <li className="flex items-center gap-3 border-b border-border py-2 pl-4 pr-4 last:border-b-0 md:pl-7 md:pr-7">
       <Mail className="size-4 shrink-0 text-muted" aria-hidden="true" />
-      <Link href={`/mail/${encodeURIComponent(mail.id)}?back=/`} className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      <Link href={`/mail/${encodeURIComponent(mail.id)}?back=/pending`} className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <p className="break-words text-sm">{mail.subject || "（件名なし）"}</p>
         <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
           {mail.labels.map((label) => (

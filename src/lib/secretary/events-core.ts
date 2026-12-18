@@ -153,13 +153,13 @@ const SUMMARY_LABELS: Record<PushKind, (count: number) => string> = {
   quake: (n) => `地震の知らせ${n}件`,
 };
 
-/** 遷移先。確認待ちがあれば確認待ちの画面、メールだけならメール、それ以外はトップ。 */
+/** 遷移先。確認待ちがあれば確認待ちの画面、メールだけならメール、それ以外は確認待ち。 */
 function summaryUrl(counts: ReadonlyMap<PushKind, number>): string {
-  if ((counts.get("hermes-approval") ?? 0) > 0) return "/";
+  if ((counts.get("hermes-approval") ?? 0) > 0) return "/pending";
   const kinds = [...counts.keys()];
   if (kinds.length === 1 && kinds[0] === "mail-notice") return "/mail";
   if (kinds.length === 1 && kinds[0] === "scheduled-push") return "/topics";
-  return "/";
+  return "/pending";
 }
 
 /** 起床時にまとめて届ける1通。保留が無ければnull。 */

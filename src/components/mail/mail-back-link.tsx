@@ -16,7 +16,7 @@ export function MailBackLink({ href, archived = false }: { href: string; archive
     <div className="sticky top-0 z-20 border-b border-border bg-surface/90 backdrop-blur-md">
       <div className="mx-auto flex min-h-[52px] w-full max-w-[900px] items-center gap-2 px-4 py-1.5 md:px-7">
         <Link href={href} className="py-2 text-xs text-accent hover:underline">
-          {href === "/chat" ? "← チャットへ戻る" : href === "/" ? "← 確認待ちへ戻る" : "← 一覧へ戻る"}
+          {href === "/chat" ? "← チャットへ戻る" : href === "/pending" ? "← 確認待ちへ戻る" : "← 一覧へ戻る"}
         </Link>
         {archived && (
           <span className="inline-flex items-center gap-1 rounded-full bg-border px-2.5 py-0.5 text-[11px] font-semibold text-muted">

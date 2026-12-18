@@ -60,7 +60,7 @@ test("まとめ通知の文面。保留が無ければ作らない", () => {
   const counts = countByKind(["mail-notice", "mail-notice", "hermes-approval", "unknown", null]);
   const summary = composeWakeSummary(counts);
   assert.equal(summary?.body, "寝ている間にメール2件と確認待ち1件がありました。");
-  assert.equal(summary?.url, "/");
+  assert.equal(summary?.url, "/pending");
   assert.equal(composeWakeSummary(countByKind(["mail-notice"]))?.url, "/mail");
 });
 

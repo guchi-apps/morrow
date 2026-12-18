@@ -138,11 +138,11 @@ export function buildGreeting(input: GreetingInput): Greeting {
       kind: "tasks",
       lines: [input.tasks.count > 0 ? `今日やる ${input.tasks.count}件` : "今日やるタスクはありません"],
       sub: input.tasks.count > 0 && input.tasks.first ? `${clip(input.tasks.first)}${input.tasks.count > 1 ? " ほか" : ""}` : null,
-      href: input.tasks.count > 0 ? "/" : null,
+      href: input.tasks.count > 0 ? "/pending" : null,
       failed: false,
     });
   } else if (input.tasks.status === "failed") {
-    rows.push({ kind: "tasks", lines: [`今日やるタスクを${FAILED_TEXT}`], sub: null, href: "/", failed: true });
+    rows.push({ kind: "tasks", lines: [`今日やるタスクを${FAILED_TEXT}`], sub: null, href: "/pending", failed: true });
   }
 
   // 一言: 予定とタスク（取れたものだけ）
@@ -171,7 +171,7 @@ export function buildGreeting(input: GreetingInput): Greeting {
     input.proposals !== null && input.proposals > 0 ? `承認待ちの提案 ${input.proposals}件` : null,
   ].filter((part): part is string => part !== null);
   if (pendingParts.length > 0) {
-    rows.push({ kind: "pending", lines: [pendingParts[0]], sub: pendingParts[1] ?? null, href: "/", failed: false });
+    rows.push({ kind: "pending", lines: [pendingParts[0]], sub: pendingParts[1] ?? null, href: "/pending", failed: false });
     // 確認待ちのバッジ（記憶・スキル・失敗も数える）とは別の数なので、合計にせず内訳のまま言う
     const words = [
       input.mails !== null && input.mails > 0 ? `対応が要りそうなメールが${input.mails}通` : null,
@@ -179,7 +179,7 @@ export function buildGreeting(input: GreetingInput): Greeting {
     ].filter(Boolean);
     sentences.push(`${words.join("、")}あります。`);
   } else if (input.mails === null && input.proposals === null) {
-    rows.push({ kind: "pending", lines: [`対応待ちを${FAILED_TEXT}`], sub: null, href: "/", failed: true });
+    rows.push({ kind: "pending", lines: [`対応待ちを${FAILED_TEXT}`], sub: null, href: "/pending", failed: true });
   }
 
   // 頼めそうなこと（いまの状態から、合うものを先に）。**送る文だけで意味が通り、秘書が道具か添える値（#1149・#930）で

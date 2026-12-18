@@ -5,8 +5,8 @@ import { getCurrentUser } from "@/lib/auth-user";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 
 /**
- * トップ（`/`）＝確認待ち（#1421）。いま自分が動く必要があるものを出す。以前の天気・ニュースのダッシュボード（#573）は廃止した。
- * 古い通知の `/c/<ID>` ・`/notices` もここへ転送する。中身は外のサービスを引くので、画面を先に出してクライアントで取る。
+ * 確認待ち（`/pending`。#1421・#1730）。いま自分が動く必要があるものを出す。以前の天気・ニュースのダッシュボード（#573）は廃止した。
+ * 中身は外のサービスを引くので、画面を先に出してクライアントで取る。
  */
 export default async function PendingPage() {
   const user = await getCurrentUser();
