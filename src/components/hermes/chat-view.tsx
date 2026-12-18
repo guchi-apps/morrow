@@ -271,6 +271,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   // メールから頼む回は、履歴を待たずに送る（届いた履歴は前へ足す）
   const [restoring, setRestoring] = useState(() => snapshot === null && !startMail);
   const [restoreFailed, setRestoreFailed] = useState(false);
+  // 会話の末尾がまだ読めていない。再試行待ちの間は`restoring`も`restoreFailed`も立たないので、控えを止める条件は別に持つ（#1735）
+  const [historyMissing, setHistoryMissing] = useState(() => snapshot === null);
   const [olderState, setOlderState] = useState<"idle" | "loading" | "failed">("idle");
   // 秘書の声かけ（#1546）。値は `key`（nullは出さない）。会話がまだ無いときと、その日に初めて開いたとき（末尾）に出す。
   // メールから頼む回・通知から開いた回・実行中のターンへつなぎ直す回には出さない
@@ -429,6 +431,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
           if (controller.signal.aborted) return;
           if (result.ok) {
             const { page } = result;
+            setHistoryMissing(false);
             setChat((s) => {
               // 読み込みを待つ間に送っていた指示から後は、画面にもう出ている
               const sent = s.items.find((item) => item.kind === "user");
@@ -1003,7 +1006,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
 
   return (
     // 会話を取り直している間は、iOSの殻に画面を控えさせない（起動のたびに通るので、前回の控えを空の画面で上書きする。#1730）
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-snapshot-pending={restoring || restoreFailed ? "" : undefined}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-snapshot-pending={historyMissing ? "" : undefined}>
       {statusSlot &&
         (connection === "ok" || connection === "unknown") &&
         createPortal(

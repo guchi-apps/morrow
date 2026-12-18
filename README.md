@@ -94,7 +94,6 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:30
 | `/pending` | 確認待ち（自分が動く必要があるもの） |
 | `/topics` | 仕入れたニュースと、定時のお知らせの設定 |
 | `/models` | 用途ごとのAIモデル |
-| `/usage` | 使用量 |
 | `/settings` | 通知・接続などの設定 |
 | `/c/<ID>` | 古い通知の受け皿（`/` へリダイレクトするだけ） |
 | `/login` | ログイン |

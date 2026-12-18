@@ -166,9 +166,9 @@ final class WebViewModel: NSObject, ObservableObject {
     /// 保存済みの画面を出す。保存が無い（期限切れ・対象外）なら false
     @discardableResult
     private func showCachedPage(for url: URL?, mode: CachedPage.Mode) -> Bool {
-        guard let url, let key = PageCache.key(for: url), let entry = PageCache.load(for: url) else { return false }
+        guard let url, let entry = PageCache.load(for: url) else { return false }
         failure = nil
-        cachedPage = CachedPage(key: key, html: entry.html, savedAt: entry.savedAt, mode: mode)
+        cachedPage = CachedPage(key: entry.key, html: entry.html, savedAt: entry.savedAt, mode: mode)
         return true
     }
 
