@@ -84,3 +84,21 @@ export async function recordThenSend<Row>(options: {
   unsent.delete(key);
   return "done";
 }
+
+/**
+ * 1件ずつ順に処理し、まとめた結果を返す（#1725）。1件の失敗で残りを止めず、最初の失敗を最後に投げる。
+ * 待ち時間中の件があれば `waiting`——届け終えていないので、呼び出し側は連続失敗の数を戻さないこと
+ */
+export async function recordEach<Item>(items: Item[], handle: (item: Item) => Promise<"done" | "waiting">): Promise<"done" | "waiting"> {
+  let result: "done" | "waiting" = "done";
+  const failures: unknown[] = [];
+  for (const item of items) {
+    try {
+      if ((await handle(item)) === "waiting") result = "waiting";
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+  return result;
+}

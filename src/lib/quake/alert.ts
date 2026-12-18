@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { dashboardHomePlace } from "@/lib/dashboard/places";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { isPushKindEnabled } from "@/lib/push/kinds-server";
-import { recordThenSend, type Retry } from "@/lib/quake/record-core";
+import { recordEach, recordThenSend, type Retry } from "@/lib/quake/record-core";
 import { countSubscriptions, sendPushToUser } from "@/lib/push/subscriptions";
 import { alertText, isFresh, observedPoints, parseEew, predictedPoints, shouldRenotify, type AlertPoint, type Eew, type PointIntensity } from "@/lib/quake/core";
 import { isIntensity, type Intensity } from "@/lib/weather/quake-core";
@@ -134,24 +134,23 @@ export async function handleEew(eew: Eew, now = Date.now()): Promise<"done" | "w
   return record(userId, "predicted", hits, { eventId: eew.eventId, occurredAt: eew.originAt, epicenter: eew.epicenter, magnitude: String(eew.magnitude), maxIntensity: eew.maxIntensity });
 }
 
-/** 気象庁の震度情報の処理。市町村別の震度が出た地震で、地点が震度1以上なら通知する。予測したのに観測されなければ控えだけ残す */
-export async function handleQuakeList(now = Date.now()): Promise<void> {
+/** 気象庁の震度情報の処理。市町村別の震度が出た地震で、地点が震度1以上なら通知する。予測したのに観測されなければ控えだけ残す。再試行の待ち時間中の地震があれば `waiting` */
+export async function handleQuakeList(now = Date.now()): Promise<"done" | "waiting"> {
   const userId = await quakeRecipient();
-  if (!userId) return;
+  if (!userId) return "done";
   const quakes = (await recentQuakes()).filter((quake) => quake.occurredAt >= now - OBSERVED_WINDOW_MS && quake.detailed);
-  if (quakes.length === 0) return;
+  if (quakes.length === 0) return "done";
   const points = await alertPoints(userId, now);
-  if (points.length === 0) return;
+  if (points.length === 0) return "done";
   const predicted = new Set((await db.quakeAlert.findMany({ where: { userId, kind: "predicted", eventId: { in: quakes.map((quake) => quake.eid) } }, select: { eventId: true } })).map((row) => row.eventId));
   // 1件の失敗で残りの地震を止めない。失敗は最後に投げて、次の回に再試行する
-  const failures: unknown[] = [];
-  for (const quake of quakes) {
+  return recordEach(quakes, async (quake) => {
     const hits = observedPoints(quake, points);
     const meta: Meta = { eventId: quake.eid, occurredAt: quake.occurredAt, epicenter: quake.epicenter, magnitude: quake.magnitude, maxIntensity: quake.maxIntensity };
-    if (hits && hits.length > 0) await record(userId, "observed", hits, meta).catch((error: unknown) => void failures.push(error));
-    else if (hits && predicted.has(quake.eid)) await recordNone(userId, meta);
-  }
-  if (failures.length > 0) throw failures[0];
+    if (hits && hits.length > 0) return record(userId, "observed", hits, meta);
+    if (hits && predicted.has(quake.eid)) await recordNone(userId, meta);
+    return "done";
+  });
 }
 
 /** 推定したが観測されなかった地震の控え（カードだけ。プッシュはしない） */
@@ -194,8 +193,8 @@ async function pollEew(): Promise<void> {
 async function pollList(): Promise<void> {
   const s = state();
   try {
-    await handleQuakeList();
-    s.listFailures = 0;
+    // 再試行の待ち時間中の回は成功ではないので、連続失敗の数を戻さない（#1725）
+    if ((await handleQuakeList()) === "done") s.listFailures = 0;
   } catch (error) {
     s.listFailures += 1;
     if (s.listFailures === 3 || s.listFailures % 20 === 0) console.warn(`[quake] 震度情報の確認に失敗しました（${s.listFailures}回続けて）`, error instanceof Error ? error.message : error);
