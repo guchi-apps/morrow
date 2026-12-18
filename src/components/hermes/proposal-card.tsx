@@ -134,7 +134,7 @@ function MailSource({ id, back }: { id: string; back: string }) {
 }
 
 /** `back` はメールを開いたときの戻り先（`safeMailBack()` が受け付ける値）。 */
-type Props = { proposal: ProposalView; onChange?: (next: ProposalView) => void; back?: "/chat" | "/" };
+type Props = { proposal: ProposalView; onChange?: (next: ProposalView) => void; back?: "/chat" | "/pending" };
 
 export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
   const [view, setView] = useState(proposal);

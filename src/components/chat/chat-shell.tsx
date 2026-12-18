@@ -77,7 +77,7 @@ export function ChatShell({
   const wasOpenRef = useRef(false);
 
   // トップ（`/`）は確認待ち（#1421）。
-  const isDashboard = pathname === "/";
+  const isDashboard = pathname === "/pending";
   // 一般・モデル・スキル・記憶は「設定」1つにまとめる（#1244）。
   const isSettings = isSettingsPath(pathname);
   const isTopics = pathname === "/topics";

@@ -68,24 +68,7 @@ export function ConversationRail({
       </div>
 
       <nav aria-label="画面" className="shrink-0 border-b border-border pb-2">
-        {/* 確認待ち（#1421）。画面へのリンク列の先頭に置く。 */}
-        <Link
-          href="/"
-          onClick={onNavigate}
-          aria-current={isDashboardActive ? "page" : undefined}
-          className={cn(
-            "mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            isDashboardActive && "bg-rail-active",
-          )}
-        >
-          <span className="flex items-center gap-1.5">
-            <ListChecks className="size-3.5 text-muted" aria-hidden="true" />
-            確認待ち
-          </span>
-          <MenuBadge count={pendingCount} label={`確認待ち${pendingCount}件`} />
-        </Link>
-
-        {/* チャット（#794）。Hermes Agentへ指示する窓口。確認待ちがあれば件数を出す。 */}
+        {/* チャット（#794）。Hermes Agentへ指示する窓口で、画面へのリンク列の先頭（#1730）。確認待ちがあれば件数を出す。 */}
         <Link
           href="/chat"
           onClick={onNavigate}
@@ -100,6 +83,23 @@ export function ConversationRail({
             チャット
           </span>
           <MenuBadge count={pendingProposalCount} label={`承認待ちの提案${pendingProposalCount}件`} />
+        </Link>
+
+        {/* 確認待ち（#1421）。チャットの下に置く（#1730）。 */}
+        <Link
+          href="/pending"
+          onClick={onNavigate}
+          aria-current={isDashboardActive ? "page" : undefined}
+          className={cn(
+            "mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            isDashboardActive && "bg-rail-active",
+          )}
+        >
+          <span className="flex items-center gap-1.5">
+            <ListChecks className="size-3.5 text-muted" aria-hidden="true" />
+            確認待ち
+          </span>
+          <MenuBadge count={pendingCount} label={`確認待ち${pendingCount}件`} />
         </Link>
 
         {/* 天気（#695）。登録した地点の1日の予報。 */}
