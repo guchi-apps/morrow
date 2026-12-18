@@ -242,7 +242,7 @@ WKWebViewにはWeb Pushが無いため、アプリはAPNsで通知を受ける�
 
 ## アプリアイコンのバッジ（#1144）
 
-WKWebViewには Badging API が無いので、殻が `BadgeProvider.swift` の口 `morrowBadge`（`WKScriptMessageHandlerWithReply`）で `UNUserNotificationCenter.setBadgeCount` を呼ぶ。Webからは `postMessage({ count })`（0で消す）。Morrowのオリジンのメインフレームにだけ答える。通知の許可（`.badge`）が前提で、無ければOSが表示しない。Web側は `src/lib/app-badge.ts`（口が無ければ `navigator.setAppBadge`）で、未読メール件数を `AppBadgeSync` が開いたとき・戻ったとき・1分ごとに合わせる。**口の名前を変えるときは両方を揃える**（`test/app-badge.test.ts`）。設定の正は `User.appBadgeEnabled`（設定画面のスイッチ）。
+WKWebViewには Badging API が無いので、殻が `BadgeProvider.swift` の口 `morrowBadge`（`WKScriptMessageHandlerWithReply`）で `UNUserNotificationCenter.setBadgeCount` を呼ぶ。Webからは `postMessage({ count })`（0で消す）。Morrowのオリジンのメインフレームにだけ答える。通知の許可（`.badge`）が前提で、無ければOSが表示しない。Web側は `src/lib/app-badge.ts`（口が無ければ `navigator.setAppBadge`）で、未読メール件数を `AppBadgeSync` が開いたとき・戻ったとき・1分ごとに合わせる。閉じている間はサーバーがバッジだけのAPNs通知で合わせる（#1729。`src/lib/mail/badge-push.ts`。殻の変更は無い）。**口の名前を変えるときは両方を揃える**（`test/app-badge.test.ts`）。設定の正は `User.appBadgeEnabled`（設定画面のスイッチ）。
 
 ### チャットのウィジェット
 

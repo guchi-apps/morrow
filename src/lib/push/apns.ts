@@ -7,6 +7,7 @@ import {
   APNS_TOPIC,
   apnsCredentials,
   apnsOrigin,
+  buildApnsBadgeBody,
   buildApnsBody,
   apnsExpiration,
   collapseId,
@@ -17,6 +18,7 @@ import {
   type ApnsEnvironment,
   type ApnsMessage,
 } from "@/lib/push/apns-core";
+import { forgetSentBadge } from "@/lib/push/badge-state";
 
 /**
  * iOSアプリ（WKWebViewの殻）へのAPNs送信と、デバイストークンの出し入れ（#475）。**サーバー専用。**
@@ -47,6 +49,8 @@ export async function saveApnsDevice(params: {
   };
 
   await db.apnsDevice.upsert({ where: { tokenHash: hash }, update: data, create: data });
+  // 登録し直した端末の数字は分からないので、次の確認で送り直す（#1729）
+  forgetSentBadge(params.userId);
 }
 
 /** トークンを消す。他人の行を消せないよう、必ずuserIdとの組で消す。 */
@@ -138,15 +142,33 @@ function sendOne(
  * 失効したトークン（410など）はその場で消す。
  */
 export async function sendApnsToUser(userId: string, message: ApnsMessage, options: { ttlSeconds?: number } = {}): Promise<Delivery> {
+  return deliverApns(userId, {
+    body: buildApnsBody(message),
+    collapse: collapseId(message.tag),
+    expiration: apnsExpiration(options.ttlSeconds, Date.now() / 1000),
+    notice: true,
+  });
+}
+
+/**
+ * アイコンのバッジだけを書き換える（#1729）。**保管させない（`apns-expiration: 0`）**——圏外の端末に預けられる通知は
+ * 原則1件で、バッジの通知が後から来ると、配信待ちのメール通知などを押し出すため。
+ */
+export async function sendApnsBadgeToUser(userId: string, count: number): Promise<Delivery> {
+  return deliverApns(userId, { body: buildApnsBadgeBody(count), collapse: null, expiration: "0", notice: false });
+}
+
+/** `notice` は利用者に見える通知か（端末の「最後に通知した日時」を進めるのはこの回だけ）。 */
+async function deliverApns(
+  userId: string,
+  { body, collapse, expiration, notice }: { body: string; collapse: string | null; expiration: string | null; notice: boolean },
+): Promise<Delivery> {
   const credentials = apnsCredentials();
   if (!credentials) return { delivered: 0, failed: 0 };
 
   const devices = await db.apnsDevice.findMany({ where: { userId } });
   if (devices.length === 0) return { delivered: 0, failed: 0 };
 
-  const body = buildApnsBody(message);
-  const collapse = collapseId(message.tag);
-  const expiration = apnsExpiration(options.ttlSeconds, Date.now() / 1000);
   let delivered = 0;
   let failed = 0;
 
@@ -173,10 +195,12 @@ export async function sendApnsToUser(userId: string, message: ApnsMessage, optio
 
           if (result.status === 200) {
             delivered += 1;
-            await db.apnsDevice.update({
-              where: { id: device.id },
-              data: { lastNotifiedAt: new Date() },
-            });
+            if (notice) {
+              await db.apnsDevice.update({
+                where: { id: device.id },
+                data: { lastNotifiedAt: new Date() },
+              });
+            }
             continue;
           }
 

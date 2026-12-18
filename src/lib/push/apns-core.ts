@@ -99,6 +99,11 @@ export function buildApnsBody(message: ApnsMessage): string {
   });
 }
 
+/** アイコンのバッジだけを書き換える本文（#1729）。`alert`・`sound` が無いので、バナーも音も出ない。 */
+export function buildApnsBadgeBody(count: number): string {
+  return JSON.stringify({ aps: { badge: Math.min(Math.max(Math.trunc(count), 0), 9999) } });
+}
+
 /**
  * `apns-expiration`（UNIX秒）。有効期限を指定した通知（地震など、遅れて届くと害になるもの。#1703）だけ付ける。
  * 指定が無ければnull（Appleの既定＝配信できなければ破棄されない範囲で預かる）。0以下は付けない。

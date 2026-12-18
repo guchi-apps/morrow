@@ -9,5 +9,9 @@ export async function unreadMailCount(user: { id: string; email: string | null }
   const result = await listMailCached(user, { view: "unread" });
   if (!result.ok) return null;
   const { messages, nextPageToken, partial } = result.value;
-  return { count: messages.filter((message) => message.unread).length, more: nextPageToken !== null || partial };
+  return { count: countUnread(messages), more: nextPageToken !== null || partial };
+}
+
+export function countUnread(messages: { unread: boolean }[]): number {
+  return messages.filter((message) => message.unread).length;
 }

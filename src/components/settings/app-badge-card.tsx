@@ -65,7 +65,7 @@ export function AppBadgeCard({ initialEnabled }: { initialEnabled: boolean }) {
         </button>
       </div>
       <p className="text-xs leading-relaxed text-muted">
-        アプリを開いたとき・戻ったとき・開いている間に更新します。25件を超える分は数えません（アイコンは数字のみ）。
+        iOSアプリは閉じている間もサーバーから更新します（数分遅れることがあります）。25件を超える分は数えません（アイコンは数字のみ）。
       </p>
       {error && (
         <p role="alert" className="text-xs text-danger">
