@@ -1002,7 +1002,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     ) : null;
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    // 会話を取り直している間は、iOSの殻に画面を控えさせない（起動のたびに通るので、前回の控えを空の画面で上書きする。#1730）
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-snapshot-pending={restoring || restoreFailed ? "" : undefined}>
       {statusSlot &&
         (connection === "ok" || connection === "unknown") &&
         createPortal(
