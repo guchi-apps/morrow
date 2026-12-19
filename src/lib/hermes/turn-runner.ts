@@ -1,6 +1,7 @@
 import { parseActivityCardEvent } from "@/lib/activity/core";
 import { parseAlarmCardEvent } from "@/lib/alarm/core";
 import { parseTimerCardEvent } from "@/lib/timer/core";
+import { parsePlacesCardEvent } from "@/lib/places/core";
 import { autoRegisterAfterTurn } from "@/lib/hermes/auto-approve";
 import { hermesClient } from "@/lib/hermes/client";
 import { SESSION_ID_PATTERN, type BridgeEvent } from "@/lib/hermes/contract";
@@ -154,6 +155,13 @@ export async function pumpTurn(options: {
             webGate.started(event.data.args, toolCount, event.data.toolId);
             // 受け直しても同じidになる（溜めたイベントをそのまま流す）。開始済みの印の鍵（#1681）
             log.push({ type: "timer_card", data: { ...timer, cardId: crypto.randomUUID() } });
+            continue;
+          }
+          // 近くのお店のカード（#1739）も提案ではない。現在地はカードが端末で取り、秘書へは渡さない
+          const places = parsePlacesCardEvent(event.data.name, event.data.args);
+          if (places) {
+            webGate.started(event.data.args, toolCount, event.data.toolId);
+            log.push({ type: "places_card", data: places });
             continue;
           }
           // ウェブの読み取りの依頼（#1574）は提案ではない。受けるのは道具の結果が届いてから（URLは引数から取らない）

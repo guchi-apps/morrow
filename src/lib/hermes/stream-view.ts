@@ -2,6 +2,7 @@ import type { ActivityCardRequest } from "../activity/core.ts";
 import type { AlarmCardRequest } from "../alarm/core.ts";
 import { jstDayKey, jstTimeLabel } from "../day-key.ts";
 import type { TimerCardRequest } from "../timer/core.ts";
+import type { PlacesQuery } from "../places/core.ts";
 import { parseClarifyQuestions, type BridgeEvent, type BridgeEventType, type ClarifyAnswer, type ClarifyQuestion, type HermesUsage } from "./contract.ts";
 import { stripImageMarkers } from "./image-core.ts";
 import { stripAttachments } from "./prompt-attachment.ts";
@@ -24,6 +25,7 @@ export type RelayEvent =
   | { type: "alarm_card"; data: AlarmCardRequest }
   /** タイマーカード（#1674）の呼び出し。開始は端末（iOSアプリの殻）が行うので、手掛かりだけを持つ。 */
   | { type: "timer_card"; data: TimerCardRequest }
+  | { type: "places_card"; data: PlacesQuery }
   /** ウェブの読み取りのカード（#1574）。状態はカードが自分で読むので、idだけを持つ。 */
   | { type: "web_task"; data: { taskId: string } }
   /** Morrowが発言へ添えたもの（受信メールの参照など。#813）を知らせる1行。 */
@@ -37,7 +39,7 @@ export type RelayEvent =
   | { type: "activity"; data: Record<string, never> };
 
 export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<
-  BridgeEventType | "proposal" | "activity_card" | "alarm_card" | "timer_card" | "web_task" | "notice" | "answered" | "activity"
+  BridgeEventType | "proposal" | "activity_card" | "alarm_card" | "timer_card" | "places_card" | "web_task" | "notice" | "answered" | "activity"
 >([
   "turn",
   "message.delta",
@@ -52,6 +54,7 @@ export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<
   "activity_card",
   "alarm_card",
   "timer_card",
+  "places_card",
   "web_task",
   "notice",
   "answered",
@@ -105,6 +108,7 @@ export type ChatItem =
   | { kind: "activity_card"; id: number; request: ActivityCardRequest }
   | { kind: "alarm_card"; id: number; request: AlarmCardRequest }
   | { kind: "timer_card"; id: number; request: TimerCardRequest }
+  | { kind: "places_card"; id: number; query: PlacesQuery }
   | { kind: "web_task"; id: number; taskId: string }
   | {
       kind: "approval";
@@ -678,6 +682,17 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
         item.kind === "alarm_card" && item.request.time === event.data.time && item.request.date === event.data.date && item.request.target === event.data.target;
       if (state.items.slice(lastUserIndex(state) + 1).some(same)) return state;
       return push(closeAssistant(state), (id) => ({ kind: "alarm_card", id, request: event.data }));
+    }
+
+    case "places_card": {
+      // 同じ発言で同じ内容の呼び出しが重なっても、カードは1枚にする
+      const same = state.items
+        .slice(lastUserIndex(state) + 1)
+        .some(
+          (item) => item.kind === "places_card" && item.query.category === event.data.category && item.query.keyword === event.data.keyword,
+        );
+      if (same) return state;
+      return push(closeAssistant(state), (id) => ({ kind: "places_card", id, query: event.data }));
     }
 
     case "timer_card": {
