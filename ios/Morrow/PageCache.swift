@@ -26,7 +26,7 @@ enum PageCache {
     /// 保存・表示の対象になる画面のキー（パス＋クエリ）。対象外なら nil
     static func key(for url: URL) -> String? {
         guard AppConfig.isAppURL(url) else { return nil }
-        // `/` はチャットへ転送されるだけの入口（#1730）。圏外で起動した回もチャットの控えを出す
+        // `/` はチャットへ転送されるだけの入口（#1730）。読むときの確認待ちの控えは `load` が足す
         let path = url.path.isEmpty || url.path == "/" ? "/chat" : url.path
         if excludedPrefixes.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) { return nil }
         if let query = url.query, !query.isEmpty { return path + "?" + query }
@@ -49,6 +49,13 @@ enum PageCache {
 
     static func load(for url: URL, now: Date = Date()) -> Entry? {
         guard let key = key(for: url) else { return nil }
+        if let entry = load(key: key, now: now) { return entry }
+        // チャットを使えない利用者は `/` から確認待ちへ転送され、控えも `/pending` にできる（#1735）
+        guard url.path.isEmpty || url.path == "/", url.query?.isEmpty ?? true else { return nil }
+        return load(key: "/pending", now: now)
+    }
+
+    private static func load(key: String, now: Date) -> Entry? {
         lock.lock()
         defer { lock.unlock() }
         guard let directory = directory() else { return nil }
