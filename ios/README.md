@@ -157,7 +157,7 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 - 時刻になると `handle(_:)`（アプリが終わっていた場合）か実行枠の開始で `notifyUser(hapticType:repeatHandler:)` を呼び、2秒おきに振動する。アプリが前面でなければシステムのアラーム画面（Stop・Open）が出る。**鳴らさずに終えると警告が出て、以後の予約を止められることがある**
 - アプリが一度終わると、予約済みの実行枠をこちらから取り消せない。取り消した予約の時刻に起こされたときは、鳴らさずに終える（警告が出うる）
 - iPhoneのローカル通知（#1675）は予備として残る（Watchアプリが無い・予約できなかったときも通知は届く）
-- 背景モードは `MorrowWatch-Info.plist` の `WKBackgroundModes: smart-alarm`。スマートアラームは本来「睡眠からの目覚まし」用途。内部テスト（TestFlight）は審査の対象外で、外部公開時の扱いは未確認
+- 背景モードは `MorrowWatch-Info.plist` の `WKBackgroundModes: alarm`（スマートアラーム。`smart-alarm` はApp Store Connectがアップロードで断る〔90362〕。#1773）。スマートアラームは本来「睡眠からの目覚まし」用途。内部テスト（TestFlight）は審査の対象外で、外部公開時の扱いは未確認
 - **実機の確認（未実施）**: Watchアプリの「1分後に試す」で、手首を下ろしたまま1分後に振動が始まり、Stopを押すまで続く／iPhoneのカードで3分後を予約 → WatchでMorrowを開く → 「振動で予約済み」になり、カードにも「Watchで振動」が出る／Watchで取り消すとiPhoneの予備の通知も消える
 - 署名: App IDはCIの `-allowProvisioningUpdates` で自動登録される想定。通らなければApple Developerで `com.gucchii.morrow.watchkitapp` を登録する（人の作業）
 

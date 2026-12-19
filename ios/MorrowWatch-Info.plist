@@ -6,10 +6,10 @@
 	<array>
 		<string>ja</string>
 	</array>
-	<!-- 止めるまで続く振動（#1756）。スマートアラームの実行枠（WKExtendedRuntimeSession）を使う -->
+	<!-- 止めるまで続く振動（#1756）。スマートアラームの実行枠（WKExtendedRuntimeSession）を使う。値は alarm（smart-alarm はアップロードで 90362 として断られる。#1773） -->
 	<key>WKBackgroundModes</key>
 	<array>
-		<string>smart-alarm</string>
+		<string>alarm</string>
 	</array>
 </dict>
 </plist>
