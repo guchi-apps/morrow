@@ -4,12 +4,14 @@ import { ArrowUp, Mic, Square } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { ImageAttachButton, ImageAttachThumbs, type ImageAttachments } from "@/components/hermes/image-attach";
+import { shouldSendOnEnter } from "@/lib/enter-key";
 import { joinTranscript, speechErrorMessage } from "@/lib/speech-input-core";
 import { isNativeSpeech, speechInputAvailable, startSpeechInput, type SpeechSession } from "@/lib/speech-input";
 
 /**
  * チャットの入力欄（#1308）。会話の上に浮かせた半透明の丸い枠で、左が写真の添付（＋）、右が送信（実行中は停止）。
  * 入力欄は文字の量に合わせて伸び、3行を超えたら中でスクロールする。
+ * Enter で送るのはマウスで使う端末だけで、スマホ・タブレットでは改行になる（#1745。`enter-key.ts`）。
  * 送信の左のマイク（#1313）は、押すと聞き取り、聞き取った文字を入力欄の末尾へ足す（自動では送らない）。
  * 音声入力を使えない環境ではマイクを出さない。
  * メール本文の画面（#1341。`mail-chat.tsx`）も同じ枠を使う（添付なし・枠の上に頼み方の候補）。
@@ -137,7 +139,9 @@ export function ChatComposer({
               placeholder={placeholder}
               onChange={(event) => onChange(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                const input = { key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing };
+                // スマホ・タブレットでは改行にする（#1745）
+                if (shouldSendOnEnter(input, window.matchMedia("(pointer: coarse)").matches)) {
                   event.preventDefault();
                   if (!sendBlocked) onSend();
                 }
