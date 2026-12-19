@@ -1,11 +1,12 @@
 "use client";
 
-import { AlertTriangle, BookOpen, Loader2, Trash2 } from "lucide-react";
+import { AlertTriangle, BookOpen, ChevronRight, Loader2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { AutoRegisterSwitch } from "@/components/hermes/auto-register-switch";
 import { ChatReviewHeading, ReviewScreenLink, type ChatReviewProps } from "@/components/hermes/review-card-frame";
+import { SkillContentSheet } from "@/components/hermes/skill-content-sheet";
 import { Highlighted, IssueList, ReviewActions, SensitiveWarning } from "@/components/hermes/review-parts";
 import { reviewWording } from "@/lib/hermes/review-list";
 import {
@@ -157,6 +158,7 @@ function InstalledRow({ skill }: { skill: InstalledSkill }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   async function remove() {
     if (!window.confirm(`スキル「${skill.name}」を削除します。元に戻せません。`)) return;
@@ -179,14 +181,25 @@ function InstalledRow({ skill }: { skill: InstalledSkill }) {
 
   return (
     <li className="flex items-start justify-between gap-3 py-2">
-      <div className="min-w-0">
-        <p className="truncate text-sm">{skill.name}</p>
-        {skill.description && <p className="text-xs text-muted">{skill.description}</p>}
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          className="flex w-full items-center gap-2 rounded-lg text-left hover:bg-rail-active"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm">{skill.name}</span>
+            {skill.description && <span className="block text-xs text-muted">{skill.description}</span>}
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
+        </button>
         {message && (
           <p role="alert" className="text-xs text-red-500">
             {message}
           </p>
         )}
+        {open && <SkillContentSheet skill={skill} onClose={() => setOpen(false)} />}
       </div>
       {!skill.bundled && (
         <button
@@ -246,6 +259,7 @@ export function SkillsView({
 
           <section aria-label="登録済み">
             <h3 className="text-sm font-semibold">登録済み（Hermesが作ったもの {mine.length}件）</h3>
+            {mine.length > 0 && <p className="mt-1 text-xs text-muted">名前を押すと本文を読めます。</p>}
             {mine.length === 0 ? (
               <p className="mt-1 text-xs text-muted">まだありません。</p>
             ) : (

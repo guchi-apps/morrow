@@ -364,7 +364,7 @@ export function createBridgeServer(options: BridgeOptions): Server {
     }
   }
 
-  /** スキルの口（#1154）。保留の一覧・承認・却下、登録済みの一覧・削除。 */
+  /** スキルの口（#1154）。保留の一覧・承認・却下、登録済みの一覧・本文（#1742）・削除。 */
   async function handleSkills(req: IncomingMessage, res: ServerResponse, pathname: string, query: URLSearchParams): Promise<boolean> {
     const pendingAction = /^\/skills\/pending\/([0-9a-f]{8})\/(approve|discard)$/.exec(pathname);
     const installed = /^\/skills\/installed\/([^/]+)$/.exec(pathname);
@@ -388,7 +388,7 @@ export function createBridgeServer(options: BridgeOptions): Server {
         if (pendingAction[2] === "approve") await skills.approve(pendingAction[1]);
         else await skills.discard(pendingAction[1]);
         sendJson(res, 200, { ok: true });
-      } else if (req.method === "DELETE" && installed) {
+      } else if ((req.method === "GET" || req.method === "DELETE") && installed) {
         let name: string;
         try {
           name = decodeURIComponent(installed[1]);
@@ -396,8 +396,11 @@ export function createBridgeServer(options: BridgeOptions): Server {
           sendError(res, 400, "bad_request");
           return true;
         }
-        await skills.removeInstalled(name);
-        sendJson(res, 200, { ok: true });
+        if (req.method === "GET") sendJson(res, 200, await skills.readInstalled(name));
+        else {
+          await skills.removeInstalled(name);
+          sendJson(res, 200, { ok: true });
+        }
       } else sendJson(res, 404, { error: "not_found" });
     } catch (error) {
       if (error instanceof SkillNotFoundError) sendError(res, 404, "skill_not_found");

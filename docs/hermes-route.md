@@ -137,9 +137,10 @@ Morrow profile は `session_search`（過去の会話を検索して要約する
 Hermesが作る「再利用できる手順（スキル）」は、Hermesの保留を経て登録する（#1362からは確認に通るものはMorrowが自動で承認する。下の「記憶・スキルの自動登録」）。実測は `docs/hermes-skills.md`（#1153）。
 
 - **仕組み（第一案）**: morrow profileで `skills.write_approval: true` にすると、`skill_manage` の書き込みは `<HERMES_HOME>/pending/skills/<id>.json`（`id`・`summary`・`origin`・`created_at`・`payload`）へ保留され、直接は書かれない。ブリッジ（`hermes-bridge/skills.ts`）が保留を**ファイルから直接読み**（`command.dispatch` の `skills pending` は構造化されていない）、差分だけ `skills diff <id>` で取る（保留1件につきHermesのセッションが1つできるので、一覧では取らず、カードで「差分」を開いたときにその1件だけ取る。#1368）。承認・却下は `command.dispatch`（`skills approve|reject <id>`）。`arg` は `pending`・`diff`・`approve`・`reject`＋8桁hexだけを通す（管理者権限の経路のため）
-- **ブリッジのAPI**: `GET /skills/pending`（`?diff=0` は差分なし、`?diff=<id>` はその1件だけ。指定なしは全件で、Morrowは使わない。古いブリッジは `diff=<id>` を無視して全件の差分を取る）・`POST /skills/pending/<id>/approve|discard`・`GET /skills/installed`・`DELETE /skills/installed/<name>`。失敗は `skill_not_found`（404）・`skill_rejected`（409。Hermesが適用しなかった・同梱スキルの削除）
-- **Morrow**: `/skills`（確認カード＋登録済み一覧）、`GET /api/hermes/skills/pending/<id>`（その1件の差分 `{ diff }`）、`POST /api/hermes/skills/pending/<id>`（`{ action: approve|discard, confirmed }`）、`DELETE /api/hermes/skills/installed/<name>`。**承認のたびに保留をブリッジから読み直して `validatePendingSkill()`（`skill-core.ts`）で検証し直す**（画面の申告は信じない）。説明は60字以内・本文の合計2万字以内・名前は `^[a-z0-9][a-z0-9._-]{0,63}$`・操作10件まで・パスに `..`／絶対パス不可。個人情報らしき文字列（`detectSensitive()`。電話・メール・カード・口座・住所・トークン）は本文で強調し、あれば `confirmed: true` が無ければ承認を断る（検出は補助で安全の保証ではない）
+- **ブリッジのAPI**: `GET /skills/pending`（`?diff=0` は差分なし、`?diff=<id>` はその1件だけ。指定なしは全件で、Morrowは使わない。古いブリッジは `diff=<id>` を無視して全件の差分を取る）・`POST /skills/pending/<id>/approve|discard`・`GET /skills/installed`・`GET /skills/installed/<name>`（本文。#1742）・`DELETE /skills/installed/<name>`。失敗は `skill_not_found`（404）・`skill_rejected`（409。Hermesが適用しなかった・同梱スキルの削除）
+- **Morrow**: `/skills`（確認カード＋登録済み一覧）、`GET /api/hermes/skills/pending/<id>`（その1件の差分 `{ diff }`）、`POST /api/hermes/skills/pending/<id>`（`{ action: approve|discard, confirmed }`）、`GET|DELETE /api/hermes/skills/installed/<name>`（本文の閲覧・削除）。**承認のたびに保留をブリッジから読み直して `validatePendingSkill()`（`skill-core.ts`）で検証し直す**（画面の申告は信じない）。説明は60字以内・本文の合計2万字以内・名前は `^[a-z0-9][a-z0-9._-]{0,63}$`・操作10件まで・パスに `..`／絶対パス不可。個人情報らしき文字列（`detectSensitive()`。電話・メール・カード・口座・住所・トークン）は本文で強調し、あれば `confirmed: true` が無ければ承認を断る（検出は補助で安全の保証ではない）
 - **同梱スキルへのpatch提案も保留に入る**（#1153）。カードに「同梱スキルの変更」と出し、差分を必ず見せる
+- **登録済みの本文の閲覧（#1742）**: `/skills` の一覧の行を押すと、SKILL.md をシートで読める（整形した表示／原文。閲覧だけで編集はできない）。開くたびにその1件だけ読み、10万字（`SKILL_BODY_MAX`）で切る。付属ファイルは出さない。ブリッジは `skills/` の外を指すリンクを読まない。**ブリッジの更新が要る**（古いブリッジは「ブリッジの更新が必要」）
 - **削除できるのはHermesが作ったものだけ**（`.bundled_manifest` に載る同梱は不可）。ブリッジが `skills/` 配下の同名ディレクトリを1つに決められたときだけ消す
 - **却下・期限切れで保留を残さない**: 却下はHermesの `reject`（消えなければブリッジが保留ファイルを消す）。7日（`PENDING_TTL_MS`）を過ぎた保留は一覧のたびに消す
 - **通知 `hermes-skill`（#488の種類）**: #1362から、自動登録の処理（`auto-approve.ts`）が登録した回と確認待ちに残った案を知らせる（押すと `/skills`）。以前の「`staged: true` を数えてターン終了時に1回」は廃止し、会話の後の自動見直しの保留も知らせる
@@ -152,7 +153,7 @@ Hermesが作る「再利用できる手順（スキル）」は、Hermesの保�
 
 - **自動にする範囲（利用者が選んだ）**: 追加と書き換え（記憶の add・replace・patch、スキル本文〔SKILL.md〕の create・edit・patch）。会話の中の案も、会話の後の自動見直し（background_review）の案も同じ
 - **確認待ちに残すもの（判定は `auto-approve-core.ts`・`test/hermes-auto-approve.test.ts`。承認を抑える条件と通知の回数は実行部 `auto-approve-run.ts`・`test/hermes-auto-approve-run.test.ts`〔#1373〕）**: 削除（記憶の remove・スキルの delete・remove_file。戻せないため）・**スキルの付属ファイル（SKILL.md 以外。スクリプトなど）に触れる案**（#1375。`write_file` は対象によらず確認待ち）・同梱スキルの変更・形式の確認に通らない・個人情報らしき文字列（`detectSensitive()`）・指示文らしき文（`looksLikeInstruction()`。外の文が記憶に入ると毎ターン注入されるため）・記憶の書き換えで対象の項目が固定されていない・スキルの `patch` でSKILL.mdの本文を丸ごと渡す（`content` だけ）のに説明（description）が無い・長すぎる（#1376）・**ブリッジが保留を全部読めた印（`complete`）が無い**。どれも補助で、保証ではない
-- **受け入れている危険（#1375で利用者が決めた）**: 指示文の検出は限られた形だけで、**言い換えた文は通る**。受信メールなど外の文に影響された記憶・スキル本文が確認なしで登録され、後の会話（記憶は毎ターン注入）に影響しうる。他のAIツールと同じく「自動で書き、後から見て消せる」形を保つと決めた（通知がオンで端末があれば知らせる）。後から確かめられる範囲は違い、**記憶は `/memory` で全文を見て削除できる**が、**スキルは `/skills` の一覧に名前と説明しか出ず本文は画面で読めない**（Hermesが作ったスキルを丸ごと削除できるだけ。書き換え前へは戻せない）。スキル本文に書き込まれた手順やコマンドの断片も同じ扱い。文字の検出を足しても解消しないので、危険を減らすなら自動の範囲を狭めるか、自動登録をオフにする
+- **受け入れている危険（#1375で利用者が決めた）**: 指示文の検出は限られた形だけで、**言い換えた文は通る**。受信メールなど外の文に影響された記憶・スキル本文が確認なしで登録され、後の会話（記憶は毎ターン注入）に影響しうる。他のAIツールと同じく「自動で書き、後から見て消せる」形を保つと決めた（通知がオンで端末があれば知らせる）。後から確かめられ、**記憶は `/memory` で全文を見て削除できる**。**スキルも `/skills` で SKILL.md の本文を読める**（#1742。付属ファイルは出ず、直すには丸ごと削除するしかない。書き換え前へは戻せない）。スキル本文に書き込まれた手順やコマンドの断片も同じ扱い。文字の検出を足しても解消しないので、危険を減らすなら自動の範囲を狭めるか、自動登録をオフにする
 - **`complete` の印**: 解析（`memoryOpsFromPayload()`・`opsFromPayload()`）は11件目以降の操作・知らない操作・長すぎる文を落とすのに、承認は保留をまるごと適用する。そこでブリッジが `memoryPayloadComplete()`・`skillPayloadComplete()` の結果を `complete` で返し、Morrowは自分の解析でも落とさなかったときだけ真にする。**古いブリッジは印を返さないので、ブリッジを更新するまで自動登録は動かない**（全部が確認待ちに残る）
 - **起点**: 持ち主のターンの終わり（`autoRegisterAfterTurn()`）とその90秒後（会話の後の自動見直しの分）・`/memory`・`/skills` を開いたとき・チャットの確認カードの一覧（`GET /api/hermes/reviews`。返す前に済ませるので、承認済みの案がカードに残らない）・15分ごとのcron（`/api/briefing` の `after()`。`HERMES_PROFILE_OWNER_EMAIL` の利用者）。同じ利用者で同時には1回だけ走り、重なった呼び出しは走っている回の終わりを待つ
 - **画面は待ち切らない（#1374）**: `/memory`・`/skills` は表示の前に最大1.5秒（`PAGE_WAIT_MS`）だけ待つ。終わらなければ今の一覧を「自動登録を処理しています」と一緒に出し、処理は裏で続ける。画面は `GET /api/hermes/auto-register`（走っている回の終わりを待つだけで、新しくは始めない）が返ったら1回だけ取り直す。処理中に出ている確認カードは自動承認されうる（押すと「すでに処理された」になることがある）。ブリッジが止まっているときは、この1.5秒の後に一覧の取得の接続タイムアウト（5秒）がかかる。チャットの確認カード（`GET /api/hermes/reviews`）は従来どおり終わりまで待つ（画面の表示は止めないため）
@@ -699,6 +700,17 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 | 2 | iOS 26以降のiPhoneのアプリでカードの「タイマーを開始」を押す | 30秒・3分のタイマーが指定どおりに鳴る。カードの残り時間が数え下がり、ロック画面とDynamic Islandにも残り時間が出て、取り消すと消える（#1692。実機で未確認） |
 | 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only timer-countdown` | 違反0で、注意が出ない |
 
+### 近くのお店のカード（#1739）
+
+「近くのそば屋は？」には、Hermesが `show_places_card`（`args: { category, keyword? }`）を呼び、チャットに地図とお店の一覧のカードが出る（`src/components/places/places-card.tsx`・`src/lib/places/`）。**秘書は探す内容を渡すだけで、現在地も検索結果も受け取らない。** カードが `locateOnce()` で端末の現在地を取り、`POST /api/places/nearby` がOpenStreetMap（Overpass API。契約は `docs/external-tool-contracts.md`）を引く。地図は国土地理院の淡色タイルで、カードの下端に両方の出典を出す。一覧は近い順5件（評価は無い）。外へ送る座標は小数3桁（約100m）に丸め、位置と結果はDB・ログに残さない（サーバーのメモリに10分）。位置が使えなければ「自宅の周辺で探す」を出す。カードは再読み込みで消える。**ブリッジの更新は不要**。
+
+反映（人の作業。Morrowの本番反映の後）:
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「近くのそば屋さんは？」と送ると、聞き返さずにお店のカードが出る |
+| 2 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only nearby-shops` | 違反0で、注意が出ない |
+
 ## 金融情報の読み取り（#1598・aide#1020）
 
 口座の残高・投資資産の増減・定期払いの支払い割合・クレジットカードと還元率を、AIDEの `get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards` で答える。引き落とし予定を聞かれたときは `list_card_withdrawals`（契約は `docs/external-tool-contracts.md`）。読み取りだけで、専用のscopeは無いのでAIDEの繋ぎ直しは要らない。ブリッジの更新も要らない。
@@ -813,3 +825,13 @@ pnpm hermes-eval:compare hermes-bridge/eval/results/<結果>.json               
 `show_alarm_card` の `target: "watch"` はiPhoneのローカル通知を予約する。Watchへの転送はiPhoneの通知許可、Watchの通知転送、iPhoneのロック状態、Watchの装着・ロック解除などに依存する。消音モードと触覚通知の設定も必要。予約は端末内にのみ保持し、既存のiPhoneのAlarmKitアラームとは別に一覧・取消する。実機での配信・振動・音は未確認。
 
 AlarmKitを使わないのは、実機で試した結果による（2026-12-14）。Appleの資料は、AlarmKitのアラームがペアリング済みのApple Watchにも出るとするが（[Scheduling an alarm with AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit)）、公開版のタイマーカードで試すとWatchは反応しなかった（原因は未特定）。時刻だけの指定に限り、乗換の降車時刻の自動計算は含まない。
+
+## 処理中に続けて送る（順番待ち。#1743）
+
+秘書の処理中も送れる。送った分は**画面が順番待ちとして持ち**、今のターンが終わったら次の発言として送る。実行中のターンへは割り込まない。
+
+- 自動で送るのは、直前のターンが正常に完了した回だけ。「止める」・失敗・通信切れの後と、順番待ちの送信に失敗した回は残して「送る」を出す
+- 複数あれば1回の発言にまとめる。画像が4枚・文が4,000字を超える分、添えるメールが違う分、画像つきで「Issueに貼る」が違う分は次の回（`send-queue-core.ts`）
+- 前の開始から3秒空けて送る（サーバーの間隔制限）。取り消すと文と画像は入力欄へ戻る
+- メモリにだけ持つ。画面を移っても残るが、アプリを閉じている間は送られず、再読み込み・終了で消える
+- Hermesの `session.steer`（実行中への差し込み）は使わない。差し込みが間に合わないとHermesが続きのターンを自分で始め（`tui_gateway/prompt_turn.py` が `pending_steer` を次の発言として積む。2026-12-19にコードで確認）、Morrowが中継していないところで書き込みが走りうる
