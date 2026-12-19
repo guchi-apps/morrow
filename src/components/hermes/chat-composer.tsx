@@ -9,8 +9,9 @@ import { joinTranscript, speechErrorMessage } from "@/lib/speech-input-core";
 import { isNativeSpeech, speechInputAvailable, startSpeechInput, type SpeechSession } from "@/lib/speech-input";
 
 /**
- * チャットの入力欄（#1308）。会話の上に浮かせた半透明の丸い枠で、左が写真の添付（＋）、右が送信。実行中は停止を出し、
- * 文や画像があれば送信も並べる（#1743。実行中に送った分は順番待ちになる）。
+ * チャットの入力欄（#1308）。会話の上に浮かせた半透明の丸い枠で、左が写真の添付（＋）、右が送信。
+ * 右端のボタンは常に1つで、実行中に何も入力していなければ停止、文や画像があれば同じ位置が送信になる
+ * （#1743・#1757。実行中に送った分は順番待ちになる）。
  * 入力欄は文字の量に合わせて伸び、3行を超えたら中でスクロールする。
  * Enter で送るのはマウスで使う端末だけで、スマホ・タブレットでは改行になる（#1745。`enter-key.ts`）。
  * 送信の左のマイク（#1313）は、押すと聞き取り、聞き取った文字を入力欄の末尾へ足す（自動では送らない）。
@@ -23,6 +24,9 @@ const SPEECH_MESSAGE_MS = 5000;
 
 type SpeechState = "idle" | "starting" | "listening";
 
+/** 停止が出てから、押しても効かない時間。同じ位置の送信を続けて押して止めないため（#1757）。 */
+const STOP_GUARD_MS = 500;
+
 /** 3行ぶん（行の高さ24px）。 */
 const MAX_TEXT_HEIGHT = 72;
 
@@ -31,7 +35,7 @@ type Props = {
   onChange: (value: string) => void;
   /** 渡さなければ添付の「＋」を出さない。 */
   attachments?: ImageAttachments;
-  /** 実行中（「止める」を出す。送信は入力があるときだけ並べる）。 */
+  /** 実行中（入力が無い間は送信の代わりに「止める」を出す）。 */
   busy?: boolean;
   /** 前の会話の読み込み中。送れない。 */
   restoring: boolean;
@@ -67,6 +71,11 @@ export function ChatComposer({
   const [width, setWidth] = useState(0);
   const empty = value.trim() === "" && (attachments?.items.length ?? 0) === 0;
   const speech = useSpeechInput(value, onChange);
+  const showStop = busy && empty;
+  const stopShownAtRef = useRef(0);
+  useLayoutEffect(() => {
+    if (showStop) stopShownAtRef.current = performance.now();
+  }, [showStop]);
 
   useLayoutEffect(() => {
     const element = textRef.current;
@@ -163,8 +172,23 @@ export function ChatComposer({
               <Mic className="size-5" aria-hidden="true" />
             </button>
           ) : null}
-          {!busy || !empty ? (
+          {/* key を分ける。同じDOMを使い回すと、押している最中に type が入れ替わる */}
+          {showStop ? (
             <button
+              key="stop"
+              type="button"
+              onClick={() => {
+                if (performance.now() - stopShownAtRef.current >= STOP_GUARD_MS) onStop?.();
+              }}
+              aria-label="止める"
+              title="止める"
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"
+            >
+              <Square className="size-3.5 fill-current" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              key="send"
               type="submit"
               disabled={restoring || attachments?.busy || empty}
               aria-label="送信"
@@ -173,18 +197,7 @@ export function ChatComposer({
             >
               <ArrowUp className="size-5" aria-hidden="true" />
             </button>
-          ) : null}
-          {busy ? (
-            <button
-              type="button"
-              onClick={() => onStop?.()}
-              aria-label="止める"
-              title="止める"
-              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"
-            >
-              <Square className="size-3.5 fill-current" aria-hidden="true" />
-            </button>
-          ) : null}
+          )}
         </div>
       </div>
     </form>
