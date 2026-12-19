@@ -20,6 +20,8 @@ export const SKILL_CONTENT_MAX = 20_000;
 export const SKILL_OPS_MAX = 10;
 /** 差分として画面へ渡す文字数の上限。 */
 export const SKILL_DIFF_MAX = 30_000;
+/** 登録済みスキルの本文として画面へ渡す文字数の上限（#1742）。超えた分は切る。 */
+export const SKILL_BODY_MAX = 100_000;
 /** 保留の有効期間。過ぎたものはブリッジが消す。 */
 export const PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -62,6 +64,15 @@ export interface InstalledSkill {
   /** Hermesの同梱スキルか。同梱は画面から削除できない。 */
   bundled: boolean;
   /** SKILL.mdの更新時刻（epochミリ秒）。 */
+  updatedAt: number | null;
+}
+
+/** 登録済みスキル1件の本文（SKILL.md。#1742）。 */
+export interface InstalledSkillContent {
+  name: string;
+  content: string;
+  /** `SKILL_BODY_MAX` で切ったか。 */
+  truncated: boolean;
   updatedAt: number | null;
 }
 
@@ -288,6 +299,24 @@ function snakeOp(op: unknown): unknown {
     old_string: op.oldString,
     new_string: op.newString,
   };
+}
+
+export function parseInstalledSkillContent(body: unknown): InstalledSkillContent | null {
+  if (!isRecord(body)) return null;
+  if (typeof body.name !== "string" || !SKILL_NAME_PATTERN.test(body.name)) return null;
+  if (typeof body.content !== "string" || typeof body.truncated !== "boolean") return null;
+  if (body.updatedAt !== null && (typeof body.updatedAt !== "number" || !Number.isFinite(body.updatedAt))) return null;
+  return {
+    name: body.name,
+    content: body.content.slice(0, SKILL_BODY_MAX),
+    truncated: body.truncated || body.content.length > SKILL_BODY_MAX,
+    updatedAt: body.updatedAt,
+  };
+}
+
+/** 先頭の frontmatter を外した本文（表示用。#1742）。 */
+export function stripFrontmatter(content: string): string {
+  return content.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/, "").replace(/^(\r?\n)+/, "");
 }
 
 export function parseInstalledSkillsBody(body: unknown): InstalledSkillsBody | null {

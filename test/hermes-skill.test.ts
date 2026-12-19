@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -12,8 +12,11 @@ import {
   detectSensitive,
   hasBlockingIssue,
   opsFromPayload,
+  parseInstalledSkillContent,
   parseInstalledSkillsBody,
   parsePendingSkillsBody,
+  SKILL_BODY_MAX,
+  stripFrontmatter,
   validatePendingSkill,
   type PendingSkill,
 } from "@/lib/hermes/skill-core";
@@ -74,6 +77,19 @@ describe("応答の形", () => {
   });
   it("登録済み: 名前の形が違えば null", () => {
     assert.equal(parseInstalledSkillsBody({ skills: [{ name: "Bad Name", description: "", bundled: false, updatedAt: null }] }), null);
+  });
+});
+
+describe("登録済みスキルの本文（#1742）", () => {
+  it("frontmatterを外す（無ければそのまま・本文の区切り線は残す）", () => {
+    assert.equal(stripFrontmatter(GOOD), "# 手順\n1. 予定を読む\n");
+    assert.equal(stripFrontmatter("# 見出し\n---\n本文"), "# 見出し\n---\n本文");
+  });
+  it("応答の形が違えば null", () => {
+    const ok = { name: "a", content: "x", truncated: false, updatedAt: null };
+    assert.deepEqual(parseInstalledSkillContent(ok), ok);
+    assert.equal(parseInstalledSkillContent({ ...ok, name: "../a" }), null);
+    assert.equal(parseInstalledSkillContent({ ...ok, content: 1 }), null);
   });
 });
 
@@ -184,6 +200,27 @@ describe("ブリッジのスキル管理", () => {
     }
   });
 
+  it("本文を読む。長ければ切り、skillsの外を指すリンクは読まない（#1742）", async () => {
+    const home = await setup();
+    try {
+      const store = createSkillStore({ hermesHome: home, connect: fakeLink([], {}) });
+      const body = await store.readInstalled("mine");
+      assert.equal(body.content, GOOD);
+      assert.equal(body.truncated, false);
+      await writeFile(join(home, "skills", "mine", "SKILL.md"), "a".repeat(SKILL_BODY_MAX + 1));
+      const long = await store.readInstalled("mine");
+      assert.deepEqual([long.content.length, long.truncated], [SKILL_BODY_MAX, true]);
+      await assert.rejects(store.readInstalled("nothing"), SkillNotFoundError);
+      await assert.rejects(store.readInstalled("../mine"), SkillNotFoundError);
+      await writeFile(join(home, "secret.txt"), "secret");
+      await mkdir(join(home, "skills", "linked"));
+      await symlink(join(home, "secret.txt"), join(home, "skills", "linked", "SKILL.md"));
+      await assert.rejects(store.readInstalled("linked"), SkillRejectedError);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   it("manifestから同梱の名前を読む", () => {
     assert.deepEqual([...parseBundledManifest("a:1\n\nb:2\r\n")], ["a", "b"]);
   });
@@ -205,6 +242,10 @@ describe("ブリッジのHTTP口", () => {
       },
       discard: async (id: string) => void calls.push(`discard ${id}`),
       listInstalled: async () => [],
+      readInstalled: async (name: string) => {
+        if (name === "nothing") throw new SkillNotFoundError("x");
+        return { name, content: GOOD, truncated: false, updatedAt: null };
+      },
       removeInstalled: async (name: string) => {
         if (name === "builtin") throw new SkillRejectedError("同梱");
       },
@@ -224,6 +265,9 @@ describe("ブリッジのHTTP口", () => {
       assert.equal((await call("POST", "/skills/pending/ffffffff/approve")).status, 404);
       assert.equal((await call("POST", "/skills/pending/eeeeeeee/approve")).status, 409);
       assert.equal((await call("POST", "/skills/pending/zzzz/approve")).status, 404); // 形が違うidはルートに当たらない
+      assert.equal(((await (await call("GET", "/skills/installed/mine")).json()) as { content: string }).content, GOOD);
+      assert.equal((await call("GET", "/skills/installed/nothing")).status, 404);
+      assert.equal((await call("GET", "/skills/installed/mine", false)).status, 401);
       assert.equal((await call("DELETE", "/skills/installed/builtin")).status, 409);
       assert.equal((await call("DELETE", "/skills/installed/mine")).status, 200);
       assert.deepEqual(calls, ["approve 0a1b2c3d", "discard 0a1b2c3d", "approve ffffffff", "approve eeeeeeee"]);
