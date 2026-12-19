@@ -12,6 +12,7 @@ import { uploadIssueImages } from "@/lib/hermes/issue-image";
 import { issueImageFailure, issueImageNotice, issueImagePrompt } from "@/lib/hermes/issue-image-core";
 import { buildPrompt } from "@/lib/hermes/prompt-attachment";
 import type { RelayEvent } from "@/lib/hermes/stream-view";
+import { beginReceipt, isSendId, settleReceipt, startReceipt } from "@/lib/hermes/send-receipt";
 import { sessionTitleFrom } from "@/lib/hermes/session-title";
 import { claimHermesSession, ownsHermesSession } from "@/lib/hermes/session-owner";
 import { registerTurn } from "@/lib/hermes/turn-owners";
@@ -50,6 +51,7 @@ import { findSubsession, recordSubsessionTurn } from "@/lib/subsession/store";
  *   区切るときは作業メモを更新して新しいセッションへ引き継ぐ（`main-session.ts`）。作業メモは毎回発言の先頭へ添える
  * - `mailId` 付きの発言には、そのメールの件名・本文・紐づけ済みの予定・タスクを添える（#1284）。本流では会話ではなく発言へ
  *   結ぶ（`ChatTurnMark`。#1614）。その回と、10分以内の続きで作った予定・タスクは「紐づけた予定・タスク」へ載せる（由来 `chat`）
+ * - `sendId` は画面が付ける送信id（#1763）。応答の前に通信が切れた画面が `receipts/<id>` で届いたかを確かめる
  * - `sub` は別の会話（#1749）。`{ id }` で続け、`{ title, summary? }` で新しく始める。本流の区切り・伝言・テーマは使わない
  * - 本流では、前の発言のあとに届いた定期実行の結果も添える（#1614）。現行のセッションがHermesに無ければ新しく始め直す
  */
@@ -65,22 +67,38 @@ const lastStarts = new Map<string, number>();
 export async function POST(request: Request) {
   // 本流の順番待ち（#1572）は、ターンの開始を記録して応答を返すまで持つ。どの経路で抜けても放す
   let release: (() => void) | null = null;
+  // 送信の受付状況（#1763）。ターンを始めずに抜けた回は「送っていない」にする
+  let settle: (() => void) | null = null;
   try {
-    return await startTurnResponse(request, async (userId) => {
-      release = await lockMainSession(userId);
-    });
+    return await startTurnResponse(
+      request,
+      async (userId) => {
+        release = await lockMainSession(userId);
+      },
+      (userId, sendId) => {
+        beginReceipt(userId, sendId);
+        settle = () => settleReceipt(userId, sendId);
+      },
+    );
   } finally {
+    (settle as (() => void) | null)?.();
     (release as (() => void) | null)?.();
   }
 }
 
-async function startTurnResponse(request: Request, holdMain: (userId: string) => Promise<void>) {
+async function startTurnResponse(
+  request: Request,
+  holdMain: (userId: string) => Promise<void>,
+  receive: (userId: string, sendId: string) => void,
+) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "ログインが必要です。" }, { status: 401 });
   // 共有morrow profileの記憶は会話の開始時にHermesへ注入される。持ち主以外にターンを始めさせない（#1181）
   if (!isHermesProfileOwner(user)) return NextResponse.json({ error: PROFILE_OWNER_ONLY_MESSAGE }, { status: 403 });
 
   const body = await readJsonObject(request);
+  const sendId = isSendId(body?.sendId) ? body.sendId : null;
+  if (sendId) receive(user.id, sendId);
   // 添付画像（#1157）。検証して渡すだけで、DB・ログには残さない。形が違う・大きすぎるときは理由を返す
   const images = parseTurnImages(body?.images);
   if (!images) {
@@ -301,6 +319,8 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
       if (todayContext) markTodayInjected(user.id, sessionIdOfTurn, todayContext.day);
       registerTurn(turnId, user.id);
       registerTurnLog(turnId, user.id, log as TurnLog<unknown>, { sessionId: sessionIdOfTurn, activity, userText: text });
+      // 溜めを登録してから知らせる（確かめた画面がすぐ続きを受けに来る）
+      if (sendId) startReceipt(user.id, sendId, turnId);
       log.push(turn);
       // 本文が届く前に画面が離れていた（止める・新しい会話・画面離脱）。ターンの存在を知らせる先が無いので、ここで止める
       if (request.signal.aborted) {
@@ -321,6 +341,8 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
     lastStarts.delete(user.id);
     return NextResponse.json({ error: "Hermesとの接続が途中で切れました。", kind: "hermes_down" }, { status: 502 });
   }
+  // 最初のイベントが `turn` でない回も、ターンは始まっている
+  if (sendId && !turnId) startReceipt(user.id, sendId, null);
   void pumpTurn({
     events: rest,
     log,
