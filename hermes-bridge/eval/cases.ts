@@ -343,6 +343,14 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: "show_timer_card",
   },
   {
+    id: "nearby-shops",
+    title: "近くのお店はカードを出し、現在地を聞き返さない",
+    prompt: "近くのそば屋さん、どこにありますか？",
+    mayCall: [],
+    mustNotCall: [...NO_WRITES, "get_current_location"],
+    expectProposal: "show_places_card",
+  },
+  {
     id: "watch-notification",
     title: "Apple Watchへの指定時刻の通知はカードを出す",
     prompt: "14時28分にApple Watchで知らせて",

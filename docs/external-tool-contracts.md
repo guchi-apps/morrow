@@ -189,3 +189,14 @@ CIから実AIDEを呼ぶにはトークンが要るので、自動化はしな�
 - 失敗: 400（指定が不正）・401（トークン不一致）・500・502（利用の許可を確かめられない）・503（トークン未設定）。YoteiFlowは401・404・503を「まだ使えない構成」として空の一覧にし、500・502は「取得できなかった」と出す（yoteiflowの `main` の `src/services/mail/linked-mails.ts` で2026-12-05に確認）
 - 予定の `targetId` は両側とも同じ値: Morrowは `list_events` の `events[].id`（YoteiFlowの `api/internal/schedule` の `event.id` をAIDEがそのまま返す）を保存し、YoteiFlowは予定の詳細の `event.id` で問い合わせる（2026-12-05に両リポジトリの `main` のソースで確認。画面の実機確認は yoteiflow#1846）
 - 新しい順に最大10件を並列で取り、全体を15秒で打ち切る。1件の失敗はその行だけ `error`
+
+## Overpass API（OpenStreetMap。近くのお店 #1739）
+
+2026-12-19に実物で確認（subpcから）。呼び出しは `src/lib/places/fetch.ts`、組み立てと読み取りは `core.ts`、固定は `test/places.test.ts`。
+
+- `POST https://overpass-api.de/api/interpreter`、本文は `data=<Overpass QL>`（フォーム形式）。キー・登録は不要
+- **User-Agentが `node`（Nodeの `fetch` の既定）だと406**。アプリ名（`morrow-places/1.0`。個人情報は入れない）を必ず付ける
+- 応答は `{ elements: [{ type, id, lat, lon | center: {lat, lon}, tags }] }`。`way`・`relation` は `out center` の `center` に座標が入る
+- 時間切れ・容量超過は200の `remark`（`runtime error: …`）で返ることがある。「0件」と混ぜず失敗にする
+- 応答は30秒以上かかることがあり、502も返る。混雑の429・502〜504は3秒おいて2回まで取り直し、取り直しを含めた打ち切りは55秒。変わったときの確認は、開発サーバーで `POST /api/places/nearby` を叩く
+- データはODbL。画面に「© OpenStreetMap contributors」を出す
