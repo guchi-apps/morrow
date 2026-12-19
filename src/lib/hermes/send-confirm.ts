@@ -9,6 +9,8 @@ export type Delivery =
   | { state: "delivered"; turnId: string | null }
   /** サーバーが受け取って、ターンを始めなかった。 */
   | { state: "not_sent" }
+  /** サーバーが始めた直後に、切断を検知して止めた。 */
+  | { state: "stopped" }
   /** 記録が無い・確かめられない。届いていた可能性を否定できない。 */
   | { state: "unconfirmed" };
 
@@ -51,7 +53,7 @@ export async function confirmDelivery(options: {
     const receipt = await read(signal);
     if (signal.aborted) break;
     if (receipt?.state === "started") return { state: "delivered", turnId: receipt.turnId };
-    if (receipt?.state === "not_sent") return { state: "not_sent" };
+    if (receipt?.state === "not_sent" || receipt?.state === "stopped") return { state: receipt.state };
     if (receipt === null) failures += 1;
     else if (receipt.state === "unknown") unknown += 1;
     else preparing += 1;

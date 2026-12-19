@@ -250,6 +250,7 @@ const CONFIRMING_LABEL = "届いたか確認中";
 const SEND_FAILED = "Morrowに接続できませんでした。もう一度試してください。";
 const SEND_UNCONFIRMED =
   "Morrowに接続できず、指示が届いたか確かめられませんでした。届いていた可能性もあるので、会話を確かめてから送り直してください。";
+const SEND_STOPPED = "通信が切れたため、指示は実行せずに止めました。入力欄の文を送り直してください。";
 const STREAM_LOST =
   "アプリを離れるなどで接続が切れ、実行が途中で止まりました。途中まで実行された可能性があるので、結果を確認してから送り直してください。";
 
@@ -1030,9 +1031,10 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
             if (delivery.turnId) await followRest();
           } else {
             restoreInput();
-            setConnection("unreachable");
+            if (delivery.state !== "stopped") setConnection("unreachable");
             void fetchStatus().then(applyStatus);
-            setChat((s) => addNotice(s, "error", delivery.state === "not_sent" ? SEND_FAILED : SEND_UNCONFIRMED));
+            const reason = delivery.state === "not_sent" ? SEND_FAILED : delivery.state === "stopped" ? SEND_STOPPED : SEND_UNCONFIRMED;
+            setChat((s) => addNotice(s, "error", reason));
           }
         }
       } else if (!started) {

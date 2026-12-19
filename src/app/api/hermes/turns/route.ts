@@ -12,7 +12,7 @@ import { uploadIssueImages } from "@/lib/hermes/issue-image";
 import { issueImageFailure, issueImageNotice, issueImagePrompt } from "@/lib/hermes/issue-image-core";
 import { buildPrompt } from "@/lib/hermes/prompt-attachment";
 import type { RelayEvent } from "@/lib/hermes/stream-view";
-import { beginReceipt, isSendId, settleReceipt, startReceipt } from "@/lib/hermes/send-receipt";
+import { beginReceipt, isSendId, settleReceipt, startReceipt, stopReceipt } from "@/lib/hermes/send-receipt";
 import { sessionTitleFrom } from "@/lib/hermes/session-title";
 import { claimHermesSession, ownsHermesSession } from "@/lib/hermes/session-owner";
 import { registerTurn } from "@/lib/hermes/turn-owners";
@@ -319,16 +319,21 @@ async function startTurnResponse(
       if (todayContext) markTodayInjected(user.id, sessionIdOfTurn, todayContext.day);
       registerTurn(turnId, user.id);
       registerTurnLog(turnId, user.id, log as TurnLog<unknown>, { sessionId: sessionIdOfTurn, activity, userText: text });
-      // 溜めを登録してから知らせる（確かめた画面がすぐ続きを受けに来る）
-      if (sendId) startReceipt(user.id, sendId, turnId);
       log.push(turn);
       // 本文が届く前に画面が離れていた（止める・新しい会話・画面離脱）。ターンの存在を知らせる先が無いので、ここで止める
+      let stopped = false;
       if (request.signal.aborted) {
         try {
           await (await hermesClient()).interrupt(turnId);
+          stopped = true;
         } catch {
           // 止められなくても、読み切りと後始末はpumpが行う
         }
+      }
+      // 受付状況（#1763）は、止めるかを決めてから知らせる（溜めは登録済みなので、確かめた画面はすぐ続きを受けられる）
+      if (sendId) {
+        if (stopped) stopReceipt(user.id, sendId);
+        else startReceipt(user.id, sendId, turnId);
       }
     } else if (!first.done) {
       rest = (async function* () {

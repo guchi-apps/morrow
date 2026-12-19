@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { confirmDelivery, newSendId } from "../src/lib/hermes/send-confirm.ts";
-import { beginReceipt, isSendId, readReceipt, RECEIPT_TTL_MS, settleReceipt, startReceipt, type SendReceipt } from "../src/lib/hermes/send-receipt.ts";
+import { beginReceipt, isSendId, readReceipt, RECEIPT_TTL_MS, settleReceipt, startReceipt, stopReceipt, type SendReceipt } from "../src/lib/hermes/send-receipt.ts";
 
 describe("送信の受付状況（#1763）", () => {
   it("準備中から開始へ進み、処理の終わりで上書きしない", () => {
@@ -17,6 +17,20 @@ describe("送信の受付状況（#1763）", () => {
     beginReceipt("user-a", "send-0002");
     settleReceipt("user-a", "send-0002");
     assert.deepEqual(readReceipt("user-a", "send-0002"), { state: "not_sent" });
+  });
+
+  it("切断で止めた回は、処理の終わりで上書きせず、止めたと返す", async () => {
+    beginReceipt("user-a", "send-0004");
+    stopReceipt("user-a", "send-0004");
+    settleReceipt("user-a", "send-0004");
+    assert.deepEqual(readReceipt("user-a", "send-0004"), { state: "stopped" });
+    const delivery = await confirmDelivery({
+      signal: new AbortController().signal,
+      ready: async () => {},
+      sleep: async () => {},
+      read: async () => readReceipt("user-a", "send-0004"),
+    });
+    assert.deepEqual(delivery, { state: "stopped" });
   });
 
   it("他の利用者の送信と、期限切れは引けない", () => {

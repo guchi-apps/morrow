@@ -20,9 +20,10 @@ export function isSendId(value: unknown): value is string {
  * - `preparing`: 届いて、ターンを始める前（前準備・順番待ち）
  * - `started`: ターンが始まった（`turnId` が取れなかった回は null）
  * - `not_sent`: 届いたが、ターンを始めずに終えた
+ * - `stopped`: ターンを始めた直後に画面の切断を検知して止めた
  * - `unknown`: 記録が無い（届いていない・再起動・期限切れ）
  */
-export type SendReceipt = { state: "preparing" | "not_sent" | "unknown" } | { state: "started"; turnId: string | null };
+export type SendReceipt = { state: "preparing" | "not_sent" | "stopped" | "unknown" } | { state: "started"; turnId: string | null };
 
 type Entry = { receipt: SendReceipt; expiresAt: number };
 
@@ -42,6 +43,10 @@ export function beginReceipt(userId: string, sendId: string, now: number = Date.
 
 export function startReceipt(userId: string, sendId: string, turnId: string | null, now: number = Date.now()): void {
   put(userId, sendId, { state: "started", turnId }, now);
+}
+
+export function stopReceipt(userId: string, sendId: string, now: number = Date.now()): void {
+  put(userId, sendId, { state: "stopped" }, now);
 }
 
 /** 要求の処理が終わった。ターンを始めていなければ「送っていない」にする。 */
