@@ -67,6 +67,9 @@ export async function shrinkImage(file: File): Promise<string> {
   throw new Error(`「${file.name}」は大きすぎて縮められませんでした。`);
 }
 
+/** 画像のidは画面を移っても重ねない（順番待ちの画像は再マウントをまたいで残る。#1753）。 */
+let lastImageId = 0;
+
 /** 添付の状態。取り消し・送信後のクリア・送信失敗時の戻しを持つ。 */
 export function useImageAttachments() {
   const [items, setItems] = useState<AttachedImage[]>([]);
@@ -74,7 +77,7 @@ export function useImageAttachments() {
   const [busy, setBusy] = useState(false);
   /** 「Issueに貼る」（#1282）。既定はオフで、送れたら・画像が無くなったら戻す。 */
   const [toIssue, setToIssue] = useState(false);
-  const nextId = useRef(1);
+  const busyRef = useRef(false);
   const itemsRef = useRef<AttachedImage[]>([]);
   useEffect(() => {
     itemsRef.current = items;
@@ -89,6 +92,7 @@ export function useImageAttachments() {
 
   const add = useCallback(async (files: File[]) => {
     setError(null);
+    busyRef.current = true;
     setBusy(true);
     try {
       const room = TURN_IMAGE_MAX_COUNT - itemsRef.current.length;
@@ -101,18 +105,20 @@ export function useImageAttachments() {
           const checked = checkImageBase64(data);
           if (!checked.ok) throw new Error(checked.reason);
           const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-          added.push({ id: nextId.current++, data, preview: URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })) });
+          added.push({ id: ++lastImageId, data, preview: URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })) });
         } catch (cause) {
           setError(cause instanceof Error ? cause.message : "画像を添付できませんでした。");
         }
       }
       if (added.length > 0) setItems((current) => [...current, ...added].slice(0, TURN_IMAGE_MAX_COUNT));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }, []);
 
   const remove = useCallback((id: number) => {
+    setError(null);
     setItems((current) => {
       const target = current.find((item) => item.id === id);
       if (target) URL.revokeObjectURL(target.preview);
@@ -133,13 +139,16 @@ export function useImageAttachments() {
   /** 送れなかったとき、`take()` で取った画像を戻す。 */
   const restore = useCallback((taken: AttachedImage[]) => setItems(taken), []);
 
+  /** 添付欄を使っているか（縮小中を含む）。通信を待った後の処理から、いまの状態を読む。 */
+  const occupied = useCallback(() => itemsRef.current.length > 0 || busyRef.current, []);
+
   /** 送信が済んだ（もう戻さない）。サムネイルのURLを解放する。 */
   const release = useCallback((taken: AttachedImage[]) => {
     if (taken.length > 0) setToIssue(false);
     for (const item of taken) URL.revokeObjectURL(item.preview);
   }, []);
 
-  return { items, error, busy, toIssue, setToIssue, add, remove, take, restore, release };
+  return { items, error, setError, busy, toIssue, setToIssue, add, remove, take, restore, release, occupied };
 }
 
 export type ImageAttachments = ReturnType<typeof useImageAttachments>;

@@ -863,17 +863,18 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     const imageSrcs = sentImages.map((image) => sentImageSrc(image.data));
     const label = mail ? MAIL_PREPARING_LABEL : SENDING_LABEL;
     setOutgoing((current) => ({ text, imageSrcs, label, since: current?.since ?? Date.now(), mail }));
-    // 送れなかった指示を戻す。順番待ちから送った回と、入力欄・順番待ちに次の文がある回は、順番待ちの先頭へ戻す（書きかけを消さない）
+    // 送れなかった指示を戻す。順番待ちから送った回と、入力欄・順番待ちに次の文がある回・画像つきで添付欄が使用中の回は、
+    // 順番待ちの先頭へ戻す（書きかけや、送信中に添付した画像を消さない）
     const restoreInput = () => {
       inflightRef.current = null;
-      if (queued || queueRef.current.length > 0 || inputRef.current !== "") {
+      if (queued || queueRef.current.length > 0 || inputRef.current !== "" || (sentImages.length > 0 && attachments.occupied())) {
         const back = queued ?? [{ id: nextQueueId(), text: text === IMAGE_ONLY_TEXT ? "" : text, images: sentImages, issueImages, mail }];
-        if (!queued) setAttachMail(null);
         updateQueue((current) => [...back, ...current]);
         hold(true);
         return;
       }
       setInput(text === IMAGE_ONLY_TEXT ? "" : text);
+      setAttachMail((current) => current ?? mail);
       if (sentImages.length > 0) {
         attachments.restore(sentImages);
         attachments.setToIssue(issueImages);
@@ -921,7 +922,6 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       turnRef.current = readTurnIdHeader(response.headers);
       setOutgoing(null);
       setChat((s) => startTurn(s, text, Date.now(), imageSrcs, mail));
-      setAttachMail((current) => (current && current.id === mail?.id ? null : current));
       for (const image of sentImages) URL.revokeObjectURL(image.preview);
       try {
         await consume(response.body);
@@ -1001,12 +1001,13 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
           attachments.setToIssue(false);
         }
       }
+      // この発言が持っていく。応答を待つ間に続けて送っても、同じメールを二度添えない（#1753）
+      setAttachMail(null);
       if (!waiting) {
         void runTurn({ text: text || IMAGE_ONLY_TEXT, images, issueImages, mail, queued: null });
         return;
       }
       updateQueue((current) => [...current, { id: nextQueueId(), text, images, issueImages, mail }]);
-      setAttachMail(null);
       hold(false);
       atBottomRef.current = true;
       // 止まったまま残っていた順番待ちは、新しい発言と一緒にここで送る
@@ -1020,12 +1021,21 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     (id: number) => {
       const target = queueRef.current.find((message) => message.id === id);
       if (!target) return;
+      // 戻すと上限を超える（または画像の縮小中で枚数が決まらない）ときは、取り消さずに残す（画像を黙って捨てない。#1753）
+      if (target.images.length > 0 && (attachments.busy || attachments.items.length + target.images.length > TURN_IMAGE_MAX_COUNT)) {
+        attachments.setError(
+          attachments.busy
+            ? "画像の準備中は取り消せません。少し待ってからもう一度押してください。"
+            : `添付中の画像と合わせて${TURN_IMAGE_MAX_COUNT}枚を超えるので取り消せません。添付中の画像を外してからもう一度押してください。`,
+        );
+        return;
+      }
       updateQueue((current) => current.filter((message) => message.id !== id));
       if (target.text) setInput((current) => (current ? `${current}\n${target.text}` : target.text));
       if (target.images.length > 0) {
         // いま添付している画像があるときは、「Issueに貼る」は両方がオンのときだけ残す（意図しない保存をしない）
         const toIssue = target.issueImages && (attachments.items.length === 0 || attachments.toIssue);
-        attachments.restore([...attachments.items, ...target.images].slice(0, TURN_IMAGE_MAX_COUNT));
+        attachments.restore([...attachments.items, ...target.images]);
         attachments.setToIssue(toIssue);
       }
       if (target.mail) setAttachMail((current) => current ?? target.mail);

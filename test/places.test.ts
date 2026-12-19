@@ -39,6 +39,8 @@ test("探す言葉はOverpass QLを壊せない", () => {
   assert.equal(cleanKeyword("\\ .*"), null);
   const query = buildOverpassQuery({ category: "restaurant", keyword: cleanKeyword('a"b') }, { latitude: 35, longitude: 135 });
   assert.match(query, /\["name"~"a b",i\]/);
+  // 件数で切ると、距離順でない出力から近い店が落ちる
+  assert.match(query, /out center tags;$/);
 });
 
 test("応答を読み、名前の無い店と中華そばは出さない。形が違う・実行時エラーは失敗", () => {
