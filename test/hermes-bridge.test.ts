@@ -132,13 +132,14 @@ after(() => {
   }
 });
 
-async function startBridge(connect: () => Promise<HermesLink>, overrides: { token?: string | undefined; allowedIps?: string[]; turnTimeoutMs?: number; history?: HistoryReader } = {}) {
+async function startBridge(connect: () => Promise<HermesLink>, overrides: { token?: string | undefined; allowedIps?: string[]; turnTimeoutMs?: number; history?: HistoryReader; instructionsUpdatedAt?: () => Promise<number | null> } = {}) {
   const server = createBridgeServer({
     token: "token" in overrides ? overrides.token : TOKEN,
     allowedIps: overrides.allowedIps ?? [CLIENT_IP],
     connect,
     turnTimeoutMs: overrides.turnTimeoutMs,
     history: overrides.history,
+    instructionsUpdatedAt: overrides.instructionsUpdatedAt,
     heartbeatMs: 30,
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -592,6 +593,13 @@ describe("認証とルーティング", () => {
     const denied = await fetch(`${closed.baseUrl}/health`, { headers: { authorization: `Bearer ${TOKEN}`, "x-forwarded-for": CLIENT_IP } });
     assert.equal(denied.status, 403);
     await assert.rejects(closed.client.health(), (error: unknown) => error instanceof HermesError && error.kind === "rejected");
+  });
+
+  it("/profile は指示文の更新時刻を返し、分からなければnull（#1758）", async () => {
+    const known = await startBridge(simpleChat(), { instructionsUpdatedAt: async () => 1_700_000_000_000 });
+    assert.deepEqual(await known.client.profile(), { instructionsUpdatedAt: 1_700_000_000_000 });
+    const unknown = await startBridge(simpleChat());
+    assert.deepEqual(await unknown.client.profile(), { instructionsUpdatedAt: null });
   });
 
   it("/health はHermesの状態を返し、知らないパスは404（設定・削除などは通さない）", async () => {

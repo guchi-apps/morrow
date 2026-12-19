@@ -232,6 +232,14 @@ export interface HealthBody {
   aide?: AideHealth;
 }
 
+/**
+ * `GET /profile` の応答（#1758）。`instructionsUpdatedAt` はprofileの指示文（SOUL.md）を最後に書き換えた時刻
+ * （エポックのミリ秒）。分からないときはnull。指示文は会話の開始時に固定されるので、区切りの判定に使う。
+ */
+export interface ProfileBody {
+  instructionsUpdatedAt: number | null;
+}
+
 /** `POST /aide/reconnect`・`POST /aide/login/complete` の応答（#1240）。`aide` は判定できた回だけ。 */
 export interface AideActionBody {
   aide?: AideHealth;

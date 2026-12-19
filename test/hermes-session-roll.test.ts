@@ -28,6 +28,16 @@ test("区切る: 日付・間・入力量", () => {
   assert.equal(rollReason({ now, current: { lastTurnAt: null, createdAt: at("2026-12-10T00:00:00Z"), inputChars: 0 }, busy: false }), "date");
 });
 
+test("区切る: 指示文を現行セッションの開始後に書き換えた（#1758）", () => {
+  const now = at("2026-12-12T03:00:00Z");
+  const current = { lastTurnAt: at("2026-12-12T02:50:00Z"), createdAt: at("2026-12-12T01:00:00Z"), inputChars: 0 };
+  const after = at("2026-12-12T02:00:00Z");
+  assert.equal(rollReason({ now, current, busy: false, instructionsUpdatedAt: after }), "instructions");
+  assert.equal(rollReason({ now, current, busy: true, instructionsUpdatedAt: after }), null);
+  assert.equal(rollReason({ now, current, busy: false, instructionsUpdatedAt: at("2026-12-12T00:00:00Z") }), null);
+  assert.equal(rollReason({ now, current, busy: false, instructionsUpdatedAt: null }), null);
+});
+
 test("作業メモの返答: 空・長すぎ・個人情報は保存しない", () => {
   assert.equal(parseWorkNoteReply("  \n "), null);
   assert.equal(parseWorkNoteReply("あ".repeat(WORK_NOTE_MAX + 300)), null);
