@@ -710,7 +710,7 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 
 「近くのそば屋は？」には、Hermesが `show_places_card`（`args: { category, keyword? }`）を呼び、チャットに地図とお店の一覧のカードが出る（`src/components/places/places-card.tsx`・`src/lib/places/`）。**秘書は探す内容を渡すだけで、現在地も検索結果も受け取らない。** カードが `locateOnce()` で端末の現在地を取り、`POST /api/places/nearby` がOpenStreetMap（Overpass API。契約は `docs/external-tool-contracts.md`）を引く。地図は国土地理院の淡色タイルで、カードの下端に両方の出典を出す。一覧は近い順5件（評価は無い）。外へ送る座標は小数3桁（約100m）に丸め、位置と結果はDB・ログに残さない（サーバーのメモリに10分）。位置が使えなければ「自宅の周辺で探す」を出す。カードは再読み込みで消える。**ブリッジの更新は不要**。
 
-店名を指定した「地図で教えて」や、設備などの条件が付く「近くの店」でも同じカードを出す（#1758。SOULの指示で、保証ではない）。
+店名を指定した「地図で教えて」や、設備などの条件が付く「近くの店」でも同じカードを出す（#1758。SOULの指示で、保証ではない）。カードは現在地の周りを名前で探すだけなので、支店を指定したピンや条件の絞り込みはできず、離れた店はウェブ検索で答える。
 
 反映（人の作業。Morrowの本番反映の後）:
 
