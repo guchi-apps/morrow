@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { readdir, readFile, rm, stat, unlink } from "node:fs/promises";
+import { readdir, readFile, realpath, rm, stat, unlink } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 
 import {
   PENDING_ID_PATTERN,
   PENDING_TTL_MS,
+  SKILL_BODY_MAX,
   SKILL_DIFF_MAX,
   SKILL_NAME_PATTERN,
   descriptionOf,
   opsFromPayload,
   skillPayloadComplete,
   type InstalledSkill,
+  type InstalledSkillContent,
   type PendingSkill,
 } from "../src/lib/hermes/skill-core.ts";
 import type { HermesLink } from "./hermes-link.ts";
@@ -39,6 +41,8 @@ export interface SkillStore {
   discard(id: string): Promise<void>;
   listInstalled(): Promise<InstalledSkill[]>;
   removeInstalled(name: string): Promise<void>;
+  /** 登録済みスキル1件の SKILL.md（読むだけ。#1742）。 */
+  readInstalled(name: string): Promise<InstalledSkillContent>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -175,6 +179,25 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
     if (!(await pendingFiles()).includes(`${id}.json`)) throw new SkillNotFoundError("保留が見つからない");
   }
 
+  /** 名前から場所を引き直す（skills配下のSKILL.mdを持つ同名のディレクトリがちょうど1つのときだけ）。 */
+  async function locate(name: string): Promise<string> {
+    const dirs: string[] = [];
+    async function find(dir: string, depth: number): Promise<void> {
+      const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+      for (const e of entries) {
+        if (!e.isDirectory() || e.name.startsWith(".")) continue;
+        const path = join(dir, e.name);
+        if (e.name === name && (await stat(join(path, "SKILL.md")).catch(() => null))) dirs.push(path);
+        else if (depth < 1) await find(path, depth + 1);
+      }
+    }
+    await find(skillsDir, 0);
+    if (dirs.length !== 1) throw new SkillNotFoundError("スキルの場所を決められない");
+    const target = resolve(dirs[0]);
+    if (!target.startsWith(skillsDir + sep)) throw new SkillRejectedError("場所が正しくない");
+    return target;
+  }
+
   return {
     listPending,
 
@@ -224,22 +247,20 @@ export function createSkillStore(options: SkillStoreOptions): SkillStore {
       const installed = (await this.listInstalled()).find((skill) => skill.name === name);
       if (!installed) throw new SkillNotFoundError("スキルが見つからない");
       if (installed.bundled) throw new SkillRejectedError("同梱のスキルは削除できない");
-      // 名前から場所を引き直す（上で見つけたもの＝skills配下のSKILL.mdを持つ同名のディレクトリだけ）
-      const dirs: string[] = [];
-      async function find(dir: string, depth: number): Promise<void> {
-        const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
-        for (const e of entries) {
-          if (!e.isDirectory() || e.name.startsWith(".")) continue;
-          const path = join(dir, e.name);
-          if (e.name === name && (await stat(join(path, "SKILL.md")).catch(() => null))) dirs.push(path);
-          else if (depth < 1) await find(path, depth + 1);
-        }
-      }
-      await find(skillsDir, 0);
-      if (dirs.length !== 1) throw new SkillNotFoundError("削除する場所を決められない");
-      const target = resolve(dirs[0]);
-      if (!target.startsWith(skillsDir + sep)) throw new SkillRejectedError("場所が正しくない");
+      const target = await locate(name);
       await rm(target, { recursive: true, force: true });
+    },
+
+    async readInstalled(name) {
+      if (!SKILL_NAME_PATTERN.test(name)) throw new SkillNotFoundError("スキル名の形が正しくない");
+      const file = join(await locate(name), "SKILL.md");
+      // SKILL.md がリンクで skills の外（profileの認証情報など）を指していたら読まない
+      const [real, root] = await Promise.all([realpath(file).catch(() => null), realpath(skillsDir).catch(() => null)]);
+      if (!real || !root) throw new SkillNotFoundError("スキルが見つからない");
+      if (!real.startsWith(root + sep)) throw new SkillRejectedError("場所が正しくない");
+      const text = await readFile(real, "utf8");
+      const updatedAt = await stat(real).then((s) => Math.round(s.mtimeMs)).catch(() => null);
+      return { name, content: text.slice(0, SKILL_BODY_MAX), truncated: text.length > SKILL_BODY_MAX, updatedAt };
     },
   };
 }

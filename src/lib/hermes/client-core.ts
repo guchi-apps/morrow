@@ -28,11 +28,13 @@ import {
   type PendingMemory,
 } from "./memory-core.ts";
 import {
+  parseInstalledSkillContent,
   parseInstalledSkillsBody,
   parsePendingSkillsBody,
   PENDING_ID_PATTERN,
   SKILL_NAME_PATTERN,
   type InstalledSkill,
+  type InstalledSkillContent,
   type PendingSkill,
 } from "./skill-core.ts";
 
@@ -407,6 +409,16 @@ export function createHermesClient(config: HermesClientConfig) {
       const parsed = parseInstalledSkillsBody(await response.json().catch(() => null));
       if (!parsed) throw new HermesError("bad_response", "ブリッジのスキル一覧の形が不正");
       return parsed.skills;
+    },
+
+    /** 登録済みスキル1件の本文（#1742）。古いブリッジは `bridge_outdated`。 */
+    async installedSkillContent(name: string, signal?: AbortSignal): Promise<InstalledSkillContent> {
+      if (!SKILL_NAME_PATTERN.test(name)) throw new HermesError("bad_request", "スキル名の形が正しくない");
+      const response = await request(`/skills/installed/${encodeURIComponent(name)}`, { method: "GET", signal });
+      if (!response.ok) throw await failureOf(response);
+      const parsed = parseInstalledSkillContent(await response.json().catch(() => null));
+      if (!parsed) throw new HermesError("bad_response", "ブリッジのスキル本文の形が不正");
+      return parsed;
     },
 
     async deleteSkill(name: string, signal?: AbortSignal): Promise<void> {

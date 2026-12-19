@@ -23,7 +23,7 @@ API: `GET /health`（#1158から、Hermesの `mcp.servers.status` を読んでAI
 `HERMES_WORKER_URL`・`HERMES_WORKER_SESSION_TOKEN`（作業役の `hermes serve`）が無ければ503 `feature_disabled`。Chromeのコマンド名は `MORROW_WEB_CHROME`（既定 `google-chrome-stable`）。
 記憶（#1155）: `GET /memory/pending`（保留。`<HERMES_HOME>/pending/memory/*.json` を読み、7日超は消す）・`POST /memory/pending/<id>/approve|discard`（`command.dispatch` の `memory approve|reject <id>`。`arg` は `pending`・`approve`・`reject`＋8桁hexだけ）・`GET /memory/entries`（`memories/{USER,MEMORY}.md` を `\n§\n` で分けて返す）・`DELETE /memory/entries`（`{ target, text }`。全文が一致した1項目だけをファイルから外す）。
 
-スキル（#1154）: `GET /skills/pending`（保留。`<HERMES_HOME>/pending/skills/*.json` を読み、7日超は消す。`?diff=0` は差分なし、`?diff=<id>` はその1件だけ差分を取る。#1368）・`POST /skills/pending/<id>/approve|discard`（Hermesの `command.dispatch` の `skills approve|reject <id>` へ。`arg` は `pending`・`diff`・`approve`・`reject`＋8桁hexだけ通す）・`GET /skills/installed`・`DELETE /skills/installed/<name>`（同梱スキルは409）。
+スキル（#1154）: `GET /skills/pending`（保留。`<HERMES_HOME>/pending/skills/*.json` を読み、7日超は消す。`?diff=0` は差分なし、`?diff=<id>` はその1件だけ差分を取る。#1368）・`POST /skills/pending/<id>/approve|discard`（Hermesの `command.dispatch` の `skills approve|reject <id>` へ。`arg` は `pending`・`diff`・`approve`・`reject`＋8桁hexだけ通す）・`GET /skills/installed`・`GET /skills/installed/<name>`（SKILL.md の本文。10万字で切り、`skills/` の外を指すリンクは読まない。#1742）・`DELETE /skills/installed/<name>`（同梱スキルは409）。
 1セッション1ターン（409）・全体2本（429）・1ターン10分・15秒ハートビート・切断で中断。
 
 **Morrowのデプロイでは配られない。** subpcでは `~/apps/morrow-hermes-bridge` のチェックアウトから動くので、このディレクトリを変えたらmainへ入った後に `scripts/update-hermes-bridge.sh` で更新・再起動する（#1145。`docs/hermes-route.md`）。
