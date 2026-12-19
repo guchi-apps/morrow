@@ -190,13 +190,28 @@ CIから実AIDEを呼ぶにはトークンが要るので、自動化はしな�
 - 予定の `targetId` は両側とも同じ値: Morrowは `list_events` の `events[].id`（YoteiFlowの `api/internal/schedule` の `event.id` をAIDEがそのまま返す）を保存し、YoteiFlowは予定の詳細の `event.id` で問い合わせる（2026-12-05に両リポジトリの `main` のソースで確認。画面の実機確認は yoteiflow#1846）
 - 新しい順に最大10件を並列で取り、全体を15秒で打ち切る。1件の失敗はその行だけ `error`
 
-## Overpass API（OpenStreetMap。近くのお店 #1739）
+## Google Places API (New)・Maps JavaScript API（近くのお店 #1769）
 
-2026-12-19に実物で確認（subpcから）。呼び出しは `src/lib/places/fetch.ts`、組み立てと読み取りは `core.ts`、固定は `test/places.test.ts`。
+2026-12-19に公式ページで確認（**実物の呼び出しは鍵の用意後で、未確認**）。呼び出しは `src/lib/places/fetch.ts`、組み立てと読み取りは `core.ts`、固定は `test/places.test.ts`。
 
-- `POST https://overpass-api.de/api/interpreter`、本文は `data=<Overpass QL>`（フォーム形式）。キー・登録は不要
-- **User-Agentが `node`（Nodeの `fetch` の既定）だと406**。アプリ名（`morrow-places/1.0`。個人情報は入れない）を必ず付ける
-- 応答は `{ elements: [{ type, id, lat, lon | center: {lat, lon}, tags }] }`。`way`・`relation` は `out center` の `center` に座標が入る
-- 時間切れ・容量超過は200の `remark`（`runtime error: …`）で返ることがある。「0件」と混ぜず失敗にする
-- 応答は30秒以上かかることがあり、502も返る。混雑の429・502〜504は3秒おいて2回まで取り直し、取り直しを含めた打ち切りは55秒。変わったときの確認は、開発サーバーで `POST /api/places/nearby` を叩く
-- データはODbL。画面に「© OpenStreetMap contributors」を出す
+- `POST https://places.googleapis.com/v1/places:searchNearby`（種類のある分類）と `…:searchText`（店名・料理名、そば・うどん・カレー）。ヘッダーは `X-Goog-Api-Key` と `X-Goog-FieldMask`（必須）
+- Nearbyは `includedTypes`・`maxResultCount`（上限20）・`locationRestriction.circle`。Textは `textQuery`・`pageSize`（上限20）・`locationRestriction.rectangle`（矩形だけ。四隅の半径より遠い分はこちらで落とす）。どちらも `rankPreference: DISTANCE`・`languageCode: ja`・`regionCode: JP`
+- 取る項目は `places.id`・`displayName`・`location`・`primaryTypeDisplayName`・`currentOpeningHours.weekdayDescriptions`・`attributions`。営業時間があるので **Enterprise SKU**（月1,000回まで無料。超えると1,000回あたり35USD）
+- 応答は `{ places: [...] }`。0件は `places` が無い形も読む。`weekdayDescriptions` の並びはロケール次第なので曜日の名前で選ぶ
+- 打ち切りは8秒。課金の対象なので取り直さない
+
+### 規約上の扱い
+
+- 結果はGoogle以外の地図に出さない（地図は Maps JavaScript API）。地図を出せない回の一覧だけの表示は可
+- 結果は保存・キャッシュしない（サーバーの控えは持たない。カードを出している間はiOSの画面の控えも取らせない）。保存してよいのは place ID だけ
+- カードに `Google Maps` の表示（`translate="no"`）、応答の `attributions`、「Google Maps/Google Earth追加利用規約」とGoogleのプライバシーポリシーへのリンクを出す
+
+### 鍵の制限と上限（Google Cloudの画面で人が設定）
+
+| 鍵 | 呼び出し元の制限 | APIの制限 | 1日の上限 |
+|---|---|---|---|
+| `GOOGLE_PLACES_API_KEY` | IPアドレス（VPSのIPv4・IPv6） | Places API (New) | SearchNearby・SearchText を各32回 |
+| `GOOGLE_MAPS_BROWSER_KEY` | ウェブサイト（`https://aide-bot.gucchii.com/*`） | Maps JavaScript API | 地図の読み込み322回 |
+
+上限は無料枠÷31の切り捨て（リセットは太平洋時間の0時）。あわせて請求先アカウントに予算アラートを作る（アラートは利用を止めないので、止めるのは上限の方）。
+

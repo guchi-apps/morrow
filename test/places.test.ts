@@ -2,27 +2,30 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  buildOverpassQuery,
+  PLACE_CATEGORIES,
+  buildPlacesRequest,
   cleanKeyword,
-  fitMap,
-  nearest,
-  openingHoursLabel,
-  parseOverpass,
+  directionsUrl,
+  parsePlaces,
   parsePlacesCardEvent,
   roundForSearch,
+  todayHoursLabel,
 } from "../src/lib/places/core.ts";
-import { OVERPASS_USER_AGENT, searchPlaces } from "../src/lib/places/fetch.ts";
+import { searchPlaces } from "../src/lib/places/fetch.ts";
 
-// 応答の実例の形（名前・位置は架空）
-const RESPONSE = {
-  elements: [
-    { type: "node", id: 1, lat: 35.001, lon: 135.001, tags: { amenity: "restaurant", cuisine: "soba", name: "架空庵", opening_hours: "Mo-Fr 11:00-20:00; Su off" } },
-    { type: "way", id: 2, center: { lat: 35.0001, lon: 135.0001 }, tags: { amenity: "restaurant", name: "そば処 みほん" } },
-    { type: "node", id: 3, lat: 35.0, lon: 135.0, tags: { amenity: "restaurant", cuisine: "ramen", name: "中華そば 例" } },
-    { type: "node", id: 4, lat: 35.0, lon: 135.0, tags: { amenity: "restaurant" } },
-  ],
-};
+// 2026-12-19 は土曜
+const NOW = new Date("2026-12-19T03:00:00Z");
+const ORIGIN = { latitude: 35, longitude: 135 };
 const SOBA = { category: "soba", keyword: null } as const;
+// Places API (New) の応答の形（名前・位置は架空）
+const place = (id: string, latitude: number, name: string) => ({
+  id,
+  displayName: { text: name, languageCode: "ja" },
+  location: { latitude, longitude: 135 },
+  primaryTypeDisplayName: { text: "そば店" },
+  currentOpeningHours: { weekdayDescriptions: ["金曜日: 定休日", "土曜日: 11時00分～20時00分"] },
+});
+const RESPONSE = { places: [place("far", 35.01, "架空庵"), place("near", 35.001, "そば処 みほん"), place("out", 35.1, "遠い店")] };
 
 test("カードの呼び出しを読み、知らない分類は飲食店にする", () => {
   assert.deepEqual(parsePlacesCardEvent("morrow_propose_action", { tool: "show_places_card", args: { category: "soba" } }), SOBA);
@@ -34,45 +37,64 @@ test("カードの呼び出しを読み、知らない分類は飲食店にす�
   assert.equal(parsePlacesCardEvent("web_search", { tool: "show_places_card" }), null);
 });
 
-test("探す言葉はOverpass QLを壊せない", () => {
-  assert.equal(cleanKeyword('とんかつ"];node(1);'), "とんかつ ;node 1 ;");
-  assert.equal(cleanKeyword("\\ .*"), null);
-  const query = buildOverpassQuery({ category: "restaurant", keyword: cleanKeyword('a"b') }, { latitude: 35, longitude: 135 });
-  assert.match(query, /\["name"~"a b",i\]/);
-  // 件数で切ると、距離順でない出力から近い店が落ちる
-  assert.match(query, /out center tags;$/);
+test("種類のある分類はNearby Search、店名・料理名と種類の無い分類はText Search。どちらも距離順", () => {
+  const nearby = buildPlacesRequest({ category: "cafe", keyword: null }, ORIGIN);
+  assert.equal(nearby.url, "https://places.googleapis.com/v1/places:searchNearby");
+  assert.deepEqual(nearby.body.includedTypes, ["cafe", "coffee_shop"]);
+  assert.deepEqual(nearby.body.locationRestriction, { circle: { center: ORIGIN, radius: 1000 } });
+  assert.equal(nearby.body.maxResultCount, 20);
+  assert.equal(nearby.body.rankPreference, "DISTANCE");
+
+  const text = buildPlacesRequest({ category: "cafe", keyword: cleanKeyword('架空"珈琲') }, ORIGIN);
+  assert.equal(text.url, "https://places.googleapis.com/v1/places:searchText");
+  assert.equal(text.body.textQuery, "架空 珈琲");
+  assert.equal(text.body.pageSize, 20);
+  const { low, high } = (text.body.locationRestriction as { rectangle: { low: typeof ORIGIN; high: typeof ORIGIN } }).rectangle;
+  assert.ok(low.latitude < 35 && high.latitude > 35 && low.longitude < 135 && high.longitude > 135);
+  assert.equal(buildPlacesRequest(SOBA, ORIGIN).body.textQuery, PLACE_CATEGORIES.soba.text);
 });
 
-test("応答を読み、名前の無い店と中華そばは出さない。形が違う・実行時エラーは失敗", () => {
-  const places = parseOverpass(RESPONSE, SOBA);
-  assert.deepEqual(places?.map((place) => place.name), ["架空庵", "そば処 みほん"]);
-  assert.equal(places?.[0].hours, "月〜金 11:00〜20:00; 日 休み");
-  assert.equal(parseOverpass({ elements: [], remark: "runtime error: Query timed out" }, SOBA), null);
-  assert.equal(parseOverpass("<html>", SOBA), null);
-  assert.deepEqual(parseOverpass({ elements: [] }, SOBA), []);
+test("応答を読む。0件は places が無くてもよく、形が違えば失敗", () => {
+  assert.equal(parsePlaces(RESPONSE, NOW)?.[0].hours, "今日 11時00分～20時00分");
+  assert.deepEqual(parsePlaces({}, NOW), []);
+  assert.equal(parsePlaces("<html>", NOW), null);
+  assert.equal(parsePlaces({ places: {} }, NOW), null);
+  assert.equal(parsePlaces({ places: [{ name: "形が違う" }] }, NOW), null);
 });
 
-test("近い順に並べ、座標は3桁に丸め、地図は全部の点が入る", () => {
-  const origin = { latitude: 35, longitude: 135 };
-  const sorted = nearest(parseOverpass(RESPONSE, SOBA) ?? [], origin, 5);
-  assert.equal(sorted[0].name, "そば処 みほん");
-  assert.deepEqual(roundForSearch({ latitude: 35.123456, longitude: 135.98765 }), { latitude: 35.123, longitude: 135.988 });
-  assert.ok(fitMap([origin, { latitude: 35.01, longitude: 135.01 }], 320, 200).zoom < fitMap([origin, origin], 320, 200).zoom);
-  assert.equal(openingHoursLabel("24/7"), "24時間営業");
+test("営業時間は並び順によらず今日（日本時間）の分を選ぶ", () => {
+  assert.equal(todayHoursLabel(["日曜日: 定休日", "土曜日: 24 時間営業"], NOW), "今日 24 時間営業");
+  // UTCではまだ土曜でも、日本時間は日曜
+  assert.equal(todayHoursLabel(["日曜日: 定休日"], new Date("2026-12-19T16:00:00Z")), "今日 定休日");
+  assert.equal(todayHoursLabel(undefined, NOW), null);
 });
 
-test("アプリ名のUser-Agentを付けて呼び、成功だけを覚える", async () => {
+test("鍵と取る項目を付けて呼び、半径の外を落として近い順に返し、結果は覚えない", async () => {
   let calls = 0;
-  let status = 502;
+  let status = 429;
   const fetcher = (async (_url: string, init: RequestInit) => {
     calls += 1;
-    assert.equal(new Headers(init.headers).get("user-agent"), OVERPASS_USER_AGENT);
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get("x-goog-api-key"), "test-key");
+    assert.equal(
+      headers.get("x-goog-fieldmask"),
+      "places.id,places.displayName,places.location,places.primaryTypeDisplayName,places.currentOpeningHours.weekdayDescriptions,places.attributions",
+    );
     return new Response(JSON.stringify(RESPONSE), { status });
   }) as unknown as typeof fetch;
-  const origin = { latitude: 35, longitude: 135 };
-  assert.equal(await searchPlaces(SOBA, origin, fetcher, 0), null);
+  assert.equal(await searchPlaces(SOBA, ORIGIN, "test-key", fetcher, NOW), null);
+  assert.equal(calls, 1); // 課金の対象なので取り直さない
   status = 200;
-  assert.equal((await searchPlaces(SOBA, origin, fetcher, 0))?.length, 2);
-  await searchPlaces(SOBA, origin, fetcher, 0);
-  assert.equal(calls, 4); // 混雑の502は2回まで取り直す（3回）＋成功の1回。覚えた後は呼ばない
+  const found = await searchPlaces(SOBA, ORIGIN, "test-key", fetcher, NOW);
+  assert.deepEqual(found?.map((shop) => shop.id), ["near", "far"]);
+  await searchPlaces(SOBA, ORIGIN, "test-key", fetcher, NOW);
+  assert.equal(calls, 3);
+});
+
+test("座標は3桁に丸め、地図で開くリンクはお店のidを指す", () => {
+  assert.deepEqual(roundForSearch({ latitude: 35.123456, longitude: 135.98765 }), { latitude: 35.123, longitude: 135.988 });
+  assert.equal(
+    directionsUrl({ id: "abc", latitude: 35, longitude: 135 }),
+    "https://www.google.com/maps/dir/?api=1&destination=35,135&destination_place_id=abc",
+  );
 });

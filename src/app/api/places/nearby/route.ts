@@ -12,10 +12,10 @@ import { isValidCoordinates } from "@/lib/weather/rain-check";
  * `{ category, keyword, home: true }`（現在地が使えないときの自宅の周辺）。
  * **位置は本文で受け**（アクセスログに残さない）、丸めてから外へ送り、DB・ログに残さない。
  * ログイン必須（`/api/*` はmiddlewareが素通しなので自分で見る）。
+ * 応答の `mapKey` は、カードがGoogleの地図を出すための公開鍵（#1769）。
  */
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 90;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -35,8 +35,14 @@ export async function POST(request: Request) {
     origin = { latitude, longitude: longitude as number };
   }
 
+  const key = process.env.GOOGLE_PLACES_API_KEY;
+  if (!key) {
+    console.warn("[aide-bot] GOOGLE_PLACES_API_KEY が未設定のため、店舗の検索ができない");
+    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  }
   const rounded = roundForSearch(origin);
-  const places = await searchPlaces(readPlacesQuery(body), rounded);
+  const places = await searchPlaces(readPlacesQuery(body), rounded, key);
   if (!places) return NextResponse.json({ error: "unavailable" }, { status: 502 });
-  return NextResponse.json({ origin: rounded, places });
+  // 地図用の鍵はブラウザに渡す前提の公開鍵（本番URLのリファラと Maps JavaScript API に制限する）。無ければ一覧だけ出す
+  return NextResponse.json({ origin: rounded, places, mapKey: process.env.GOOGLE_MAPS_BROWSER_KEY || null });
 }
