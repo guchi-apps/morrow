@@ -524,6 +524,16 @@ async function main() {
     });
   }
   console.log("[aide-bot] 会話のテーマのダミーを2件投入しました");
+
+  // 別の会話（#1749）のダミー。左メニューと本流のリンクはこれで確かめられる。開いた画面の中身はブリッジのスタブが要る
+  await db.hermesSession.deleteMany({ where: { userId: user.id, kind: "sub" } });
+  await db.hermesSession.createMany({
+    data: [
+      { userId: user.id, sessionId: "seed-sub-moving", kind: "sub", title: "春の引っ越し", lastTurnAt: new Date(Date.now() - 2 * 60 * 60 * 1000) },
+      { userId: user.id, sessionId: "seed-sub-done", kind: "sub", title: "車の買い替え", lastTurnAt: new Date(threadBase), doneAt: new Date() },
+    ],
+  });
+  console.log("[aide-bot] 別の会話のダミーを2件投入しました");
 }
 
 main()

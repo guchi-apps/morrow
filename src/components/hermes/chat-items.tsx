@@ -1,13 +1,15 @@
 "use client";
 
-import { Check, CircleAlert, Mail, RefreshCw } from "lucide-react";
+import { Check, CircleAlert, GitBranch, Mail, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { ActivityCard } from "@/components/hermes/activity-card";
 import { AlarmCard } from "@/components/hermes/alarm-card";
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
+import { SubsessionCard } from "@/components/hermes/subsession-card";
 import { TimerCard } from "@/components/hermes/timer-card";
+import type { SubsessionCardRequest } from "@/lib/subsession/core";
 import { PlacesCard } from "@/components/places/places-card";
 import { ProposalCard } from "@/components/hermes/proposal-card";
 import { WebTaskCard } from "@/components/hermes/web-task-card";
@@ -40,6 +42,12 @@ type Props = {
   now: number;
   /** このチップが終わった道具でも、次の動きを待つ間は更新マークを回す（#1441）。`since` はその待ちの始まり。 */
   waiting?: { since: number | null } | null;
+  /** 別の会話へ分けるかのカード（#1749）の操作。渡さない画面ではカードを出さない。 */
+  subsession?: {
+    disabled: boolean;
+    onStart: (itemId: number, request: SubsessionCardRequest) => void;
+    onDismiss: (itemId: number) => void;
+  };
 };
 
 const CHIP_CLASS = "inline-flex max-w-full items-center gap-1 self-start rounded-full border px-2.5 py-0.5 text-xs";
@@ -59,7 +67,7 @@ export function ThinkingChip({ since, now }: { since: number | null; now: number
   );
 }
 
-export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, waiting }: Props) {
+export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalChange, onRetry, now, waiting, subsession }: Props) {
   switch (item.kind) {
     case "user":
       // メールを添えた発言（#1346・#1614）には、添付風のカードが上に載る
@@ -159,6 +167,23 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 
     case "places_card":
       return <PlacesCard query={item.query} />;
+
+    case "subsession_card":
+      // 押せるかと押した先は画面（`chat-view.tsx`）が決める
+      return subsession ? (
+        <SubsessionCard request={item.request} disabled={subsession.disabled} onStart={() => subsession.onStart(item.id, item.request)} onDismiss={() => subsession.onDismiss(item.id)} />
+      ) : null;
+
+    case "subsession":
+      return (
+        <Link
+          href={`/chat/sub/${encodeURIComponent(item.sessionId)}`}
+          className="flex max-w-[420px] items-center gap-2 self-start rounded-xl border border-dashed border-border bg-surface px-3 py-2 text-xs text-accent hover:opacity-80"
+        >
+          <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 wrap-anywhere">「{item.title}」は別の会話で進めています　開く ›</span>
+        </Link>
+      );
 
     case "approval":
       return <ApprovalCard item={item} turnId={turnId} onApproval={onApproval} />;

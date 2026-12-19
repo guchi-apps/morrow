@@ -4,6 +4,7 @@ import { Activity, ListChecks, Mail, MessageSquare, Newspaper, Settings, Sun } f
 import Link from "next/link";
 
 import { AppLogo } from "@/components/brand/app-icon";
+import type { SubsessionListItem } from "@/lib/subsession/core";
 import { cn } from "@/lib/utils";
 
 import { AccountMenu } from "./account-menu";
@@ -36,6 +37,10 @@ type Props = {
   /** メールの未読件数バッジ（#877）。AIDE待ちなので `Suspense` で後から流れてくる。 */
   mailBadgeSlot?: React.ReactNode;
   onNavigate?: () => void;
+  /** 別の会話の一覧（#1749）。0件なら見出しも出さない。 */
+  subsessions?: SubsessionListItem[];
+  /** 開いている画面（別の会話の選択状態に使う）。 */
+  pathname?: string;
 };
 
 /**
@@ -59,7 +64,11 @@ export function ConversationRail({
   appVersion,
   mailBadgeSlot,
   onNavigate,
+  subsessions = [],
+  pathname = "",
 }: Props) {
+  // 別の会話を開いている間は「チャット」ではなく一覧の行を選択状態にする
+  const chatSelected = isChatActive && !pathname.startsWith("/chat/sub/");
   return (
     // 低い画面（iPhoneの横向きなど）で下のリンクが切れないよう、帯ごとスクロールできるようにする
     <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-rail">
@@ -72,10 +81,10 @@ export function ConversationRail({
         <Link
           href="/chat"
           onClick={onNavigate}
-          aria-current={isChatActive ? "page" : undefined}
+          aria-current={chatSelected ? "page" : undefined}
           className={cn(
             "mx-2.5 mt-1 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-            isChatActive && "bg-rail-active",
+            chatSelected && "bg-rail-active",
           )}
         >
           <span className="flex items-center gap-1.5">
@@ -168,7 +177,36 @@ export function ConversationRail({
         </Link>
       </nav>
 
-      <div className="min-h-0 flex-1" />
+      {/* 大きなテーマを分けた別の会話（#1749）。画面リンクと下端の行の間の空きに、題名で並べる */}
+      <div className="min-h-0 flex-1">
+        {subsessions.length > 0 && (
+          <nav aria-label="別の会話" className="py-2">
+            <h2 className="px-5 py-1 text-[0.6875rem] font-semibold text-muted">別の会話</h2>
+            {subsessions.map((item) => {
+              const href = `/chat/sub/${encodeURIComponent(item.sessionId)}`;
+              const active = pathname === href;
+              return (
+                <Link
+                  key={item.sessionId}
+                  href={href}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "mx-2.5 mt-0.5 flex items-center justify-between gap-2 rounded-[9px] px-2.5 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                    active && "bg-rail-active",
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+                    <span className="truncate">{item.title}</span>
+                  </span>
+                  <MenuBadge count={item.pendingCount} label={`承認待ちの提案${item.pendingCount}件`} />
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+      </div>
 
       {/* 下端の1行（#1301）。左は利用者名（押すとログアウト）、右は設定のアイコン。 */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-2.5 pb-[calc(var(--app-bottom-inset)+0.5rem)] pt-2">

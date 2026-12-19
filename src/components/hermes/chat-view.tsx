@@ -13,6 +13,9 @@ import { ChatReviews } from "@/components/hermes/chat-reviews";
 import { ChatgptQuotaGauge } from "@/components/hermes/chatgpt-quota-gauge";
 import { NextChips } from "@/components/hermes/next-chips";
 import { SecretaryGreeting } from "@/components/hermes/secretary-greeting";
+import { SUBSESSIONS_CHANGED_EVENT } from "@/components/chat/use-subsessions";
+import type { SubsessionCardRequest } from "@/lib/subsession/core";
+import { clearSubsessionDraft, peekSubsessionDraft, saveSubsessionDraft } from "@/lib/subsession/draft";
 import { dayLabel, jstDayKey } from "@/lib/day-key";
 import { firstOpenToday, markGreetedToday } from "@/lib/hermes/greeting-core";
 import { nextChipsOf } from "@/lib/hermes/next-chips-core";
@@ -78,6 +81,8 @@ import {
   mergeLatest,
   prependTimeline,
   refreshProposals,
+  removeItem,
+  userTextBefore,
   answerClarify,
   applyEvent,
   endTurn,
@@ -123,6 +128,11 @@ type Props = {
    * メールの画面で書いた頼みごと（`mail-chat-draft.ts`）があれば自動で送り、その発言に `mailId` を付ける。
    */
   startMail?: MailBand | null;
+  /**
+   * 別の会話（#1749）。指定すると本流ではなくこの会話を出す。`sessionId` がnullは確認カードを押した直後で、
+   * 端末の控え（`subsession/draft.ts`）の発言を送ってから、実際のidを得る。
+   */
+  sub?: { sessionId: string | null; title: string | null; done: boolean };
 };
 
 /** 発言に添えるメール（#1284）。件名が取れなければnull（リンクだけ出す）。 */
@@ -133,9 +143,9 @@ type TimelineResult =
   | { ok: false; status: number | null; kind: string | null; error: string | null };
 
 /** 会話1本の1ページを取る（#1614）。`older` が無ければ末尾。 */
-async function fetchTimeline(older: TimelineCursor | null, signal?: AbortSignal): Promise<TimelineResult> {
+async function fetchTimeline(base: string, older: TimelineCursor | null, signal?: AbortSignal): Promise<TimelineResult> {
   try {
-    const response = await fetch(`/api/hermes/main/messages${older ? `?${timelineQuery(older)}` : ""}`, { cache: "no-store", signal });
+    const response = await fetch(`${base}${older ? `?${timelineQuery(older)}` : ""}`, { cache: "no-store", signal });
     const data = (await response.json().catch(() => null)) as (Partial<TimelinePage> & { activeTurn?: unknown; kind?: string; error?: string }) | null;
     if (!response.ok || !Array.isArray(data?.entries)) return { ok: false, status: response.status, kind: data?.kind ?? null, error: data?.error ?? null };
     return { ok: true, page: { entries: data.entries, next: data.next ?? null, currentSessionId: data.currentSessionId ?? null }, activeTurn: data.activeTurn };
@@ -245,17 +255,31 @@ function interruptStorage(): InterruptStorage | null {
   }
 }
 
-export function ChatView({ userId, initialPending, focusSessionId, focusAt, showThreads, startMail }: Props) {
+export function ChatView({ userId, initialPending, focusSessionId, focusAt, showThreads, startMail, sub }: Props) {
+  const isSub = sub !== undefined;
+  // 画面の控え（会話・順番待ち・入力欄）は、本流と別の会話で分ける
+  const memoryKey = isSub ? `${userId}:sub:${sub.sessionId ?? "new"}` : userId;
+  // 別の会話の題名・id。新しい会話は、控えの題名で始めて、ターンが始まったらidを持つ
+  const [subDraft] = useState(() => (sub && sub.sessionId === null ? peekSubsessionDraft() : null));
+  const [subId, setSubId] = useState(sub?.sessionId ?? null);
+  const subIdRef = useRef(subId);
+  const [done, setDone] = useState(sub?.done ?? false);
+  const [doneFailed, setDoneFailed] = useState(false);
+  const subTitle = sub?.title ?? subDraft?.title ?? "別の会話";
+  const historyUrl = useCallback(
+    () => (!isSub ? "/api/hermes/main/messages" : subIdRef.current ? `/api/hermes/subsessions/${encodeURIComponent(subIdRef.current)}/messages` : null),
+    [isSub],
+  );
   // 控えがあれば取り直しを待たず即表示する。画面を離れるとこのコンポーネントは捨てられるため
   const [{ snapshot, resumeFrom }] = useState(() => {
-    const saved = loadChatSnapshot(userId);
+    const saved = loadChatSnapshot(memoryKey);
     // 実行中のまま離れた会話は、続きを受け直せるときだけ実行中として開く（#1000）。受け直せなければ終わった扱い
-    const active = saved?.running ? peekActiveTurn(userId, saved) : null;
+    const active = saved?.running ? peekActiveTurn(memoryKey, saved) : null;
     return { snapshot: saved && saved.running && !active ? endTurn(saved) : saved, resumeFrom: active };
   });
   // 送信の準備中に画面を離れて送られなかった指示（#1376）。戻ったら入力欄へ戻して知らせる（メールから頼む回は控えを使わない）
   const [unsent] = useState(() => {
-    const text = takeUnsentText(userId);
+    const text = takeUnsentText(memoryKey);
     return startMail ? null : text;
   });
   const [chat, setChat] = useState<ChatState>(() => {
@@ -270,7 +294,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   const inputRef = useRef(input);
   // 順番待ち（#1743）。画面を移って戻った控えがあれば引き継ぐ。`held` は自動で送らない印
   const [{ queue: savedQueue, held: savedHeld }] = useState(() => {
-    const saved = loadSendQueue<Queued>(userId);
+    const saved = loadSendQueue<Queued>(memoryKey);
     return { queue: saved.items, held: saved.held };
   });
   const [queue, setQueue] = useState<Queued[]>(savedQueue);
@@ -309,15 +333,15 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   const [now, setNow] = useState(() => Date.now());
   const [pending, setPending] = useState(initialPending);
   // メールから頼む回は、履歴を待たずに送る（届いた履歴は前へ足す）
-  const [restoring, setRestoring] = useState(() => snapshot === null && !startMail);
+  const [restoring, setRestoring] = useState(() => snapshot === null && !startMail && (sub === undefined || sub.sessionId !== null));
   const [restoreFailed, setRestoreFailed] = useState(false);
   // 会話の末尾がまだ読めていない。再試行待ちの間は`restoring`も`restoreFailed`も立たないので、控えを止める条件は別に持つ（#1735）
-  const [historyMissing, setHistoryMissing] = useState(() => snapshot === null);
+  const [historyMissing, setHistoryMissing] = useState(() => snapshot === null && (sub === undefined || sub.sessionId !== null));
   const [olderState, setOlderState] = useState<"idle" | "loading" | "failed">("idle");
   // 秘書の声かけ（#1546）。値は `key`（nullは出さない）。会話がまだ無いときと、その日に初めて開いたとき（末尾）に出す。
   // メールから頼む回・通知から開いた回・実行中のターンへつなぎ直す回には出さない
   const [greetingKey, setGreetingKey] = useState<number | null>(() => {
-    if (startMail || focusSessionId || resumeFrom) return null;
+    if (isSub || startMail || focusSessionId || resumeFrom) return null;
     const storage = browserStorage();
     const day = jstDayKey(new Date());
     if (!firstOpenToday(storage, userId, day)) return null;
@@ -370,7 +394,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   const busy = sending || chat.running;
   const sendBlocked = busy || restoring;
 
-  const reply = widgetReply(chat);
+  // ウィジェットの「直近の返信」は本流だけ
+  const reply = isSub ? null : widgetReply(chat);
   useEffect(() => {
     if (!reply) return;
     const share = () => {
@@ -390,6 +415,22 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   useEffect(() => {
     turnRef.current = chat.turnId;
   }, [chat.turnId]);
+
+  // 新しい別の会話（#1749）: ターンが始まったらidを持ち、控えを消し、再読み込みで同じ会話が開くようURLを書き換える
+  useEffect(() => {
+    if (!isSub || subIdRef.current || !chat.sessionId) return;
+    subIdRef.current = chat.sessionId;
+    setSubId(chat.sessionId);
+    clearSubsessionDraft();
+    window.history.replaceState(window.history.state, "", `/chat/sub/${encodeURIComponent(chat.sessionId)}`);
+    window.dispatchEvent(new Event(SUBSESSIONS_CHANGED_EVENT));
+  }, [isSub, chat.sessionId]);
+
+  // 完了した別の会話で話し直すと、サーバーが一覧へ戻す。描画中にボタンを合わせる
+  if (isSub && done && chat.running) setDone(false);
+  useEffect(() => {
+    if (isSub && chat.turnId) window.dispatchEvent(new Event(SUBSESSIONS_CHANGED_EVENT));
+  }, [isSub, chat.turnId]);
 
   useEffect(() => {
     // 通知から開いたときの `?session=` は、読み込み直しで再び移らないよう取り除く（#1150）
@@ -470,8 +511,10 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   const restore = useCallback(
     async (controller: AbortController) => {
       try {
+        const url = historyUrl();
+        if (!url) return;
         for (let attempt = 0; ; attempt += 1) {
-          const result = await fetchTimeline(null, controller.signal);
+          const result = await fetchTimeline(url, null, controller.signal);
           if (controller.signal.aborted) return;
           if (result.ok) {
             const { page } = result;
@@ -488,7 +531,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
               return next;
             });
             // まだ会話が無ければ声かけを出す
-            if (page.entries.length === 0 && !startMail) setGreetingKey((key) => key ?? 0);
+            if (page.entries.length === 0 && !startMail && !isSub) setGreetingKey((key) => key ?? 0);
             restoreCards(page.entries);
             // 前の指示がまだ実行中なら、つなぎ直して状況を出す（#1358）
             const active = activeTurnOf(result.activeTurn);
@@ -510,7 +553,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         if (!controller.signal.aborted) setRestoring(false);
       }
     },
-    [restoreCards, startMail],
+    [restoreCards, startMail, isSub, historyUrl],
   );
 
   const startRestore = useCallback(() => {
@@ -530,12 +573,12 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
 
   useEffect(() => {
     // 開いた直後の読み込み。画面の初期表示（読み込み中か）はuseStateの初期値で決めてある
-    if (snapshot === null) startRestore();
+    if (snapshot === null && historyUrl()) startRestore();
     return () => {
       restoreAbortRef.current?.abort();
       restoreAbortRef.current = null;
     };
-  }, [snapshot, startRestore]);
+  }, [snapshot, startRestore, historyUrl]);
 
   // 届いていないinterruptの再送。開いたとき・回線が戻ったとき・アプリへ戻ったときに試す（#1005）
   useEffect(() => {
@@ -572,27 +615,34 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       const state = chatRef.current;
       // 実行中のターンはサーバーが続けている。戻ったら続きから受け直せるよう、位置を覚えておく（#1000）
       // turnId はヘッダーで先に受けた値（turnRef）も見る。最初のイベント前に離れても続きを受け直せる（#1005）
+      // 別の会話はいまのidを鍵にする（新しく作った画面は、途中でidが決まる）。idが無いうちは控えない
+      // （`new` の鍵に残すと、次に作る別の会話へ混ざる）
+      const key = !isSub ? userId : subIdRef.current ? `${userId}:sub:${subIdRef.current}` : null;
+      if (key === null) {
+        abortRef.current?.abort();
+        return;
+      }
       const activeTurnId = state.turnId ?? turnRef.current;
       if ((state.running || abortRef.current !== null) && activeTurnId && !endedRef.current) {
-        saveActiveTurn(userId, activeTurnId, receivedRef.current);
-        saveChatSnapshot(userId, state, true);
+        saveActiveTurn(key, activeTurnId, receivedRef.current);
+        saveChatSnapshot(key, state, true);
       } else {
         clearActiveTurn();
-        saveChatSnapshot(userId, state);
+        saveChatSnapshot(key, state);
         // ターンidを受ける前（送信の準備中）に離れた。下のabortで送信は中断され、サーバーは始める前ならターンを始めない（#1356）。
         // 文が消えないよう控え、戻った画面が入力欄へ戻す（#1376。画像は付け直してもらう）
         const unsentOutgoing = outgoingRef.current;
-        if (abortRef.current !== null && inflightRef.current === null && unsentOutgoing && unsentOutgoing.text !== IMAGE_ONLY_TEXT) saveUnsentText(userId, unsentOutgoing.text);
+        if (abortRef.current !== null && inflightRef.current === null && unsentOutgoing && unsentOutgoing.text !== IMAGE_ONLY_TEXT) saveUnsentText(key, unsentOutgoing.text);
       }
       // 順番待ち（#1743）も控える。取り出して送っている途中の分は戻し、届いた可能性があるので自動では送らない
       const inflight = inflightRef.current;
       // 始まる前の発言（入力欄へ戻る分を含む）があるときは、後の順番待ちだけが先に送られないようにする
-      saveSendQueue(userId, [...(inflight ?? []), ...queueRef.current], heldRef.current || outgoingRef.current !== null);
+      saveSendQueue(key, [...(inflight ?? []), ...queueRef.current], heldRef.current || outgoingRef.current !== null);
       // 受信の接続も閉じる（ターンはサーバーが続け、戻った画面が続きから受け直す）。閉じないと離れた画面の受信が残り、
       // 戻った画面の受け直しと合わせて同時接続の上限を埋め、「止める」などの送信が出ていかなくなる（#1357）
       abortRef.current?.abort();
     };
-  }, [userId]);
+  }, [isSub, userId]);
 
   // 古い分を足した回は、見ていた発言の位置を保つ
   useLayoutEffect(() => {
@@ -634,10 +684,11 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   // 古い分を読み足す（#1614）
   const loadOlder = useCallback(async () => {
     const cursor = chatRef.current.older;
-    if (!cursor || olderBusyRef.current) return;
+    const url = historyUrl();
+    if (!cursor || !url || olderBusyRef.current) return;
     olderBusyRef.current = true;
     setOlderState("loading");
-    const result = await fetchTimeline(cursor);
+    const result = await fetchTimeline(url, cursor);
     olderBusyRef.current = false;
     if (!result.ok) {
       setOlderState("failed");
@@ -652,7 +703,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       chatRef.current = next;
       return next;
     });
-  }, []);
+  }, [historyUrl]);
 
   // 通知などで指定された位置へ移る（#1614）。手元に無ければ、数ページまで遡って探す
   useEffect(() => {
@@ -808,7 +859,9 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     checkAbortRef.current?.abort();
     const controller = new AbortController();
     checkAbortRef.current = controller;
-    const result = await fetchTimeline(null, controller.signal);
+    const url = historyUrl();
+    if (!url) return;
+    const result = await fetchTimeline(url, null, controller.signal);
     // 確かめられなければ表示はそのまま（次に戻ったときにもう一度確かめる）。問い合わせの間に画面が変わったら重ねない
     if (!result.ok || controller.signal.aborted || chatRef.current !== before) return;
     const { page } = result;
@@ -821,7 +874,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     const active = activeTurnOf(result.activeTurn);
     // 溜めきれなかった回（userTextがnull）は受け直せない
     if (active && active.userText !== null) attachRef.current(active);
-  }, [restoreCards]);
+  }, [restoreCards, historyUrl]);
 
   useEffect(() => {
     const check = () => {
@@ -892,7 +945,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       const response = await fetch("/api/hermes/turns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), main: true, ...(mail ? { mailId: mail.id } : {}), ...(location ? { location } : {}) }),
+        body: JSON.stringify({ text, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(!isSub ? { main: true } : { sub: subIdRef.current ? { id: subIdRef.current } : { title: subDraft?.title ?? text.slice(0, 30), summary: subDraft?.summary ?? undefined } }), ...(mail ? { mailId: mail.id } : {}), ...(location ? { location } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -959,7 +1012,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       if (abortRef.current === controller) abortRef.current = null;
       setSettled((n) => n + 1);
     }
-  }, [consume, resume, applyStatus, attachments, updateQueue, hold]);
+  }, [consume, resume, applyStatus, attachments, updateQueue, hold, isSub, subDraft]);
 
   // 順番待ちの先頭（まとめられる分）を次の発言として送る
   const flushQueue = useCallback(() => {
@@ -1112,6 +1165,25 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startMail]);
 
+  // 確認カードを押した直後: 控えの発言を最初の指示として送る
+  useEffect(() => {
+    if (!isSub || sub.sessionId !== null) return;
+    const timer = window.setTimeout(() => {
+      const draft = peekSubsessionDraft();
+      if (draft) send(draft.text || `「${draft.title}」の話を進めたい`);
+      // 控えが無い（再読み込みなど）ときは本流へ戻る
+      else if (!subIdRef.current && chatRef.current.items.length === 0) {
+        // 「戻る」でこの画面が復元されたときは、URLは実際の会話を指しているので読み直す
+        const path = window.location.pathname;
+        if (path.startsWith("/chat/sub/") && path !== "/chat/sub/new") window.location.replace(path);
+        else router.replace("/chat");
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // 開いた時点の1回だけ
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const onProposalChange = useCallback((proposal: ProposalView) => setChat((s) => updateProposal(s, proposal)), []);
   const onRetry = useCallback(
     (retry: { text: string; risky: boolean }) => {
@@ -1121,6 +1193,39 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     },
     [send],
   );
+  // 別の会話へ分ける（#1749）。直前の発言を控えて移る。本流のカードは閉じる
+  const startSubsession = useCallback(
+    (itemId: number, request: SubsessionCardRequest) => {
+      saveSubsessionDraft({ ...request, text: userTextBefore(chatRef.current, itemId) });
+      setChat((s) => {
+        const next = removeItem(s, itemId);
+        chatRef.current = next;
+        return next;
+      });
+      router.push("/chat/sub/new");
+    },
+    [router],
+  );
+  const dismissSubsession = useCallback((itemId: number) => setChat((s) => removeItem(s, itemId)), []);
+
+  const toggleDone = useCallback(async () => {
+    const id = subIdRef.current;
+    if (!id) return;
+    setDoneFailed(false);
+    try {
+      const response = await fetch(`/api/hermes/subsessions/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ done: !done }),
+      });
+      if (!response.ok) return setDoneFailed(true);
+      setDone(!done);
+      window.dispatchEvent(new Event(SUBSESSIONS_CHANGED_EVENT));
+    } catch {
+      setDoneFailed(true);
+    }
+  }, [done]);
+
   const onApproval = useCallback((requestId: string, choice: "once" | "deny") => setChat((s) => answerApproval(s, requestId, choice)), []);
   const onClarify = useCallback((requestId: string, answers: Record<string, ClarifyAnswer>) => setChat((s) => answerClarify(s, requestId, answers)), []);
 
@@ -1171,7 +1276,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         )}
 
       {/* ChatGPTサブスクの残り枠（#1444） */}
-      <ChatgptQuotaGauge running={busy} />
+      {!isSub && <ChatgptQuotaGauge running={busy} />}
 
       {/* 話のテーマの一覧（#1626） */}
       {showThreads &&
@@ -1182,6 +1287,30 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
           </Link>,
           headerSlot,
         )}
+
+      {isSub && (
+        <div className="flex items-center gap-2 border-b border-border px-4 py-2 text-sm lg:px-7">
+          <Link href="/chat" className="shrink-0 text-accent">
+            ‹ 本流
+          </Link>
+          <h2 className="min-w-0 flex-1 truncate font-semibold" suppressHydrationWarning>
+            {subTitle}
+          </h2>
+          {doneFailed && (
+            <span role="alert" className="shrink-0 text-xs text-red-700 dark:text-red-400">
+              変更できませんでした
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={!subId || busy}
+            onClick={() => void toggleDone()}
+            className="shrink-0 rounded-[10px] border border-border px-3 py-1 text-xs disabled:opacity-60"
+          >
+            {done ? "一覧に戻す" : "完了"}
+          </button>
+        </div>
+      )}
 
       {connection !== "ok" && connection !== "unknown" && (
         <div
@@ -1239,7 +1368,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
               </section>
             )}
 
-            {empty && (greetingKey === null || greetingUnavailable) && (
+            {!isSub && empty && (greetingKey === null || greetingUnavailable) && (
               <p className="py-10 text-center text-sm text-muted">
                 {attachMail
                   ? "このメールについて頼みたいことを書いてください。内容の質問、タスク・予定の作成や完了などを頼めます。作ったタスク・予定はメールに紐づきます。"
@@ -1277,6 +1406,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
                     onRetry={item.id === retryItemId ? onRetry : undefined}
                     now={now}
                     waiting={item.id === indicator?.itemId ? indicator : null}
+                    subsession={isSub ? undefined : { disabled: chat.running || sending, onStart: startSubsession, onDismiss: dismissSubsession }}
                   />
                 </div>
                 {nextChips?.anchorId === item.id && <NextChips chips={nextChips.chips} disabled={sendBlocked} onAsk={(text) => send(text)} />}
@@ -1295,7 +1425,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
             {indicator && indicator.itemId === null && <ThinkingChip since={indicator.since} now={now} />}
             <QueuedSends messages={queue} busy={busy} onCancel={cancelQueued} onSend={flushQueue} />
             {/* 記憶・スキルの確認待ち（#1354） */}
-            <ChatReviews running={busy} onLayout={keepLatestVisible} />
+            {!isSub && <ChatReviews running={busy} onLayout={keepLatestVisible} />}
             <MailNotice notice={mailNotice} />
             {attachMail && !outgoing && (
               <p className="flex items-center gap-2 self-end text-xs text-muted">
@@ -1310,7 +1440,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
 
         <ChatComposer
           label="秘書への指示"
-          placeholder="秘書に頼みたいことを書く…"
+          placeholder={isSub ? `「${subTitle}」について話す…` : "秘書に頼みたいことを書く…"}
           value={input}
           onChange={setInput}
           attachments={attachments}

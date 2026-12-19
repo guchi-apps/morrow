@@ -29,6 +29,8 @@ import { markWebNotesReported, pendingWebNotes } from "@/lib/web-task/store";
 import { currentMainSession, demoteMainSession, lockMainSession, mainSessionIds, promoteMainSession, recordMainTurn, resolveMainSession } from "@/lib/hermes/main-session";
 import { markQuakeNotesReported, markScheduleNotesReported, pendingQuakeNotes, pendingScheduleNotes } from "@/lib/hermes/timeline";
 import { recentMailOfSession } from "@/lib/hermes/turn-mark";
+import { readSubsession, subsessionContext, type SubsessionCardRequest } from "@/lib/subsession/core";
+import { findSubsession, recordSubsessionTurn } from "@/lib/subsession/store";
 
 /**
  * チャットの1ターン（#794）。ブラウザ → ここ → ブリッジ（`hermesClient().startTurn()`）のSSE中継。設計は `docs/hermes-route.md`・`docs/hermes-actions.md`。
@@ -48,6 +50,7 @@ import { recentMailOfSession } from "@/lib/hermes/turn-mark";
  *   区切るときは作業メモを更新して新しいセッションへ引き継ぐ（`main-session.ts`）。作業メモは毎回発言の先頭へ添える
  * - `mailId` 付きの発言には、そのメールの件名・本文・紐づけ済みの予定・タスクを添える（#1284）。本流では会話ではなく発言へ
  *   結ぶ（`ChatTurnMark`。#1614）。その回と、10分以内の続きで作った予定・タスクは「紐づけた予定・タスク」へ載せる（由来 `chat`）
+ * - `sub` は別の会話（#1749）。`{ id }` で続け、`{ title, summary? }` で新しく始める。本流の区切り・伝言・テーマは使わない
  * - 本流では、前の発言のあとに届いた定期実行の結果も添える（#1614）。現行のセッションがHermesに無ければ新しく始め直す
  */
 
@@ -105,10 +108,26 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
       { status: 400 },
     );
   }
+  // 別の会話（#1749）。続きは持ち主の行だけ、新規は題名が要る
+  let subStart: SubsessionCardRequest | null = null;
+  let subId: string | null = null;
+  if (body?.sub !== undefined && body.sub !== null) {
+    const id = (body.sub as { id?: unknown }).id;
+    if (typeof id === "string") {
+      if (!SESSION_ID_PATTERN.test(id) || !(await findSubsession(user.id, id).catch(() => null))) {
+        return NextResponse.json({ error: "この会話は見つかりません。", kind: "invalid" }, { status: 404 });
+      }
+      subId = id;
+    } else {
+      subStart = readSubsession(body.sub);
+      if (!subStart) return NextResponse.json({ error: "会話の題名がありません。", kind: "invalid" }, { status: 400 });
+    }
+  }
+  const isSub = subId !== null || subStart !== null;
   // 継続は、その利用者のセッションだけ（#937）。他人のもの・持ち主不明のidは新規会話として始める
-  const useMain = body?.main === true;
+  const useMain = !isSub && body?.main === true;
   const requested = typeof sessionId === "string" ? sessionId : undefined;
-  const owned = !useMain && requested && (await ownsHermesSession(user.id, requested).catch(() => false)) ? requested : undefined;
+  const owned = isSub ? (subId ?? undefined) : !useMain && requested && (await ownsHermesSession(user.id, requested).catch(() => false)) ? requested : undefined;
 
   // 同じ会話で実行中のターンがある（#1358）。消せない画像の保存（#1282）より前に断り、つなぎ直す先を渡す
   const known = useMain ? (await currentMainSession(user.id).catch(() => null))?.sessionId : owned;
@@ -162,7 +181,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
 
   // メール本文の画面から始めた会話（#1284）。新しい会話の最初の発言だけに添える
   // 本流（#1564）は会話が続くので、メールから頼むたびに文脈を添える（会話をメールへは結ばない）
-  const startMail = (useMain || !continuing) && typeof mailId === "string" ? mailId : null;
+  const startMail = !isSub && (useMain || !continuing) && typeof mailId === "string" ? mailId : null;
   // 前準備は互いに依存しないので並行して進める（#1356）。
   // - 前の発言以降に実行・取り下げされた提案は、先頭に付けてHermesへ伝える（送れたら伝達済みにする）
   // - 天気について聞く指示なら、現在地（無ければ自宅）の予報を添える（#930。失敗してもターンは止めない）
@@ -190,7 +209,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
   const linkedMail = startMail ?? continuingMail;
 
   const prompt = buildPrompt(
-    [main?.context, mailContext?.prompt, notes.text, webNotes.text, scheduleNotes.text, quakeNotes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
+    [subStart ? subsessionContext(subStart) : null, main?.context, mailContext?.prompt, notes.text, webNotes.text, scheduleNotes.text, quakeNotes.text, weatherContext?.prompt, todayContext?.prompt, images.length > 0 ? imageNotice(images.length) : null, issueUrls.length > 0 ? issueImagePrompt(issueUrls) : null],
     text,
   );
 
@@ -205,7 +224,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
     }
     const startWith = (sessionId: string | undefined) =>
       client.startTurn({
-        ...(sessionId ? { sessionId } : { ...(sessionTitleFrom(text) ? { title: sessionTitleFrom(text) } : {}) }),
+        ...(sessionId ? { sessionId } : { ...(subStart ? { title: subStart.title } : sessionTitleFrom(text) ? { title: sessionTitleFrom(text) } : {}) }),
         text: prompt,
         ...(images.length > 0 ? { images } : {}),
       });
@@ -274,6 +293,10 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
         await (continuing ? Promise.resolve() : promoteMainSession(user.id, sessionIdOfTurn))
           .then(() => recordMainTurn(user.id, sessionIdOfTurn, prompt.length))
           .catch((error) => console.error("[aide-bot] 本流のセッションの記録に失敗した", error instanceof Error ? error.message : error));
+      } else if (isSub) {
+        await recordSubsessionTurn(user.id, sessionIdOfTurn, subStart?.title ?? null).catch((error) =>
+          console.error("[aide-bot] 別の会話の記録に失敗した", error instanceof Error ? error.message : error),
+        );
       } else if (startMail) await linkSessionToMail(user.id, sessionIdOfTurn, startMail);
       if (todayContext) markTodayInjected(user.id, sessionIdOfTurn, todayContext.day);
       registerTurn(turnId, user.id);
@@ -310,6 +333,7 @@ async function startTurnResponse(request: Request, holdMain: (userId: string) =>
     mailId: linkedMail,
     proposalMailId: useMain ? startMail : linkedMail,
     markMain: useMain,
+    subsession: isSub,
     markMailId: useMain ? startMail : null,
     activity,
     userText: text,

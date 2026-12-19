@@ -1,6 +1,7 @@
 import { parseActivityCardEvent } from "@/lib/activity/core";
 import { parseAlarmCardEvent } from "@/lib/alarm/core";
 import { parseTimerCardEvent } from "@/lib/timer/core";
+import { parseSubsessionCardEvent } from "@/lib/subsession/core";
 import { parsePlacesCardEvent } from "@/lib/places/core";
 import { autoRegisterAfterTurn } from "@/lib/hermes/auto-approve";
 import { hermesClient } from "@/lib/hermes/client";
@@ -67,6 +68,8 @@ export async function pumpTurn(options: {
   markMain?: boolean;
   /** 本流でこの発言に添えたメール（#1614）。 */
   markMailId?: string | null;
+  /** 別の会話（#1749）のターン。分けるかのカードは出さず、通知はその会話を開く。 */
+  subsession?: boolean;
   /** 実行中の表示の時刻（#1358）。 */
   activity: TurnActivity;
   /** このターンで利用者が打った文（#1574。リンクの依頼はここからURLを取り出す）。 */
@@ -164,6 +167,13 @@ export async function pumpTurn(options: {
             log.push({ type: "places_card", data: places });
             continue;
           }
+          // 別の会話へ分けるかのカード（#1749）も提案ではない。分けるのは利用者が押したとき。別の会話の中では出さない
+          const subsession = parseSubsessionCardEvent(event.data.name, event.data.args);
+          if (subsession) {
+            webGate.started(event.data.args, toolCount, event.data.toolId);
+            if (subsession.card && !options.subsession) log.push({ type: "subsession_card", data: subsession.card });
+            continue;
+          }
           // ウェブの読み取りの依頼（#1574）は提案ではない。受けるのは道具の結果が届いてから（URLは引数から取らない）
           webGate.started(event.data.args, toolCount, event.data.toolId);
           if (parseWebTaskCall(event.data.args)) continue;
@@ -235,7 +245,7 @@ export async function pumpTurn(options: {
         continue;
       }
       // 見ていない間に質問が来た。答える時間（既定300秒）のうちに開いてもらう
-      if (event.type === "clarify" && !log.watching) await notifyReply(user.id, currentSessionId, "question");
+      if (event.type === "clarify" && !log.watching) await notifyReply(user.id, currentSessionId, "question", options.subsession);
     }
   } catch (error) {
     // ブリッジ側の失敗。画面が残っていれば（または戻れば）エラーとして届く
@@ -255,9 +265,9 @@ export async function pumpTurn(options: {
     if (options.markMain && currentSessionId && options.userText) await recordTurnMark(user.id, currentSessionId, options.userText, options.markMailId ?? null);
     // 会話の題名を会話全体の要約へ付け直す（#1347）。待たない。中断・失敗の回は対象外
     if (ending === "complete" && currentSessionId) summarizeSessionTitleSoon(user.id, currentSessionId);
-    if (proposalsCreated > 0) await notifyPending(user.id, proposalsCreated);
+    if (proposalsCreated > 0) await notifyPending(user.id, proposalsCreated, options.subsession ? currentSessionId : null);
     if (unattendedRun) await unattendedRun.onEnd({ ending, blockedTool }).catch((error) => console.error("[aide-bot] 定期実行の後始末に失敗した", error instanceof Error ? error.message : error));
-    else if (unattended && (ending === "complete" || ending === "error")) await notifyReply(user.id, currentSessionId, ending);
+    else if (unattended && (ending === "complete" || ending === "error")) await notifyReply(user.id, currentSessionId, ending, options.subsession);
     // 記憶・スキルの案を、確認に通るものだけ自動で登録する（#1362）。会話の後の自動見直しの分のため、90秒後にもう1回見る。
     // 確認待ちに残った案・自動で登録した案の通知もここから出る（保留の無い回は何も送らない）
     if (profileOwner) await autoRegisterAfterTurn(user.id);
@@ -299,7 +309,7 @@ function isCreateTool(name: string | undefined): boolean {
  * 画面を見ていない間の返答・質問を知らせる（#1150）。押すとその会話を開く。返答の中身は載せない（配信サービスを通るため）。
  * 種類 `hermes-reply` がオフなら送らない。
  */
-async function notifyReply(userId: string, sessionId: string, kind: "complete" | "error" | "question"): Promise<void> {
+async function notifyReply(userId: string, sessionId: string, kind: "complete" | "error" | "question", subsession = false): Promise<void> {
   try {
     if (!(await isPushKindEnabled(userId, "hermes-reply"))) return;
     const text = {
@@ -309,7 +319,7 @@ async function notifyReply(userId: string, sessionId: string, kind: "complete" |
     }[kind];
     await sendPushToUser(userId, {
       ...text,
-      url: sessionId && SESSION_ID_PATTERN.test(sessionId) ? `/chat?session=${encodeURIComponent(sessionId)}` : "/chat",
+      url: chatUrlOf(sessionId, subsession),
       tag: kind === "question" ? "hermes-question" : "hermes-reply",
     }, { kind: "hermes-reply" });
   } catch (error) {
@@ -318,16 +328,22 @@ async function notifyReply(userId: string, sessionId: string, kind: "complete" |
 }
 
 /** 確認待ちがあることを知らせる（1ターンにつき1回。押すとチャットを開くだけ。種類がオフなら送らない）。 */
-async function notifyPending(userId: string, count: number): Promise<void> {
+async function notifyPending(userId: string, count: number, subsessionId: string | null): Promise<void> {
   try {
     if (!(await isPushKindEnabled(userId, "hermes-approval"))) return;
     await sendPushToUser(userId, {
       title: "確認待ちがあります",
       body: count === 1 ? "Hermesの提案が1件、確認を待っています。" : `Hermesの提案が${count}件、確認を待っています。`,
-      url: "/chat",
+      url: subsessionId ? chatUrlOf(subsessionId, true) : "/chat",
       tag: "hermes-approval",
     }, { kind: "hermes-approval" });
   } catch (error) {
     console.error("[aide-bot] 確認待ちの通知を送れなかった", error instanceof Error ? error.message : error);
   }
+}
+
+/** 通知を押したときに開く画面。 */
+function chatUrlOf(sessionId: string, subsession: boolean): string {
+  if (!sessionId || !SESSION_ID_PATTERN.test(sessionId)) return "/chat";
+  return subsession ? `/chat/sub/${encodeURIComponent(sessionId)}` : `/chat?session=${encodeURIComponent(sessionId)}`;
 }

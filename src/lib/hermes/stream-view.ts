@@ -1,5 +1,6 @@
 import type { ActivityCardRequest } from "../activity/core.ts";
 import type { AlarmCardRequest } from "../alarm/core.ts";
+import type { SubsessionCardRequest } from "../subsession/core.ts";
 import { jstDayKey, jstTimeLabel } from "../day-key.ts";
 import type { TimerCardRequest } from "../timer/core.ts";
 import type { PlacesQuery } from "../places/core.ts";
@@ -26,6 +27,8 @@ export type RelayEvent =
   /** タイマーカード（#1674）の呼び出し。開始は端末（iOSアプリの殻）が行うので、手掛かりだけを持つ。 */
   | { type: "timer_card"; data: TimerCardRequest }
   | { type: "places_card"; data: PlacesQuery }
+  /** 別の会話へ分けるかの確認カード（#1749）。分けるのは利用者が押したときのMorrow。 */
+  | { type: "subsession_card"; data: SubsessionCardRequest }
   /** ウェブの読み取りのカード（#1574）。状態はカードが自分で読むので、idだけを持つ。 */
   | { type: "web_task"; data: { taskId: string } }
   /** Morrowが発言へ添えたもの（受信メールの参照など。#813）を知らせる1行。 */
@@ -39,7 +42,7 @@ export type RelayEvent =
   | { type: "activity"; data: Record<string, never> };
 
 export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<
-  BridgeEventType | "proposal" | "activity_card" | "alarm_card" | "timer_card" | "places_card" | "web_task" | "notice" | "answered" | "activity"
+  BridgeEventType | "proposal" | "activity_card" | "alarm_card" | "timer_card" | "places_card" | "subsession_card" | "web_task" | "notice" | "answered" | "activity"
 >([
   "turn",
   "message.delta",
@@ -55,6 +58,7 @@ export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<
   "alarm_card",
   "timer_card",
   "places_card",
+  "subsession_card",
   "web_task",
   "notice",
   "answered",
@@ -109,6 +113,9 @@ export type ChatItem =
   | { kind: "alarm_card"; id: number; request: AlarmCardRequest }
   | { kind: "timer_card"; id: number; request: TimerCardRequest }
   | { kind: "places_card"; id: number; query: PlacesQuery }
+  | { kind: "subsession_card"; id: number; request: SubsessionCardRequest }
+  /** 別の会話を始めた位置の1行のリンク（#1749）。 */
+  | { kind: "subsession"; id: number; sessionId: string; at: number; title: string }
   | { kind: "web_task"; id: number; taskId: string }
   | {
       kind: "approval";
@@ -288,6 +295,10 @@ function itemOfEntry(entry: TimelineEntry, id: number): ChatItem | null {
     const { id: alertId, at, kind, placeLabel, intensity, epicenter, magnitude } = entry;
     return { kind: "quake", id, alertId, at, alertKind: kind, placeLabel, intensity, epicenter, magnitude };
   }
+  if (entry.type === "subsession") {
+    const { sessionId, at, title } = entry;
+    return { kind: "subsession", id, sessionId, at, title };
+  }
   if (entry.type === "schedule") {
     const { sessionId, at, title, text, running } = entry;
     return { kind: "schedule", id, sessionId, at, title, text, running };
@@ -311,10 +322,38 @@ function itemsOfEntries(entries: readonly TimelineEntry[], firstId: number): { i
   return { items, nextId };
 }
 
+/** 発言でないカードを二重に出さないための鍵。発言はnull。 */
+function cardKeyOfItem(item: ChatItem): string | null {
+  if (item.kind === "schedule") return `schedule:${item.sessionId}`;
+  if (item.kind === "subsession") return `sub:${item.sessionId}`;
+  return item.kind === "quake" ? `quake:${item.alertId}` : null;
+}
+
+function cardKeyOfEntry(entry: TimelineEntry): string | null {
+  if (entry.type === "schedule") return `schedule:${entry.sessionId}`;
+  if (entry.type === "subsession") return `sub:${entry.sessionId}`;
+  return entry.type === "quake" ? `quake:${entry.id}` : null;
+}
+
+/** 確認カードを閉じる（「このまま話す」・別の会話へ移った。#1749）。 */
+export function removeItem(state: ChatState, id: number): ChatState {
+  return { ...state, items: state.items.filter((item) => item.id !== id) };
+}
+
+/** その項目の直前の利用者の発言（別の会話の最初の発言にする。#1749）。無ければ空。 */
+export function userTextBefore(state: ChatState, id: number): string {
+  const index = state.items.findIndex((item) => item.id === id);
+  const found = state.items.slice(0, Math.max(0, index)).findLast((item) => item.kind === "user");
+  return found?.kind === "user" ? found.text : "";
+}
+
 /** 会話1本の古いページ（#1614）を先頭へ足す。開いた直後の末尾のページにも使う。 */
 export function prependTimeline(state: ChatState, entries: readonly TimelineEntry[], older: TimelineCursor | null): ChatState {
-  const shown = new Set(state.items.flatMap((item) => (item.kind === "schedule" ? [item.sessionId] : item.kind === "quake" ? [item.alertId] : [])));
-  const fresh = entries.filter((entry) => (entry.type === "schedule" ? !shown.has(entry.sessionId) : entry.type === "quake" ? !shown.has(entry.id) : true));
+  const shown = new Set(state.items.map(cardKeyOfItem).filter((key) => key !== null));
+  const fresh = entries.filter((entry) => {
+    const key = cardKeyOfEntry(entry);
+    return key === null || !shown.has(key);
+  });
   const { items, nextId } = itemsOfEntries(fresh, state.nextId);
   return { ...state, items: [...items, ...state.items], nextId, older };
 }
@@ -361,28 +400,17 @@ export function mergeLatest(state: ChatState, entries: readonly TimelineEntry[],
   entries.forEach((entry, index) => {
     if (isKnownUser(entry)) lastKnown = index;
   });
-  // 定期実行のカードは個別に足す・中身を新しくする
+  // 定期実行・地震・別の会話のリンクは個別に足す・中身を新しくする（地震は推定が震度4以上へ上がると中身が変わる）
   for (const entry of entries) {
-    if (entry.type === "quake") {
-      // 地震のカード。推定が震度4以上へ上がった回は中身を新しくする
-      const found = next.items.findIndex((item) => item.kind === "quake" && item.alertId === entry.id);
-      if (found >= 0) {
-        next = replaceAt(next, found, itemOfEntry(entry, next.items[found].id) as ChatItem);
-        continue;
-      }
-      const position = next.items.findIndex((item) => "at" in item && typeof item.at === "number" && item.at > entry.at);
-      const list = next.items.slice();
-      list.splice(position < 0 ? list.length : position, 0, itemOfEntry(entry, next.nextId) as ChatItem);
-      next = { ...next, items: list, nextId: next.nextId + 1 };
+    const key = cardKeyOfEntry(entry);
+    if (key === null || entry.at === null) continue;
+    const found = next.items.findIndex((item) => cardKeyOfItem(item) === key);
+    if (found >= 0) {
+      next = replaceAt(next, found, itemOfEntry(entry, next.items[found].id) as ChatItem);
       continue;
     }
-    if (entry.type !== "schedule") continue;
-    const index = next.items.findIndex((item) => item.kind === "schedule" && item.sessionId === entry.sessionId);
-    if (index >= 0) {
-      next = replaceAt(next, index, itemOfEntry(entry, next.items[index].id) as ChatItem);
-      continue;
-    }
-    const after = next.items.findIndex((item) => "at" in item && typeof item.at === "number" && item.at > entry.at);
+    const at = entry.at;
+    const after = next.items.findIndex((item) => "at" in item && typeof item.at === "number" && item.at > at);
     const items = next.items.slice();
     items.splice(after < 0 ? items.length : after, 0, itemOfEntry(entry, next.nextId) as ChatItem);
     next = { ...next, items, nextId: next.nextId + 1 };
@@ -693,6 +721,12 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
         );
       if (same) return state;
       return push(closeAssistant(state), (id) => ({ kind: "places_card", id, query: event.data }));
+    }
+
+    case "subsession_card": {
+      // 同じターンで呼び直されても1枚にする
+      if (state.items.slice(lastUserIndex(state) + 1).some((item) => item.kind === "subsession_card")) return state;
+      return push(closeAssistant(state), (id) => ({ kind: "subsession_card", id, request: event.data }));
     }
 
     case "timer_card": {

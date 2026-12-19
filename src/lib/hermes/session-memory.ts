@@ -16,15 +16,18 @@ export interface StorageLike {
  * 順番待ちの発言（#1743）。画面を移っても残し、戻った画面が送る。他の控えと同じくメモリにだけ持つ。
  * `held` は自動では送らない印（止めた・失敗した・送信中に離れた）。
  */
-let sendQueue: { userId: string; items: unknown[]; held: boolean } | null = null;
+/** 鍵は画面ごと（本流と別の会話〔#1749〕で分ける）。片方の画面の保存が、もう片方の順番待ちを消さないようにする。 */
+const sendQueues = new Map<string, { items: unknown[]; held: boolean }>();
 
-export function saveSendQueue(userId: string, items: readonly unknown[], held: boolean): void {
-  sendQueue = items.length === 0 ? null : { userId, items: [...items], held };
+export function saveSendQueue(key: string, items: readonly unknown[], held: boolean): void {
+  if (items.length === 0) sendQueues.delete(key);
+  else sendQueues.set(key, { items: [...items], held });
 }
 
-/** 読むだけ（消すのは空の順番待ちを保存したとき）。利用者idが違えば読まない。 */
-export function loadSendQueue<T>(userId: string): { items: T[]; held: boolean } {
-  return sendQueue && sendQueue.userId === userId ? { items: sendQueue.items as T[], held: sendQueue.held } : { items: [], held: false };
+/** 読むだけ（消すのは空の順番待ちを保存したとき）。鍵（利用者id・画面）が違えば読まない。 */
+export function loadSendQueue<T>(key: string): { items: T[]; held: boolean } {
+  const saved = sendQueues.get(key);
+  return saved ? { items: saved.items as T[], held: saved.held } : { items: [], held: false };
 }
 
 /** 端末の保存領域（声かけの日付などに使う）。使えない環境はnull。 */
@@ -94,15 +97,18 @@ export function clearActiveTurn(): void {
  * 送信の準備中（ターンidを受ける前）に画面を離れた指示の文（#1376）。離れると送信は中断され、サーバーは始める前なら
  * ターンを始めない（#1356）。戻った画面が入力欄へ戻せるよう、他の控えと同じくメモリにだけ持つ（保存はしない）。
  */
-let unsentText: { userId: string; text: string } | null = null;
+const unsentTexts = new Map<string, string>();
 
-export function saveUnsentText(userId: string, text: string): void {
-  unsentText = text.trim() === "" ? null : { userId, text };
+export function saveUnsentText(key: string, text: string): void {
+  if (text.trim() === "") unsentTexts.delete(key);
+  else unsentTexts.set(key, text);
 }
 
-/** 控えた文を取り出して消す。利用者idが違えば読まずに捨てる。 */
-export function takeUnsentText(userId: string): string | null {
-  const saved = unsentText;
-  unsentText = null;
-  return saved && saved.userId === userId ? saved.text : null;
+/** 控えた文を取り出して消す。鍵の先頭の利用者idが違う控えは、読まずに捨てる（同じ利用者の別の画面の分は残す）。 */
+export function takeUnsentText(key: string): string | null {
+  const owner = key.split(":")[0];
+  for (const other of unsentTexts.keys()) if (other.split(":")[0] !== owner) unsentTexts.delete(other);
+  const saved = unsentTexts.get(key) ?? null;
+  unsentTexts.delete(key);
+  return saved;
 }
