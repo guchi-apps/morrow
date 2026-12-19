@@ -113,7 +113,7 @@ describe("殻の口のタイマー一覧（#1674）", () => {
         alarms: [],
         timers: [{ id: "t1", seconds: 180 }, { id: 2, seconds: 10 }, { id: "t2", seconds: 0 }],
       }),
-      { available: true, authorization: "authorized", alarms: [], timers: [{ id: "t1", seconds: 180 }], timersSupported: true, timerActivity: false },
+      { available: true, authorization: "authorized", alarms: [], timers: [{ id: "t1", seconds: 180 }], timersSupported: true, timerActivity: false, watch: null },
     );
     // 古い殻は timers を返さない（タイマーの口が無い）
     assert.deepEqual(readNativeAlarmStatus({ available: true, authorization: "authorized", alarms: [] }), {
@@ -121,7 +121,7 @@ describe("殻の口のタイマー一覧（#1674）", () => {
       authorization: "authorized",
       alarms: [],
       timers: [],
-      timersSupported: false, timerActivity: false,
+      timersSupported: false, timerActivity: false, watch: null,
     });
   });
 

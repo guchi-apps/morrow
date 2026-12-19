@@ -81,6 +81,15 @@ final class PushRegistration: NSObject, UNUserNotificationCenterDelegate {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // Apple WatchのMorrowへ通知の予約を渡す（#1756）。Watchで取り消した分の受け取りも起動直後から待つ
+        WatchSync.shared.activate()
+        return true
+    }
+
+    func application(
+        _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         PushRegistration.shared.didRegister(deviceToken: deviceToken)

@@ -6,10 +6,13 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ALARM_TARGET_ERRORS,
   alarmReplaceLabel,
+  alarmTargetErrorText,
   alarmUnavailableText,
   alarmWhenLabel,
   existingAlarmAt,
   resolveAlarmTarget,
+  watchAlarmState,
+  watchAlarmStateText,
   type AlarmCardRequest,
   type NativeAlarmStatus,
 } from "@/lib/alarm/core";
@@ -131,7 +134,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
           <div className="text-xs text-muted">{target.label}</div>
         </div>
       ) : listOnly ? null : (
-        <p className="mt-2 text-danger">{ALARM_TARGET_ERRORS[target.reason]}</p>
+        <p className="mt-2 text-danger">{alarmTargetErrorText(target.reason, request.target === "watch")}</p>
       )}
 
       {load.state === "loading" ? <p className="mt-2 text-muted">確認しています…</p> : null}
@@ -139,6 +142,8 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
       {unavailable ? (
         <p className="mt-2 text-xs text-muted">{watch ? "Apple Watchへの通知には新しい版のiPhoneアプリが必要です。" : alarmUnavailableText(isNativeAlarmShell(), /MorrowIOS\//.test(navigator.userAgent))}</p>
       ) : null}
+
+      {watch && scheduled && status ? <WatchStateNote text={watchAlarmStateText(watchAlarmState(status.watch, scheduled.id))} /> : null}
 
       {target.ok && status?.available ? (
         scheduled ? (
@@ -173,7 +178,12 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
           <ul className="mt-1 divide-y divide-border">
             {others.map((alarm) => (
               <li key={alarm.id} className="flex items-center justify-between gap-3 py-1.5">
-                <span>{alarmWhenLabel(alarm.at, now)}</span>
+                <span>
+                  {alarmWhenLabel(alarm.at, now)}
+                  {watch && status.watch && watchAlarmState(status.watch, alarm.id) === "armed" ? (
+                    <span className="ml-2 text-xs text-accent">Watchで振動</span>
+                  ) : null}
+                </span>
                 <button type="button" disabled={busy} className={`${BUTTON} border border-border`} onClick={() => void cancel(alarm.id)}>
                   取り消す
                 </button>
@@ -183,7 +193,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
         </div>
       ) : null}
 
-      {status?.available ? <p className="mt-2 text-xs text-muted">{watch ? "iPhoneがロック中で、Apple Watchを装着してロック解除し、Morrowの通知転送を許可している必要があります。無音で振動させるにはWatchの消音モードと触覚通知を確認してください。集中モードなどの設定で通知が届かない場合があります。" : "睡眠モードの起床時刻は変わりません。Morrowのアラームが別に鳴ります。"}</p> : null}
+      {status?.available ? <p className="mt-2 text-xs text-muted">{watch ? status.watch?.installed ? "Apple WatchのMorrowが、近い1件を止めるまで続く振動で予約します。予約はWatchでMorrowを開いたときにしかできないため、届いた後に一度開いてください。iPhoneの通常の通知も予備として届きます。" : "iPhoneがロック中で、Apple Watchを装着してロック解除し、Morrowの通知転送を許可している必要があります。無音で振動させるにはWatchの消音モードと触覚通知を確認してください。集中モードなどの設定で通知が届かない場合があります。" : "睡眠モードの起床時刻は変わりません。Morrowのアラームが別に鳴ります。"}</p> : null}
 
       {message ? (
         <p role="status" className={`mt-2 text-xs ${message.tone === "error" ? "text-danger" : "text-muted"}`}>
@@ -192,4 +202,10 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
       ) : null}
     </section>
   );
+}
+
+/** 予約したWatch向けの通知が、WatchのMorrowで振動として予約できているか（#1756）。 */
+function WatchStateNote({ text }: { text: string | null }) {
+  if (!text) return null;
+  return <p className="mt-2 text-xs text-muted">{text}</p>;
 }

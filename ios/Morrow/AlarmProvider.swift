@@ -38,7 +38,7 @@ final class AlarmBridge: NSObject, WKScriptMessageHandlerWithReply {
         else { return (["status": "rejected", "available": false] as [String: Any], nil) }
 
         if let action = body["action"] as? String, action.hasPrefix("watch") {
-            return (await WatchNotifications.handle(body, maxAhead: Self.maxAhead), nil)
+            return (await WatchNotifications.handle(body), nil)
         }
 
         #if canImport(AlarmKit)
@@ -231,10 +231,15 @@ enum MorrowAlarms {
 
 
 /// Watchへの転送はiOSの通知設定と端末の状態に依存する。予約は端末内にだけ保持する。
+/// #1756から、同じ予約をApple WatchのMorrow（`ios/MorrowWatch/`）へも渡し、止めるまで続く振動で鳴らす。
+/// この通知は、Watchアプリが無い・予約できなかったときの予備として残す。
+/// `watchQuery` は `watch: { paired, installed, armedId? }` を足して返す（`armedId` はWatchが振動で予約済みの1件）。
 private enum WatchNotifications {
-    private static let prefix = "morrow-watch-alarm-"
+    private static let prefix = WatchSync.prefix
+    /// 予約できる先の上限（Web側の `WATCH_ALARM_MAX_AHEAD_MS` と同じ36時間。Watchのスマートアラームの上限）。
+    private static let maxAhead: TimeInterval = 36 * 60 * 60
 
-    static func handle(_ body: [String: Any], maxAhead: TimeInterval) async -> [String: Any] {
+    static func handle(_ body: [String: Any]) async -> [String: Any] {
         let center = UNUserNotificationCenter.current()
         switch body["action"] as? String {
         case "watchQuery":
@@ -252,7 +257,7 @@ private enum WatchNotifications {
                       let date = trigger.nextTriggerDate() else { return nil }
                 return ["id": request.identifier, "at": date.timeIntervalSince1970 * 1000]
             }
-            return ["available": true, "authorization": authorization, "alarms": alarms]
+            return ["available": true, "authorization": authorization, "alarms": alarms, "watch": WatchSync.shared.status()]
         case "watchSchedule":
             guard let at = (body["at"] as? NSNumber)?.doubleValue, at.isFinite else { return ["status": "rejected"] }
             let date = Date(timeIntervalSince1970: at / 1000)
@@ -273,6 +278,7 @@ private enum WatchNotifications {
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
                 let id = prefix + UUID().uuidString
                 try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+                await WatchSync.shared.push()
                 return ["status": "scheduled", "id": id]
             } catch {
                 return ["status": "failed"]
@@ -282,6 +288,7 @@ private enum WatchNotifications {
                 return ["status": "rejected"]
             }
             center.removePendingNotificationRequests(withIdentifiers: [id])
+            await WatchSync.shared.push()
             return ["status": "ok"]
         default:
             return ["status": "rejected"]

@@ -196,6 +196,26 @@ export function checkConsistency() {
   if (!webViewModel.includes("WidgetToken.remove()")) problems.push("WebViewModel.swift がログアウト・ログイン画面でウィジェットのトークンを消していません");
   if (!read("ios/MorrowWidget-Info.plist").includes("NSWidgetWantsLocation")) problems.push("ウィジェットの Info.plist に NSWidgetWantsLocation がありません");
 
+
+  // Apple WatchのMorrow（#1756）: 受け渡しの鍵・idの頭・上限・Bundle ID・背景モード
+  const watchSync = read("ios/Morrow/WatchSync.swift");
+  const watchStore = read("ios/MorrowWatch/WatchAlarmStore.swift");
+  for (const key of ['"alarms"', '"armedId"', '"armedAt"', '"cancel"']) {
+    if (!watchStore.includes(key)) problems.push(`WatchAlarmStore.swift が ${key} を使っていません`);
+  }
+  for (const key of ['"alarms"', '"armedId"', '"cancel"']) {
+    if (!watchSync.includes(key)) problems.push(`WatchSync.swift が ${key} を使っていません`);
+  }
+  if (!watchSync.includes('prefix = "morrow-watch-alarm-"')) problems.push("WatchSync.swift のidの頭が morrow-watch-alarm- ではありません");
+  if (!read("ios/Morrow/AlarmProvider.swift").includes("prefix = WatchSync.prefix")) problems.push("AlarmProvider.swift が WatchSync.prefix を使っていません");
+  const watchHours = (text) => text.match(/maxAhead: TimeInterval = 36 \* 60 \* 60/) !== null;
+  if (!watchHours(watchStore) || !watchHours(read("ios/Morrow/AlarmProvider.swift"))) problems.push("Watchの予約の上限が36時間ではありません（Swift）");
+  if (!read("src/lib/alarm/core.ts").includes("WATCH_ALARM_MAX_AHEAD_MS = 36 * 60 * 60 * 1000")) problems.push("Watchの予約の上限が36時間ではありません（TS）");
+  if (!pbxproj.includes("PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp;")) problems.push("Watchアプリの Bundle ID が com.gucchii.morrow.watchkitapp ではありません");
+  if (!pbxproj.includes("INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.gucchii.morrow;")) problems.push("Watchアプリの WKCompanionAppBundleIdentifier が本体の Bundle ID ではありません");
+  if (!pbxproj.includes('dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";')) problems.push("本体が Watch アプリを埋め込んでいません");
+  if (!read("ios/MorrowWatch-Info.plist").includes("<string>smart-alarm</string>")) problems.push("Watchアプリの Info.plist に smart-alarm の背景モードがありません");
+
   return problems;
 }
 
