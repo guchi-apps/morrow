@@ -9,6 +9,7 @@ import {
   type ClarifyAnswer,
   type BridgeEvent,
   type HealthBody,
+  type ProfileBody,
   type HistoryBody,
   type HistoryMessage,
   type SessionListBody,
@@ -128,6 +129,9 @@ async function failureOf(response: Response): Promise<HermesError> {
 
 /** `/health` を待つ上限（ブリッジの `mcp.servers.test` の上限15秒＋余裕）。 */
 const AIDE_HEALTH_TIMEOUT_MS = 20 * 1000;
+
+/** 指示文の更新時刻を待つ上限（#1758）。ファイルの時刻を読むだけなので短い。 */
+const PROFILE_TIMEOUT_MS = 3 * 1000;
 
 /** ウェブの読み取り1回を待つ上限（ブリッジのページ取得30秒＋作業役90秒＋余裕。#1574）。 */
 const WEB_TASK_TIMEOUT_MS = 150 * 1000;
@@ -259,6 +263,16 @@ export function createHermesClient(config: HermesClientConfig) {
         throw new HermesError("bad_response", "ブリッジの/healthの形が不正");
       }
       return body as HealthBody;
+    },
+
+    /** 指示文の更新時刻（#1758）。送信の前に呼ぶので短く打ち切る。古いブリッジは404で失敗する。 */
+    async profile(signal?: AbortSignal): Promise<ProfileBody> {
+      const response = await request("/profile", { method: "GET", signal, timeoutMs: PROFILE_TIMEOUT_MS });
+      if (!response.ok) throw await failureOf(response);
+      const body: unknown = await response.json().catch(() => null);
+      const at = (body as ProfileBody | null)?.instructionsUpdatedAt;
+      if (at !== null && typeof at !== "number") throw new HermesError("bad_response", "ブリッジの/profileの形が不正");
+      return { instructionsUpdatedAt: at };
     },
 
     /** ウェブのページを作業役に読ませる（#1574）。終わるまで待つ（最大150秒）。 */

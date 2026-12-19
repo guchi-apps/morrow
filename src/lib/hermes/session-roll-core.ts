@@ -4,6 +4,7 @@
  * 画面は会話1本に見せ、裏のセッションは作り直して作業メモ（`work-note-core.ts`）を引き継ぐ。理由は2つ:
  * ①記憶は会話の開始時に固定されるので、新しく覚えた内容が効くのは新しいセッションから
  * ②セッションが伸びると毎回の入力が増えて利用枠が早く減る。
+ * 指示文（SOUL.md）も会話の開始時に固定されるので、書き換えた後は区切る（#1758。新しいカードを秘書が知らないままになる）。
  * 実行中・回答待ち（承認・質問）の間は切り替えない（呼び出し側が `busy` で渡す）。
  */
 
@@ -12,7 +13,7 @@ export const ROLL_IDLE_MS = 3 * 60 * 60 * 1000;
 /** セッションへ送った入力の累計がこれを超えたら区切る（文字数）。 */
 export const ROLL_INPUT_CHARS = 40_000;
 
-export type RollReason = "date" | "idle" | "size";
+export type RollReason = "date" | "idle" | "size" | "instructions";
 
 export interface RollInput {
   now: Date;
@@ -20,6 +21,8 @@ export interface RollInput {
   current: { lastTurnAt: Date | null; createdAt: Date; inputChars: number } | null;
   /** 実行中のターン・回答待ちがある。 */
   busy: boolean;
+  /** 指示文を最後に書き換えた時刻。分からなければnull・省略。 */
+  instructionsUpdatedAt?: Date | null;
 }
 
 /** 日本時間の日付（YYYY-MM-DD）。 */
@@ -29,12 +32,13 @@ export function jstDay(date: Date): string {
 
 /** 区切る理由。区切らないならnull。 */
 export function rollReason(input: RollInput): RollReason | null {
-  const { now, current, busy } = input;
+  const { now, current, busy, instructionsUpdatedAt } = input;
   if (!current || busy) return null;
   const last = current.lastTurnAt ?? current.createdAt;
   if (jstDay(last) !== jstDay(now)) return "date";
   if (now.getTime() - last.getTime() > ROLL_IDLE_MS) return "idle";
   if (current.inputChars > ROLL_INPUT_CHARS) return "size";
+  if (instructionsUpdatedAt && instructionsUpdatedAt.getTime() > current.createdAt.getTime()) return "instructions";
   return null;
 }
 

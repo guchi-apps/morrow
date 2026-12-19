@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import {
@@ -14,6 +16,7 @@ import {
   type BridgeErrorReason,
   type BridgeEvent,
   type HealthBody,
+  type ProfileBody,
   type TurnRequestBody,
 } from "../src/lib/hermes/contract.ts";
 import { parseTurnImages, TURN_BODY_MAX_BYTES_WITH_IMAGES } from "../src/lib/hermes/image-core.ts";
@@ -40,6 +43,16 @@ import { createWebTaskRunner, parseWebTaskBody, type WebTaskRunner } from "./web
  * チャットに要るもの（ターンの開始・承認の回答・中断・履歴の読み取り）だけを通す。Hermesのトークンはここから出さない。
  */
 
+/** profileの指示文を最後に書き換えた時刻（#1758）。読めなければnull（区切りの判定に使わない）。 */
+export async function readInstructionsUpdatedAt(hermesHome: string | undefined): Promise<number | null> {
+  if (!hermesHome) return null;
+  try {
+    return Math.floor((await stat(join(hermesHome, "SOUL.md"))).mtimeMs);
+  } catch {
+    return null;
+  }
+}
+
 export interface BridgeOptions {
   /** `MORROW_HERMES_BRIDGE_TOKEN`。未設定（空）なら全部401。 */
   token: string | undefined;
@@ -61,6 +74,8 @@ export interface BridgeOptions {
   webTasks?: WebTaskRunner;
   /** AIDEの再接続・再ログイン（#1240。テストでは差し替える）。未指定なら `connect` から作る。 */
   aide?: AideControl;
+  /** 指示文（SOUL.md）の更新時刻（#1758）。profileのディレクトリが分からなければnullを返す。 */
+  instructionsUpdatedAt?: () => Promise<number | null>;
   turnTimeoutMs?: number;
   heartbeatMs?: number;
   maxConcurrent?: number;
@@ -133,6 +148,11 @@ export function createBridgeServer(options: BridgeOptions): Server {
       // 繋がらない
     }
     const body: HealthBody = { bridge: "ok", hermes, ...(aide ? { aide } : {}) };
+    sendJson(res, 200, body);
+  }
+
+  async function handleProfile(res: ServerResponse): Promise<void> {
+    const body: ProfileBody = { instructionsUpdatedAt: (await options.instructionsUpdatedAt?.()) ?? null };
     sendJson(res, 200, body);
   }
 
@@ -505,6 +525,7 @@ export function createBridgeServer(options: BridgeOptions): Server {
     const url = new URL(req.url ?? "/", "http://bridge");
     const route = (async () => {
       if (req.method === "GET" && url.pathname === "/health") return handleHealth(res);
+      if (req.method === "GET" && url.pathname === "/profile") return handleProfile(res);
       if (await handleSkills(req, res, url.pathname, url.searchParams)) return;
       if (await handleMemory(req, res, url.pathname)) return;
       if (await handleAide(req, res, url.pathname)) return;
@@ -575,6 +596,7 @@ function main(): void {
     token,
     allowedIps,
     connect,
+    instructionsUpdatedAt: () => readInstructionsUpdatedAt(process.env.MORROW_HERMES_HOME),
     // AIDEの再接続・再ログイン（#1240）。登録済みの戻り先は profile の mcp-tokens から読む（無ければHermesが登録し直す）
     aide: createAideControl({
       connect,
