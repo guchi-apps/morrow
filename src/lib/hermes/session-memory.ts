@@ -12,6 +12,21 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+/**
+ * 順番待ちの発言（#1743）。画面を移っても残し、戻った画面が送る。他の控えと同じくメモリにだけ持つ。
+ * `held` は自動では送らない印（止めた・失敗した・送信中に離れた）。
+ */
+let sendQueue: { userId: string; items: unknown[]; held: boolean } | null = null;
+
+export function saveSendQueue(userId: string, items: readonly unknown[], held: boolean): void {
+  sendQueue = items.length === 0 ? null : { userId, items: [...items], held };
+}
+
+/** 読むだけ（消すのは空の順番待ちを保存したとき）。利用者idが違えば読まない。 */
+export function loadSendQueue<T>(userId: string): { items: T[]; held: boolean } {
+  return sendQueue && sendQueue.userId === userId ? { items: sendQueue.items as T[], held: sendQueue.held } : { items: [], held: false };
+}
+
 /** 端末の保存領域（声かけの日付などに使う）。使えない環境はnull。 */
 export function browserStorage(): StorageLike | null {
   try {
