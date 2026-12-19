@@ -17,8 +17,9 @@ export const NATIVE_ALARM_HANDLER = "morrowAlarm";
 export const ALARM_MAX_AHEAD_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Apple Watchへの通知（`target: "watch"`）の上限。WatchのMorrowが止めるまで続く振動として予約する
- * スマートアラーム（`WKExtendedRuntimeSession`）が36時間先までしか予約できない（#1756。`ios/Morrow/AlarmProvider.swift` と同じ値）。
+ * WatchのMorrowが止めるまで続く振動として予約できる先（#1756）。スマートアラーム（`WKExtendedRuntimeSession`）は
+ * 36時間先までしか予約できない（`ios/MorrowWatch/WatchAlarmStore.swift` と同じ値）。カードの上限は7日のままで、
+ * それより先の分は予備の通知だけになり、36時間前を過ぎてからWatchでMorrowを開くと振動として予約される。
  */
 export const WATCH_ALARM_MAX_AHEAD_MS = 36 * 60 * 60 * 1000;
 
@@ -131,7 +132,7 @@ export function resolveAlarmTarget(request: AlarmCardRequest, now: number): Alar
     if (at <= now) at += DAY_MS;
   }
   if (at <= now) return { ok: false, reason: "past" };
-  if (at - now > (request.target === "watch" ? WATCH_ALARM_MAX_AHEAD_MS : ALARM_MAX_AHEAD_MS)) return { ok: false, reason: "too_far" };
+  if (at - now > ALARM_MAX_AHEAD_MS) return { ok: false, reason: "too_far" };
   return { ok: true, at, label: request.label ?? (request.target === "watch" ? "お知らせ" : "起床") };
 }
 
@@ -153,33 +154,42 @@ export const ALARM_TARGET_ERRORS: Record<Exclude<AlarmTarget, { ok: true }>["rea
   too_far: "7日より先のアラームはここからは設定できません。",
 };
 
-/** 時刻を決められなかったときの文言。Apple Watchへの通知は上限が36時間（#1756）。 */
-export function alarmTargetErrorText(reason: Exclude<AlarmTarget, { ok: true }>["reason"], watch: boolean): string {
-  if (watch && reason === "too_far") return "Apple Watchへの通知は36時間先まで設定できます。";
-  return ALARM_TARGET_ERRORS[reason];
-}
-
 /**
  * WatchのMorrow（#1756）の状態。`watchQuery` の `watch` から読む。#1756より前のアプリは返さないので null。
  * `armedId` はWatchが止めるまで続く振動として予約済みの1件（スマートアラームは同時に1件しか予約できない）。
  */
 export type NativeWatchStatus = { paired: boolean; installed: boolean; armedId: string | null };
 
-/** 予約ごとのWatchの状態。 */
-export type WatchAlarmState = "armed" | "waiting" | "no_app" | "unpaired" | "unknown";
+/** 予約ごとのWatchの状態。`later` は36時間より先（まだWatchで振動として予約できない）。 */
+export type WatchAlarmState = "armed" | "waiting" | "later" | "no_app" | "unpaired" | "unknown";
 
-export function watchAlarmState(watch: NativeWatchStatus | null, id: string): WatchAlarmState {
+export function watchAlarmState(watch: NativeWatchStatus | null, alarm: { id: string; at: number }, now: number): WatchAlarmState {
   if (!watch) return "unknown";
   if (!watch.paired) return "unpaired";
   if (!watch.installed) return "no_app";
-  return watch.armedId === id ? "armed" : "waiting";
+  if (watch.armedId === alarm.id) return "armed";
+  return alarm.at - now > WATCH_ALARM_MAX_AHEAD_MS ? "later" : "waiting";
 }
+
+/**
+ * Watchが振動として予約済みの1件が、iPhoneの予約にもう無い（カードで取り消した・置き換えた）か。
+ * Watchの予約（`start(at:)` の実行枠）はWatchでMorrowを開いたときにしか取り消せないので、それまでは残っている。
+ * その時刻に起こされてもWatchは一覧に無い予約を鳴らさずに終えるが、表示上は「まだ反映されていない」と知らせる。
+ */
+export function watchHasStaleArmed(watch: NativeWatchStatus | null, alarms: { id: string }[]): boolean {
+  return !!watch?.armedId && !alarms.some((alarm) => alarm.id === watch.armedId);
+}
+
+export const WATCH_STALE_TEXT =
+  "取り消した予約がApple Watchにまだ残っています。WatchでMorrowを開くと取り消されます（開かなくても、その時刻には鳴らさずに終えます）。";
 
 /** 予約ごとに出す一言。null は何も出さない（古いアプリ。従来の通知だけ）。 */
 export function watchAlarmStateText(state: WatchAlarmState): string | null {
   switch (state) {
     case "armed":
       return "Apple Watchで止めるまで振動します。";
+    case "later":
+      return "36時間より先のため、いまは通常の通知だけです。36時間前を過ぎてからApple WatchでMorrowを開くと、止めるまで振動で予約されます。";
     case "waiting":
       return "まだApple Watchで振動の予約ができていません。この時刻の前にApple WatchでMorrowを開くと予約されます（近い1件だけ）。予約されない場合も通常の通知は届きます。";
     case "no_app":

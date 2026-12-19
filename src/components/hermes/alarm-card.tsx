@@ -6,13 +6,14 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ALARM_TARGET_ERRORS,
   alarmReplaceLabel,
-  alarmTargetErrorText,
   alarmUnavailableText,
   alarmWhenLabel,
   existingAlarmAt,
   resolveAlarmTarget,
+  WATCH_STALE_TEXT,
   watchAlarmState,
   watchAlarmStateText,
+  watchHasStaleArmed,
   type AlarmCardRequest,
   type NativeAlarmStatus,
 } from "@/lib/alarm/core";
@@ -134,7 +135,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
           <div className="text-xs text-muted">{target.label}</div>
         </div>
       ) : listOnly ? null : (
-        <p className="mt-2 text-danger">{alarmTargetErrorText(target.reason, request.target === "watch")}</p>
+        <p className="mt-2 text-danger">{ALARM_TARGET_ERRORS[target.reason]}</p>
       )}
 
       {load.state === "loading" ? <p className="mt-2 text-muted">確認しています…</p> : null}
@@ -143,7 +144,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
         <p className="mt-2 text-xs text-muted">{watch ? "Apple Watchへの通知には新しい版のiPhoneアプリが必要です。" : alarmUnavailableText(isNativeAlarmShell(), /MorrowIOS\//.test(navigator.userAgent))}</p>
       ) : null}
 
-      {watch && scheduled && status ? <WatchStateNote text={watchAlarmStateText(watchAlarmState(status.watch, scheduled.id))} /> : null}
+      {watch && scheduled && status ? <WatchStateNote text={watchAlarmStateText(watchAlarmState(status.watch, scheduled, now))} /> : null}
 
       {target.ok && status?.available ? (
         scheduled ? (
@@ -180,7 +181,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
               <li key={alarm.id} className="flex items-center justify-between gap-3 py-1.5">
                 <span>
                   {alarmWhenLabel(alarm.at, now)}
-                  {watch && status.watch && watchAlarmState(status.watch, alarm.id) === "armed" ? (
+                  {watch && status.watch && watchAlarmState(status.watch, alarm, now) === "armed" ? (
                     <span className="ml-2 text-xs text-accent">Watchで振動</span>
                   ) : null}
                 </span>
@@ -194,6 +195,8 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
       ) : null}
 
       {status?.available ? <p className="mt-2 text-xs text-muted">{watch ? status.watch?.installed ? "Apple WatchのMorrowが、近い1件を止めるまで続く振動で予約します。予約はWatchでMorrowを開いたときにしかできないため、届いた後に一度開いてください。iPhoneの通常の通知も予備として届きます。" : "iPhoneがロック中で、Apple Watchを装着してロック解除し、Morrowの通知転送を許可している必要があります。無音で振動させるにはWatchの消音モードと触覚通知を確認してください。集中モードなどの設定で通知が届かない場合があります。" : "睡眠モードの起床時刻は変わりません。Morrowのアラームが別に鳴ります。"}</p> : null}
+
+      {watch && status && watchHasStaleArmed(status.watch, status.alarms) ? <p className="mt-2 text-xs text-danger">{WATCH_STALE_TEXT}</p> : null}
 
       {message ? (
         <p role="status" className={`mt-2 text-xs ${message.tone === "error" ? "text-danger" : "text-muted"}`}>

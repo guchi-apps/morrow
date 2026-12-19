@@ -42,6 +42,8 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     private var session: WKExtendedRuntimeSession?
     private var sessionAlarmId: String?
     private var started = false
+    /// 時刻に起こされて、鳴らすかを決めている最中。
+    private var deciding = false
 
     func start() {
         guard !started else { return }
@@ -121,7 +123,9 @@ final class WatchAlarmStore: NSObject, ObservableObject {
 
     /// 最も近い1件をスマートアラームとして予約する。前面にいるときだけ呼べる。
     private func arm() {
-        guard ringing == nil, WKApplication.shared().applicationState == .active else { return }
+        guard ringing == nil, !deciding, WKApplication.shared().applicationState == .active else { return }
+        // 鳴らしている実行枠は、次の予約のために取り消さない
+        if let session, session.state == .running { return }
         let now = Date()
         let next = alarms.first { $0.at > now && $0.at.timeIntervalSince(now) <= Self.maxAhead }
         if let next, next.id == armedId {
@@ -178,7 +182,27 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     }
 
     fileprivate func ring(_ running: WKExtendedRuntimeSession) {
-        guard ringing == nil else { return }
+        guard ringing == nil, !deciding else { return }
+        deciding = true
+        Task {
+            // iPhoneで取り消した分を反映してから決める（起こされた直後は受け取り前のことがある）。待つのは最大3秒
+            for _ in 0..<15 where WCSession.isSupported() && WCSession.default.activationState != .activated {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            if WCSession.isSupported(), WCSession.default.activationState == .activated {
+                let context = WCSession.default.receivedApplicationContext
+                if let list = context["alarms"] as? [[String: Any]] {
+                    Self.write(Self.remoteKey, list.compactMap { Self.parse($0, local: false) })
+                    load()
+                }
+            }
+            deciding = false
+            decide(running)
+        }
+    }
+
+    private func decide(_ running: WKExtendedRuntimeSession) {
+        guard ringing == nil, running.state == .running else { return }
         let now = Date()
         // 取り消し済みの予約（アプリが終わっていて実行枠を取り消せなかったもの）は鳴らさずに終える
         guard let alarm = alarms.first(where: { $0.at <= now.addingTimeInterval(60) && $0.at.addingTimeInterval(Self.ringWindow) > now }) else {

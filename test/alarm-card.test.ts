@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 
 import {
   alarmReplaceLabel,
-  alarmTargetErrorText,
   alarmUnavailableText,
   alarmWhenLabel,
   existingAlarmAt,
@@ -13,6 +12,7 @@ import {
   resolveAlarmTarget,
   watchAlarmState,
   watchAlarmStateText,
+  watchHasStaleArmed,
 } from "@/lib/alarm/core";
 import { parseActivityCardEvent } from "@/lib/activity/core";
 import { applyEvent, initialChatState } from "@/lib/hermes/stream-view";
@@ -173,12 +173,9 @@ describe("Apple Watchへの通知", () => {
 });
 
 describe("Apple WatchのMorrowで止めるまで振動（#1756）", () => {
-  it("Watch宛ては36時間先までで、iPhoneのアラームは7日のまま", () => {
-    const tooFar = resolveAlarmTarget({ time: "08:00", date: "2026-12-16", label: null, target: "watch" }, NOW);
-    assert.deepEqual(tooFar, { ok: false, reason: "too_far" });
-    assert.equal(alarmTargetErrorText("too_far", true), "Apple Watchへの通知は36時間先まで設定できます。");
-    assert.equal(resolveAlarmTarget({ time: "08:00", date: "2026-12-15", label: null, target: "watch" }, NOW).ok, true);
-    assert.equal(resolveAlarmTarget({ time: "08:00", date: "2026-12-16", label: null }, NOW).ok, true);
+  it("カードの上限は7日のまま（36時間より先は予備の通知だけ）", () => {
+    assert.equal(resolveAlarmTarget({ time: "08:00", date: "2026-12-16", label: null, target: "watch" }, NOW).ok, true);
+    assert.deepEqual(resolveAlarmTarget({ time: "08:00", date: "2026-12-21", label: null, target: "watch" }, NOW), { ok: false, reason: "too_far" });
   });
 
   it("殻が返すWatchの状態を読み、古いアプリは null", () => {
@@ -189,14 +186,26 @@ describe("Apple WatchのMorrowで止めるまで振動（#1756）", () => {
     assert.equal(readNativeAlarmStatus({ ...reply, watch: { paired: "yes" } }).watch, null);
   });
 
-  it("予約ごとの状態: 振動で予約済み・Watchで開く待ち・アプリなし・ペアリングなし", () => {
+  it("予約ごとの状態: 振動で予約済み・Watchで開く待ち・36時間より先・アプリなし・ペアリングなし", () => {
     const watch = { paired: true, installed: true, armedId: "a" };
-    assert.equal(watchAlarmState(watch, "a"), "armed");
-    assert.equal(watchAlarmState(watch, "b"), "waiting");
-    assert.equal(watchAlarmState({ ...watch, installed: false }, "a"), "no_app");
-    assert.equal(watchAlarmState({ ...watch, paired: false }, "a"), "unpaired");
-    assert.equal(watchAlarmState(null, "a"), "unknown");
+    const soon = NOW + 60 * 60 * 1000;
+    const far = NOW + 40 * 60 * 60 * 1000;
+    assert.equal(watchAlarmState(watch, { id: "a", at: soon }, NOW), "armed");
+    assert.equal(watchAlarmState(watch, { id: "b", at: soon }, NOW), "waiting");
+    assert.equal(watchAlarmState(watch, { id: "b", at: far }, NOW), "later");
+    assert.equal(watchAlarmState({ ...watch, installed: false }, { id: "a", at: soon }, NOW), "no_app");
+    assert.equal(watchAlarmState({ ...watch, paired: false }, { id: "a", at: soon }, NOW), "unpaired");
+    assert.equal(watchAlarmState(null, { id: "a", at: soon }, NOW), "unknown");
     assert.equal(watchAlarmStateText("unknown"), null);
     assert.match(watchAlarmStateText("waiting") ?? "", /Apple WatchでMorrowを開く/);
+    assert.match(watchAlarmStateText("later") ?? "", /36時間前/);
+  });
+
+  it("カードで取り消した予約がWatchに残っていれば知らせる", () => {
+    const watch = { paired: true, installed: true, armedId: "a" };
+    assert.equal(watchHasStaleArmed(watch, [{ id: "a" }]), false);
+    assert.equal(watchHasStaleArmed(watch, [{ id: "b" }]), true);
+    assert.equal(watchHasStaleArmed({ ...watch, armedId: null }, []), false);
+    assert.equal(watchHasStaleArmed(null, []), false);
   });
 });

@@ -208,8 +208,7 @@ export function checkConsistency() {
   }
   if (!watchSync.includes('prefix = "morrow-watch-alarm-"')) problems.push("WatchSync.swift のidの頭が morrow-watch-alarm- ではありません");
   if (!read("ios/Morrow/AlarmProvider.swift").includes("prefix = WatchSync.prefix")) problems.push("AlarmProvider.swift が WatchSync.prefix を使っていません");
-  const watchHours = (text) => text.match(/maxAhead: TimeInterval = 36 \* 60 \* 60/) !== null;
-  if (!watchHours(watchStore) || !watchHours(read("ios/Morrow/AlarmProvider.swift"))) problems.push("Watchの予約の上限が36時間ではありません（Swift）");
+  if (!/maxAhead: TimeInterval = 36 \* 60 \* 60/.test(watchStore)) problems.push("Watchの予約の上限が36時間ではありません（Swift）");
   if (!read("src/lib/alarm/core.ts").includes("WATCH_ALARM_MAX_AHEAD_MS = 36 * 60 * 60 * 1000")) problems.push("Watchの予約の上限が36時間ではありません（TS）");
   if (!pbxproj.includes("PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp;")) problems.push("Watchアプリの Bundle ID が com.gucchii.morrow.watchkitapp ではありません");
   if (!pbxproj.includes("INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.gucchii.morrow;")) problems.push("Watchアプリの WKCompanionAppBundleIdentifier が本体の Bundle ID ではありません");

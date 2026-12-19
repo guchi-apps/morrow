@@ -38,7 +38,7 @@ final class AlarmBridge: NSObject, WKScriptMessageHandlerWithReply {
         else { return (["status": "rejected", "available": false] as [String: Any], nil) }
 
         if let action = body["action"] as? String, action.hasPrefix("watch") {
-            return (await WatchNotifications.handle(body), nil)
+            return (await WatchNotifications.handle(body, maxAhead: Self.maxAhead), nil)
         }
 
         #if canImport(AlarmKit)
@@ -236,10 +236,9 @@ enum MorrowAlarms {
 /// `watchQuery` は `watch: { paired, installed, armedId? }` を足して返す（`armedId` はWatchが振動で予約済みの1件）。
 private enum WatchNotifications {
     private static let prefix = WatchSync.prefix
-    /// 予約できる先の上限（Web側の `WATCH_ALARM_MAX_AHEAD_MS` と同じ36時間。Watchのスマートアラームの上限）。
-    private static let maxAhead: TimeInterval = 36 * 60 * 60
 
-    static func handle(_ body: [String: Any]) async -> [String: Any] {
+    /// `maxAhead` は予備の通知の上限（7日）。Watchの振動は36時間先からしか予約できず、Watchアプリ側で判定する。
+    static func handle(_ body: [String: Any], maxAhead: TimeInterval) async -> [String: Any] {
         let center = UNUserNotificationCenter.current()
         switch body["action"] as? String {
         case "watchQuery":
