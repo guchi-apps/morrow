@@ -19,9 +19,10 @@ export default async function PastConversationPage({ params }: { params: Promise
   if (!SESSION_ID_PATTERN.test(sessionId) || /^\.+$/.test(sessionId)) notFound();
   const row = await db.hermesSession.findUnique({
     where: { sessionId },
-    select: { userId: true, lastTurnAt: true, scheduleId: true, mailMessageId: true },
+    select: { userId: true, lastTurnAt: true, scheduleId: true, mailMessageId: true, kind: true },
   });
   if (!row || row.userId !== user.id) notFound();
+  if (row.kind === "sub") redirect(`/chat/sub/${encodeURIComponent(sessionId)}`);
   if (row.lastTurnAt !== null || row.scheduleId !== null) redirect(`/chat?session=${encodeURIComponent(sessionId)}`);
 
   return (

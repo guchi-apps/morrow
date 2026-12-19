@@ -10,6 +10,8 @@ export const TIMELINE_TARGET_MESSAGES = 30;
 export const TIMELINE_MAX_SESSIONS = 5;
 /** 1回に出す定期実行のカードの上限。 */
 export const TIMELINE_MAX_SCHEDULES = 20;
+/** 1回に出す別の会話へのリンクの上限。 */
+export const TIMELINE_MAX_SUBSESSIONS = 20;
 /** 1回に出す地震の通知カードの上限。 */
 export const TIMELINE_MAX_QUAKES = 20;
 
@@ -25,6 +27,8 @@ export type TimelineEntry =
   | { type: "message"; sessionId: string; role: "user" | "assistant"; text: string; at: number | null; mail?: TimelineMail; hasToolCalls?: boolean }
   /** 定期実行の結果（#1363）。`text` がnullは実行中、または読めなかった。 */
   | { type: "schedule"; sessionId: string; at: number; title: string | null; text: string | null; running: boolean }
+  /** 別の会話（サブセッション。#1749）を始めた位置に残す1行のリンク。 */
+  | { type: "subsession"; sessionId: string; at: number; title: string }
   /** 地震の通知（#1703）。モデルを呼ばずMorrowが作るカード。`kind` none＝予測したが観測されなかった。 */
   | { type: "quake"; id: string; at: number; kind: "predicted" | "observed" | "none"; placeLabel: string; intensity: string; epicenter: string | null; magnitude: string | null };
 
