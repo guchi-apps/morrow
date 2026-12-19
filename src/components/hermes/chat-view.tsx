@@ -43,6 +43,7 @@ import { readTurnIdHeader } from "@/lib/hermes/turn-header";
 import type { HermesErrorKind } from "@/lib/hermes/client-core";
 import type { ProposalView } from "@/lib/hermes/proposal-core";
 import { nextRestoreDelay, shouldRetryRestore } from "@/lib/hermes/restore-retry";
+import { confirmDelivery, fetchReceipt, newSendId } from "@/lib/hermes/send-confirm";
 import {
   browserStorage,
   clearActiveTurn,
@@ -244,6 +245,12 @@ const INTERRUPT_UNDELIVERED = "止める操作が届いていません。通信�
 const FOLLOW_FAILED = "続きを受けられませんでした。途中まで実行された可能性があるので、結果を確認してから送り直してください。";
 const RESUME_FAILED =
   "アプリを離れるなどで接続が切れ、続きを受けられませんでした。途中まで実行された可能性があるので、結果を確認してから送り直してください。";
+/** 応答の前に通信が切れ、サーバーへ届いたか確かめている間の表示（#1763）。 */
+const CONFIRMING_LABEL = "届いたか確認中";
+const SEND_FAILED = "Morrowに接続できませんでした。もう一度試してください。";
+const SEND_UNCONFIRMED =
+  "Morrowに接続できず、指示が届いたか確かめられませんでした。届いていた可能性もあるので、会話を確かめてから送り直してください。";
+const SEND_STOPPED = "通信が切れたため、指示は実行せずに止めました。入力欄の文を送り直してください。";
 const STREAM_LOST =
   "アプリを離れるなどで接続が切れ、実行が途中で止まりました。途中まで実行された可能性があるので、結果を確認してから送り直してください。";
 
@@ -912,6 +919,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     const controller = new AbortController();
     abortRef.current = controller;
     let started = false;
+    const sendId = newSendId();
+    const sentAt = Date.now();
     // 応答を待たずに自分の発言を出す（#1356）。送れなければ取り下げて入力欄へ戻す
     const imageSrcs = sentImages.map((image) => sentImageSrc(image.data));
     const label = mail ? MAIL_PREPARING_LABEL : SENDING_LABEL;
@@ -933,6 +942,31 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         attachments.setToIssue(issueImages);
       }
     };
+    // ターンが始まった回。画面の状態を切り替える
+    const begin = (turnId: string | null, at: number) => {
+      started = true;
+      inflightRef.current = null;
+      setConnection("ok");
+      receivedRef.current = 0;
+      endedRef.current = false;
+      turnRef.current = turnId;
+      setOutgoing(null);
+      setChat((s) => startTurn(s, text, at, imageSrcs, mail));
+      for (const image of sentImages) URL.revokeObjectURL(image.preview);
+    };
+    // iOSで別アプリへ移ると通信が切られるが、サーバーはターンを続けている（#1000）。戻ったら続きから受け直す
+    const followRest = async () => {
+      if (!endedRef.current && !controller.signal.aborted && !(await resume(controller)) && !controller.signal.aborted) {
+        setChat((s) => addNotice(s, "error", RESUME_FAILED));
+        void fetchStatus().then(applyStatus);
+      }
+    };
+    // 応答の前に「止める」を押した。サーバーはターンを始めずに終えるが、始める瞬間と重なると届くことがある
+    const stoppedBeforeStart = () => {
+      if (stoppedRef.current !== controller) return;
+      restoreInput();
+      setChat((s) => addNotice(s, "info", "止めました。指示が届いていた可能性があるので、結果を確かめてから送り直してください。"));
+    };
     // 天気について聞くときは現在地を添える（#930。取れなければ送らず、サーバーが自宅の天気で答える）
     const location = mentionsWeather(text) ? await currentLocation() : null;
     try {
@@ -945,7 +979,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       const response = await fetch("/api/hermes/turns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(!isSub ? { main: true } : { sub: subIdRef.current ? { id: subIdRef.current } : { title: subDraft?.title ?? text.slice(0, 30), summary: subDraft?.summary ?? undefined } }), ...(mail ? { mailId: mail.id } : {}), ...(location ? { location } : {}) }),
+        body: JSON.stringify({ text, sendId, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(!isSub ? { main: true } : { sub: subIdRef.current ? { id: subIdRef.current } : { title: subDraft?.title ?? text.slice(0, 30), summary: subDraft?.summary ?? undefined } }), ...(mail ? { mailId: mail.id } : {}), ...(location ? { location } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -966,26 +1000,14 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         }
         return;
       }
-      started = true;
-      inflightRef.current = null;
-      setConnection("ok");
-      receivedRef.current = 0;
-      endedRef.current = false;
       // ターンIDはヘッダーで本文より先に届く。最初のイベント前の「止める」でもinterruptを送れる（#1005）
-      turnRef.current = readTurnIdHeader(response.headers);
-      setOutgoing(null);
-      setChat((s) => startTurn(s, text, Date.now(), imageSrcs, mail));
-      for (const image of sentImages) URL.revokeObjectURL(image.preview);
+      begin(readTurnIdHeader(response.headers), Date.now());
       try {
         await consume(response.body);
       } catch {
         // 通信が切れた。下で続きを受け直す
       }
-      // iOSで別アプリへ移ると通信が切られるが、サーバーはターンを続けている（#1000）。戻ったら続きから受け直す
-      if (!endedRef.current && !controller.signal.aborted && !(await resume(controller)) && !controller.signal.aborted) {
-        setChat((s) => addNotice(s, "error", RESUME_FAILED));
-        void fetchStatus().then(applyStatus);
-      }
+      await followRest();
     } catch {
       if (!controller.signal.aborted) {
         if (started) {
@@ -994,14 +1016,29 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
           setChat((s) => addNotice(s, "error", STREAM_LOST));
           void fetchStatus().then(applyStatus);
         } else {
-          restoreInput();
-          setConnection("unreachable");
-          setChat((s) => addNotice(s, "error", "Morrowに接続できませんでした。もう一度試してください。"));
+          // 応答の前に切れた。届いて実行中のことがあるので、確かめてから入力欄へ戻すか決める（#1763）
+          setOutgoing((current) => current && { ...current, label: CONFIRMING_LABEL });
+          const delivery = await confirmDelivery({
+            signal: controller.signal,
+            ready: whenReady,
+            sleep,
+            read: (signal) => fetchReceipt(sendId, signal),
+          });
+          if (controller.signal.aborted) {
+            stoppedBeforeStart();
+          } else if (delivery.state === "delivered") {
+            begin(delivery.turnId, sentAt);
+            if (delivery.turnId) await followRest();
+          } else {
+            restoreInput();
+            if (delivery.state !== "stopped") setConnection("unreachable");
+            void fetchStatus().then(applyStatus);
+            const reason = delivery.state === "not_sent" ? SEND_FAILED : delivery.state === "stopped" ? SEND_STOPPED : SEND_UNCONFIRMED;
+            setChat((s) => addNotice(s, "error", reason));
+          }
         }
-      } else if (!started && stoppedRef.current === controller) {
-        // 応答の前に「止める」を押した。サーバーはターンを始めずに終えるが、始める瞬間と重なると届くことがある
-        restoreInput();
-        setChat((s) => addNotice(s, "info", "止めました。指示が届いていた可能性があるので、結果を確かめてから送り直してください。"));
+      } else if (!started) {
+        stoppedBeforeStart();
       }
     } finally {
       setOutgoing(null);
