@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { clearChatSnapshot, loadChatSnapshot, saveChatSnapshot } from "../src/lib/hermes/session-memory.ts";
 import { applyEvent, initialChatState, mergeLatest, prependTimeline, removeItem, startTurn, userTextBefore } from "../src/lib/hermes/stream-view.ts";
 import type { TimelineEntry } from "../src/lib/hermes/timeline-core.ts";
 import { parseSubsessionCardEvent, readSubsession, subsessionContext } from "../src/lib/subsession/core.ts";
@@ -52,5 +53,17 @@ describe("会話1本の画面（#1749）", () => {
     const loaded = prependTimeline(initialChatState, [user], null);
     const merged = mergeLatest(loaded, [user, link], null);
     assert.equal(mergeLatest(merged, [user, link], null).items.filter((item) => item.kind === "subsession").length, 1);
+  });
+});
+
+describe("画面の控え（#1749）", () => {
+  it("本流と別の会話の控えは、互いに消さず混ざらない", () => {
+    clearChatSnapshot();
+    const state = (sessionId: string) => ({ ...startTurn(initialChatState, sessionId), sessionId, older: null });
+    saveChatSnapshot("u1", state("main"));
+    saveChatSnapshot("u1:sub:s1", state("s1"));
+    assert.equal(loadChatSnapshot("u1")?.sessionId, "main");
+    assert.equal(loadChatSnapshot("u1:sub:s1")?.sessionId, "s1");
+    assert.equal(loadChatSnapshot("u1:sub:s2"), null);
   });
 });

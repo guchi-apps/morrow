@@ -42,55 +42,54 @@ export function browserStorage(): StorageLike | null {
 /**
  * 画面遷移で戻ったときの会話のメモリ上の控え（#976）。JSのモジュール変数にだけ持つので、保存はされず、ページの再読み込みで消える。
  * 画面（`ChatView`）は別の画面へ移ると捨てられるため、戻るたびにHermesの履歴を取り直すと、通信の揺れで取れなかった回に会話が消える。
- * 利用者idが違えば読まない。
+ * 鍵は画面ごと（利用者id。別の会話〔#1749〕は会話idも）で、本流と別の会話の控えは互いに消さない。
  */
-let chatSnapshot: { userId: string; state: ChatState } | null = null;
+const chatSnapshots = new Map<string, ChatState>();
 
 /** 続きを受け直せないとき、実行は画面を離れた時点で終わっている。実行中の印と、答えを待つ承認（もう答えられない）を落として持つ。 */
-export function saveChatSnapshot(userId: string, state: ChatState, resumable = false): void {
+export function saveChatSnapshot(key: string, state: ChatState, resumable = false): void {
   // 過去の発言を読み終えていない状態（`older` が未定）は控えない。戻った画面が読み直せるように、古い控えも残さない
   if (state.items.length === 0 || !state.sessionId || state.older === undefined) {
-    chatSnapshot = null;
+    chatSnapshots.delete(key);
     return;
   }
   // 実行中のターンを続きから受け直せるとき（#1000）は、実行中・承認待ちを落とさずそのまま持つ
   if (resumable) {
-    chatSnapshot = { userId, state };
+    chatSnapshots.set(key, state);
     return;
   }
   const settled = endTurn(state);
-  chatSnapshot = {
-    userId,
-    state: { ...settled, items: settled.items.filter((item) => !(item.kind === "approval" && item.status === "waiting")) },
-  };
+  chatSnapshots.set(key, { ...settled, items: settled.items.filter((item) => !(item.kind === "approval" && item.status === "waiting")) });
 }
 
-export function loadChatSnapshot(userId: string): ChatState | null {
-  return chatSnapshot && chatSnapshot.userId === userId ? chatSnapshot.state : null;
+export function loadChatSnapshot(key: string): ChatState | null {
+  return chatSnapshots.get(key) ?? null;
 }
 
 export function clearChatSnapshot(): void {
-  chatSnapshot = null;
+  chatSnapshots.clear();
 }
 
 /**
  * 画面を離れたときに実行中だったターン（#1000）。サーバーは画面の接続と無関係に続きを溜めているので、戻ったら
  * `received`（受けたイベント数）の続きから受け直す。`ChatState` の控えと同じくメモリにだけ持つ。
  */
-let activeTurn: { userId: string; turnId: string; received: number } | null = null;
+const activeTurns = new Map<string, { turnId: string; received: number }>();
 
-export function saveActiveTurn(userId: string, turnId: string, received: number): void {
-  activeTurn = { userId, turnId, received };
+export function saveActiveTurn(key: string, turnId: string, received: number): void {
+  activeTurns.set(key, { turnId, received });
 }
 
 /** 控えの会話が続きを受け直せるターンを持っているか（読むだけ。消すのは `clearActiveTurn()`）。 */
-export function peekActiveTurn(userId: string, state: ChatState): { turnId: string; received: number } | null {
-  if (!activeTurn || activeTurn.userId !== userId || state.turnId !== activeTurn.turnId) return null;
-  return { turnId: activeTurn.turnId, received: activeTurn.received };
+export function peekActiveTurn(key: string, state: ChatState): { turnId: string; received: number } | null {
+  const saved = activeTurns.get(key);
+  return saved && state.turnId === saved.turnId ? { ...saved } : null;
 }
 
-export function clearActiveTurn(): void {
-  activeTurn = null;
+/** 鍵を省くと全部消す。 */
+export function clearActiveTurn(key?: string): void {
+  if (key === undefined) activeTurns.clear();
+  else activeTurns.delete(key);
 }
 
 /**

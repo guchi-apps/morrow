@@ -627,7 +627,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         saveActiveTurn(key, activeTurnId, receivedRef.current);
         saveChatSnapshot(key, state, true);
       } else {
-        clearActiveTurn();
+        clearActiveTurn(key);
         saveChatSnapshot(key, state);
         // ターンidを受ける前（送信の準備中）に離れた。下のabortで送信は中断され、サーバーは始める前ならターンを始めない（#1356）。
         // 文が消えないよう控え、戻った画面が入力欄へ戻す（#1376。画像は付け直してもらう）
@@ -899,10 +899,10 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   // 画面を離れている間も実行が続いていたターン（#1000）は、戻ったら続きから受け直す
   useEffect(() => {
     if (!resumeFrom) return;
-    clearActiveTurn();
+    clearActiveTurn(memoryKey);
     const controller = follow(resumeFrom.turnId, resumeFrom.received);
     return () => controller.abort();
-  }, [resumeFrom, follow]);
+  }, [resumeFrom, follow, memoryKey]);
 
   // 1回のターンを送って最後まで受ける
   const runTurn = useCallback(async (payload: TurnPayload) => {

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { detectSensitive } from "@/lib/hermes/skill-core";
 
 import { SUBSESSION_LIST_LIMIT, type SubsessionListItem } from "./core";
 
@@ -38,11 +39,15 @@ export async function subsessionIds(userId: string): Promise<string[]> {
   return rows.map((row) => row.sessionId);
 }
 
-/** ターンを始めたら呼ぶ。新しい会話は題名を付けて `sub` にし、完了していたものは一覧へ戻す。 */
+/**
+ * ターンを始めたら呼ぶ。新しい会話は題名を付けて `sub` にし、完了していたものは一覧へ戻す。
+ * 題名は会話由来の文面なので、個人情報らしき文字列があれば残さない（#732の例外。`CLAUDE.md`）。
+ */
 export async function recordSubsessionTurn(userId: string, sessionId: string, title: string | null, now: Date = new Date()): Promise<void> {
+  const stored = title && detectSensitive(title).length > 0 ? "別の会話" : title;
   await db.hermesSession.updateMany({
     where: { userId, sessionId: sessionId.slice(0, 128) },
-    data: { lastTurnAt: now, doneAt: null, ...(title ? { kind: "sub", title } : {}) },
+    data: { lastTurnAt: now, doneAt: null, ...(stored ? { kind: "sub", title: stored } : {}) },
   });
 }
 
