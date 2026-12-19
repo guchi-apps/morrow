@@ -31,6 +31,9 @@ export const DISTRIBUTED_PATHSPEC = [
   // 本体とウィジェットの両方に入る型（#1692）と、本体の Info.plist の追加分
   "ios/MorrowShared",
   "ios/Japanese-Info.plist",
+  // Apple WatchのMorrow（#1756）
+  "ios/MorrowWatch",
+  "ios/MorrowWatch-Info.plist",
   ":(exclude,glob)**/*.md",
 ];
 

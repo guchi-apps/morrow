@@ -147,6 +147,20 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 - 睡眠モード（ヘルスケアの睡眠スケジュール）の起床時刻は変えない（他のアプリから変える公開APIが無い）
 - **subpcにXcodeが無いので、Swiftのコンパイルは配布のCIかMac miniの事前検証で確かめる。** カウントダウンのタイマーと固定時刻のアラームの鳴動は実機で未確認
 
+### Apple WatchのMorrow（#1756）
+
+`MorrowWatch/`（watchOSアプリ。Bundle ID `com.gucchii.morrow.watchkitapp`・watchOS 11以降）は、Watch向けの通知カード（`target: "watch"`）の予約を受け取り、**スマートアラームの実行枠（`WKExtendedRuntimeSession`）で止めるまで続く振動**を鳴らす。本体へ埋め込み（「Embed Watch Content」）、TestFlightでは本体と一緒に配られる。
+
+- 受け渡しはWatchConnectivity（`Morrow/WatchSync.swift` ⇔ `MorrowWatch/WatchAlarmStore.swift`）。iPhone→Watchは application context の `alarms`（予約中の全件）、Watch→iPhoneは application context の `armedId`・`armedAt` と user info の `cancel`。鍵は `check-consistency.mjs` が照合する
+- Appleの資料による制約: 予約は36時間先まで・**同時に1件**・実行は最大30分・**予約（`start(at:)`）と取り消し（`invalidate()`）はWatchアプリが前面のときだけ**。そのためiPhoneから届いた予約は、Watchで一度Morrowを開くと振動として予約される（カードと画面に案内を出す）。鳴った後の次の分も開き直しが要る。カードの上限は7日のままで、36時間より先の分は予備の通知だけになる
+- カードで取り消した・置き換えた予約は、WatchでMorrowを開くまでWatchの予約に残る。カードは「Watchにまだ残っています」と出し、Watchはその時刻に起こされたら最新の一覧（application context）を最大3秒待って読み直し、一覧に無ければ鳴らさずに終える
+- 時刻になると `handle(_:)`（アプリが終わっていた場合）か実行枠の開始で `notifyUser(hapticType:repeatHandler:)` を呼び、2秒おきに振動する。アプリが前面でなければシステムのアラーム画面（Stop・Open）が出る。**鳴らさずに終えると警告が出て、以後の予約を止められることがある**
+- アプリが一度終わると、予約済みの実行枠をこちらから取り消せない。取り消した予約の時刻に起こされたときは、鳴らさずに終える（警告が出うる）
+- iPhoneのローカル通知（#1675）は予備として残る（Watchアプリが無い・予約できなかったときも通知は届く）
+- 背景モードは `MorrowWatch-Info.plist` の `WKBackgroundModes: smart-alarm`。スマートアラームは本来「睡眠からの目覚まし」用途。内部テスト（TestFlight）は審査の対象外で、外部公開時の扱いは未確認
+- **実機の確認（未実施）**: Watchアプリの「1分後に試す」で、手首を下ろしたまま1分後に振動が始まり、Stopを押すまで続く／iPhoneのカードで3分後を予約 → WatchでMorrowを開く → 「振動で予約済み」になり、カードにも「Watchで振動」が出る／Watchで取り消すとiPhoneの予備の通知も消える
+- 署名: App IDはCIの `-allowProvisioningUpdates` で自動登録される想定。通らなければApple Developerで `com.gucchii.morrow.watchkitapp` を登録する（人の作業）
+
 ### チャットの画像添付（#1157）
 
 チャットの添付ボタン（`<input type="file" accept="image/*">`）は、WKWebViewではiOS標準の「写真ライブラリ／写真を撮る／ファイル」の選択になる。**撮影にはビルド設定の `INFOPLIST_KEY_NSCameraUsageDescription` が要る**（無いと撮影を選んだ時点でアプリが落ちる）ので足した。Swiftの変更は無い。写真ライブラリの選択は利用目的を要しない。実機での確認はMacで本人が行う。

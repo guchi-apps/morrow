@@ -832,6 +832,8 @@ pnpm hermes-eval:compare hermes-bridge/eval/results/<結果>.json               
 
 `show_alarm_card` の `target: "watch"` はiPhoneのローカル通知を予約する。Watchへの転送はiPhoneの通知許可、Watchの通知転送、iPhoneのロック状態、Watchの装着・ロック解除などに依存する。消音モードと触覚通知の設定も必要。予約は端末内にのみ保持し、既存のiPhoneのAlarmKitアラームとは別に一覧・取消する。実機での配信・振動・音は未確認。
 
+**#1756から、同じ予約をApple WatchのMorrow（watchOSアプリ）へも渡し、止めるまで続く振動で鳴らす**（スマートアラームの実行枠 `WKExtendedRuntimeSession`。仕組み・制約は `ios/README.md`「Apple WatchのMorrow」）。Watchの振動は36時間先からしか予約できず（カードの上限は7日のまま。それより先は予備の通知だけ）、同時に予約できるのは近い1件だけ、しかもWatchでMorrowを開いたときにしか予約・取り消しできない。カードは予約ごとに「Watchで振動」「Watchで開く待ち」「36時間前を過ぎてから開く」「Watchアプリなし」と、カードで取り消した予約がWatchに残っていることを出す（`watchAlarmState()`。`src/lib/alarm/core.ts`）。ローカル通知は予備として残す。時刻はサーバーへ送らない。
+
 AlarmKitを使わないのは、実機で試した結果による（2026-12-14）。Appleの資料は、AlarmKitのアラームがペアリング済みのApple Watchにも出るとするが（[Scheduling an alarm with AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit)）、公開版のタイマーカードで試すとWatchは反応しなかった（原因は未特定）。時刻だけの指定に限り、乗換の降車時刻の自動計算は含まない。
 
 ## 処理中に続けて送る（順番待ち。#1743）
