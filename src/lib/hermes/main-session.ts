@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 
 import { createKeyedLock } from "./keyed-lock";
+import { hermesClient } from "./client";
 import { activeTurnOfSession } from "./turn-pump";
 import { rollReason, ROLL_REQUESTED_CHARS, sessionState, type RollReason, type SessionState } from "./session-roll-core";
 import { buildWorkNoteContext } from "./work-note-core";
@@ -46,12 +47,23 @@ const NOTE_SESSION_LIMIT = 20;
  */
 export async function mainSessionIds(userId: string): Promise<string[]> {
   const rows = await db.hermesSession.findMany({
-    where: { userId, lastTurnAt: { not: null } },
+    // 別の会話（`sub`。#1749）の提案の結果は、その会話で伝える
+    where: { userId, lastTurnAt: { not: null }, kind: { not: "sub" } },
     orderBy: { lastTurnAt: "desc" },
     take: NOTE_SESSION_LIMIT,
     select: { sessionId: true },
   });
   return rows.map((row) => row.sessionId);
+}
+
+/** 指示文の更新時刻（#1758）。読めない回（古いブリッジ・通信の失敗）はnullで、区切りの理由にしない。 */
+async function instructionsUpdatedAt(): Promise<Date | null> {
+  try {
+    const { instructionsUpdatedAt: at } = await (await hermesClient()).profile();
+    return at === null ? null : new Date(at);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -63,7 +75,7 @@ export async function resolveMainSession(userId: string, now: Date = new Date())
   if (!current) return { sessionId: undefined, context: buildWorkNoteContext(await getWorkNote(userId), null), rolled: null };
 
   const busy = activeTurnOfSession(userId, current.sessionId) !== null;
-  const reason = rollReason({ now, current, busy });
+  const reason = rollReason({ now, current, busy, instructionsUpdatedAt: busy ? null : await instructionsUpdatedAt() });
   if (!reason) return { sessionId: current.sessionId, context: buildWorkNoteContext(await getWorkNote(userId), null), rolled: null };
 
   const result = await rollWorkNote(userId, current.sessionId);

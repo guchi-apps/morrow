@@ -9,6 +9,7 @@ import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { mailHeaderFor } from "@/lib/hermes/mail-context";
 import { listProposals, withMails } from "@/lib/hermes/proposals";
 import { isMailMessageId } from "@/lib/mail/contract";
+import { subsessionIds } from "@/lib/subsession/store";
 
 /**
  * チャット（#794）。Hermes Agentへ指示する窓口。会話は1本（#1614）で、本文は画面が履歴APIから取る。ここで渡すのは
@@ -31,9 +32,11 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const requested = query.session;
   const sessionParam = typeof requested === "string" && SESSION_ID_PATTERN.test(requested) && !/^\.+$/.test(requested) ? requested : null;
   const target = sessionParam
-    ? await db.hermesSession.findUnique({ where: { sessionId: sessionParam }, select: { userId: true, lastTurnAt: true, scheduleId: true } }).catch(() => null)
+    ? await db.hermesSession.findUnique({ where: { sessionId: sessionParam }, select: { userId: true, lastTurnAt: true, scheduleId: true, kind: true } }).catch(() => null)
     : null;
   const owned = target && target.userId === user.id ? target : null;
+  // 別の会話（#1749）の通知は、その会話を開く
+  if (sessionParam && owned?.kind === "sub") redirect(`/chat/sub/${encodeURIComponent(sessionParam)}`);
   if (sessionParam && owned && owned.lastTurnAt === null && owned.scheduleId === null) redirect(`/history/${encodeURIComponent(sessionParam)}`);
   const focusSessionId = owned ? sessionParam : null;
   // テーマの「会話の中で見る」（#1626）。その発言の時刻
@@ -43,7 +46,8 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const mailParam = typeof query.mail === "string" && isMailMessageId(query.mail) && !focusSessionId ? query.mail : null;
   const startMail = mailParam ? await mailHeaderFor(user, mailParam) : null;
 
-  const proposals = await listProposals(user.id);
+  // 別の会話（#1749）の確認待ちはその会話で出す
+  const proposals = await listProposals(user.id, new Date(), { except: await subsessionIds(user.id) });
   const pending = await Promise.all(
     proposals.filter((p) => p.status === "pending" || p.status === "executing" || p.status === "unknown").map((p) => withMails(user, p)),
   );

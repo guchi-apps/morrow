@@ -231,9 +231,13 @@ enum MorrowAlarms {
 
 
 /// Watchへの転送はiOSの通知設定と端末の状態に依存する。予約は端末内にだけ保持する。
+/// #1756から、同じ予約をApple WatchのMorrow（`ios/MorrowWatch/`）へも渡し、止めるまで続く振動で鳴らす。
+/// この通知は、Watchアプリが無い・予約できなかったときの予備として残す。
+/// `watchQuery` は `watch: { paired, installed, armedId? }` を足して返す（`armedId` はWatchが振動で予約済みの1件）。
 private enum WatchNotifications {
-    private static let prefix = "morrow-watch-alarm-"
+    private static let prefix = WatchSync.prefix
 
+    /// `maxAhead` は予備の通知の上限（7日）。Watchの振動は36時間先からしか予約できず、Watchアプリ側で判定する。
     static func handle(_ body: [String: Any], maxAhead: TimeInterval) async -> [String: Any] {
         let center = UNUserNotificationCenter.current()
         switch body["action"] as? String {
@@ -252,7 +256,7 @@ private enum WatchNotifications {
                       let date = trigger.nextTriggerDate() else { return nil }
                 return ["id": request.identifier, "at": date.timeIntervalSince1970 * 1000]
             }
-            return ["available": true, "authorization": authorization, "alarms": alarms]
+            return ["available": true, "authorization": authorization, "alarms": alarms, "watch": WatchSync.shared.status()]
         case "watchSchedule":
             guard let at = (body["at"] as? NSNumber)?.doubleValue, at.isFinite else { return ["status": "rejected"] }
             let date = Date(timeIntervalSince1970: at / 1000)
@@ -273,6 +277,7 @@ private enum WatchNotifications {
                 let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
                 let id = prefix + UUID().uuidString
                 try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+                await WatchSync.shared.push()
                 return ["status": "scheduled", "id": id]
             } catch {
                 return ["status": "failed"]
@@ -282,6 +287,7 @@ private enum WatchNotifications {
                 return ["status": "rejected"]
             }
             center.removePendingNotificationRequests(withIdentifiers: [id])
+            await WatchSync.shared.push()
             return ["status": "ok"]
         default:
             return ["status": "rejected"]

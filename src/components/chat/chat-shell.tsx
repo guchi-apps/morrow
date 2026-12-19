@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { ConversationRail } from "./conversation-rail";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { usePendingCount } from "./use-pending-count";
+import { useSubsessions } from "./use-subsessions";
 import { useSwipeDrawer } from "./use-swipe-drawer";
 import { useVisualViewportFit } from "./use-visual-viewport";
 
@@ -63,6 +64,8 @@ export function ChatShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   useVisualViewportFit();
   const pendingCount = usePendingCount();
+  // 別の会話（#1749）の一覧。profileの持ち主だけ
+  const subsessions = useSubsessions(showHermesProfile);
   // 右スワイプで開き、左スワイプで閉じる（#1245。干渉する場所は `swipe-drawer-rule.ts` で除く）。触っている間だけ指に追従する開き具合が入る。
   const drawerRef = useRef<HTMLDivElement>(null);
   const dragProgress = useSwipeDrawer({
@@ -86,7 +89,7 @@ export function ChatShell({
   const isQuake = pathname === "/quake";
   const isThreads = pathname === "/threads" || pathname.startsWith("/threads/");
   // テーマ（#1626）はチャットの中の画面として、チャットを選択状態にする
-  const isChat = pathname === "/chat" || isThreads;
+  const isChat = pathname === "/chat" || pathname.startsWith("/chat/") || isThreads;
   const heading = isDashboard
     ? "確認待ち"
     : isSettings
@@ -153,6 +156,8 @@ export function ChatShell({
           pendingCount={pendingCount}
           pendingProposalCount={pendingProposalCount}
           topicCount={topicCount}
+          subsessions={subsessions}
+          pathname={pathname}
           userLabel={userLabel}
           showHermesProfile={showHermesProfile}
           appVersion={appVersion}
@@ -197,6 +202,8 @@ export function ChatShell({
           pendingCount={pendingCount}
               pendingProposalCount={pendingProposalCount}
               topicCount={topicCount}
+              subsessions={subsessions}
+              pathname={pathname}
               userLabel={userLabel}
               showHermesProfile={showHermesProfile}
               appVersion={appVersion}

@@ -16,6 +16,13 @@ export const NATIVE_ALARM_HANDLER = "morrowAlarm";
 /** 予約できる先の上限。日付を読み違えた呼び出しで遠い先のアラームを作らない。 */
 export const ALARM_MAX_AHEAD_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * WatchのMorrowが止めるまで続く振動として予約できる先（#1756）。スマートアラーム（`WKExtendedRuntimeSession`）は
+ * 36時間先までしか予約できない（`ios/MorrowWatch/WatchAlarmStore.swift` と同じ値）。カードの上限は7日のままで、
+ * それより先の分は予備の通知だけになり、36時間前を過ぎてからWatchでMorrowを開くと振動として予約される。
+ */
+export const WATCH_ALARM_MAX_AHEAD_MS = 36 * 60 * 60 * 1000;
+
 const LABEL_LIMIT = 40;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -148,6 +155,53 @@ export const ALARM_TARGET_ERRORS: Record<Exclude<AlarmTarget, { ok: true }>["rea
 };
 
 /**
+ * WatchのMorrow（#1756）の状態。`watchQuery` の `watch` から読む。#1756より前のアプリは返さないので null。
+ * `armedId` はWatchが止めるまで続く振動として予約済みの1件（スマートアラームは同時に1件しか予約できない）。
+ */
+export type NativeWatchStatus = { paired: boolean; installed: boolean; armedId: string | null };
+
+/** 予約ごとのWatchの状態。`later` は36時間より先（まだWatchで振動として予約できない）。 */
+export type WatchAlarmState = "armed" | "waiting" | "later" | "no_app" | "unpaired" | "unknown";
+
+export function watchAlarmState(watch: NativeWatchStatus | null, alarm: { id: string; at: number }, now: number): WatchAlarmState {
+  if (!watch) return "unknown";
+  if (!watch.paired) return "unpaired";
+  if (!watch.installed) return "no_app";
+  if (watch.armedId === alarm.id) return "armed";
+  return alarm.at - now > WATCH_ALARM_MAX_AHEAD_MS ? "later" : "waiting";
+}
+
+/**
+ * Watchが振動として予約済みの1件が、iPhoneの予約にもう無い（カードで取り消した・置き換えた）か。
+ * Watchの予約（`start(at:)` の実行枠）はWatchでMorrowを開いたときにしか取り消せないので、それまでは残っている。
+ * その時刻に起こされてもWatchは一覧に無い予約を鳴らさずに終えるが、表示上は「まだ反映されていない」と知らせる。
+ */
+export function watchHasStaleArmed(watch: NativeWatchStatus | null, alarms: { id: string }[]): boolean {
+  return !!watch?.armedId && !alarms.some((alarm) => alarm.id === watch.armedId);
+}
+
+export const WATCH_STALE_TEXT =
+  "取り消した予約がApple Watchにまだ残っています。WatchでMorrowを開くと取り消されます（開かなくても、その時刻には鳴らさずに終えます）。";
+
+/** 予約ごとに出す一言。null は何も出さない（古いアプリ。従来の通知だけ）。 */
+export function watchAlarmStateText(state: WatchAlarmState): string | null {
+  switch (state) {
+    case "armed":
+      return "Apple Watchで止めるまで振動します。";
+    case "later":
+      return "36時間より先のため、いまは通常の通知だけです。36時間前を過ぎてからApple WatchでMorrowを開くと、止めるまで振動で予約されます。";
+    case "waiting":
+      return "まだApple Watchで振動の予約ができていません。この時刻の前にApple WatchでMorrowを開くと予約されます（近い1件だけ）。予約されない場合も通常の通知は届きます。";
+    case "no_app":
+      return "Apple WatchにMorrowが入っていません。Watchアプリの「マイウォッチ」からMorrowをインストールすると、止めるまで振動で知らせます。いまは通常の通知だけです。";
+    case "unpaired":
+      return "ペアリングされたApple Watchが見つかりません。通常の通知だけ予約しました。";
+    default:
+      return null;
+  }
+}
+
+/**
  * 殻の口が返す実行中のタイマー（#1674）。`seconds` は設定した長さ（残り秒そのものではない）。
  * `endsAt` は鳴る時刻（エポックミリ秒。#1692）で、残り時間の表示に使う。古い殻は返さない。
  */
@@ -169,11 +223,23 @@ export type NativeAlarmStatus = {
   timersSupported: boolean;
   /** 残り時間をロック画面へ出せるか（#1692のライブアクティビティ）。それより前のアプリは返さない。 */
   timerActivity: boolean;
+  /** WatchのMorrowの状態（`watchQuery` だけ。#1756）。古いアプリ・iPhoneのアラームでは null。 */
+  watch: NativeWatchStatus | null;
 };
+
+function readWatchStatus(value: unknown): NativeWatchStatus | null {
+  const record = asRecord(value);
+  if (!record || typeof record.paired !== "boolean" || typeof record.installed !== "boolean") return null;
+  return {
+    paired: record.paired,
+    installed: record.installed,
+    armedId: typeof record.armedId === "string" && record.armedId !== "" ? record.armedId : null,
+  };
+}
 
 export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
   const record = asRecord(reply);
-  if (!record || record.available !== true) return { available: false, authorization: null, alarms: [], timers: [], timersSupported: false, timerActivity: false };
+  if (!record || record.available !== true) return { available: false, authorization: null, alarms: [], timers: [], timersSupported: false, timerActivity: false, watch: null };
   const authorization =
     record.authorization === "notDetermined" || record.authorization === "authorized" || record.authorization === "denied"
       ? record.authorization
@@ -202,7 +268,7 @@ export function readNativeAlarmStatus(reply: unknown): NativeAlarmStatus {
           : [];
       })
     : [];
-  return { available: true, authorization, alarms, timers, timersSupported, timerActivity: record.timerActivity === true };
+  return { available: true, authorization, alarms, timers, timersSupported, timerActivity: record.timerActivity === true, watch: readWatchStatus(record.watch) };
 }
 
 export type NativeScheduleResult =

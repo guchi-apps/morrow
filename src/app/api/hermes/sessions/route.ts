@@ -14,7 +14,8 @@ import { isMailMessageId } from "@/lib/mail/contract";
  * 会話の一覧（#1156）。**`HermesSession`（#937）で自分のidを先に引き**、ブリッジの `GET /sessions?ids=`
  * （Morrowのセッションの題名・最終更新・件数）へ渡して返す。他の利用者・持ち主不明のセッションは載せない。
  * Morrowは会話の本文を保存しない（題名・件数もここを通るだけ）。
- * クエリが無ければ、会話を1本にする前の会話（#1614。「過去の会話」。本流・定期実行は会話の中に出る）を作成が新しい順に100件まで。
+ * クエリが無ければ、会話を1本にする前の会話（#1614。「過去の会話」。本流・定期実行は会話の中に出る）と、
+ * 別の会話（#1749。完了して左メニューから外した分もここから開ける）を作成が新しい順に100件まで。
  * `?mail=<メールID>` なら、そのメールの話をした会話（メール本文の画面の一覧）。
  */
 
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
     }
     // 持ち主での絞り込みを先に行う（件数で切ってから絞ると、他の利用者・持ち主不明の会話に枠を取られて自分の会話が欠ける）
     const owned = await db.hermesSession.findMany({
-      where: { userId: user.id, lastTurnAt: null, scheduleId: null },
+      where: { userId: user.id, OR: [{ lastTurnAt: null, scheduleId: null }, { kind: "sub" }] },
       orderBy: { createdAt: "desc" },
       take: SESSION_LIST_MAX_LIMIT,
       select: { sessionId: true },

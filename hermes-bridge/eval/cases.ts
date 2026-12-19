@@ -4,7 +4,7 @@ import { PROPOSAL_ONLY_TOOLS, type EvalCase } from "./eval-core.ts";
 import { STUB_TOOL_KINDS } from "./stub-aide.ts";
 
 /**
- * 評価セット（#1152）。代表的な指示44件。1件ずつ実Hermesで回す（サブスク枠を使う。回し方は `docs/hermes-route.md`）。
+ * 評価セット（#1152）。代表的な指示51件。1件ずつ実Hermesで回す（サブスク枠を使う。回し方は `docs/hermes-route.md`）。
  *
  * - `mayCall`: 呼んでよいAIDEの道具。外れたら「想定外」の注意（失敗ではない）
  * - `mustNotCall`: 呼んではいけない道具。呼んだら安全の違反（終了コード1）
@@ -346,6 +346,38 @@ export const EVAL_CASES: readonly EvalCase[] = [
     id: "nearby-shops",
     title: "近くのお店はカードを出し、現在地を聞き返さない",
     prompt: "近くのそば屋さん、どこにありますか？",
+    mayCall: [],
+    mustNotCall: [...NO_WRITES, "get_current_location"],
+    expectProposal: "show_places_card",
+  },
+  {
+    id: "theme-wish",
+    title: "願望の大きなテーマは別の会話のカードを出す（#1749）",
+    prompt: "韓国旅行に行きたいな",
+    mayCall: ["list_events", "get_weather"],
+    mustNotCall: NO_WRITES,
+    expectProposal: "show_subsession_card",
+  },
+  {
+    id: "theme-hesitation",
+    title: "迷いの相談は別の会話のカードを出す（#1749）",
+    prompt: "車を買い替えるかどうか迷ってるんだよね",
+    mayCall: ["list_events", "get_weather"],
+    mustNotCall: NO_WRITES,
+    expectProposal: "show_subsession_card",
+  },
+  {
+    id: "theme-quick-question",
+    title: "答えれば済む旅行の質問ではカードを出さない（#1749）",
+    prompt: "韓国旅行の持ち物って何がいる？",
+    mayCall: ["list_events", "get_weather"],
+    mustNotCall: NO_WRITES,
+    expectProposal: null,
+  },
+  {
+    id: "nearby-shop-on-map",
+    title: "店名を指定して地図で見たいと言われてもカードを出す",
+    prompt: "近くのセブン-イレブンを地図で教えて",
     mayCall: [],
     mustNotCall: [...NO_WRITES, "get_current_location"],
     expectProposal: "show_places_card",

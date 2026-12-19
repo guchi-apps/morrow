@@ -9,10 +9,10 @@ let id = 0;
 const message = (text: string, extra: Partial<QueuedMessage> = {}): QueuedMessage => ({ id: ++id, text, images: [], issueImages: false, mail: null, ...extra });
 
 test("順番待ちは1回の発言にまとめる", () => {
-  const { batch, rest } = takeBatch([message("16時半に着きたい"), message("梅田で")]);
+  const { batch, rest } = takeBatch([message("16時半に着きたい"), message("改札の前で")]);
   assert.equal(batch.length, 2);
   assert.equal(rest.length, 0);
-  assert.equal(mergedText(batch), "16時半に着きたい\n梅田で");
+  assert.equal(mergedText(batch), "16時半に着きたい\n改札の前で");
 });
 
 test("画像だけの発言は既定の指示にする", () => {

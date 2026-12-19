@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		4B52A2103061842200F8C8D5 /* MorrowWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4B52A2013061842200F8C8D5 /* MorrowWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4B52A3103061842200F8C8D5 /* MorrowWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 4B52A3013061842200F8C8D5 /* MorrowWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -17,6 +18,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 4B52A2063061842200F8C8D5;
 			remoteInfo = MorrowWidget;
+		};
+		4B52A3113061842200F8C8D5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B52A1E93061842200F8C8D5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4B52A3063061842200F8C8D5;
+			remoteInfo = MorrowWatch;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -32,11 +40,23 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B52A3133061842200F8C8D5 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				4B52A3103061842200F8C8D5 /* MorrowWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		4B52A1F13061842200F8C8D5 /* Morrow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Morrow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B52A2013061842200F8C8D5 /* MorrowWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MorrowWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		4B52A3013061842200F8C8D5 /* MorrowWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MorrowWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -53,6 +73,11 @@
 		4B52A2203061842200F8C8D5 /* MorrowShared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MorrowShared;
+			sourceTree = "<group>";
+		};
+		4B52A3023061842200F8C8D5 /* MorrowWatch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MorrowWatch;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -72,6 +97,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B52A3043061842200F8C8D5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -81,6 +113,7 @@
 				4B52A1F33061842200F8C8D5 /* Morrow */,
 				4B52A2023061842200F8C8D5 /* MorrowWidget */,
 				4B52A2203061842200F8C8D5 /* MorrowShared */,
+				4B52A3023061842200F8C8D5 /* MorrowWatch */,
 				4B52A1F23061842200F8C8D5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -90,6 +123,7 @@
 			children = (
 				4B52A1F13061842200F8C8D5 /* Morrow.app */,
 				4B52A2013061842200F8C8D5 /* MorrowWidget.appex */,
+				4B52A3013061842200F8C8D5 /* MorrowWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -105,11 +139,13 @@
 				4B52A1EE3061842200F8C8D5 /* Frameworks */,
 				4B52A1EF3061842200F8C8D5 /* Resources */,
 				4B52A2133061842200F8C8D5 /* Embed Foundation Extensions */,
+				4B52A3133061842200F8C8D5 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				4B52A2123061842200F8C8D5 /* PBXTargetDependency */,
+				4B52A3123061842200F8C8D5 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				4B52A1F33061842200F8C8D5 /* Morrow */,
@@ -141,6 +177,26 @@
 			productReference = 4B52A2013061842200F8C8D5 /* MorrowWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		4B52A3063061842200F8C8D5 /* MorrowWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4B52A3073061842200F8C8D5 /* Build configuration list for PBXNativeTarget "MorrowWatch" */;
+			buildPhases = (
+				4B52A3033061842200F8C8D5 /* Sources */,
+				4B52A3043061842200F8C8D5 /* Frameworks */,
+				4B52A3053061842200F8C8D5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4B52A3023061842200F8C8D5 /* MorrowWatch */,
+			);
+			name = MorrowWatch;
+			productName = MorrowWatch;
+			productReference = 4B52A3013061842200F8C8D5 /* MorrowWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -155,6 +211,9 @@
 						CreatedOnToolsVersion = 27.0;
 					};
 					4B52A2063061842200F8C8D5 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					4B52A3063061842200F8C8D5 = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -176,6 +235,7 @@
 			targets = (
 				4B52A1F03061842200F8C8D5 /* Morrow */,
 				4B52A2063061842200F8C8D5 /* MorrowWidget */,
+				4B52A3063061842200F8C8D5 /* MorrowWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -189,6 +249,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4B52A2053061842200F8C8D5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B52A3053061842200F8C8D5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -212,6 +279,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B52A3033061842200F8C8D5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -219,6 +293,11 @@
 			isa = PBXTargetDependency;
 			target = 4B52A2063061842200F8C8D5 /* MorrowWidget */;
 			targetProxy = 4B52A2113061842200F8C8D5 /* PBXContainerItemProxy */;
+		};
+		4B52A3123061842200F8C8D5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4B52A3063061842200F8C8D5 /* MorrowWatch */;
+			targetProxy = 4B52A3113061842200F8C8D5 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -377,7 +456,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.74.0;
+				MARKETING_VERSION = 6.75.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -423,7 +502,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.74.0;
+				MARKETING_VERSION = 6.75.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -458,7 +537,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 6.74.0;
+				MARKETING_VERSION = 6.75.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -490,13 +569,79 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 6.74.0;
+				MARKETING_VERSION = 6.75.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		4B52A3083061842200F8C8D5 /* Debug configuration for PBXNativeTarget "MorrowWatch" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MorrowWatch-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Morrow";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.gucchii.morrow;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 6.75.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		4B52A3093061842200F8C8D5 /* Release configuration for PBXNativeTarget "MorrowWatch" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MorrowWatch-Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Morrow";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.gucchii.morrow;
+				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 6.75.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
 			};
 			name = Release;
 		};
@@ -524,6 +669,14 @@
 			buildConfigurations = (
 				4B52A2083061842200F8C8D5 /* Debug configuration for PBXNativeTarget "MorrowWidget" */,
 				4B52A2093061842200F8C8D5 /* Release configuration for PBXNativeTarget "MorrowWidget" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		4B52A3073061842200F8C8D5 /* Build configuration list for PBXNativeTarget "MorrowWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4B52A3083061842200F8C8D5 /* Debug configuration for PBXNativeTarget "MorrowWatch" */,
+				4B52A3093061842200F8C8D5 /* Release configuration for PBXNativeTarget "MorrowWatch" */,
 			);
 			defaultConfigurationName = Release;
 		};

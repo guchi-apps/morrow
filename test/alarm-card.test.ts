@@ -10,6 +10,9 @@ import {
   readNativeAlarmStatus,
   readNativeScheduleReply,
   resolveAlarmTarget,
+  watchAlarmState,
+  watchAlarmStateText,
+  watchHasStaleArmed,
 } from "@/lib/alarm/core";
 import { parseActivityCardEvent } from "@/lib/activity/core";
 import { applyEvent, initialChatState } from "@/lib/hermes/stream-view";
@@ -84,18 +87,18 @@ describe("殻の口の答え（#1646）", () => {
       authorization: null,
       alarms: [],
       timers: [],
-      timersSupported: false, timerActivity: false,
+      timersSupported: false, timerActivity: false, watch: null,
     });
     assert.deepEqual(readNativeAlarmStatus({ available: false }), {
       available: false,
       authorization: null,
       alarms: [],
       timers: [],
-      timersSupported: false, timerActivity: false,
+      timersSupported: false, timerActivity: false, watch: null,
     });
     assert.deepEqual(
       readNativeAlarmStatus({ available: true, authorization: "authorized", alarms: [{ id: "a", at: 1 }, { id: 2 }] }),
-      { available: true, authorization: "authorized", alarms: [{ id: "a", at: 1 }], timers: [], timersSupported: false, timerActivity: false },
+      { available: true, authorization: "authorized", alarms: [{ id: "a", at: 1 }], timers: [], timersSupported: false, timerActivity: false, watch: null },
     );
     assert.deepEqual(readNativeScheduleReply({ status: "scheduled", id: "x" }), { status: "scheduled", id: "x" });
     assert.deepEqual(readNativeScheduleReply({ status: "scheduled" }), { status: "failed" });
@@ -166,5 +169,43 @@ describe("Apple Watchへの通知", () => {
     assert.equal(resolveAlarmTarget(watch!, NOW).ok, true);
     const phone = parseAlarmCardEvent(NAME, { tool: "show_alarm_card", args: { time: "14:28" } });
     assert.equal(phone?.target, undefined);
+  });
+});
+
+describe("Apple WatchのMorrowで止めるまで振動（#1756）", () => {
+  it("カードの上限は7日のまま（36時間より先は予備の通知だけ）", () => {
+    assert.equal(resolveAlarmTarget({ time: "08:00", date: "2026-12-16", label: null, target: "watch" }, NOW).ok, true);
+    assert.deepEqual(resolveAlarmTarget({ time: "08:00", date: "2026-12-21", label: null, target: "watch" }, NOW), { ok: false, reason: "too_far" });
+  });
+
+  it("殻が返すWatchの状態を読み、古いアプリは null", () => {
+    const reply = { available: true, authorization: "authorized", alarms: [], watch: { paired: true, installed: true, armedId: "morrow-watch-alarm-a" } };
+    assert.deepEqual(readNativeAlarmStatus(reply).watch, { paired: true, installed: true, armedId: "morrow-watch-alarm-a" });
+    assert.deepEqual(readNativeAlarmStatus({ ...reply, watch: { paired: true, installed: false } }).watch, { paired: true, installed: false, armedId: null });
+    assert.equal(readNativeAlarmStatus({ ...reply, watch: undefined }).watch, null);
+    assert.equal(readNativeAlarmStatus({ ...reply, watch: { paired: "yes" } }).watch, null);
+  });
+
+  it("予約ごとの状態: 振動で予約済み・Watchで開く待ち・36時間より先・アプリなし・ペアリングなし", () => {
+    const watch = { paired: true, installed: true, armedId: "a" };
+    const soon = NOW + 60 * 60 * 1000;
+    const far = NOW + 40 * 60 * 60 * 1000;
+    assert.equal(watchAlarmState(watch, { id: "a", at: soon }, NOW), "armed");
+    assert.equal(watchAlarmState(watch, { id: "b", at: soon }, NOW), "waiting");
+    assert.equal(watchAlarmState(watch, { id: "b", at: far }, NOW), "later");
+    assert.equal(watchAlarmState({ ...watch, installed: false }, { id: "a", at: soon }, NOW), "no_app");
+    assert.equal(watchAlarmState({ ...watch, paired: false }, { id: "a", at: soon }, NOW), "unpaired");
+    assert.equal(watchAlarmState(null, { id: "a", at: soon }, NOW), "unknown");
+    assert.equal(watchAlarmStateText("unknown"), null);
+    assert.match(watchAlarmStateText("waiting") ?? "", /Apple WatchでMorrowを開く/);
+    assert.match(watchAlarmStateText("later") ?? "", /36時間前/);
+  });
+
+  it("カードで取り消した予約がWatchに残っていれば知らせる", () => {
+    const watch = { paired: true, installed: true, armedId: "a" };
+    assert.equal(watchHasStaleArmed(watch, [{ id: "a" }]), false);
+    assert.equal(watchHasStaleArmed(watch, [{ id: "b" }]), true);
+    assert.equal(watchHasStaleArmed({ ...watch, armedId: null }, []), false);
+    assert.equal(watchHasStaleArmed(null, []), false);
   });
 });
