@@ -124,7 +124,8 @@ export function buildOverpassQuery(query: PlacesQuery, origin: Point): string {
     ? [`${FOOD}["name"~"${query.keyword}",i]`, `["shop"]["name"~"${query.keyword}",i]`]
     : PLACE_CATEGORIES[query.category].filters;
   const around = `(around:${placesRadius(query)},${origin.latitude},${origin.longitude})`;
-  return `[out:json][timeout:50][maxsize:33554432];(${filters.map((filter) => `nwr${around}${filter};`).join("")});out center tags 400;`;
+  // 件数で切らない。Overpassの出力は距離順ではないので、切ると近い店が落ちる（量は `maxsize` が抑える。#1753）
+  return `[out:json][timeout:50][maxsize:33554432];(${filters.map((filter) => `nwr${around}${filter};`).join("")});out center tags;`;
 }
 
 export type Place = Point & { id: string; name: string; kind: string; hours: string | null };
