@@ -824,3 +824,13 @@ pnpm hermes-eval:compare hermes-bridge/eval/results/<結果>.json               
 `show_alarm_card` の `target: "watch"` はiPhoneのローカル通知を予約する。Watchへの転送はiPhoneの通知許可、Watchの通知転送、iPhoneのロック状態、Watchの装着・ロック解除などに依存する。消音モードと触覚通知の設定も必要。予約は端末内にのみ保持し、既存のiPhoneのAlarmKitアラームとは別に一覧・取消する。実機での配信・振動・音は未確認。
 
 AlarmKitを使わないのは、実機で試した結果による（2026-12-14）。Appleの資料は、AlarmKitのアラームがペアリング済みのApple Watchにも出るとするが（[Scheduling an alarm with AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit)）、公開版のタイマーカードで試すとWatchは反応しなかった（原因は未特定）。時刻だけの指定に限り、乗換の降車時刻の自動計算は含まない。
+
+## 処理中に続けて送る（順番待ち。#1743）
+
+秘書の処理中も送れる。送った分は**画面が順番待ちとして持ち**、今のターンが終わったら次の発言として送る。実行中のターンへは割り込まない。
+
+- 自動で送るのは、直前のターンが正常に完了した回だけ。「止める」・失敗・通信切れの後と、順番待ちの送信に失敗した回は残して「送る」を出す
+- 複数あれば1回の発言にまとめる。画像が4枚・文が4,000字を超える分、添えるメールが違う分、画像つきで「Issueに貼る」が違う分は次の回（`send-queue-core.ts`）
+- 前の開始から3秒空けて送る（サーバーの間隔制限）。取り消すと文と画像は入力欄へ戻る
+- メモリにだけ持つ。画面を移っても残るが、アプリを閉じている間は送られず、再読み込み・終了で消える
+- Hermesの `session.steer`（実行中への差し込み）は使わない。差し込みが間に合わないとHermesが続きのターンを自分で始め（`tui_gateway/prompt_turn.py` が `pending_steer` を次の発言として積む。2026-12-19にコードで確認）、Morrowが中継していないところで書き込みが走りうる

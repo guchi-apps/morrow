@@ -8,7 +8,8 @@ import { joinTranscript, speechErrorMessage } from "@/lib/speech-input-core";
 import { isNativeSpeech, speechInputAvailable, startSpeechInput, type SpeechSession } from "@/lib/speech-input";
 
 /**
- * チャットの入力欄（#1308）。会話の上に浮かせた半透明の丸い枠で、左が写真の添付（＋）、右が送信（実行中は停止）。
+ * チャットの入力欄（#1308）。会話の上に浮かせた半透明の丸い枠で、左が写真の添付（＋）、右が送信。実行中は停止を出し、
+ * 文や画像があれば送信も並べる（#1743。実行中に送った分は順番待ちになる）。
  * 入力欄は文字の量に合わせて伸び、3行を超えたら中でスクロールする。
  * 送信の左のマイク（#1313）は、押すと聞き取り、聞き取った文字を入力欄の末尾へ足す（自動では送らない）。
  * 音声入力を使えない環境ではマイクを出さない。
@@ -28,7 +29,7 @@ type Props = {
   onChange: (value: string) => void;
   /** 渡さなければ添付の「＋」を出さない。 */
   attachments?: ImageAttachments;
-  /** 実行中（右のボタンは「止める」になる）。 */
+  /** 実行中（「止める」を出す。送信は入力があるときだけ並べる）。 */
   busy?: boolean;
   /** 前の会話の読み込み中。送れない。 */
   restoring: boolean;
@@ -62,7 +63,6 @@ export function ChatComposer({
   const textRef = useRef<HTMLTextAreaElement>(null);
   // 幅が変わると折り返しの行数が変わる（端末の回転・サイドバー）
   const [width, setWidth] = useState(0);
-  const sendBlocked = busy || restoring;
   const empty = value.trim() === "" && (attachments?.items.length ?? 0) === 0;
   const speech = useSpeechInput(value, onChange);
 
@@ -93,12 +93,9 @@ export function ChatComposer({
       className="mobile-tab-pad-form pointer-events-none absolute inset-x-0 bottom-0 z-10 px-3 lg:px-7"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy) onStop?.();
-        else {
-          // 聞き取り中に送ったら、そこまでの文字で送る（後から届く文字は捨てる）
-          speech.cancel();
-          onSend();
-        }
+        // 聞き取り中に送ったら、そこまでの文字で送る（後から届く文字は捨てる）
+        speech.cancel();
+        onSend();
       }}
       onFocus={() => onFocusChange?.(true)}
       onBlur={(event) => {
@@ -122,9 +119,9 @@ export function ChatComposer({
       ) : null}
       {above}
       <div className="chat-composer pointer-events-auto mx-auto max-w-[760px] rounded-[26px] p-1.5">
-        {attachments ? <ImageAttachThumbs attachments={attachments} disabled={busy} /> : null}
+        {attachments ? <ImageAttachThumbs attachments={attachments} disabled={false} /> : null}
         <div className="flex items-end gap-1">
-          {attachments ? <ImageAttachButton attachments={attachments} disabled={sendBlocked} /> : null}
+          {attachments ? <ImageAttachButton attachments={attachments} disabled={restoring} /> : null}
           <div className={`min-w-0 flex-1 py-2 ${attachments ? "" : "pl-2.5"}`}>
             <textarea
               ref={textRef}
@@ -139,7 +136,10 @@ export function ChatComposer({
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
-                  if (!sendBlocked) onSend();
+                  if (!restoring) {
+                    speech.cancel();
+                    onSend();
+                  }
                 }
               }}
               // 16px未満にするとiOSがフォーカス時に拡大する（#166）
@@ -159,15 +159,28 @@ export function ChatComposer({
               <Mic className="size-5" aria-hidden="true" />
             </button>
           ) : null}
-          <button
-            type="submit"
-            disabled={!busy && (restoring || attachments?.busy || empty)}
-            aria-label={busy ? "止める" : "送信"}
-            title={busy ? "止める" : "送信"}
-            className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full disabled:bg-foreground/10 disabled:text-muted ${busy ? "bg-red-600 text-white" : "bg-accent text-on-accent"}`}
-          >
-            {busy ? <Square className="size-3.5 fill-current" aria-hidden="true" /> : <ArrowUp className="size-5" aria-hidden="true" />}
-          </button>
+          {!busy || !empty ? (
+            <button
+              type="submit"
+              disabled={restoring || attachments?.busy || empty}
+              aria-label="送信"
+              title={busy ? "送信（今の返答の後に送ります）" : "送信"}
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:bg-foreground/10 disabled:text-muted"
+            >
+              <ArrowUp className="size-5" aria-hidden="true" />
+            </button>
+          ) : null}
+          {busy ? (
+            <button
+              type="button"
+              onClick={() => onStop?.()}
+              aria-label="止める"
+              title="止める"
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"
+            >
+              <Square className="size-3.5 fill-current" aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
       </div>
     </form>

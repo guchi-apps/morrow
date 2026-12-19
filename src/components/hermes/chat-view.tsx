@@ -16,8 +16,8 @@ import { SecretaryGreeting } from "@/components/hermes/secretary-greeting";
 import { dayLabel, jstDayKey } from "@/lib/day-key";
 import { firstOpenToday, markGreetedToday } from "@/lib/hermes/greeting-core";
 import { nextChipsOf } from "@/lib/hermes/next-chips-core";
-import { useImageAttachments } from "@/components/hermes/image-attach";
-import { MAIL_PREPARING_LABEL, PendingSend, SENDING_LABEL } from "@/components/hermes/pending-send";
+import { useImageAttachments, type AttachedImage } from "@/components/hermes/image-attach";
+import { MAIL_PREPARING_LABEL, PendingSend, QueuedSends, SENDING_LABEL } from "@/components/hermes/pending-send";
 import { ProposalCard } from "@/components/hermes/proposal-card";
 import { MailNotice } from "@/components/mail/mail-notice";
 import { useMailAction } from "@/components/mail/use-mail-action";
@@ -44,6 +44,8 @@ import {
   browserStorage,
   clearActiveTurn,
   loadChatSnapshot,
+  loadSendQueue,
+  saveSendQueue,
   saveActiveTurn,
   saveChatSnapshot,
   saveUnsentText,
@@ -52,7 +54,15 @@ import {
 } from "@/lib/hermes/session-memory";
 import type { ClarifyAnswer } from "@/lib/hermes/contract";
 import { readSseEvents } from "@/lib/hermes/sse";
-import { IMAGE_ONLY_TEXT } from "@/lib/hermes/image-core";
+import {
+  canAutoSend,
+  mergedText,
+  nextQueueId,
+  QUEUE_SEND_INTERVAL_MS,
+  takeBatch,
+  type QueuedMessage,
+} from "@/lib/hermes/send-queue-core";
+import { IMAGE_ONLY_TEXT, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
 import { mentionsWeather } from "@/lib/weather/chat-context-core";
 import {
   addNotice,
@@ -145,7 +155,13 @@ function activeTurnOf(value: unknown): ActiveTurnInfo | null {
 }
 
 /** 送ってから、ターンが始まるまでの自分の発言（#1356）。 */
-type Outgoing = { text: string; imageSrcs: string[]; label: string; since: number };
+type Outgoing = { text: string; imageSrcs: string[]; label: string; since: number; mail: MailBand | null };
+
+/** 秘書の処理中に送った、順番待ちの発言（#1743）。 */
+type Queued = QueuedMessage<AttachedImage, MailBand>;
+
+/** 1回の送信の中身。`queued` は順番待ちから送る回（入力欄・添付欄には触れない）。 */
+type TurnPayload = { text: string; images: AttachedImage[]; issueImages: boolean; mail: MailBand | null; queued: Queued[] | null };
 
 /** 会話の末尾と入力欄の間に空ける隙間（#1334）。 */
 const LATEST_GAP = 24;
@@ -251,10 +267,34 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   const chatRef = useRef(chat);
   const [input, setInput] = useState(unsent ?? "");
   const [sending, setSending] = useState(false);
+  const inputRef = useRef(input);
+  // 順番待ち（#1743）。画面を移って戻った控えがあれば引き継ぐ。`held` は自動で送らない印
+  const [{ queue: savedQueue, held: savedHeld }] = useState(() => {
+    const saved = loadSendQueue<Queued>(userId);
+    return { queue: saved.items, held: saved.held };
+  });
+  const [queue, setQueue] = useState<Queued[]>(savedQueue);
+  const queueRef = useRef(savedQueue);
+  const [held, setHeld] = useState(savedHeld);
+  const heldRef = useRef(savedHeld);
+  // 順番待ちから取り出して送っている途中（ターンが始まる前）の分
+  const inflightRef = useRef<Queued[] | null>(null);
+  const lastStartRef = useRef(0);
+  // 受信の接続が閉じたことを、順番待ちの自動送信へ知らせる
+  const [settled, setSettled] = useState(0);
+
+  const updateQueue = useCallback((change: (current: Queued[]) => Queued[]) => {
+    queueRef.current = change(queueRef.current);
+    setQueue(queueRef.current);
+  }, []);
+  const hold = useCallback((value: boolean) => {
+    heldRef.current = value;
+    setHeld(value);
+  }, []);
   // 送っている途中の発言（#1356）。メールから頼む回は、控えがあれば開いた最初の描画から出す
   const [outgoing, setOutgoing] = useState<Outgoing | null>(() => {
     const draft = startMail ? peekMailChatDraft(startMail.id) : null;
-    return draft ? { text: draft.text, imageSrcs: [], label: MAIL_PREPARING_LABEL, since: Date.now() } : null;
+    return draft ? { text: draft.text, imageSrcs: [], label: MAIL_PREPARING_LABEL, since: Date.now(), mail: startMail ?? null } : null;
   });
   const outgoingRef = useRef(outgoing);
   // 次の発言に添えるメール（#1284）。送れたら外す
@@ -342,6 +382,10 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     window.addEventListener("morrow-widget-token", share);
     return () => window.removeEventListener("morrow-widget-token", share);
   }, [reply]);
+
+  useEffect(() => {
+    inputRef.current = input;
+  }, [input]);
 
   useEffect(() => {
     turnRef.current = chat.turnId;
@@ -538,8 +582,12 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         // ターンidを受ける前（送信の準備中）に離れた。下のabortで送信は中断され、サーバーは始める前ならターンを始めない（#1356）。
         // 文が消えないよう控え、戻った画面が入力欄へ戻す（#1376。画像は付け直してもらう）
         const unsentOutgoing = outgoingRef.current;
-        if (abortRef.current !== null && unsentOutgoing && unsentOutgoing.text !== IMAGE_ONLY_TEXT) saveUnsentText(userId, unsentOutgoing.text);
+        if (abortRef.current !== null && inflightRef.current === null && unsentOutgoing && unsentOutgoing.text !== IMAGE_ONLY_TEXT) saveUnsentText(userId, unsentOutgoing.text);
       }
+      // 順番待ち（#1743）も控える。取り出して送っている途中の分は戻し、届いた可能性があるので自動では送らない
+      const inflight = inflightRef.current;
+      // 始まる前の発言（入力欄へ戻る分を含む）があるときは、後の順番待ちだけが先に送られないようにする
+      saveSendQueue(userId, [...(inflight ?? []), ...queueRef.current], heldRef.current || outgoingRef.current !== null);
       // 受信の接続も閉じる（ターンはサーバーが続け、戻った画面が続きから受け直す）。閉じないと離れた画面の受信が残り、
       // 戻った画面の受け直しと合わせて同時接続の上限を埋め、「止める」などの送信が出ていかなくなる（#1357）
       abortRef.current?.abort();
@@ -565,7 +613,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     if (!atBottomRef.current && !outgoing && !chat.running) return;
     element.scrollTop = element.scrollHeight;
     atBottomRef.current = true;
-  }, [chat.items, chat.running, outgoing]);
+  }, [chat.items, chat.running, outgoing, queue.length]);
 
   // 入力欄の伸び縮み・会話欄の高さの変化（キーボードの開閉）の後も、末尾を見ていたなら末尾のまま保つ（読み返している位置は動かさない）
   const keepLatestVisible = useCallback(() => {
@@ -713,6 +761,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
             correctionRef.current = null;
             setChat((s) => (s.running ? endTurn(s) : s));
             if (abortRef.current === controller) abortRef.current = null;
+            setSettled((n) => n + 1);
           }
           return;
         }
@@ -722,6 +771,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         correctionRef.current = null;
         setChat((s) => (s.running ? endTurn(s) : s));
         if (abortRef.current === controller) abortRef.current = null;
+        setSettled((n) => n + 1);
       })();
       return controller;
     },
@@ -801,30 +851,43 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     return () => controller.abort();
   }, [resumeFrom, follow]);
 
-  const send = useCallback(async (override?: string) => {
-    // 再送（override）は画像を持たない。画像つきの回は入力欄へ戻る（retryOf）
-    const sentImages = override === undefined ? attachments.items : [];
-    const text = (override ?? input).trim() || (sentImages.length > 0 ? IMAGE_ONLY_TEXT : "");
-    if (text === "" || sendBlocked || attachments.busy) return;
+  // 1回のターンを送って最後まで受ける
+  const runTurn = useCallback(async (payload: TurnPayload) => {
+    const { text, images: sentImages, issueImages, mail, queued } = payload;
     setSending(true);
-    setInput("");
-    const issueImages = sentImages.length > 0 && attachments.toIssue;
-    if (sentImages.length > 0) attachments.take();
+    inflightRef.current = queued;
     const controller = new AbortController();
     abortRef.current = controller;
     let started = false;
     // 応答を待たずに自分の発言を出す（#1356）。送れなければ取り下げて入力欄へ戻す
     const imageSrcs = sentImages.map((image) => sentImageSrc(image.data));
-    const mail = attachMail;
     const label = mail ? MAIL_PREPARING_LABEL : SENDING_LABEL;
-    setOutgoing((current) => ({ text, imageSrcs, label, since: current?.since ?? Date.now() }));
+    setOutgoing((current) => ({ text, imageSrcs, label, since: current?.since ?? Date.now(), mail }));
+    // 送れなかった指示を戻す。順番待ちから送った回と、入力欄・順番待ちに次の文がある回は、順番待ちの先頭へ戻す（書きかけを消さない）
     const restoreInput = () => {
+      inflightRef.current = null;
+      if (queued || queueRef.current.length > 0 || inputRef.current !== "") {
+        const back = queued ?? [{ id: nextQueueId(), text: text === IMAGE_ONLY_TEXT ? "" : text, images: sentImages, issueImages, mail }];
+        if (!queued) setAttachMail(null);
+        updateQueue((current) => [...back, ...current]);
+        hold(true);
+        return;
+      }
       setInput(text === IMAGE_ONLY_TEXT ? "" : text);
-      if (sentImages.length > 0) attachments.restore(sentImages);
+      if (sentImages.length > 0) {
+        attachments.restore(sentImages);
+        attachments.setToIssue(issueImages);
+      }
     };
     // 天気について聞くときは現在地を添える（#930。取れなければ送らず、サーバーが自宅の天気で答える）
     const location = mentionsWeather(text) ? await currentLocation() : null;
     try {
+      if (queued) {
+        // 前の開始から間隔を空ける（サーバーは3秒に1回）
+        await sleep(Math.max(0, lastStartRef.current + QUEUE_SEND_INTERVAL_MS - Date.now()), controller.signal);
+        controller.signal.throwIfAborted();
+      }
+      lastStartRef.current = Date.now();
       const response = await fetch("/api/hermes/turns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -850,6 +913,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         return;
       }
       started = true;
+      inflightRef.current = null;
       setConnection("ok");
       receivedRef.current = 0;
       endedRef.current = false;
@@ -857,8 +921,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       turnRef.current = readTurnIdHeader(response.headers);
       setOutgoing(null);
       setChat((s) => startTurn(s, text, Date.now(), imageSrcs, mail));
-      setAttachMail(null);
-      attachments.release(sentImages);
+      setAttachMail((current) => (current && current.id === mail?.id ? null : current));
+      for (const image of sentImages) URL.revokeObjectURL(image.preview);
       try {
         await consume(response.body);
       } catch {
@@ -890,12 +954,88 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       setOutgoing(null);
       // 断られた後につなぎ直したターン（#1358）は、このturnの後始末で終わらせない
       setChat((s) => (s.running && !s.attached ? endTurn(s) : s));
+      inflightRef.current = null;
       setSending(false);
       if (abortRef.current === controller) abortRef.current = null;
+      setSettled((n) => n + 1);
     }
-  }, [input, sendBlocked, attachMail, consume, resume, applyStatus, attachments]);
+  }, [consume, resume, applyStatus, attachments, updateQueue, hold]);
+
+  // 順番待ちの先頭（まとめられる分）を次の発言として送る
+  const flushQueue = useCallback(() => {
+    if (queueRef.current.length === 0 || inflightRef.current || (abortRef.current && !abortRef.current.signal.aborted) || chatRef.current.running) return;
+    const { batch, rest } = takeBatch(queueRef.current);
+    updateQueue(() => rest);
+    hold(false);
+    void runTurn({
+      text: mergedText(batch),
+      images: batch.flatMap((message) => message.images),
+      issueImages: batch.some((message) => message.images.length > 0 && message.issueImages),
+      mail: batch[0].mail,
+      queued: batch,
+    });
+  }, [runTurn, updateQueue, hold]);
+
+  useEffect(() => {
+    if (!canAutoSend({ queued: queue.length, held, busy, restoring, turnEnd: chat.turnEnd })) return;
+    const timer = window.setTimeout(flushQueue, 0);
+    return () => window.clearTimeout(timer);
+  }, [queue.length, held, busy, restoring, chat.turnEnd, settled, flushQueue]);
+
+  // 入力欄の送信・チップ・再送（`override`。画像は持たない）。秘書の処理中と、順番待ちがある間は順番待ちへ入れる（#1743）
+  const send = useCallback(
+    (override?: string) => {
+      const fromComposer = override === undefined;
+      const text = (override ?? input).trim();
+      const images = fromComposer ? attachments.items : [];
+      if ((text === "" && images.length === 0) || restoring || (fromComposer && attachments.busy)) return;
+      const issueImages = images.length > 0 && attachments.toIssue;
+      const mail = attachMail;
+      const receiving = abortRef.current !== null && !abortRef.current.signal.aborted;
+      const waiting = busy || receiving || inflightRef.current !== null || queueRef.current.length > 0;
+      if (fromComposer) {
+        setInput("");
+        inputRef.current = "";
+        if (images.length > 0) {
+          attachments.take();
+          attachments.setToIssue(false);
+        }
+      }
+      if (!waiting) {
+        void runTurn({ text: text || IMAGE_ONLY_TEXT, images, issueImages, mail, queued: null });
+        return;
+      }
+      updateQueue((current) => [...current, { id: nextQueueId(), text, images, issueImages, mail }]);
+      setAttachMail(null);
+      hold(false);
+      atBottomRef.current = true;
+      // 止まったまま残っていた順番待ちは、新しい発言と一緒にここで送る
+      if (!busy && !receiving) flushQueue();
+    },
+    [input, restoring, attachments, attachMail, busy, runTurn, updateQueue, hold, flushQueue],
+  );
+
+  // 順番待ちの取り消し。文と画像は入力欄へ戻す
+  const cancelQueued = useCallback(
+    (id: number) => {
+      const target = queueRef.current.find((message) => message.id === id);
+      if (!target) return;
+      updateQueue((current) => current.filter((message) => message.id !== id));
+      if (target.text) setInput((current) => (current ? `${current}\n${target.text}` : target.text));
+      if (target.images.length > 0) {
+        // いま添付している画像があるときは、「Issueに貼る」は両方がオンのときだけ残す（意図しない保存をしない）
+        const toIssue = target.issueImages && (attachments.items.length === 0 || attachments.toIssue);
+        attachments.restore([...attachments.items, ...target.images].slice(0, TURN_IMAGE_MAX_COUNT));
+        attachments.setToIssue(toIssue);
+      }
+      if (target.mail) setAttachMail((current) => current ?? target.mail);
+    },
+    [attachments, updateQueue],
+  );
 
   const stop = useCallback(async () => {
+    // 止めた後は、順番待ちを自動で送らない（#1743）
+    hold(true);
     const controller = abortRef.current;
     const turnId = turnRef.current;
     if (!turnId) {
@@ -935,7 +1075,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         controller?.abort();
       }
     }, 8000);
-  }, []);
+  }, [hold]);
 
   // メールから頼む回（#1284）: 画面で書いた頼みごとを自動で送り、URLの `?mail=` を外す（読み込み直しで再び添えない）
   useEffect(() => {
@@ -955,7 +1095,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       if (chatRef.current.running) {
         setOutgoing(null);
         setInput(draft);
-      } else void send(draft);
+      } else send(draft);
     }, 0);
     return () => window.clearTimeout(timer);
     // 開いた時点の1回だけ（sendの作り直しで再び送らない）
@@ -967,7 +1107,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     (retry: { text: string; risky: boolean }) => {
       // 書き込みが走った可能性がある回は自動で送らず、入力欄へ戻して確かめてから送ってもらう（#930）
       if (retry.risky) setInput(retry.text);
-      else void send(retry.text);
+      else send(retry.text);
     },
     [send],
   );
@@ -999,7 +1139,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
         key={greetingKey}
         active={chat.items.length === greetingIndex && !outgoing}
         disabled={sendBlocked}
-        onAsk={(text) => void send(text)}
+        onAsk={(text) => send(text)}
         onUnavailable={() => setGreetingUnavailable(true)}
       />
     ) : null;
@@ -1129,7 +1269,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
                     waiting={item.id === indicator?.itemId ? indicator : null}
                   />
                 </div>
-                {nextChips?.anchorId === item.id && <NextChips chips={nextChips.chips} disabled={sendBlocked} onAsk={(text) => void send(text)} />}
+                {nextChips?.anchorId === item.id && <NextChips chips={nextChips.chips} disabled={sendBlocked} onAsk={(text) => send(text)} />}
                 {greetingAnchor === item.id && greeting}
               </Fragment>
             ))}
@@ -1137,12 +1277,13 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
               <PendingSend
                 text={outgoing.text}
                 imageSrcs={outgoing.imageSrcs}
-                mail={attachMail}
+                mail={outgoing.mail}
                 label={outgoing.label}
                 since={outgoing.since}
               />
             )}
             {indicator && indicator.itemId === null && <ThinkingChip since={indicator.since} now={now} />}
+            <QueuedSends messages={queue} busy={busy} onCancel={cancelQueued} onSend={flushQueue} />
             {/* 記憶・スキルの確認待ち（#1354） */}
             <ChatReviews running={busy} onLayout={keepLatestVisible} />
             <MailNotice notice={mailNotice} />
@@ -1165,7 +1306,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
           attachments={attachments}
           busy={busy}
           restoring={restoring}
-          onSend={() => void send()}
+          onSend={() => send()}
           onStop={() => void stop()}
           onHeightChange={setComposerHeight}
         />
