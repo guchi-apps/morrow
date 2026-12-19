@@ -46,7 +46,8 @@ const NOTE_SESSION_LIMIT = 20;
  */
 export async function mainSessionIds(userId: string): Promise<string[]> {
   const rows = await db.hermesSession.findMany({
-    where: { userId, lastTurnAt: { not: null } },
+    // 別の会話（`sub`。#1749）の提案の結果は、その会話で伝える
+    where: { userId, lastTurnAt: { not: null }, kind: { not: "sub" } },
     orderBy: { lastTurnAt: "desc" },
     take: NOTE_SESSION_LIMIT,
     select: { sessionId: true },

@@ -19,6 +19,7 @@ import {
   TIMELINE_MAX_QUAKES,
   TIMELINE_MAX_SCHEDULES,
   TIMELINE_MAX_SESSIONS,
+  TIMELINE_MAX_SUBSESSIONS,
   type TimelineCursor,
   type TimelineEntry,
   type TimelineMail,
@@ -36,7 +37,8 @@ const MAIL_HEADER_LIMIT = 10;
 /** 定期実行の結果を次の発言で伝える期限。 */
 const SCHEDULE_NOTE_WINDOW_MS = 48 * 60 * 60 * 1000;
 
-const MAIN_WHERE = { lastTurnAt: { not: null }, scheduleId: null } as const;
+/** 本流の会話。定期実行と別の会話（`sub`。#1749）は入れない。 */
+const MAIN_WHERE = { lastTurnAt: { not: null }, scheduleId: null, kind: { not: "sub" } } as const;
 
 async function readHistory(sessionId: string, before: number | undefined) {
   try {
@@ -139,6 +141,21 @@ export async function loadTimeline(user: { id: string; email: string | null }, c
     magnitude: row.magnitude,
   }));
 
+  // 別の会話（#1749）へのリンク。始めた時刻の位置に1行残す
+  const subRows = await db.hermesSession.findMany({
+    where: {
+      userId: user.id,
+      kind: "sub",
+      createdAt: { ...(range.lower !== null ? { gte: new Date(range.lower) } : {}), ...(range.upper !== null ? { lt: new Date(range.upper) } : {}) },
+    },
+    orderBy: { createdAt: "desc" },
+    take: TIMELINE_MAX_SUBSESSIONS + 1,
+    select: { sessionId: true, createdAt: true, title: true },
+  });
+  const subCards = subRows.slice(0, TIMELINE_MAX_SUBSESSIONS);
+  const subNext: TimelineCursor | null = subRows.length > TIMELINE_MAX_SUBSESSIONS ? { before: subCards[subCards.length - 1].createdAt.getTime() } : null;
+  const subEntries: TimelineEntry[] = subCards.map((row) => ({ type: "subsession", sessionId: row.sessionId, at: row.createdAt.getTime(), title: row.title ?? "別の会話" }));
+
   const marks = await mailMarks(user.id, blocks.map((block) => block.sessionId));
   const mailIds = [...new Set(marks.map((mark) => mark.mailMessageId).filter(isMailMessageId))].slice(-MAIL_HEADER_LIMIT);
   const headers = new Map<string, TimelineMail>(await Promise.all(mailIds.map(async (id) => [id, await mailHeaderFor(user, id)] as const)));
@@ -160,10 +177,10 @@ export async function loadTimeline(user: { id: string; email: string | null }, c
   );
 
   // カードが上限を超えた回は、より新しい側（読んだ範囲の下端）から続ける
-  const oldest = [scheduleNext, quakeNext].filter((cursor): cursor is { before: number } => cursor !== null && "before" in cursor).sort((a, b) => b.before - a.before)[0] ?? null;
+  const oldest = [scheduleNext, quakeNext, subNext].filter((cursor): cursor is { before: number } => cursor !== null && "before" in cursor).sort((a, b) => b.before - a.before)[0] ?? null;
   const next: TimelineCursor | null = sessionNext ?? oldest;
   const current = await currentMainSession(user.id);
-  return { entries: mergeEntries(messageEntries, [...scheduleEntries, ...quakeEntries]), next, currentSessionId: current?.sessionId ?? null };
+  return { entries: mergeEntries(messageEntries, [...scheduleEntries, ...quakeEntries, ...subEntries]), next, currentSessionId: current?.sessionId ?? null };
 }
 
 /**

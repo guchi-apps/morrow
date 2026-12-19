@@ -446,7 +446,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **各アプリの情報はAIDEの `list_data_sources`・`query_data` で読む（#1600・aide#1023）。** 読み取りだけで、アプリや情報が増えてもMorrowは変えない（表示名は引数の `app` から作る。アプリごとの道具・対応表を足さない）。専用の道具がある情報はそちらを使い、失敗は「記録が無い」と言わない（SOUL）。書き込みはこの経路に載せない（`docs/hermes-route.md`「各アプリの情報の読み取り」。profileの許可リストとSOULの反映は人の作業）
 - **買い物リストはAIDEの `list_shopping_items`・`add_shopping_item`・`mark_shopping_item_purchased`・`update_shopping_item`・`delete_shopping_item` で扱う（#1258・#1607）。** 追加・購入済み・編集は取り消せる書き込み（自動・結果カード）。**削除だけは確認カード**で、Hermesの許可リストに入れず、Morrowのサーバーが `dryRun` で消える項目を見せてから呼ぶ。表示名と結果カードは `tool-labels.ts`、使い方はSOUL。**区分は必須の引数 `wanted`（true＝欲しいもの、false＝買うもの。#1280・aide#938）で、「欲しいかも」のように頼まれていない言い方は確かめてから追加する**（`docs/hermes-route.md`「欲しいもの」の区分）。Morrowのサーバーが呼ぶのは削除だけ（`presets.ts` の `readTools`／`writeTools` に分類する。scope `shopping:*` はまとめた権限 `assistant` に含まれるのでトークンには付く。#1599）。profileの許可リスト・AIDEの繋ぎ直し・SOULの反映は人の作業で、AIDEの本番反映の後（`docs/hermes-route.md`「買い物リスト」）
 - **Hermesの動作は評価セット（#1152。`hermes-bridge/eval/`）で確かめる。** SOUL・許可リスト・注入する文脈を変えたら、評価専用profile（`setup-profile.sh`。本番の `morrow` は書かない）＋AIDEのスタブで実Hermesを回し、**呼ばれた道具の集合**（合否ではない）・探索回数・所要時間を前後で比べる。許可リスト外・禁止道具が呼ばれたときだけ失敗。手順・結果の見方は `docs/hermes-route.md`「評価セット」。サブスク枠を使うので、変えたときだけ回す
-- **入力欄とカードの見た目（#1308）**: 入力欄（`chat-composer.tsx`・`.chat-composer`）は会話の上に重ねた半透明の丸い枠で、左が写真の添付（＋）、右が丸い送信（実行中は停止）。3行まで伸びて超えたら中でスクロール。会話のスクロール領域は入力欄の高さ（`onHeightChange`）＋24px（`LATEST_GAP`）だけ下を空け、末尾を見ていた間は入力欄・会話欄の高さが変わっても末尾を保つ（#1334。高さの監視は `border-box`——既定の `content-box` はキーボードの開閉で変わる下の余白を拾わず、最新が入力欄の裏に隠れた）。**チャットのカードに左端の色線（`border-l-*`）を付けない**（AIっぽい見た目という指摘。状態はバッジで示す）。添付時の個人情報の注意書きは出さない（「Issueに貼る」の削除できない旨は残す）
+- **入力欄とカードの見た目（#1308）**: 入力欄（`chat-composer.tsx`・`.chat-composer`）は会話の上に重ねた半透明の丸い枠で、左が写真の添付（＋）、右が丸い送信（実行中で入力が空なら同じ位置が停止。ボタンは常に1つ。#1757）。3行まで伸びて超えたら中でスクロール。会話のスクロール領域は入力欄の高さ（`onHeightChange`）＋24px（`LATEST_GAP`）だけ下を空け、末尾を見ていた間は入力欄・会話欄の高さが変わっても末尾を保つ（#1334。高さの監視は `border-box`——既定の `content-box` はキーボードの開閉で変わる下の余白を拾わず、最新が入力欄の裏に隠れた）。**チャットのカードに左端の色線（`border-l-*`）を付けない**（AIっぽい見た目という指摘。状態はバッジで示す）。添付時の個人情報の注意書きは出さない（「Issueに貼る」の削除できない旨は残す）
 - **音声入力（#1313。`ios/README.md`「チャットの音声入力」）**: 入力欄の送信の左のマイク。押すと聞き取り、文字を入力欄の末尾へ足す（`joinTranscript()`。自動では送らない・読み上げない）。iOSの殻は殻の口 `morrowSpeech`（`SpeechProvider.swift`。iOS 26以降は端末内のSpeechAnalyzer、それ以外はSFSpeechRecognizer）だけを使い、**殻ではWeb Speech APIへ落とさない**（WKWebViewで未確認のため）。ブラウザはWeb Speech API（`continuous: false`）。どちらも無ければマイクを出さない。判定・読み替えは `speech-input-core.ts`（`test/speech-input.test.ts`）。聞き取り中は入力欄を読み取り専用にし、送信・画面を離れる・裏へ回ると止める。音声・文字はどこにも保存しない。**連続会話（読み上げの後に続けて聞く）にしない**——旧音声バーの不具合（#155・#164・#179・#197）はその形で起きた
 - **画像の添付（#1157。`docs/hermes-route.md`「画像の添付」）**: 入力欄から最大4枚（端末で長辺1600pxのJPEGへ縮小。1枚1.5MB）。`POST /api/hermes/turns` の `images: [{data}]`（base64）→ ブリッジが `prompt.submit` の前に `image.attach_bytes`。検査は `image-core.ts`（署名でPNG/JPEG/GIF/WebPだけ。サーバー・ブリッジ・画面で共有）。**Morrowは画像をDB・ログ・溜めに残さない**。送った直後の画面だけ、自分の発言の上に画像を出す（#1219。画面のメモリの `data:` URLだけで、端末にもサーバーにも保存しない）。履歴の復元・再読み込みは「画像 N 枚」だけ、画像つきの回は自動再送しない。`vision` は不要（モデルが直接読む。実測済み）。**Hermesは画像を `<profile>/images/` へ置き自動では消えない**ので、subpcのcronで `hermes-bridge/prune-images.sh` を流す。**ブリッジの更新・cron・iOSの新ビルド（`NSCameraUsageDescription` を足した）は人の作業**
 - **添付画像をIssueに貼る（#1282。`docs/hermes-route.md`「画像をIssueに貼る」）**: 利用者が送信前に「Issueに貼る」をオンにした回（`issueImages: true`）だけ、Morrowのサーバーが AIDEの `upload_issue_image`（本文1MBまで＝画像750,000バイト）で保存し、URLを発言の先頭へ添えて起案の提案（`create_issue`。#1281）の本文に書かせる。保存できなければターンを始めない。**発言の語から自動で保存しない**（消せない外部への保存）。Hermesの許可リストにこの道具は足さない
@@ -495,7 +495,16 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **どの話の続きかはTypeSafeのSystem One（Jev。`TYPESAFE_API_KEY`。未設定なら機能ごと隠れる）が選ぶ**（直前の続き・最近の8テーマ・新しい話。確率0.5未満と失敗は直前の続き）。**外へ送るのは今回と同じ会話の直前の利用者の発言の先頭300字とテーマ名だけ**で、返答・注記（メール本文など）は送らない。`detectSensitive()` に当たる発言は送らない
 - **テーマ名（20字まで。Codex、用途「メールの判定」・機能 `hermes_thread`）をDBに持つのは#732の例外。** 発言の本文は持たない。削除の契機は利用者の削除・テーマの削除・365日動きが無い（`/api/mail/cron` の末尾の `pruneThreads()`。何も指さなくなった印も消す）
 - 印は `ChatTurnMark.threadId`。ターンの後に履歴から発言の時刻を引いて付け、判定は返答を待たせない。中身は印のある会話の履歴をそのつど引く。公開前の発言は振り分けていない。分け違いを直す操作は無い
-- **大きなテーマを別の会話（サブセッション）へ分ける案は調査だけで未実装**（#1744。結論・実測・決めることは `docs/chat-subsession.md`）。テーマは見返すため、サブセッションは会話そのものを分けるためで、別物として扱う案
+- 大きなテーマを別の会話へ分ける機能（#1749）はテーマとは別物（テーマは見返すため、別の会話は会話そのものを分けるため。下の節）
+
+### 大きなテーマは別の会話に分ける（#1749。調査は `docs/chat-subsession.md`）
+
+Hermesは `morrow_propose_action` の `tool: "show_subsession_card"` で確認カードを呼ぶだけで、分けるのは利用者が押したときのMorrow（確認待ちの提案ではない。`proposal-core.ts` に足さない）。基準はSOUL（願望・迷いも拾う）で、**`SOUL.md` の反映は人の作業**。
+
+- **別の会話は `HermesSession.kind = sub`**（持つのは題名と `doneAt` だけ。本文は持たない）。**題名（30字まで）をDBに持つのは#732の例外**で、`detectSensitive()` に当たれば「別の会話」で保存する。期限は設けず、削除の契機は利用者の削除（`onDelete: Cascade`）だけ（「完了」では消さない）。画面は `/chat/sub/<id>` で `ChatView` を使い回す。カードを押すと控え（`subsession/draft.ts`。sessionStorage）の直前の発言を `/chat/sub/new` が送り、ターンが始まったときに行ができる。区切りは無く、1つのHermesセッションを続ける
+- **本流に混ぜない。** `timeline.ts` の `MAIN_WHERE`・`main-session.ts` の `mainSessionIds()`・チャットの確認待ちと件数は `sub` を除く。本流に残るのは始めた位置のリンク1行（`type: "subsession"`）。本流のセッションを数える条件を足すときはここも見る
+- **画面の控え（会話・順番待ち・入力欄）の鍵は別の会話のid込み**。idの無い `new` の鍵には保存しない
+- 左メニューは完了していないものを新しい順に5件（`useSubsessions()`）。「完了」は一覧から外すだけで消さず、「過去の会話」から開ける。#1626の「テーマ」（発言を振り分けて見返す）とは別物
 
 ### 重い処理は別の作業役に任せる（#1567。土台は#1574で実装）
 

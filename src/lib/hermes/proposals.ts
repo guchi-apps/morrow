@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
+import { subsessionIds } from "@/lib/subsession/store";
 import { isHermesProfileOwner } from "@/lib/hermes/profile-owner";
 import { createScheduleFromProposal } from "@/lib/hermes/schedule-store";
 import { callHermesWriteToolJson, connectedServerFor, McpCallError, previewDeleteEvent, previewDeleteShoppingItem } from "@/lib/mcp/direct-call";
@@ -237,10 +238,19 @@ async function replaceNote(
 
 // ---- 一覧 ----
 
-export async function listProposals(userId: string, now = new Date()): Promise<ProposalView[]> {
+export async function listProposals(
+  userId: string,
+  now = new Date(),
+  /** 会話で絞る（#1749。本流は別の会話の分を除き、別の会話は自分の分だけ）。 */
+  scope?: { session: string } | { except: string[] },
+): Promise<ProposalView[]> {
   await sweepProposals(now);
   const rows = await db.hermesProposal.findMany({
-    where: { userId, createdAt: { gt: new Date(now.getTime() - LIST_WINDOW_MS) } },
+    where: {
+      userId,
+      createdAt: { gt: new Date(now.getTime() - LIST_WINDOW_MS) },
+      ...(scope ? { sessionId: "session" in scope ? scope.session : { notIn: scope.except } } : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
@@ -250,7 +260,8 @@ export async function listProposals(userId: string, now = new Date()): Promise<P
 /** 確認待ち（承認待ちで期限内）の件数。左メニューのバッジ用（#794）。数えるだけで掃除はしない。 */
 export async function countPendingProposals(userId: string, now = new Date()): Promise<number> {
   try {
-    return await db.hermesProposal.count({ where: { userId, status: "pending", expiresAt: { gt: now } } });
+    // 別の会話（#1749）の分は左メニューの各行に出すので、チャットの件数には入れない
+    return await db.hermesProposal.count({ where: { userId, status: "pending", expiresAt: { gt: now }, sessionId: { notIn: await subsessionIds(userId) } } });
   } catch (error) {
     console.error("[aide-bot] 確認待ちの件数を数えられなかった", error instanceof Error ? error.message : error);
     return 0;
