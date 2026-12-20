@@ -500,7 +500,7 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 
 ### 大きなテーマは別の会話に分ける（#1749。調査は `docs/chat-subsession.md`）
 
-Hermesは `morrow_propose_action` の `tool: "show_subsession_card"` で確認カードを呼ぶだけで、分けるのは利用者が押したときのMorrow（確認待ちの提案ではない。`proposal-core.ts` に足さない）。基準はSOUL（願望・迷いも拾う）で、**`SOUL.md` の反映は人の作業**。
+Hermesは `morrow_propose_action` の `tool: "show_subsession_card"` で確認カードを呼ぶだけで、分けるのは利用者が押したときのMorrow（確認待ちの提案ではない。`proposal-core.ts` に足さない）。基準はSOUL（願望・迷いも拾う。分けてと頼まれたら必ずカードを出す。#1780）で、**`SOUL.md` の反映は人の作業**（`scripts/update-hermes-bridge.sh` を引数なしで流すと指示文も反映される。反映するまでカードは出ない）。
 
 - **別の会話は `HermesSession.kind = sub`**（持つのは題名と `doneAt` だけ。本文は持たない）。**題名（30字まで）をDBに持つのは#732の例外**で、`detectSensitive()` に当たれば「別の会話」で保存する。期限は設けず、削除の契機は利用者の削除（`onDelete: Cascade`）だけ（「完了」では消さない）。画面は `/chat/sub/<id>` で `ChatView` を使い回す。カードを押すと控え（`subsession/draft.ts`。sessionStorage）の直前の発言を `/chat/sub/new` が送り、ターンが始まったときに行ができる。区切りは無く、1つのHermesセッションを続ける
 - **本流に混ぜない。** `timeline.ts` の `MAIN_WHERE`・`main-session.ts` の `mainSessionIds()`・チャットの確認待ちと件数は `sub` を除く。本流に残るのは始めた位置のリンク1行（`type: "subsession"`）。本流のセッションを数える条件を足すときはここも見る

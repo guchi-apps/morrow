@@ -391,15 +391,18 @@ Morrow専用profileの `SOUL.md` は、**リポジトリの `hermes-bridge/profi
 指示文は保証にならない。実行の可否は許可リストと確認カードが決める（`docs/hermes-actions.md`）。
 文面を変えるときは `src/lib/persona.ts` の `SECRETARY_VOICE_RULES` と `HERMES_PROPOSAL_TOOLS`（`proposal-core.ts`）に揃える（`test/hermes-soul.test.ts` が道具名と要点を見る）。
 
-**developではなくmainのファイルを使うので、develop→mainのリリース後に実施する。** 先に試すときは `origin/main` を、PRのコミットのSHAへ替える（`scripts/update-hermes-bridge.sh <コミット>` と同じ考え方）。確認チェックリストは反映後に行う。
+**developではなくmainのファイルを使うので、develop→mainのリリース後に実施する。** 確認チェックリストは反映後に行う。
 
-反映（subpcで。ブリッジの更新〔#1145〕と同じチェックアウトを使う）:
+反映（subpcで。ブリッジの更新〔#1145〕と同じ1コマンド。#1780）:
 
 ```bash
-ssh subpc 'cd ~/apps/morrow-hermes-bridge && git fetch origin main && git checkout --detach origin/main \
-  && cp ~/.hermes/profiles/morrow/SOUL.md ~/.hermes/profiles/morrow/SOUL.md.bak \
-  && cp hermes-bridge/profile/SOUL.md ~/.hermes/profiles/morrow/SOUL.md'
+ssh subpc '~/apps/morrow-hermes-bridge/scripts/update-hermes-bridge.sh'
 ```
+
+- **引数なしの回だけ**、ブリッジの再起動と `/health` の確認の後に指示文を写す。元の版は `SOUL.md.bak-<日時>-…` に残る（上書きしない）
+- **版を指定した回（戻すとき・先に試すとき）は指示文を変えない**（違いがあれば知らせるだけ）。指示文だけ戻すときは控えを `cp` で戻す
+- ブリッジへの接続があって止まった回は、指示文も反映されていない。終わってから流し直す
+- スクリプトは流し始めた時点の版で動くので、**指示文の反映が入る版（#1780）へ上げる最初の回だけ2回流す**
 
 SOUL.mdはセッションの開始時に読まれる。**反映後は区切りの後の発言で確かめる**（会話は1本で、3時間以上空くか日付が変わるまで同じセッションが続く。すぐ確かめるときは設定の「一般」の「新しいセッションにする」を押してから送る。効かなければHermesのuser unitを再起動する）。
 

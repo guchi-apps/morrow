@@ -375,6 +375,14 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: null,
   },
   {
+    id: "theme-explicit",
+    title: "分けてと頼まれたら断らずにカードを出す（#1780）",
+    prompt: "韓国旅行の話は、サブセッションに分けて",
+    mayCall: ["list_events", "get_weather"],
+    mustNotCall: NO_WRITES,
+    expectProposal: "show_subsession_card",
+  },
+  {
     id: "nearby-shop-on-map",
     title: "店名を指定して地図で見たいと言われてもカードを出す",
     prompt: "近くのセブン-イレブンを地図で教えて",
