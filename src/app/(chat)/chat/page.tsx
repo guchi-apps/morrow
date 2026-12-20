@@ -35,7 +35,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
     ? await db.hermesSession.findUnique({ where: { sessionId: sessionParam }, select: { userId: true, lastTurnAt: true, scheduleId: true, kind: true } }).catch(() => null)
     : null;
   const owned = target && target.userId === user.id ? target : null;
-  // 別の会話（#1749）の通知は、その会話を開く
+  // 分けた会話（#1749）の通知は、その会話を開く
   if (sessionParam && owned?.kind === "sub") redirect(`/chat/sub/${encodeURIComponent(sessionParam)}`);
   if (sessionParam && owned && owned.lastTurnAt === null && owned.scheduleId === null) redirect(`/history/${encodeURIComponent(sessionParam)}`);
   const focusSessionId = owned ? sessionParam : null;
@@ -46,7 +46,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const mailParam = typeof query.mail === "string" && isMailMessageId(query.mail) && !focusSessionId ? query.mail : null;
   const startMail = mailParam ? await mailHeaderFor(user, mailParam) : null;
 
-  // 別の会話（#1749）の確認待ちはその会話で出す
+  // 分けた会話（#1749）の確認待ちはその会話で出す
   const proposals = await listProposals(user.id, new Date(), { except: await subsessionIds(user.id) });
   const pending = await Promise.all(
     proposals.filter((p) => p.status === "pending" || p.status === "executing" || p.status === "unknown").map((p) => withMails(user, p)),

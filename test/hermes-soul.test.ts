@@ -57,8 +57,8 @@ describe("hermes-bridge/profile/SOUL.md", () => {
     }
   });
 
-  it("分けてと頼まれたら断らずに別の会話のカードを出し、別の会話の中では出さないと書いている（#1780）", () => {
-    for (const key of [SUBSESSION_CARD_TOOL, "サブセッションに分けて", "必ずこのカードを出します", "ここがすでに別の会話"]) {
+  it("分けてと頼まれたら断らずに分けた会話のカードを出し、分けた会話の中では出さないと書いている（#1780）", () => {
+    for (const key of [SUBSESSION_CARD_TOOL, "サブセッションに分けて", "必ずこのカードを出します", "ここがすでに分けた会話"]) {
       assert.ok(soul.includes(key), `${key} がSOULに無い`);
     }
   });

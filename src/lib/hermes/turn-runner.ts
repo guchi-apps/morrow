@@ -68,7 +68,7 @@ export async function pumpTurn(options: {
   markMain?: boolean;
   /** 本流でこの発言に添えたメール（#1614）。 */
   markMailId?: string | null;
-  /** 別の会話（#1749）のターン。分けるかのカードは出さず、通知はその会話を開く。 */
+  /** 分けた会話（#1749）のターン。分けるかのカードは出さず、通知はその会話を開く。 */
   subsession?: boolean;
   /** 実行中の表示の時刻（#1358）。 */
   activity: TurnActivity;
@@ -167,7 +167,7 @@ export async function pumpTurn(options: {
             log.push({ type: "places_card", data: places });
             continue;
           }
-          // 別の会話へ分けるかのカード（#1749）も提案ではない。分けるのは利用者が押したとき。別の会話の中では出さない
+          // 会話を分けるかのカード（#1749）も提案ではない。分けるのは利用者が押したとき。分けた会話の中では出さない
           const subsession = parseSubsessionCardEvent(event.data.name, event.data.args);
           if (subsession) {
             webGate.started(event.data.args, toolCount, event.data.toolId);

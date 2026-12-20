@@ -241,7 +241,7 @@ async function replaceNote(
 export async function listProposals(
   userId: string,
   now = new Date(),
-  /** 会話で絞る（#1749。本流は別の会話の分を除き、別の会話は自分の分だけ）。 */
+  /** 会話で絞る（#1749。本流は分けた会話の分を除き、分けた会話は自分の分だけ）。 */
   scope?: { session: string } | { except: string[] },
 ): Promise<ProposalView[]> {
   await sweepProposals(now);
@@ -260,7 +260,7 @@ export async function listProposals(
 /** 確認待ち（承認待ちで期限内）の件数。左メニューのバッジ用（#794）。数えるだけで掃除はしない。 */
 export async function countPendingProposals(userId: string, now = new Date()): Promise<number> {
   try {
-    // 別の会話（#1749）の分は左メニューの各行に出すので、チャットの件数には入れない
+    // 分けた会話（#1749）の分は左メニューの各行に出すので、チャットの件数には入れない
     return await db.hermesProposal.count({ where: { userId, status: "pending", expiresAt: { gt: now }, sessionId: { notIn: await subsessionIds(userId) } } });
   } catch (error) {
     console.error("[aide-bot] 確認待ちの件数を数えられなかった", error instanceof Error ? error.message : error);
