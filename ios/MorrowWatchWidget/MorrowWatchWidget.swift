@@ -8,6 +8,8 @@ import WidgetKit
 struct MorrowWatchWidgetBundle: WidgetBundle {
     var body: some Widget {
         NextAlarmWidget()
+        // 天気（#1796。`WatchWeatherWidget.swift`）
+        WatchWeatherWidget()
     }
 }
 

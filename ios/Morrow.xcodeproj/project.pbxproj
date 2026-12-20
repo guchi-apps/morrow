@@ -110,6 +110,11 @@
 			path = MorrowWatchShared;
 			sourceTree = "<group>";
 		};
+		4B52A4303061842200F8C8D5 /* MorrowWeather */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MorrowWeather;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -153,6 +158,7 @@
 				4B52A3023061842200F8C8D5 /* MorrowWatch */,
 				4B52A4023061842200F8C8D5 /* MorrowWatchWidget */,
 				4B52A4203061842200F8C8D5 /* MorrowWatchShared */,
+				4B52A4303061842200F8C8D5 /* MorrowWeather */,
 				4B52A1F23061842200F8C8D5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -211,6 +217,7 @@
 			fileSystemSynchronizedGroups = (
 				4B52A2023061842200F8C8D5 /* MorrowWidget */,
 				4B52A2203061842200F8C8D5 /* MorrowShared */,
+				4B52A4303061842200F8C8D5 /* MorrowWeather */,
 			);
 			name = MorrowWidget;
 			productName = MorrowWidget;
@@ -255,6 +262,7 @@
 			fileSystemSynchronizedGroups = (
 				4B52A4023061842200F8C8D5 /* MorrowWatchWidget */,
 				4B52A4203061842200F8C8D5 /* MorrowWatchShared */,
+				4B52A4303061842200F8C8D5 /* MorrowWeather */,
 			);
 			name = MorrowWatchWidget;
 			productName = MorrowWatchWidget;
@@ -679,6 +687,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MorrowWatch-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Morrow";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "文字盤の現在地の天気を表示するために、位置情報を使います。位置は保存しません。";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.gucchii.morrow;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
@@ -713,6 +722,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MorrowWatch-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Morrow";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "文字盤の現在地の天気を表示するために、位置情報を使います。位置は保存しません。";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.gucchii.morrow;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;

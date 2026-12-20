@@ -161,7 +161,7 @@ export function checkConsistency() {
 
   // ウィジェット（#1482）: キーチェーンの共有グループ・読み書きの鍵・天気APIの宛先
   const widgetWrite = read("ios/Morrow/WidgetToken.swift");
-  const widgetRead = read("ios/MorrowWidget/TokenStore.swift");
+  const widgetRead = read("ios/MorrowWeather/TokenStore.swift");
   for (const key of ["accessGroup", "service", "account"]) {
     const write = widgetWrite.match(new RegExp(`${key} = "([^"]+)"`))?.[1];
     const readValue = widgetRead.match(new RegExp(`${key} = "([^"]+)"`))?.[1];
@@ -171,7 +171,7 @@ export function checkConsistency() {
     if (!read(file).includes("$(AppIdentifierPrefix)com.gucchii.morrow.shared")) problems.push(`${file} にキーチェーンの共有グループがありません`);
   }
   if (!widgetWrite.includes("6AA3WFTR94.com.gucchii.morrow.shared")) problems.push("WidgetToken.swift のグループがチームIDと合っていません");
-  if (!read("ios/MorrowWidget/WeatherClient.swift").includes('"https://aide-bot.gucchii.com/api/widget/weather"')) {
+  if (!read("ios/MorrowWeather/WeatherClient.swift").includes('"https://aide-bot.gucchii.com/api/widget/weather"')) {
     problems.push("WeatherClient.swift の宛先が本番の /api/widget/weather ではありません");
   }
   // 地点の選択（#1491）: 一覧の宛先と、選択のidの形（Swift の WidgetPlaceEntity とサーバーの place-select.ts）
@@ -215,6 +215,22 @@ export function checkConsistency() {
   if (!pbxproj.includes('dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";')) problems.push("本体が Watch アプリを埋め込んでいません");
   if (!read("ios/MorrowWatch-Info.plist").includes("<string>alarm</string>")) problems.push("Watchアプリの Info.plist に alarm の背景モード（スマートアラーム）がありません");
 
+  // Apple Watchの文字盤（#1796）: トークンの受け渡し・キーチェーン・Bundle ID・位置
+  const watchToken = read("ios/MorrowWatch/WatchWidgetToken.swift");
+  for (const key of ["accessGroup", "service", "account"]) {
+    const write = watchToken.match(new RegExp(`${key} = "([^"]+)"`))?.[1];
+    if (!write || write !== widgetRead.match(new RegExp(`${key} = "([^"]+)"`))?.[1]) problems.push(`Watchのトークンの ${key} が読む側と一致しません: ${write}`);
+  }
+  for (const key of ['"widgetToken"', '"widgetOwner"']) {
+    if (!widgetWrite.includes(key) || !watchStore.includes(key)) problems.push(`文字盤用のトークンの鍵 ${key} がiPhoneとWatchで揃っていません`);
+  }
+  for (const file of ["ios/MorrowWatch.entitlements", "ios/MorrowWatchWidget.entitlements"]) {
+    if (!read(file).includes("$(AppIdentifierPrefix)com.gucchii.morrow.shared")) problems.push(`${file} にキーチェーンの共有グループがありません`);
+  }
+  if (!read("ios/MorrowWatchWidget-Info.plist").includes("NSWidgetWantsLocation")) problems.push("文字盤の拡張の Info.plist に NSWidgetWantsLocation がありません");
+  if (read("ios/MorrowWeather/WeatherLoader.swift").match(/hereID = "([^"]+)"/)?.[1] !== placeSelect.match(/HERE_PLACE = "([^"]+)"/)?.[1]) {
+    problems.push("WeatherLoader.swift の現在地のidがサーバーと一致しません");
+  }
   // Watchのスマートスタックのウィジェット（#1794）: iPhoneのアラームは別の鍵で渡し、一覧はWatchのApp Groupで共有する
   if (![watchSync, watchStore].every((source) => source.includes('"phoneAlarms"'))) problems.push("phoneAlarms の鍵が iPhone と Watch で揃っていません");
   const snapshotSuite = read("ios/MorrowWatchShared/AlarmSnapshot.swift").match(/suite = "([^"]+)"/)?.[1];

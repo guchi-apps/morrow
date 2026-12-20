@@ -11,5 +11,8 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+	<!-- 文字盤の天気が現在地を使う（Watchアプリ側の許可が前提。#1796） -->
+	<key>NSWidgetWantsLocation</key>
+	<true/>
 </dict>
 </plist>

@@ -28,15 +28,25 @@ enum WidgetToken {
         ]
     }
 
-    static func currentOwner() -> String? {
+    private static func read() -> (status: OSStatus, stored: Stored?) {
         var query = baseQuery
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data, let stored = try? JSONDecoder().decode(Stored.self, from: data)
-        else { return nil }
-        return stored.owner
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return (status, nil) }
+        return (status, try? JSONDecoder().decode(Stored.self, from: data))
+    }
+
+    static func currentOwner() -> String? {
+        read().stored?.owner
+    }
+
+    /// Apple Watchの文字盤へ渡す分（#1796）。無ければ空を送って消させ、読めなかった回は何も送らない
+    static func watchPayload() -> [String: String] {
+        let (status, stored) = read()
+        if let stored { return ["widgetToken": stored.token, "widgetOwner": stored.owner] }
+        return status == errSecItemNotFound ? ["widgetToken": "", "widgetOwner": ""] : [:]
     }
 
     static func save(token: String, owner: String) {
@@ -49,6 +59,7 @@ enum WidgetToken {
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(query as CFDictionary, nil)
         WidgetCenter.shared.reloadAllTimelines()
+        Task { await WatchSync.shared.push() }
     }
 
     /// ログアウト・別アカウント・許可の取り消しでログイン画面へ戻ったとき。ウィジェットには控えも残させない
@@ -56,6 +67,7 @@ enum WidgetToken {
         lastRefreshed = nil
         SecItemDelete(baseQuery as CFDictionary)
         WidgetCenter.shared.reloadAllTimelines()
+        Task { await WatchSync.shared.push() }
     }
 
     /// 最近発行したばかりなら発行し直さない
