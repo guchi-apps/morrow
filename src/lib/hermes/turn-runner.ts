@@ -149,7 +149,8 @@ export async function pumpTurn(options: {
           const alarm = parseAlarmCardEvent(event.data.name, event.data.args);
           if (alarm) {
             webGate.started(event.data.args, toolCount, event.data.toolId);
-            log.push({ type: "alarm_card", data: alarm });
+            // 長さ指定だけ、予約した印の鍵を付ける（#1755。タイマーカードと同じ）
+            log.push({ type: "alarm_card", data: alarm.seconds === undefined ? alarm : { ...alarm, cardId: crypto.randomUUID() } });
             continue;
           }
           // タイマーカード（#1674）も同じ。開始は利用者が押したときに端末（iOSアプリの殻）が行う

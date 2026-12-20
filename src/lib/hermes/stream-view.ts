@@ -707,7 +707,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
     case "alarm_card": {
       // 同じターンで同じ時刻を呼び直されても1枚にする（別の時刻なら並べる）
       const same = (item: ChatItem) =>
-        item.kind === "alarm_card" && item.request.time === event.data.time && item.request.date === event.data.date && item.request.target === event.data.target;
+        item.kind === "alarm_card" && item.request.time === event.data.time && item.request.date === event.data.date && item.request.target === event.data.target && item.request.seconds === event.data.seconds;
       if (state.items.slice(lastUserIndex(state) + 1).some(same)) return state;
       return push(closeAssistant(state), (id) => ({ kind: "alarm_card", id, request: event.data }));
     }

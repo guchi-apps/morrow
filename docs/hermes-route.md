@@ -849,7 +849,9 @@ pnpm hermes-eval:compare hermes-bridge/eval/results/<結果>.json               
 
 **#1756から、同じ予約をApple WatchのMorrow（watchOSアプリ）へも渡し、止めるまで続く振動で鳴らす**（スマートアラームの実行枠 `WKExtendedRuntimeSession`。仕組み・制約は `ios/README.md`「Apple WatchのMorrow」）。Watchの振動は36時間先からしか予約できず（カードの上限は7日のまま。それより先は予備の通知だけ）、同時に予約できるのは近い1件だけ、しかもWatchでMorrowを開いたときにしか予約・取り消しできない。カードは予約ごとに「Watchで振動」「Watchで開く待ち」「36時間前を過ぎてから開く」「Watchアプリなし」と、カードで取り消した予約がWatchに残っていることを出す（`watchAlarmState()`。`src/lib/alarm/core.ts`）。ローカル通知は予備として残す。時刻はサーバーへ送らない。
 
-AlarmKitを使わないのは、実機で試した結果による（2026-12-14）。Appleの資料は、AlarmKitのアラームがペアリング済みのApple Watchにも出るとするが（[Scheduling an alarm with AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit)）、公開版のタイマーカードで試すとWatchは反応しなかった（原因は未特定）。時刻だけの指定に限り、乗換の降車時刻の自動計算は含まない。
+AlarmKitを使わないのは、実機で試した結果による（2026-12-14）。Appleの資料は、AlarmKitのアラームがペアリング済みのApple Watchにも出るとするが（[Scheduling an alarm with AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit)）、公開版のタイマーカードで試すとWatchは反応しなかった（原因は未特定）。乗換の降車時刻の自動計算は含まない。
+
+**長さ指定（#1755）**: 「30秒後／2分後にApple Watchで知らせて」は、`show_alarm_card` の `args: { seconds, target: "watch" }`（`time`・`date` は省く）。1秒〜7日の整数で、読めない・範囲外はカードで理由を出す（丸めない）。鳴らす時刻は**押した時点**から数え、初回で通知の許可を聞いた回は、許可の後にもう一度予約し直す。時刻で二重予約を見分けられないので、カードのid→予約（id・時刻）を端末の `localStorage` に覚える（`src/lib/alarm/scheduled.ts`）。ほかの予約は置き換えない。短い時間は、時刻前にWatchでMorrowを開かないと振動にならず、通常の通知はiPhoneがロック中などでないとWatchに出ない。iPhone・Watchアプリの変更は無い。`target` が無い `seconds` は使わない（長さだけの指定はタイマーカード）。
 
 ## 処理中に続けて送る（順番待ち。#1743）
 
