@@ -22,7 +22,7 @@ struct WatchAlarm: Identifiable, Equatable {
 ///
 /// 予約（`start(at:)`）は前面のときしかできないので、裏で予約を受け取ったら、この時計に「タップで振動を予約」の
 /// 通知を出す（#1787）。押すとアプリが前面で開き、`becameActive()` → `arm()` が予約する。36時間より先の分は、
-/// 通知を「時刻の36時間前」に予約しておく（その時点で起こされなくても出る）。
+/// 通知を「時刻の36時間前」に予約しておく（その時点で起こされなくても出る。前面で受け取った回も予約する。#1791）。
 @MainActor
 final class WatchAlarmStore: NSObject, ObservableObject {
     static let shared = WatchAlarmStore()
@@ -81,8 +81,10 @@ final class WatchAlarmStore: NSObject, ObservableObject {
         // 促す通知を出せるように、まだ聞いていなければ許可を聞く（前面のときだけ聞ける）
         Task {
             let center = UNUserNotificationCenter.current()
-            if await center.notificationSettings().authorizationStatus == .notDetermined {
-                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            if await center.notificationSettings().authorizationStatus == .notDetermined,
+               (try? await center.requestAuthorization(options: [.alert, .sound])) == true {
+                // 許可の前は通知を予約していないので、許可されたらここで予約する（#1791）
+                refreshReminder()
             }
         }
     }
@@ -236,33 +238,38 @@ final class WatchAlarmStore: NSObject, ObservableObject {
         }
     }
 
-    /// 未予約の近い1件（iPhoneから届いたもの）があり、アプリが前面でなければ、タップで開いて予約してもらう通知を出す。
-    /// 36時間より先なら、その36時間前に出るよう予約する。予約できた・無くなったら外す。
+    /// 未予約の近い1件（iPhoneから届いたもの）について、タップで開いて予約してもらう通知を出す。
+    /// 36時間より先なら、その36時間前に出るよう予約する（前面でも）。36時間以内は前面でなければすぐ出す。
+    /// 予約できた・無くなった・別の予約に変わったら、前の通知は外す。
     private func applyReminder() async {
         let center = UNUserNotificationCenter.current()
         let now = Date()
         let target = ringing == nil ? alarms.first(where: { !$0.local && $0.at > now }) : nil
-        let active = WKApplication.shared().applicationState == .active
-        guard let target, target.id != armedId, !active else {
-            // 前面なら arm() がすでに予約を試している（出しても前面では表示されない）
-            if target == nil || target?.id == armedId { clearReminder(center) }
+        let key = target.map { "\($0.id)@\(Int($0.at.timeIntervalSince1970))" }
+        let reminded = UserDefaults.standard.string(forKey: Self.remindedKey)
+        guard let target, let key, target.id != armedId else {
+            clearReminder(center)
             return
         }
-        let key = "\(target.id)@\(Int(target.at.timeIntervalSince1970))"
-        if UserDefaults.standard.string(forKey: Self.remindedKey) == key { return }
-        center.removeDeliveredNotifications(withIdentifiers: [Self.reminderId])
+        if reminded == key { return }
+        clearReminder(center)
+        let delay = target.at.addingTimeInterval(-Self.maxAhead).timeIntervalSince(now)
+        // 36時間以内で前面なら arm() がすでに予約を試している（出しても前面では表示されない）
+        if delay <= 1, WKApplication.shared().applicationState == .active { return }
+        // 許可の前でも add は成功することがある。出せない回に「出した」と記録しない
+        let status = await center.notificationSettings().authorizationStatus
+        guard status == .authorized || status == .provisional else { return }
         let content = UNMutableNotificationContent()
         content.title = "振動の予約"
         content.body = "\(Self.timeText(target.at)) \(target.label)。タップすると、止めるまで続く振動で予約します。"
         content.sound = .default
         content.categoryIdentifier = Self.reminderCategory
-        let delay = target.at.addingTimeInterval(-Self.maxAhead).timeIntervalSince(now)
         let trigger = delay > 1 ? UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false) : nil
         do {
             try await center.add(UNNotificationRequest(identifier: Self.reminderId, content: content, trigger: trigger))
             UserDefaults.standard.set(key, forKey: Self.remindedKey)
         } catch {
-            // 通知が許可されていないなど。従来どおり、自分で開けば予約される
+            // 通知を予約できないときは、従来どおり自分で開けば予約される
         }
     }
 
@@ -367,12 +374,16 @@ extension WatchAlarmStore: WKExtendedRuntimeSessionDelegate {
 }
 
 extension WatchAlarmStore: UNUserNotificationCenterDelegate {
-    /// 前面では促す通知を出さない（その場で予約しているため）。
+    /// 前面では促す通知を出さず、その場で予約する。36時間前の通知が前面で届く回は、ここでしか予約の機会が無い。
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        []
+        let identifier = notification.request.identifier
+        Task { @MainActor in
+            if identifier == Self.reminderId { self.arm() }
+        }
+        return []
     }
 
     /// 通知を押すとアプリが前面で開き、`becameActive()` が予約する。ここでは何もしない。
