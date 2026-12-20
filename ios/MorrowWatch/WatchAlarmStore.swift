@@ -241,7 +241,7 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     private func applyReminder() async {
         let center = UNUserNotificationCenter.current()
         let now = Date()
-        let target = ringing == nil ? alarms.first { !$0.local && $0.at > now } : nil
+        let target = ringing == nil ? alarms.first(where: { !$0.local && $0.at > now }) : nil
         let active = WKApplication.shared().applicationState == .active
         guard let target, target.id != armedId, !active else {
             // 前面なら arm() がすでに予約を試している（出しても前面では表示されない）
