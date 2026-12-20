@@ -6,6 +6,7 @@ import { PROPOSE_TOOL_NAME } from "../hermes-bridge/propose-mcp.ts";
 import { ACTIVITY_CARD_TOOL } from "@/lib/activity/core";
 import { ALARM_CARD_TOOL } from "@/lib/alarm/core";
 import { HERMES_PROPOSAL_TOOLS } from "@/lib/hermes/proposal-core";
+import { SUBSESSION_CARD_TOOL } from "@/lib/subsession/core";
 
 /** Hermesの SOUL.md の正本（#1148）。指示文は保証にならないが、道具の表とずれていないことは固定する。 */
 const soul = readFileSync(new URL("../hermes-bridge/profile/SOUL.md", import.meta.url), "utf8");
@@ -52,6 +53,12 @@ describe("hermes-bridge/profile/SOUL.md", () => {
 
   it("起きる時刻・アラームの一言はアラームカードを出し、設定したとは言わないと書いている（#1646）", () => {
     for (const key of [ALARM_CARD_TOOL, "time", "date", "label", "睡眠モード", "設定した"]) {
+      assert.ok(soul.includes(key), `${key} がSOULに無い`);
+    }
+  });
+
+  it("分けてと頼まれたら断らずに別の会話のカードを出し、別の会話の中では出さないと書いている（#1780）", () => {
+    for (const key of [SUBSESSION_CARD_TOOL, "サブセッションに分けて", "必ずこのカードを出します", "ここがすでに別の会話"]) {
       assert.ok(soul.includes(key), `${key} がSOULに無い`);
     }
   });
