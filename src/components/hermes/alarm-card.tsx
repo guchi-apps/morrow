@@ -251,7 +251,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
         </div>
       ) : null}
 
-      {status?.available && !finished ? <p className="mt-2 text-xs text-muted">{watch ? status.watch?.installed ? relative ? "WatchでMorrowを開くと、止めるまで振動します。開かない場合の通知は、iPhoneがロック中のときだけWatchに出ます。" : "Apple WatchのMorrowが、近い1件を止めるまで続く振動で予約します。予約はWatchでMorrowを開いたときにしかできないため、届いた後に一度開いてください。iPhoneの通常の通知も予備として届きます。" : "iPhoneがロック中で、Apple Watchを装着してロック解除し、Morrowの通知転送を許可している必要があります。無音で振動させるにはWatchの消音モードと触覚通知を確認してください。集中モードなどの設定で通知が届かない場合があります。" : "睡眠モードの起床時刻は変わりません。Morrowのアラームが別に鳴ります。"}</p> : null}
+      {status?.available && !finished ? <p className="mt-2 text-xs text-muted">{watch ? status.watch?.installed ? relative ? "Watchに「振動の予約」の通知が出たらタップする（出なければWatchでMorrowを開く）と、止めるまで振動します。開かない場合の通知は、iPhoneがロック中のときだけWatchに出ます。" : "Apple WatchのMorrowが、近い1件を止めるまで続く振動で予約します。予約はWatchでMorrowが開いているときにしかできないため、Watchに「振動の予約」の通知が出たらタップしてください（出なければWatchでMorrowを開く）。iPhoneの通常の通知も予備として届きます。" : "iPhoneがロック中で、Apple Watchを装着してロック解除し、Morrowの通知転送を許可している必要があります。無音で振動させるにはWatchの消音モードと触覚通知を確認してください。集中モードなどの設定で通知が届かない場合があります。" : "睡眠モードの起床時刻は変わりません。Morrowのアラームが別に鳴ります。"}</p> : null}
 
       {watch && status && watchHasStaleArmed(status.watch, status.alarms) ? <p className="mt-2 text-xs text-danger">{WATCH_STALE_TEXT}</p> : null}
 
