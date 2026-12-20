@@ -245,6 +245,12 @@ describe("Apple Watchへの長さ指定の通知（#1755）", () => {
     assert.match(alarmClockLabel(NOW + 30_000, NOW), /^今日 \d{1,2}:\d{2}:30$/);
   });
 
+  it("秒数の違う呼び出しは1枚にまとめない", () => {
+    let state = initialChatState;
+    for (const seconds of [30, 120, 120]) state = applyEvent(state, { type: "alarm_card", data: read({ seconds, target: "watch" })! });
+    assert.equal(state.items.filter((item) => item.kind === "alarm_card").length, 2);
+  });
+
   it("予約した印は端末に覚え、取り消したら外れる", () => {
     const data = new Map<string, string>();
     const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value) };

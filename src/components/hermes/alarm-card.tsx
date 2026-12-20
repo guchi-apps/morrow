@@ -39,6 +39,8 @@ const BUTTON = "min-h-11 rounded-xl px-4 py-1.5 text-sm disabled:opacity-50";
 const WATCH_DENIED_TEXT = "通知が許可されていません。iPhoneの設定 → 通知 → Morrowで許可してください。";
 const DENIED_TEXT = "アラームが許可されていません。iPhoneの設定 → Morrow → アラームで許可してください。";
 
+const TOO_SHORT_TEXT = "時間が短すぎて、通知できなかった可能性があります。";
+
 /** 押した時点の判定。コンポーネント内に `Date.now()` を書くと、React Compilerのlintが描画中の呼び出しと誤って見なすため外に置く。 */
 const hasPassed = (at: number) => at <= Date.now();
 
@@ -135,6 +137,8 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
       markScheduledAlarm(request.cardId, { id: result.id, at });
       setMark({ id: result.id, at });
     }
+    // 殻が予約する前に時刻を過ぎると、成功が返っても鳴らない（数秒の指定）
+    if (relative && hasPassed(at)) return finish({ tone: "error", text: TOO_SHORT_TEXT });
     // 新しい方を設定できてから古い方を消す（失敗して何も鳴らない状態を作らない）
     const failed = replace ? (await Promise.all(others.map((alarm) => cancelAlarm(alarm.id, request.target)))).filter((ok) => !ok).length : 0;
     return finish(
@@ -262,7 +266,8 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
 
 /** 長さ指定の予約時刻。押した時点から数える（描画中の呼び出しと見なされないよう、`hasPassed` と同じく外に置く）。 */
 function fromNow(request: AlarmCardRequest): number {
-  return Date.now() + (request.seconds ?? 0) * 1000;
+  // 殻は秒より下を落として予約するので、切り上げて指定より早く（過去に）ならないようにする
+  return Math.ceil(Date.now() / 1000 + (request.seconds ?? 0)) * 1000;
 }
 
 /** 予約したWatch向けの通知が、WatchのMorrowで振動として予約できているか（#1756）。 */
