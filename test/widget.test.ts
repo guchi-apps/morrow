@@ -132,7 +132,7 @@ describe("雨の見通しの短い表記（#1796）", () => {
     daily: [],
   });
 
-  test("翌日にやむなら「翌」を付け、やむ時刻が無ければ「雨」", () => {
+  it("翌日にやむなら「翌」を付け、やむ時刻が無ければ「雨」", () => {
     assert.equal(rainOutlook(rainUntil(3), "2026-12-06T14:00")?.short, "〜翌3時");
     assert.equal(rainOutlook(rainUntil(24), "2026-12-06T14:00")?.short, "雨");
   });
