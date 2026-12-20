@@ -61,6 +61,33 @@ enum MorrowAlarms {
     /// #1692より前の印は秒数だけ（固定時刻のアラームなので、終了時刻は予約の時刻から分かる）。
     private static let timerStoreKey = "morrowAlarmTimers"
 
+    /// アラームのラベル（id → ラベル）。AlarmKitは返さないので、WatchのウィジェットへはこれをWatchSyncが添える（#1794）。
+    private static let labelStoreKey = "morrowAlarmLabels"
+
+    /// Watchへ渡すiPhoneのアラーム1件。
+    nonisolated struct PhoneAlarm: Sendable {
+        let id: String
+        let at: Date
+        let label: String
+    }
+
+    /// これから鳴るアラーム（タイマーは除く）。一覧を読めなかった回はnil。
+    static func watchList() -> [PhoneAlarm]? {
+        guard let list = try? AlarmManager.shared.alarms else { return nil }
+        let labels = UserDefaults.standard.dictionary(forKey: labelStoreKey) as? [String: String] ?? [:]
+        let timers = storedTimers()
+        let result: [PhoneAlarm] = list.compactMap { alarm in
+            let id = alarm.id.uuidString
+            guard alarm.state == .scheduled, timers[id] == nil,
+                  case .fixed(let date)? = alarm.schedule, date > Date() else { return nil }
+            return PhoneAlarm(id: id, at: date, label: labels[id] ?? "アラーム")
+        }
+        // 無くなったアラームのラベルは消す
+        let ids = Set(list.map { $0.id.uuidString })
+        UserDefaults.standard.set(labels.filter { ids.contains($0.key) }, forKey: labelStoreKey)
+        return result
+    }
+
     static func handle(_ body: [String: Any], maxAhead: TimeInterval) async -> [String: Any] {
         switch body["action"] as? String {
         case "query":
@@ -85,6 +112,7 @@ enum MorrowAlarms {
                 try AlarmManager.shared.cancel(id: id)
                 var timers = storedTimers()
                 if timers.removeValue(forKey: text) != nil { setStoredTimers(timers) }
+                await WatchSync.shared.push()
                 return ["status": "ok"]
             } catch {
                 return ["status": "failed"]
@@ -193,6 +221,10 @@ enum MorrowAlarms {
         let id = UUID()
         do {
             _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+            var labels = UserDefaults.standard.dictionary(forKey: labelStoreKey) as? [String: String] ?? [:]
+            labels[id.uuidString] = label
+            UserDefaults.standard.set(labels, forKey: labelStoreKey)
+            await WatchSync.shared.push()
             return ["status": "scheduled", "id": id.uuidString]
         } catch {
             return ["status": "failed"]

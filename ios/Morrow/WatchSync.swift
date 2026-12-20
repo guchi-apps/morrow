@@ -10,6 +10,7 @@ import WatchConnectivity
 ///
 /// 受け渡しの鍵（`ios/MorrowWatch/WatchAlarmStore.swift` と同じ。`ios/scripts/check-consistency.mjs` が照合する）:
 /// - iPhone → Watch: application context の `alarms`（`[{ id, at（エポック秒）, label }]`。予約中の全件）
+/// - iPhone → Watch: 同じ context の `phoneAlarms`（同じ形。iPhoneのアラーム。#1794）。Watchでは表示するだけで予約しないので、`alarms` に混ぜない
 /// - Watch → iPhone: application context の `armedId`・`armedAt`、user info の `cancel`
 /// 予約した時刻はiPhoneとWatchの中だけに置き、Morrowのサーバーへは送らない。
 nonisolated final class WatchSync: NSObject, WCSessionDelegate, @unchecked Sendable {
@@ -40,7 +41,7 @@ nonisolated final class WatchSync: NSObject, WCSessionDelegate, @unchecked Senda
         return result
     }
 
-    /// 予約中のWatch向けの通知の全件をWatchへ送る（予約・取り消しのたびに呼ぶ）。
+    /// 予約中のWatch向けの通知とiPhoneのアラームの全件をWatchへ送る（予約・取り消しのたびに呼ぶ）。
     func push() async {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated,
               WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
@@ -51,7 +52,18 @@ nonisolated final class WatchSync: NSObject, WCSessionDelegate, @unchecked Senda
                   let date = trigger.nextTriggerDate() else { return nil }
             return ["id": request.identifier, "at": date.timeIntervalSince1970, "label": request.content.title]
         }
-        try? WCSession.default.updateApplicationContext(["alarms": alarms])
+        var phoneAlarms: [[String: Any]] = []
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            guard let list = await MorrowAlarms.watchList() else {
+                // 一覧を読めなかった回は `phoneAlarms` を送らない（Watchは前の内容を残す）
+                try? WCSession.default.updateApplicationContext(["alarms": alarms])
+                return
+            }
+            phoneAlarms = list.map { ["id": $0.id, "at": $0.at.timeIntervalSince1970, "label": $0.label] }
+        }
+        #endif
+        try? WCSession.default.updateApplicationContext(["alarms": alarms, "phoneAlarms": phoneAlarms])
     }
 
     // MARK: - WCSessionDelegate

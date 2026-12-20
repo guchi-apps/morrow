@@ -20,7 +20,7 @@ struct WatchContentView: View {
                 }
 
                 Section {
-                    if store.alarms.isEmpty {
+                    if store.alarms.isEmpty && store.phoneAlarms.isEmpty {
                         Text("予約はありません。iPhoneのMorrowのチャットで「Apple Watchで知らせて」と頼むと届きます。")
                             .font(.footnote)
                     }
@@ -39,6 +39,13 @@ struct WatchContentView: View {
                             Button(role: .destructive) { store.cancel(alarm) } label: {
                                 Label("取り消す", systemImage: "trash")
                             }
+                        }
+                    }
+                    ForEach(store.phoneAlarms) { alarm in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(timeText(alarm.at)).font(.headline)
+                            Text(alarm.label).font(.caption2).foregroundStyle(.secondary)
+                            Text("iPhoneで鳴ります").font(.caption2).foregroundStyle(.secondary)
                         }
                     }
                 } header: {
