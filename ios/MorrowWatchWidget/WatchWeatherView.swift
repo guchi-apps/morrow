@@ -92,7 +92,10 @@ private struct CornerView: View {
         guard let rain = weather.rain else { return temperature }
         switch rain.state {
         case "coming": return "\(rain.label.replacingOccurrences(of: "ごろ", with: "")) \(temperature)"
-        case "raining": return "\(rain.short ?? "雨") 雨 \(temperature)"
+        case "raining":
+            // やむ時刻が予報に無いときの short は「雨」なので、足すと重なる（#1803）
+            guard let short = rain.short, short != "雨" else { return "雨 \(temperature)" }
+            return "\(short) 雨 \(temperature)"
         default: return "雨なし \(temperature)"
         }
     }
