@@ -20,7 +20,7 @@ struct WatchContentView: View {
                 }
 
                 Section {
-                    if store.alarms.isEmpty {
+                    if store.alarms.isEmpty && store.phoneAlarms.isEmpty {
                         Text("予約はありません。iPhoneのMorrowのチャットで「Apple Watchで知らせて」と頼むと届きます。")
                             .font(.footnote)
                     }
@@ -41,6 +41,13 @@ struct WatchContentView: View {
                             }
                         }
                     }
+                    ForEach(store.phoneAlarms) { alarm in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(timeText(alarm.at)).font(.headline)
+                            Text(alarm.label).font(.caption2).foregroundStyle(.secondary)
+                            Text("iPhoneで鳴ります").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
                 } header: {
                     Text("予約")
                 } footer: {
@@ -58,6 +65,18 @@ struct WatchContentView: View {
                 }
             }
             .navigationTitle("Morrow")
+        }
+        .sheet(item: $store.opened) { opened in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !opened.title.isEmpty { Text(opened.title).font(.headline) }
+                    Text(opened.body)
+                    Text(timeText(opened.at)).font(.caption2).foregroundStyle(.secondary)
+                    Text("詳しくはiPhoneのMorrowで開いてください。").font(.caption2).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle("通知")
         }
     }
 

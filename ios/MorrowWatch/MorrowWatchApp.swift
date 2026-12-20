@@ -20,7 +20,10 @@ struct MorrowWatchApp: App {
             WatchContentView(store: WatchAlarmStore.shared)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { WatchAlarmStore.shared.becameActive() }
+            if phase == .active {
+                WatchAlarmStore.shared.becameActive()
+                WatchLocationPermission.requestIfNeeded()
+            }
         }
     }
 }
