@@ -202,6 +202,8 @@ describe("Apple WatchのMorrowで止めるまで振動（#1756）", () => {
     assert.equal(watchAlarmState(null, { id: "a", at: soon }, NOW), "unknown");
     assert.equal(watchAlarmStateText("unknown"), null);
     assert.match(watchAlarmStateText("waiting") ?? "", /Apple WatchでMorrowを開く/);
+    assert.match(watchAlarmStateText("waiting") ?? "", /通知が出たらタップ/);
+    assert.match(watchAlarmStateText("later") ?? "", /通知が出たらタップ/);
     assert.match(watchAlarmStateText("later") ?? "", /36時間前/);
   });
 

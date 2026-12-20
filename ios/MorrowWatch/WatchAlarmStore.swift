@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UserNotifications
 import WatchConnectivity
 import WatchKit
 
@@ -18,6 +19,10 @@ struct WatchAlarm: Identifiable, Equatable {
 /// - iPhone → Watch: application context の `alarms`（`[{ id, at（エポック秒）, label }]`）。iPhoneで予約中のWatch向けの通知の全件で、届くたびに置き換える
 /// - Watch → iPhone: application context の `armedId`・`armedAt`（この時計がスマートアラームとして予約した1件。無ければ空文字と0）
 /// - Watch → iPhone: user info の `cancel`（この時計で取り消した予約のid。iPhoneの通知も取り消す）
+///
+/// 予約（`start(at:)`）は前面のときしかできないので、裏で予約を受け取ったら、この時計に「タップで振動を予約」の
+/// 通知を出す（#1787）。押すとアプリが前面で開き、`becameActive()` → `arm()` が予約する。36時間より先の分は、
+/// 通知を「時刻の36時間前」に予約しておく（その時点で起こされなくても出る）。
 @MainActor
 final class WatchAlarmStore: NSObject, ObservableObject {
     static let shared = WatchAlarmStore()
@@ -30,6 +35,11 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     private static let localKey = "morrowWatchLocalAlarms"
     private static let remoteKey = "morrowWatchRemoteAlarms"
     private static let armedKey = "morrowWatchArmed"
+    /// 予約を促す通知（#1787）。出すのは未予約の近い1件だけなので、idは1つに固定する。
+    static let reminderId = "morrow-watch-arm-reminder"
+    static let reminderCategory = "morrow-watch-arm"
+    /// 促す通知を出した（予約した）予約（id＋時刻）。同じ予約で何度も鳴らさない。
+    private static let remindedKey = "morrowWatchReminded"
 
     @Published private(set) var alarms: [WatchAlarm] = []
     /// スマートアラームとして予約済みの1件のid。
@@ -44,11 +54,19 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     private var started = false
     /// 時刻に起こされて、鳴らすかを決めている最中。
     private var deciding = false
+    /// 促す通知の更新（順に当てる）。
+    private var reminderTask: Task<Void, Never>?
+    /// iPhoneからの受け渡しで起こされた背景タスク。受け取りと通知の更新が済んだら完了させる。
+    private var connectivityTasks: [WKWatchConnectivityRefreshBackgroundTask] = []
 
     func start() {
         guard !started else { return }
         started = true
         load()
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        let action = UNNotificationAction(identifier: "arm", title: "振動で予約", options: [.foreground])
+        center.setNotificationCategories([UNNotificationCategory(identifier: Self.reminderCategory, actions: [action], intentIdentifiers: [])])
         if WCSession.isSupported() {
             WCSession.default.delegate = self
             WCSession.default.activate()
@@ -60,6 +78,40 @@ final class WatchAlarmStore: NSObject, ObservableObject {
         start()
         load()
         arm()
+        // 促す通知を出せるように、まだ聞いていなければ許可を聞く（前面のときだけ聞ける）
+        Task {
+            let center = UNUserNotificationCenter.current()
+            if await center.notificationSettings().authorizationStatus == .notDetermined {
+                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            }
+        }
+    }
+
+    /// iPhoneからの受け渡しで起こされた（#1787）。受け取りと促す通知の更新が済むまで持つ。
+    func hold(_ task: WKWatchConnectivityRefreshBackgroundTask) {
+        start()
+        connectivityTasks.append(task)
+        finishConnectivityTasks()
+        // 受け取りが来ないまま持ち続けると、システムに止められる。20秒で手放す
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            self.completeConnectivityTasks()
+        }
+    }
+
+    private func finishConnectivityTasks() {
+        guard !connectivityTasks.isEmpty else { return }
+        Task {
+            await reminderTask?.value
+            guard WCSession.default.activationState == .activated, !WCSession.default.hasContentPending else { return }
+            completeConnectivityTasks()
+        }
+    }
+
+    private func completeConnectivityTasks() {
+        let tasks = connectivityTasks
+        connectivityTasks = []
+        for task in tasks { task.setTaskCompletedWithSnapshot(false) }
     }
 
     // MARK: - 一覧
@@ -99,7 +151,9 @@ final class WatchAlarmStore: NSObject, ObservableObject {
         let remote = list.compactMap { Self.parse($0, local: false) }
         Self.write(Self.remoteKey, remote)
         load()
-        if WKApplication.shared().applicationState == .active { arm() }
+        // 前面なら予約し、裏なら促す通知を出す（どちらも arm() の中で決まる）
+        arm()
+        finishConnectivityTasks()
     }
 
     /// 「1分後に試す」。実機で止めるまで振動するかを確かめるための予約。
@@ -122,7 +176,9 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     // MARK: - スマートアラームの予約
 
     /// 最も近い1件をスマートアラームとして予約する。前面にいるときだけ呼べる。
+    /// 裏にいる・予約できないときは、促す通知（#1787）の更新だけ行う。
     private func arm() {
+        defer { refreshReminder() }
         guard ringing == nil, !deciding, WKApplication.shared().applicationState == .active else { return }
         // 鳴らしている実行枠は、次の予約のために取り消さない
         if let session, session.state == .running { return }
@@ -168,6 +224,60 @@ final class WatchAlarmStore: NSObject, ObservableObject {
             "armedId": armed?.id ?? "",
             "armedAt": armed?.at.timeIntervalSince1970 ?? 0,
         ])
+    }
+
+    // MARK: - 予約を促す通知（#1787）
+
+    private func refreshReminder() {
+        let previous = reminderTask
+        reminderTask = Task {
+            await previous?.value
+            await self.applyReminder()
+        }
+    }
+
+    /// 未予約の近い1件（iPhoneから届いたもの）があり、アプリが前面でなければ、タップで開いて予約してもらう通知を出す。
+    /// 36時間より先なら、その36時間前に出るよう予約する。予約できた・無くなったら外す。
+    private func applyReminder() async {
+        let center = UNUserNotificationCenter.current()
+        let now = Date()
+        let target = ringing == nil ? alarms.first(where: { !$0.local && $0.at > now }) : nil
+        let active = WKApplication.shared().applicationState == .active
+        guard let target, target.id != armedId, !active else {
+            // 前面なら arm() がすでに予約を試している（出しても前面では表示されない）
+            if target == nil || target?.id == armedId { clearReminder(center) }
+            return
+        }
+        let key = "\(target.id)@\(Int(target.at.timeIntervalSince1970))"
+        if UserDefaults.standard.string(forKey: Self.remindedKey) == key { return }
+        center.removeDeliveredNotifications(withIdentifiers: [Self.reminderId])
+        let content = UNMutableNotificationContent()
+        content.title = "振動の予約"
+        content.body = "\(Self.timeText(target.at)) \(target.label)。タップすると、止めるまで続く振動で予約します。"
+        content.sound = .default
+        content.categoryIdentifier = Self.reminderCategory
+        let delay = target.at.addingTimeInterval(-Self.maxAhead).timeIntervalSince(now)
+        let trigger = delay > 1 ? UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false) : nil
+        do {
+            try await center.add(UNNotificationRequest(identifier: Self.reminderId, content: content, trigger: trigger))
+            UserDefaults.standard.set(key, forKey: Self.remindedKey)
+        } catch {
+            // 通知が許可されていないなど。従来どおり、自分で開けば予約される
+        }
+    }
+
+    private func clearReminder(_ center: UNUserNotificationCenter) {
+        guard UserDefaults.standard.string(forKey: Self.remindedKey) != nil else { return }
+        center.removePendingNotificationRequests(withIdentifiers: [Self.reminderId])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.reminderId])
+        UserDefaults.standard.removeObject(forKey: Self.remindedKey)
+    }
+
+    static func timeText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ja_JP")
+        formatter.dateFormat = Calendar.current.isDateInToday(date) ? "今日 H:mm" : "M/d(E) H:mm"
+        return formatter.string(from: date)
     }
 
     // MARK: - 鳴らす
@@ -256,12 +366,26 @@ extension WatchAlarmStore: WKExtendedRuntimeSessionDelegate {
     }
 }
 
+extension WatchAlarmStore: UNUserNotificationCenterDelegate {
+    /// 前面では促す通知を出さない（その場で予約しているため）。
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        []
+    }
+
+    /// 通知を押すとアプリが前面で開き、`becameActive()` が予約する。ここでは何もしない。
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {}
+}
+
 extension WatchAlarmStore: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: (any Error)?) {
         let context = session.receivedApplicationContext
         Task { @MainActor in
             self.receive(context: context)
             self.report()
+            self.finishConnectivityTasks()
         }
     }
 

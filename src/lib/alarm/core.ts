@@ -235,9 +235,9 @@ export function watchAlarmStateText(state: WatchAlarmState): string | null {
     case "armed":
       return "Apple Watchで止めるまで振動します。";
     case "later":
-      return "36時間より先のため、いまは通常の通知だけです。36時間前を過ぎてからApple WatchでMorrowを開くと、止めるまで振動で予約されます。";
+      return "36時間より先のため、いまは通常の通知だけです。36時間前を過ぎてから、Apple Watchに「振動の予約」の通知が出たらタップしてください（出なければApple WatchでMorrowを開く）。止めるまで振動で予約されます（近い1件だけ）。";
     case "waiting":
-      return "まだApple Watchで振動の予約ができていません。この時刻の前にApple WatchでMorrowを開くと予約されます（近い1件だけ）。予約されない場合も通常の通知は届きます。";
+      return "まだApple Watchで振動の予約ができていません。Apple Watchに「振動の予約」の通知が出たらタップしてください。出なければ、この時刻の前にApple WatchでMorrowを開くと予約されます（近い1件だけ）。予約されない場合も通常の通知は届きます。";
     case "no_app":
       return "Apple WatchにMorrowが入っていません。Watchアプリの「マイウォッチ」からMorrowをインストールすると、止めるまで振動で知らせます。いまは通常の通知だけです。";
     case "unpaired":
