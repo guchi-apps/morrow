@@ -14,6 +14,14 @@ struct WatchAlarm: Identifiable, Equatable {
     let local: Bool
 }
 
+/// Watchでタップされた通知（iPhoneから転送されたメール通知など。#1795）。画面に出すだけで保存しない。
+struct WatchNotice: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let body: String
+    let at: Date
+}
+
 /// 予約の一覧・スマートアラームの予約・鳴らす処理（#1756）。
 ///
 /// iPhoneとの受け渡し（`ios/Morrow/WatchSync.swift` と同じ鍵。`ios/scripts/check-consistency.mjs` が照合する）:
@@ -39,7 +47,7 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     private static let armedKey = "morrowWatchArmed"
     private static let phoneKey = "morrowWatchPhoneAlarms"
     /// 予約を促す通知（#1787）。出すのは未予約の近い1件だけなので、idは1つに固定する。
-    static let reminderId = "morrow-watch-arm-reminder"
+    nonisolated static let reminderId = "morrow-watch-arm-reminder"
     static let reminderCategory = "morrow-watch-arm"
     /// 促す通知を出した（予約した）予約（id＋時刻）。同じ予約で何度も鳴らさない。
     private static let remindedKey = "morrowWatchReminded"
@@ -53,6 +61,8 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     @Published private(set) var ringing: WatchAlarm?
     /// 予約に失敗した・前の予約を取り消せなかったなどの知らせ。
     @Published private(set) var notice: String?
+    /// タップされた通知の内容（#1795）。閉じるとnil。
+    @Published var opened: WatchNotice?
 
     private var session: WKExtendedRuntimeSession?
     private var sessionAlarmId: String?
@@ -348,6 +358,8 @@ final class WatchAlarmStore: NSObject, ObservableObject {
             return
         }
         ringing = alarm
+        // 通知のシートが「止める」を隠さないように閉じる（#1795）
+        opened = nil
         // Stopを押す（またはアプリで止める）まで、2秒おきに振動を繰り返す
         running.notifyUser(hapticType: .notification) { _ in 2.0 }
     }
@@ -396,19 +408,30 @@ extension WatchAlarmStore: WKExtendedRuntimeSessionDelegate {
 
 extension WatchAlarmStore: UNUserNotificationCenterDelegate {
     /// 前面では促す通知を出さず、その場で予約する。36時間前の通知が前面で届く回は、ここでしか予約の機会が無い。
+    /// それ以外（iPhoneから転送されたメール通知など）は、ここで返さないと表示されないのでバナーと音で出す（#1795）。
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        let identifier = notification.request.identifier
-        Task { @MainActor in
-            if identifier == Self.reminderId { self.arm() }
-        }
+        guard notification.request.identifier == Self.reminderId else { return [.banner, .sound] }
+        Task { @MainActor in self.arm() }
         return []
     }
 
-    /// 通知を押すとアプリが前面で開き、`becameActive()` が予約する。ここでは何もしない。
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {}
+    /// 通知を押すとアプリが前面で開く。予約の促し（「振動で予約」を含む）は `becameActive()` が予約するので何もしない。
+    /// それ以外は押した通知の内容を出す（#1795）。
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let request = response.notification.request
+        guard request.identifier != Self.reminderId,
+              response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let id = request.identifier
+        let title = request.content.title
+        let body = request.content.body
+        let at = response.notification.date
+        await MainActor.run {
+            if self.ringing == nil { self.opened = WatchNotice(id: id, title: title, body: body, at: at) }
+        }
+    }
 }
 
 extension WatchAlarmStore: WCSessionDelegate {

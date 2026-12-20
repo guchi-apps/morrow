@@ -160,6 +160,13 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 - iPhoneのローカル通知（#1675）は予備として残る（Watchアプリが無い・予約できなかったときも通知は届く）
 - 背景モードは `MorrowWatch-Info.plist` の `WKBackgroundModes: alarm`（スマートアラーム。`smart-alarm` はApp Store Connectがアップロードで断る〔90362〕。#1773）。スマートアラームは本来「睡眠からの目覚まし」用途。内部テスト（TestFlight）は審査の対象外で、外部公開時の扱いは未確認
 - **実機の確認（未実施）**: iPhoneのカードで10分後を予約し、Watchを下ろしたまま待つ → Watchに「振動の予約」の通知が出て、押すとMorrowが開き「振動で予約済み」になる（#1787）／Watchアプリの「1分後に試す」で、手首を下ろしたまま1分後に振動が始まり、Stopを押すまで続く／iPhoneのカードで3分後を予約 → WatchでMorrowを開く → 「振動で予約済み」になり、カードにも「Watchで振動」が出る／Watchで取り消すとiPhoneの予備の通知も消える
+
+### Apple Watchでのメール通知（#1795）
+
+Morrowの通知はiPhoneへ送るだけで、**WatchへはOSの転送に任せる**（サーバーからWatchへ直接送らない。二重になりうる）。Watchに出るのはiPhoneがロック中などで、Watchを装着してロック解除しているときだけ。iPhoneのWatchアプリ →「通知」のMorrowのミラーリングがオフでも出ない。
+
+- Watchアプリは、予約の促し通知（`morrow-watch-arm-reminder`）以外を、前面でもバナーと音で出す。タップすると題名・本文・時刻のシートを出す（保存しない。振動が鳴っている間は出さない）
+- **実機の確認（未実施）**: iPhoneをロックした状態でメールの通知が届く → Watchに件名の通知が出る → タップするとWatchのMorrowに同じ内容が出る／Watchのアプリを開いたまま届いてもバナーが出る
 - 署名: App IDはCIの `-allowProvisioningUpdates` で自動登録される想定。通らなければApple Developerで `com.gucchii.morrow.watchkitapp` を登録する（人の作業）
 
 ### Watchのスマートスタックのウィジェット（#1794）

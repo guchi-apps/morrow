@@ -66,6 +66,18 @@ struct WatchContentView: View {
             }
             .navigationTitle("Morrow")
         }
+        .sheet(item: $store.opened) { opened in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !opened.title.isEmpty { Text(opened.title).font(.headline) }
+                    Text(opened.body)
+                    Text(timeText(opened.at)).font(.caption2).foregroundStyle(.secondary)
+                    Text("詳しくはiPhoneのMorrowで開いてください。").font(.caption2).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle("通知")
+        }
     }
 
     private func timeText(_ date: Date) -> String {
