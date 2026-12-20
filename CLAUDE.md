@@ -1964,7 +1964,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ## ワークフローの構成
 
-下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v59` で参照する薄いcallerで、
+下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v60` で参照する薄いcallerで、
 ジョブ本体はこのリポジトリに持たない（CI・デプロイ・iOS配布などは、このリポジトリに本体を持つ別のファイル）。
 
 | ファイル | 内容 |
@@ -2002,7 +2002,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ```bash
 cd ~/apps/issue-deck
-git show workflows/v59:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
+git show workflows/v60:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
 ```
 
 ### CIのチェックが `queued` のまま完了しないとき（#85）
