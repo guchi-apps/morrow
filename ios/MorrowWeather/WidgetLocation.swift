@@ -18,7 +18,13 @@ final class WidgetLocation: NSObject, CLLocationManagerDelegate {
     }
 
     func current() async -> CLLocation? {
+        // watchOSには `isAuthorizedForWidgetUpdates` が無い（#1796）。アプリ側の許可の状態を見る
+        #if os(watchOS)
+        let status = manager.authorizationStatus
+        guard status == .authorizedWhenInUse || status == .authorizedAlways else { return nil }
+        #else
         guard manager.isAuthorizedForWidgetUpdates else { return nil }
+        #endif
         // 数分以内の位置があればそれを使う（毎回GPSを起こさない）
         if let last = manager.location, -last.timestamp.timeIntervalSinceNow < 10 * 60 { return last }
         manager.delegate = self
