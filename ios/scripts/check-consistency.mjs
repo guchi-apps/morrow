@@ -213,7 +213,7 @@ export function checkConsistency() {
   if (!pbxproj.includes("PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp;")) problems.push("Watchアプリの Bundle ID が com.gucchii.morrow.watchkitapp ではありません");
   if (!pbxproj.includes("INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.gucchii.morrow;")) problems.push("Watchアプリの WKCompanionAppBundleIdentifier が本体の Bundle ID ではありません");
   if (!pbxproj.includes('dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";')) problems.push("本体が Watch アプリを埋め込んでいません");
-  if (!read("ios/MorrowWatch-Info.plist").includes("<string>smart-alarm</string>")) problems.push("Watchアプリの Info.plist に smart-alarm の背景モードがありません");
+  if (!read("ios/MorrowWatch-Info.plist").includes("<string>alarm</string>")) problems.push("Watchアプリの Info.plist に alarm の背景モード（スマートアラーム）がありません");
 
   return problems;
 }
