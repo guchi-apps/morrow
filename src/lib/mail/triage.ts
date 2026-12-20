@@ -269,7 +269,7 @@ async function check(user: CheckUser, now: Date): Promise<MailCheckResult> {
             userId: user.id,
             kind: MAIL_NOTICE_KIND,
             dedupeKey,
-            title: recordPushes.length === 1 ? recordPushes[0]!.title : `必要なメール（${needed.length}通）`,
+            title: recordPushes.length === 1 ? recordPushes[0]!.title : `メール（${needed.length}通）`,
             body: `${needed.length}通`,
             deliveredCount: delivered,
           },

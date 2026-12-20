@@ -227,11 +227,18 @@ export function checkConsistency() {
   for (const file of ["ios/MorrowWatch.entitlements", "ios/MorrowWatchWidget.entitlements"]) {
     if (!read(file).includes("$(AppIdentifierPrefix)com.gucchii.morrow.shared")) problems.push(`${file} にキーチェーンの共有グループがありません`);
   }
-  if (!pbxproj.includes("PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp.widget;")) problems.push("文字盤の拡張の Bundle ID が com.gucchii.morrow.watchkitapp.widget ではありません");
   if (!read("ios/MorrowWatchWidget-Info.plist").includes("NSWidgetWantsLocation")) problems.push("文字盤の拡張の Info.plist に NSWidgetWantsLocation がありません");
   if (read("ios/MorrowWeather/WeatherLoader.swift").match(/hereID = "([^"]+)"/)?.[1] !== placeSelect.match(/HERE_PLACE = "([^"]+)"/)?.[1]) {
     problems.push("WeatherLoader.swift の現在地のidがサーバーと一致しません");
   }
+  // Watchのスマートスタックのウィジェット（#1794）: iPhoneのアラームは別の鍵で渡し、一覧はWatchのApp Groupで共有する
+  if (![watchSync, watchStore].every((source) => source.includes('"phoneAlarms"'))) problems.push("phoneAlarms の鍵が iPhone と Watch で揃っていません");
+  const snapshotSuite = read("ios/MorrowWatchShared/AlarmSnapshot.swift").match(/suite = "([^"]+)"/)?.[1];
+  for (const path of ["ios/MorrowWatch.entitlements", "ios/MorrowWatchWidget.entitlements"]) {
+    if (!snapshotSuite || !read(path).includes(`<string>${snapshotSuite}</string>`)) problems.push(`${path} にアラームの共有先がありません`);
+  }
+  if (!pbxproj.includes("PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp.Widget;")) problems.push("Watchのウィジェットの Bundle ID が com.gucchii.morrow.watchkitapp.Widget ではありません");
+  if (!pbxproj.includes("/* MorrowWatchWidget.appex in Embed Foundation Extensions */,")) problems.push("WatchアプリがウィジェットをEmbedしていません");
 
   return problems;
 }

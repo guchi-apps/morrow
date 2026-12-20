@@ -34,11 +34,13 @@ export const DISTRIBUTED_PATHSPEC = [
   // Apple WatchのMorrow（#1756）
   "ios/MorrowWatch",
   "ios/MorrowWatch-Info.plist",
+  // Watchのスマートスタックのウィジェット（#1794）
   "ios/MorrowWatch.entitlements",
-  // Apple Watchの文字盤（#1796）と、iPhoneのウィジェットと共通の天気の取得
+  "ios/MorrowWatchShared",
   "ios/MorrowWatchWidget",
-  "ios/MorrowWatchWidget-Info.plist",
   "ios/MorrowWatchWidget.entitlements",
+  "ios/MorrowWatchWidget-Info.plist",
+  // Apple Watchの文字盤（#1796）と、iPhoneのウィジェットと共通の天気の取得
   "ios/MorrowWeather",
   ":(exclude,glob)**/*.md",
 ];

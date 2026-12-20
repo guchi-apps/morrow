@@ -105,7 +105,12 @@
 			path = MorrowWatchWidget;
 			sourceTree = "<group>";
 		};
-		4B52A4203061842200F8C8D5 /* MorrowWeather */ = {
+		4B52A4203061842200F8C8D5 /* MorrowWatchShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MorrowWatchShared;
+			sourceTree = "<group>";
+		};
+		4B52A4303061842200F8C8D5 /* MorrowWeather */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MorrowWeather;
 			sourceTree = "<group>";
@@ -152,7 +157,8 @@
 				4B52A2203061842200F8C8D5 /* MorrowShared */,
 				4B52A3023061842200F8C8D5 /* MorrowWatch */,
 				4B52A4023061842200F8C8D5 /* MorrowWatchWidget */,
-				4B52A4203061842200F8C8D5 /* MorrowWeather */,
+				4B52A4203061842200F8C8D5 /* MorrowWatchShared */,
+				4B52A4303061842200F8C8D5 /* MorrowWeather */,
 				4B52A1F23061842200F8C8D5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -211,7 +217,7 @@
 			fileSystemSynchronizedGroups = (
 				4B52A2023061842200F8C8D5 /* MorrowWidget */,
 				4B52A2203061842200F8C8D5 /* MorrowShared */,
-				4B52A4203061842200F8C8D5 /* MorrowWeather */,
+				4B52A4303061842200F8C8D5 /* MorrowWeather */,
 			);
 			name = MorrowWidget;
 			productName = MorrowWidget;
@@ -234,6 +240,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				4B52A3023061842200F8C8D5 /* MorrowWatch */,
+				4B52A4203061842200F8C8D5 /* MorrowWatchShared */,
 			);
 			name = MorrowWatch;
 			productName = MorrowWatch;
@@ -254,7 +261,8 @@
 			);
 			fileSystemSynchronizedGroups = (
 				4B52A4023061842200F8C8D5 /* MorrowWatchWidget */,
-				4B52A4203061842200F8C8D5 /* MorrowWeather */,
+				4B52A4203061842200F8C8D5 /* MorrowWatchShared */,
+				4B52A4303061842200F8C8D5 /* MorrowWeather */,
 			);
 			name = MorrowWatchWidget;
 			productName = MorrowWatchWidget;
@@ -745,7 +753,7 @@
 				DEVELOPMENT_TEAM = 6AA3WFTR94;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MorrowWatchWidget-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
+				INFOPLIST_KEY_CFBundleDisplayName = "Morrow";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -753,7 +761,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 6.76.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -773,7 +781,7 @@
 				DEVELOPMENT_TEAM = 6AA3WFTR94;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "MorrowWatchWidget-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
+				INFOPLIST_KEY_CFBundleDisplayName = "Morrow";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -781,7 +789,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 6.76.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp.widget;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;

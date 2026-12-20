@@ -9,8 +9,9 @@ import WatchConnectivity
 /// 従来のローカル通知（`AlarmProvider.swift` の `WatchNotifications`）は予備として残し、同じidで対応させる。
 ///
 /// 受け渡しの鍵（`ios/MorrowWatch/WatchAlarmStore.swift` と同じ。`ios/scripts/check-consistency.mjs` が照合する）:
-/// - iPhone → Watch: application context の `alarms`（`[{ id, at（エポック秒）, label }]`。予約中の全件）と、
-///   文字盤の天気用の `widgetToken`・`widgetOwner`（#1796。空はログアウト）
+/// - iPhone → Watch: application context の `alarms`（`[{ id, at（エポック秒）, label }]`。予約中の全件）
+/// - iPhone → Watch: 同じ context の `phoneAlarms`（同じ形。iPhoneのアラーム。#1794）。Watchでは表示するだけで予約しないので、`alarms` に混ぜない
+/// - iPhone → Watch: 同じ context の `widgetToken`・`widgetOwner`（文字盤の天気用。#1796。空はログアウト）
 /// - Watch → iPhone: application context の `armedId`・`armedAt`、user info の `cancel`
 /// 予約した時刻はiPhoneとWatchの中だけに置き、Morrowのサーバーへは送らない。
 nonisolated final class WatchSync: NSObject, WCSessionDelegate, @unchecked Sendable {
@@ -41,7 +42,7 @@ nonisolated final class WatchSync: NSObject, WCSessionDelegate, @unchecked Senda
         return result
     }
 
-    /// 予約中のWatch向けの通知の全件をWatchへ送る（予約・取り消しのたびに呼ぶ）。
+    /// 予約中のWatch向けの通知とiPhoneのアラームの全件をWatchへ送る（予約・取り消しのたびに呼ぶ）。
     func push() async {
         guard WCSession.isSupported(), WCSession.default.activationState == .activated,
               WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
@@ -55,6 +56,18 @@ nonisolated final class WatchSync: NSObject, WCSessionDelegate, @unchecked Senda
         // 文字盤の天気用のトークン（#1796）。application context は全体を置き換えるので、毎回一緒に送る
         var context: [String: Any] = await WidgetToken.watchPayload() as [String: Any]
         context["alarms"] = alarms
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            // 一覧を読めなかった回は `phoneAlarms` を送らない（Watchは前の内容を残す）
+            if let list = await MorrowAlarms.watchList() {
+                context["phoneAlarms"] = list.map { ["id": $0.id, "at": $0.at.timeIntervalSince1970, "label": $0.label] as [String: Any] }
+            }
+        } else {
+            context["phoneAlarms"] = [[String: Any]]()
+        }
+        #else
+        context["phoneAlarms"] = [[String: Any]]()
+        #endif
         try? WCSession.default.updateApplicationContext(context)
     }
 

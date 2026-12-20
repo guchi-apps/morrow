@@ -160,7 +160,24 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 - iPhoneのローカル通知（#1675）は予備として残る（Watchアプリが無い・予約できなかったときも通知は届く）
 - 背景モードは `MorrowWatch-Info.plist` の `WKBackgroundModes: alarm`（スマートアラーム。`smart-alarm` はApp Store Connectがアップロードで断る〔90362〕。#1773）。スマートアラームは本来「睡眠からの目覚まし」用途。内部テスト（TestFlight）は審査の対象外で、外部公開時の扱いは未確認
 - **実機の確認（未実施）**: iPhoneのカードで10分後を予約し、Watchを下ろしたまま待つ → Watchに「振動の予約」の通知が出て、押すとMorrowが開き「振動で予約済み」になる（#1787）／Watchアプリの「1分後に試す」で、手首を下ろしたまま1分後に振動が始まり、Stopを押すまで続く／iPhoneのカードで3分後を予約 → WatchでMorrowを開く → 「振動で予約済み」になり、カードにも「Watchで振動」が出る／Watchで取り消すとiPhoneの予備の通知も消える
+
+### Apple Watchでのメール通知（#1795）
+
+Morrowの通知はiPhoneへ送るだけで、**WatchへはOSの転送に任せる**（サーバーからWatchへ直接送らない。二重になりうる）。Watchに出るのはiPhoneがロック中などで、Watchを装着してロック解除しているときだけ。iPhoneのWatchアプリ →「通知」のMorrowのミラーリングがオフでも出ない。
+
+- Watchアプリは、予約の促し通知（`morrow-watch-arm-reminder`）以外を、前面でもバナーと音で出す。タップすると題名・本文・時刻のシートを出す（保存しない。振動が鳴っている間は出さない）
+- **実機の確認（未実施）**: iPhoneをロックした状態でメールの通知が届く → Watchに件名の通知が出る → タップするとWatchのMorrowに同じ内容が出る／Watchのアプリを開いたまま届いてもバナーが出る
 - 署名: App IDはCIの `-allowProvisioningUpdates` で自動登録される想定。通らなければApple Developerで `com.gucchii.morrow.watchkitapp` を登録する（人の作業）
+
+### Watchのスマートスタックのウィジェット（#1794）
+
+`MorrowWatchWidget/`（Widget Extension。Bundle ID `com.gucchii.morrow.watchkitapp.Widget`・`accessoryRectangular`）。次に鳴るアラームの日時・ラベル・状態と、ほか何件かを出す。
+
+- 対象はWatch向けの予約と、iPhoneのアラーム（AlarmKit。タイマーは除く）。iPhoneの分は別の鍵 `phoneAlarms` で渡し、Watchでは予約しない。AlarmKitはラベルを返さないので、予約時に端末の `UserDefaults` に控える（それより前の分は「アラーム」）
+- WatchアプリがWatch上のApp Group（`MorrowWatchShared/AlarmSnapshot.swift`）へ一覧を書き、変わった回だけウィジェットの更新を頼む。サーバーへは問い合わせない。iPhoneの変更は届くまで遅れることがある
+- 押すとWatchのMorrowが開き、未予約のWatch向けの分は予約される。鳴る1時間前から関連度を上げる（並び順はwatchOSが決める）
+- 署名: `com.gucchii.morrow.watchkitapp.Widget` のApp IDとApp Groupは `-allowProvisioningUpdates` の自動登録を想定。通らなければApple Developerで登録する（人の作業）
+- **実機の確認（未実施）**: Watchの文字盤でクラウンを回してスマートスタックを開き、長押し→「＋」→Morrow「アラーム」を追加 → 予約なしで「予約はありません」／iPhoneのカードでアラームを予約 → 「iPhoneで鳴ります」／Watch向けに予約 → 「タップして振動を予約」、押すと「予約済み」／取り消すと消える
 
 ### チャットの画像添付（#1157）
 
@@ -204,14 +221,14 @@ PRのマージとTestFlight確認は別です。**この表が埋まるまで #4
 
 ## Apple Watchの文字盤の天気（#1796）
 
-`MorrowWatchWidget/`（watchOSのWidget Extension。Bundle ID `com.gucchii.morrow.watchkitapp.widget`）。文字盤の丸型・角・横長（横長はスマートスタックにも）に天気と雨の見通しを出す。地点は「現在地」か「自宅」（watchOS 11は候補からしか選べないため固定の2つ）。
+`MorrowWatchWidget/`（watchOSのWidget Extension。Bundle ID `com.gucchii.morrow.watchkitapp.Widget`。次のアラームのウィジェット〔#1794〕と同じ拡張）の `WatchWeatherWidget.swift`。文字盤の丸型・角・横長（横長はスマートスタックにも）に天気と雨の見通しを出す。地点は「現在地」か「自宅」（watchOS 11は候補からしか選べないため固定の2つ）。
 
 - 値はiPhoneのウィジェットと同じ `POST /api/widget/weather` をWatchが直接取る。取得・型・整形は `MorrowWeather/`（iPhoneのウィジェットと共通）
 - 認証はウィジェット用トークン。iPhoneの本体が `WatchSync` の application context（`widgetToken`・`widgetOwner`。予約の `alarms` と同じ辞書）で渡し、WatchアプリがWatchのキーチェーンへ置く。ログアウトは空のトークンを送って消させる。**Watchが受け取るまでは残る**（許可の判定はサーバーが毎回行い、30日で切れる）
 - 現在地はWatchアプリで位置の許可が要る（開いたときに聞く）。取れないときは自宅の天気になる
 - 押すとWatchのMorrowが開く（iPhoneは開けない）
 - **実機の確認（未実施）**: 新しいビルドを入れ、iPhoneのMorrowをログインした状態で開く → WatchでMorrowを1回開いて位置と通知を許可 → 文字盤の編集で3つの形に「天気」を置き、地点・雨の見通し・単色の文字盤での見え方を確かめる → iPhoneでログアウトし、しばらくして「iPhoneのアプリを開くと天気が出ます」に変わることを確かめる
-- 署名: App IDはCIの `-allowProvisioningUpdates` で自動登録される想定。通らなければApple Developerで `com.gucchii.morrow.watchkitapp.widget` を登録する（人の作業）
+- 署名: App IDはCIの `-allowProvisioningUpdates` で自動登録される想定。通らなければApple Developerで `com.gucchii.morrow.watchkitapp.Widget` を登録する（人の作業）
 
 ## ウィジェット（#1482）
 
