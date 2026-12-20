@@ -123,6 +123,21 @@ describe("雨の見通し", () => {
   });
 });
 
+describe("雨の見通しの短い表記（#1796）", () => {
+  const rainUntil = (stopHour: number): Forecast => ({
+    hourly: [
+      ...hours("2026-12-06", 0, 24, () => ({ precipitation: 1 })),
+      ...hours("2026-12-07", 0, 24, (h) => (h < stopHour ? { precipitation: 1 } : {})),
+    ],
+    daily: [],
+  });
+
+  test("翌日にやむなら「翌」を付け、やむ時刻が無ければ「雨」", () => {
+    assert.equal(rainOutlook(rainUntil(3), "2026-12-06T14:00")?.short, "〜翌3時");
+    assert.equal(rainOutlook(rainUntil(24), "2026-12-06T14:00")?.short, "雨");
+  });
+});
+
 describe("警報の短い名前", () => {
   it("区分を落として要素だけにする", () => {
     assert.equal(shortWarningName("レベル3 大雨警報"), "大雨");
