@@ -162,6 +162,16 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 - **実機の確認（未実施）**: iPhoneのカードで10分後を予約し、Watchを下ろしたまま待つ → Watchに「振動の予約」の通知が出て、押すとMorrowが開き「振動で予約済み」になる（#1787）／Watchアプリの「1分後に試す」で、手首を下ろしたまま1分後に振動が始まり、Stopを押すまで続く／iPhoneのカードで3分後を予約 → WatchでMorrowを開く → 「振動で予約済み」になり、カードにも「Watchで振動」が出る／Watchで取り消すとiPhoneの予備の通知も消える
 - 署名: App IDはCIの `-allowProvisioningUpdates` で自動登録される想定。通らなければApple Developerで `com.gucchii.morrow.watchkitapp` を登録する（人の作業）
 
+### Watchのスマートスタックのウィジェット（#1794）
+
+`MorrowWatchWidget/`（Widget Extension。Bundle ID `com.gucchii.morrow.watchkitapp.Widget`・`accessoryRectangular`）。次に鳴るアラームの日時・ラベル・状態と、ほか何件かを出す。
+
+- 対象はWatch向けの予約と、iPhoneのアラーム（AlarmKit。タイマーは除く）。iPhoneの分は別の鍵 `phoneAlarms` で渡し、Watchでは予約しない。AlarmKitはラベルを返さないので、予約時に端末の `UserDefaults` に控える（それより前の分は「アラーム」）
+- WatchアプリがWatch上のApp Group（`MorrowWatchShared/AlarmSnapshot.swift`）へ一覧を書き、変わった回だけウィジェットの更新を頼む。サーバーへは問い合わせない。iPhoneの変更は届くまで遅れることがある
+- 押すとWatchのMorrowが開き、未予約のWatch向けの分は予約される。鳴る1時間前から関連度を上げる（並び順はwatchOSが決める）
+- 署名: `com.gucchii.morrow.watchkitapp.Widget` のApp IDとApp Groupは `-allowProvisioningUpdates` の自動登録を想定。通らなければApple Developerで登録する（人の作業）
+- **実機の確認（未実施）**: Watchの文字盤でクラウンを回してスマートスタックを開き、長押し→「＋」→Morrow「アラーム」を追加 → 予約なしで「予約はありません」／iPhoneのカードでアラームを予約 → 「iPhoneで鳴ります」／Watch向けに予約 → 「タップして振動を予約」、押すと「予約済み」／取り消すと消える
+
 ### チャットの画像添付（#1157）
 
 チャットの添付ボタン（`<input type="file" accept="image/*">`）は、WKWebViewではiOS標準の「写真ライブラリ／写真を撮る／ファイル」の選択になる。**撮影にはビルド設定の `INFOPLIST_KEY_NSCameraUsageDescription` が要る**（無いと撮影を選んだ時点でアプリが落ちる）ので足した。Swiftの変更は無い。写真ライブラリの選択は利用目的を要しない。実機での確認はMacで本人が行う。

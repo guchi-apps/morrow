@@ -3,6 +3,7 @@ import SwiftUI
 import UserNotifications
 import WatchConnectivity
 import WatchKit
+import WidgetKit
 
 /// Watchに届いた予約（iPhoneのカードから）と、この時計で試しに作った予約。
 struct WatchAlarm: Identifiable, Equatable {
@@ -17,6 +18,7 @@ struct WatchAlarm: Identifiable, Equatable {
 ///
 /// iPhoneとの受け渡し（`ios/Morrow/WatchSync.swift` と同じ鍵。`ios/scripts/check-consistency.mjs` が照合する）:
 /// - iPhone → Watch: application context の `alarms`（`[{ id, at（エポック秒）, label }]`）。iPhoneで予約中のWatch向けの通知の全件で、届くたびに置き換える
+/// - iPhone → Watch: 同じ context の `phoneAlarms`（同じ形）。iPhoneのアラーム（#1794）。表示するだけで、**Watchでは予約しない**（`alarms` に混ぜない）
 /// - Watch → iPhone: application context の `armedId`・`armedAt`（この時計がスマートアラームとして予約した1件。無ければ空文字と0）
 /// - Watch → iPhone: user info の `cancel`（この時計で取り消した予約のid。iPhoneの通知も取り消す）
 ///
@@ -35,6 +37,7 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     private static let localKey = "morrowWatchLocalAlarms"
     private static let remoteKey = "morrowWatchRemoteAlarms"
     private static let armedKey = "morrowWatchArmed"
+    private static let phoneKey = "morrowWatchPhoneAlarms"
     /// 予約を促す通知（#1787）。出すのは未予約の近い1件だけなので、idは1つに固定する。
     static let reminderId = "morrow-watch-arm-reminder"
     static let reminderCategory = "morrow-watch-arm"
@@ -42,6 +45,8 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     private static let remindedKey = "morrowWatchReminded"
 
     @Published private(set) var alarms: [WatchAlarm] = []
+    /// iPhoneのアラーム（これから鳴る分）。振動の予約の対象ではない。
+    @Published private(set) var phoneAlarms: [WatchAlarm] = []
     /// スマートアラームとして予約済みの1件のid。
     @Published private(set) var armedId: String?
     /// 振動を鳴らしている最中（アプリを開いて止めるボタンを出す）。
@@ -124,6 +129,17 @@ final class WatchAlarmStore: NSObject, ObservableObject {
         let local = Self.read(Self.localKey, local: true)
         alarms = (remote + local).filter { $0.at.addingTimeInterval(Self.ringWindow) > now }.sorted { $0.at < $1.at }
         armedId = UserDefaults.standard.dictionary(forKey: Self.armedKey)?["id"] as? String
+        phoneAlarms = Self.read(Self.phoneKey, local: false).filter { $0.at > now }.sorted { $0.at < $1.at }
+        publish()
+    }
+
+    /// スマートスタックのウィジェット（#1794）へ一覧を渡す。変わった回だけ更新を頼む。
+    private func publish() {
+        let watch = alarms.map { WatchAlarmItem(id: $0.id, at: $0.at, label: $0.label, kind: .watch, armed: $0.id == armedId) }
+        let phone = phoneAlarms.map { WatchAlarmItem(id: $0.id, at: $0.at, label: $0.label, kind: .phone, armed: false) }
+        if AlarmSnapshot.write((watch + phone).sorted { $0.at < $1.at }) {
+            WidgetCenter.shared.reloadTimelines(ofKind: AlarmSnapshot.widgetKind)
+        }
     }
 
     private static func read(_ key: String, local: Bool) -> [WatchAlarm] {
@@ -145,10 +161,14 @@ final class WatchAlarmStore: NSObject, ObservableObject {
     private func save() {
         Self.write(Self.remoteKey, alarms.filter { !$0.local })
         Self.write(Self.localKey, alarms.filter { $0.local })
+        publish()
     }
 
     /// iPhoneから届いた一覧で置き換える（この時計で作った試しの予約は残す）。
     fileprivate func receive(context: [String: Any]) {
+        if let phone = context["phoneAlarms"] as? [[String: Any]] {
+            Self.write(Self.phoneKey, phone.compactMap { Self.parse($0, local: false) })
+        }
         guard let list = context["alarms"] as? [[String: Any]] else { return }
         let remote = list.compactMap { Self.parse($0, local: false) }
         Self.write(Self.remoteKey, remote)
@@ -215,6 +235,7 @@ final class WatchAlarmStore: NSObject, ObservableObject {
         } else {
             UserDefaults.standard.removeObject(forKey: Self.armedKey)
         }
+        publish()
         report()
     }
 
