@@ -424,14 +424,12 @@ extension WatchAlarmStore: UNUserNotificationCenterDelegate {
         let request = response.notification.request
         guard request.identifier != Self.reminderId,
               response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-        let notice = WatchNotice(
-            id: request.identifier,
-            title: request.content.title,
-            body: request.content.body,
-            at: response.notification.date
-        )
+        let id = request.identifier
+        let title = request.content.title
+        let body = request.content.body
+        let at = response.notification.date
         await MainActor.run {
-            if self.ringing == nil { self.opened = notice }
+            if self.ringing == nil { self.opened = WatchNotice(id: id, title: title, body: body, at: at) }
         }
     }
 }
