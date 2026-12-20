@@ -276,6 +276,7 @@ WKWebViewにはPushManagerが無いので、殻がAPNsのトークンを取っ�
   自己署名のHTTP/2スタブへ向け、`NODE_TLS_REJECT_UNAUTHORIZED=0` で確かめられる（410で行が消えること・`apns-topic` 等のヘッダ）
 - **失効の判定は `shouldDeleteToken()`**（410と、トークン無効の400だけ消す）。`DeviceTokenNotForTopic`・`BadEnvironment` は設定の問題で、消しても直らない
 - アプリの端末の見分けはUAの `MorrowIOS/`（`deviceLabelFromUserAgent()`・`notification-settings.tsx`）。アプリ内ではWeb Pushの購読UIを出さず、状態と「試しに送る」だけ
+- **Apple WatchへはiPhoneの通知の転送に任せ、Watchへ直接は送らない**（#1795。`ios/README.md`「Apple Watchでのメール通知」）
 - 通知の遷移先（`url`）は殻の `AppConfig.notificationTarget()` が `isInternalPath()` と同じ考え方で検査する（`//`・`\`・制御文字を弾く）。
   `ios/scripts/check-consistency.mjs` が一部を照合する
 
