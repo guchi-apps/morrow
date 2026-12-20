@@ -130,7 +130,7 @@ type Props = {
    */
   startMail?: MailBand | null;
   /**
-   * 別の会話（#1749）。指定すると本流ではなくこの会話を出す。`sessionId` がnullは確認カードを押した直後で、
+   * 分けた会話（#1749）。指定すると本流ではなくこの会話を出す。`sessionId` がnullは確認カードを押した直後で、
    * 端末の控え（`subsession/draft.ts`）の発言を送ってから、実際のidを得る。
    */
   sub?: { sessionId: string | null; title: string | null; done: boolean };
@@ -264,15 +264,17 @@ function interruptStorage(): InterruptStorage | null {
 
 export function ChatView({ userId, initialPending, focusSessionId, focusAt, showThreads, startMail, sub }: Props) {
   const isSub = sub !== undefined;
-  // 画面の控え（会話・順番待ち・入力欄）は、本流と別の会話で分ける
+  // 画面の控え（会話・順番待ち・入力欄）は、本流と分けた会話で分ける
   const memoryKey = isSub ? `${userId}:sub:${sub.sessionId ?? "new"}` : userId;
-  // 別の会話の題名・id。新しい会話は、控えの題名で始めて、ターンが始まったらidを持つ
+  // 分けた会話の題名・id。新しい会話は、控えの題名で始めて、ターンが始まったらidを持つ
   const [subDraft] = useState(() => (sub && sub.sessionId === null ? peekSubsessionDraft() : null));
   const [subId, setSubId] = useState(sub?.sessionId ?? null);
   const subIdRef = useRef(subId);
   const [done, setDone] = useState(sub?.done ?? false);
   const [doneFailed, setDoneFailed] = useState(false);
-  const subTitle = sub?.title ?? subDraft?.title ?? "別の会話";
+  // 返答の後に付け直された題名（#1783）
+  const [renamed, setRenamed] = useState<string | null>(null);
+  const subTitle = renamed ?? sub?.title ?? subDraft?.title ?? "分けた会話";
   const historyUrl = useCallback(
     () => (!isSub ? "/api/hermes/main/messages" : subIdRef.current ? `/api/hermes/subsessions/${encodeURIComponent(subIdRef.current)}/messages` : null),
     [isSub],
@@ -423,7 +425,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     turnRef.current = chat.turnId;
   }, [chat.turnId]);
 
-  // 新しい別の会話（#1749）: ターンが始まったらidを持ち、控えを消し、再読み込みで同じ会話が開くようURLを書き換える
+  // 新しい分けた会話（#1749）: ターンが始まったらidを持ち、控えを消し、再読み込みで同じ会話が開くようURLを書き換える
   useEffect(() => {
     if (!isSub || subIdRef.current || !chat.sessionId) return;
     subIdRef.current = chat.sessionId;
@@ -433,11 +435,38 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     window.dispatchEvent(new Event(SUBSESSIONS_CHANGED_EVENT));
   }, [isSub, chat.sessionId]);
 
-  // 完了した別の会話で話し直すと、サーバーが一覧へ戻す。描画中にボタンを合わせる
+  // 完了した分けた会話で話し直すと、サーバーが一覧へ戻す。描画中にボタンを合わせる
   if (isSub && done && chat.running) setDone(false);
   useEffect(() => {
     if (isSub && chat.turnId) window.dispatchEvent(new Event(SUBSESSIONS_CHANGED_EVENT));
   }, [isSub, chat.turnId]);
+
+  // 題名は返答の後にサーバーが付け直す（#1783）。生成に時間がかかるので、開いた時と返答の後に間を置いて取り直す
+  const titleRef = useRef(subTitle);
+  useEffect(() => {
+    titleRef.current = subTitle;
+  }, [subTitle]);
+  useEffect(() => {
+    if (!isSub || !subId || busy) return;
+    const controller = new AbortController();
+    const timers = [0, 15_000, 40_000, 100_000].map((delay) =>
+      setTimeout(() => {
+        fetch(`/api/hermes/subsessions/${encodeURIComponent(subId)}`, { cache: "no-store", signal: controller.signal })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((body: { title?: unknown } | null) => {
+            if (typeof body?.title !== "string" || body.title === titleRef.current) return;
+            titleRef.current = body.title;
+            setRenamed(body.title);
+            window.dispatchEvent(new Event(SUBSESSIONS_CHANGED_EVENT));
+          })
+          .catch(() => {});
+      }, delay),
+    );
+    return () => {
+      controller.abort();
+      timers.forEach(clearTimeout);
+    };
+  }, [isSub, subId, busy]);
 
   useEffect(() => {
     // 通知から開いたときの `?session=` は、読み込み直しで再び移らないよう取り除く（#1150）
@@ -622,8 +651,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       const state = chatRef.current;
       // 実行中のターンはサーバーが続けている。戻ったら続きから受け直せるよう、位置を覚えておく（#1000）
       // turnId はヘッダーで先に受けた値（turnRef）も見る。最初のイベント前に離れても続きを受け直せる（#1005）
-      // 別の会話はいまのidを鍵にする（新しく作った画面は、途中でidが決まる）。idが無いうちは控えない
-      // （`new` の鍵に残すと、次に作る別の会話へ混ざる）
+      // 分けた会話はいまのidを鍵にする（新しく作った画面は、途中でidが決まる）。idが無いうちは控えない
+      // （`new` の鍵に残すと、次に作る分けた会話へ混ざる）
       const key = !isSub ? userId : subIdRef.current ? `${userId}:sub:${subIdRef.current}` : null;
       if (key === null) {
         abortRef.current?.abort();
@@ -1230,7 +1259,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     },
     [send],
   );
-  // 別の会話へ分ける（#1749）。直前の発言を控えて移る。本流のカードは閉じる
+  // 会話を分ける（#1749）。直前の発言を控えて移る。本流のカードは閉じる
   const startSubsession = useCallback(
     (itemId: number, request: SubsessionCardRequest) => {
       saveSubsessionDraft({ ...request, text: userTextBefore(chatRef.current, itemId) });
@@ -1328,7 +1357,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       {isSub && (
         <div className="flex items-center gap-2 border-b border-border px-4 py-2 text-sm lg:px-7">
           <Link href="/chat" className="shrink-0 text-accent">
-            ‹ 本流
+            ‹ チャット
           </Link>
           <h2 className="min-w-0 flex-1 truncate font-semibold" suppressHydrationWarning>
             {subTitle}
@@ -1477,7 +1506,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
 
         <ChatComposer
           label="秘書への指示"
-          placeholder={isSub ? `「${subTitle}」について話す…` : "秘書に頼みたいことを書く…"}
+          placeholder="秘書に頼みたいことを書く…"
           value={input}
           onChange={setInput}
           attachments={attachments}

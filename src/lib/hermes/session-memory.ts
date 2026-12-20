@@ -16,7 +16,7 @@ export interface StorageLike {
  * 順番待ちの発言（#1743）。画面を移っても残し、戻った画面が送る。他の控えと同じくメモリにだけ持つ。
  * `held` は自動では送らない印（止めた・失敗した・送信中に離れた）。
  */
-/** 鍵は画面ごと（本流と別の会話〔#1749〕で分ける）。片方の画面の保存が、もう片方の順番待ちを消さないようにする。 */
+/** 鍵は画面ごと（本流と分けた会話〔#1749〕で分ける）。片方の画面の保存が、もう片方の順番待ちを消さないようにする。 */
 const sendQueues = new Map<string, { items: unknown[]; held: boolean }>();
 
 export function saveSendQueue(key: string, items: readonly unknown[], held: boolean): void {
@@ -42,7 +42,7 @@ export function browserStorage(): StorageLike | null {
 /**
  * 画面遷移で戻ったときの会話のメモリ上の控え（#976）。JSのモジュール変数にだけ持つので、保存はされず、ページの再読み込みで消える。
  * 画面（`ChatView`）は別の画面へ移ると捨てられるため、戻るたびにHermesの履歴を取り直すと、通信の揺れで取れなかった回に会話が消える。
- * 鍵は画面ごと（利用者id。別の会話〔#1749〕は会話idも）で、本流と別の会話の控えは互いに消さない。
+ * 鍵は画面ごと（利用者id。分けた会話〔#1749〕は会話idも）で、本流と分けた会話の控えは互いに消さない。
  */
 const chatSnapshots = new Map<string, ChatState>();
 
