@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 文字盤の天気（#1796）。iPhoneから受け取ったウィジェット用トークンを、Watchアプリと文字盤の拡張で共有する（Watch内のキーチェーン） -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.gucchii.morrow.shared</string>
+	</array>
+</dict>
+</plist>

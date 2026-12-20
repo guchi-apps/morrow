@@ -245,6 +245,13 @@ curl -s -b /tmp/cookies.txt -o /dev/null -w '%{http_code}\n' http://localhost:<�
 - **ウィジェットのキーチェーンのグループ・読み書きの鍵・宛先・Bundle ID（`com.gucchii.morrow.Widget`）はSwift側に二重に持つ**。`ios/scripts/check-consistency.mjs` が照合する。配布判定（`ios-changes.mjs`）の対象にも `ios/MorrowWidget*` を入れてある
 - 更新は30分ごとを依頼するが、実際の間隔はiOSが決める。**追加ターゲットの署名（App IDの自動登録）はCI（`-allowProvisioningUpdates`）で初めて通る**ので、失敗したらApple Developerで `com.gucchii.morrow.Widget` を登録する（人の作業）。実機の確認手順は `ios/README.md`「ウィジェット」
 
+### Apple Watchの文字盤の天気（#1796）
+
+watchOSのWidget Extension（`ios/MorrowWatchWidget/`。丸型・角・横長、地点は現在地か自宅）。手順・制約は `ios/README.md`「Apple Watchの文字盤の天気」。
+
+- 取得・型・整形は `ios/MorrowWeather/`（iPhoneのウィジェットと共通）。**天気の応答の形を変えるときは両方の表示を見る**。丸型の短い表記はサーバーの `rain.short`（`weather-core.ts`）
+- ウィジェット用トークンはiPhoneがWatchConnectivityで渡し、Watchのキーチェーンに置く。**application context は全体を置き換えるので、`WatchSync.push()` は予約とトークンを毎回一緒に送る**
+
 ### チャットのウィジェット（#1666）
 
 ホーム画面の小・中サイズに直近の返信、ロック画面の横長に本文を含まない入口を出す。押すと `/chat` が開き、入力・送信はアプリで行う。WidgetKitは直接のテキスト入力に対応しない。

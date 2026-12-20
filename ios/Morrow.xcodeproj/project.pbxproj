@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		4B52A2103061842200F8C8D5 /* MorrowWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4B52A2013061842200F8C8D5 /* MorrowWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4B52A3103061842200F8C8D5 /* MorrowWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 4B52A3013061842200F8C8D5 /* MorrowWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		4B52A4103061842200F8C8D5 /* MorrowWatchWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4B52A4013061842200F8C8D5 /* MorrowWatchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,6 +26,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 4B52A3063061842200F8C8D5;
 			remoteInfo = MorrowWatch;
+		};
+		4B52A4113061842200F8C8D5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B52A1E93061842200F8C8D5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4B52A4063061842200F8C8D5;
+			remoteInfo = MorrowWatchWidget;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -51,12 +59,24 @@
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B52A4133061842200F8C8D5 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4B52A4103061842200F8C8D5 /* MorrowWatchWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		4B52A1F13061842200F8C8D5 /* Morrow.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Morrow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B52A2013061842200F8C8D5 /* MorrowWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MorrowWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B52A3013061842200F8C8D5 /* MorrowWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MorrowWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4B52A4013061842200F8C8D5 /* MorrowWatchWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MorrowWatchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -78,6 +98,16 @@
 		4B52A3023061842200F8C8D5 /* MorrowWatch */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MorrowWatch;
+			sourceTree = "<group>";
+		};
+		4B52A4023061842200F8C8D5 /* MorrowWatchWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MorrowWatchWidget;
+			sourceTree = "<group>";
+		};
+		4B52A4203061842200F8C8D5 /* MorrowWeather */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MorrowWeather;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -104,6 +134,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B52A4043061842200F8C8D5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -114,6 +151,8 @@
 				4B52A2023061842200F8C8D5 /* MorrowWidget */,
 				4B52A2203061842200F8C8D5 /* MorrowShared */,
 				4B52A3023061842200F8C8D5 /* MorrowWatch */,
+				4B52A4023061842200F8C8D5 /* MorrowWatchWidget */,
+				4B52A4203061842200F8C8D5 /* MorrowWeather */,
 				4B52A1F23061842200F8C8D5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -124,6 +163,7 @@
 				4B52A1F13061842200F8C8D5 /* Morrow.app */,
 				4B52A2013061842200F8C8D5 /* MorrowWidget.appex */,
 				4B52A3013061842200F8C8D5 /* MorrowWatch.app */,
+				4B52A4013061842200F8C8D5 /* MorrowWatchWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -171,6 +211,7 @@
 			fileSystemSynchronizedGroups = (
 				4B52A2023061842200F8C8D5 /* MorrowWidget */,
 				4B52A2203061842200F8C8D5 /* MorrowShared */,
+				4B52A4203061842200F8C8D5 /* MorrowWeather */,
 			);
 			name = MorrowWidget;
 			productName = MorrowWidget;
@@ -184,10 +225,12 @@
 				4B52A3033061842200F8C8D5 /* Sources */,
 				4B52A3043061842200F8C8D5 /* Frameworks */,
 				4B52A3053061842200F8C8D5 /* Resources */,
+				4B52A4133061842200F8C8D5 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4B52A4123061842200F8C8D5 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				4B52A3023061842200F8C8D5 /* MorrowWatch */,
@@ -196,6 +239,27 @@
 			productName = MorrowWatch;
 			productReference = 4B52A3013061842200F8C8D5 /* MorrowWatch.app */;
 			productType = "com.apple.product-type.application";
+		};
+		4B52A4063061842200F8C8D5 /* MorrowWatchWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4B52A4073061842200F8C8D5 /* Build configuration list for PBXNativeTarget "MorrowWatchWidget" */;
+			buildPhases = (
+				4B52A4033061842200F8C8D5 /* Sources */,
+				4B52A4043061842200F8C8D5 /* Frameworks */,
+				4B52A4053061842200F8C8D5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4B52A4023061842200F8C8D5 /* MorrowWatchWidget */,
+				4B52A4203061842200F8C8D5 /* MorrowWeather */,
+			);
+			name = MorrowWatchWidget;
+			productName = MorrowWatchWidget;
+			productReference = 4B52A4013061842200F8C8D5 /* MorrowWatchWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -214,6 +278,9 @@
 						CreatedOnToolsVersion = 27.0;
 					};
 					4B52A3063061842200F8C8D5 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					4B52A4063061842200F8C8D5 = {
 						CreatedOnToolsVersion = 27.0;
 					};
 				};
@@ -236,6 +303,7 @@
 				4B52A1F03061842200F8C8D5 /* Morrow */,
 				4B52A2063061842200F8C8D5 /* MorrowWidget */,
 				4B52A3063061842200F8C8D5 /* MorrowWatch */,
+				4B52A4063061842200F8C8D5 /* MorrowWatchWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -256,6 +324,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4B52A3053061842200F8C8D5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B52A4053061842200F8C8D5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -286,6 +361,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B52A4033061842200F8C8D5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -298,6 +380,11 @@
 			isa = PBXTargetDependency;
 			target = 4B52A3063061842200F8C8D5 /* MorrowWatch */;
 			targetProxy = 4B52A3113061842200F8C8D5 /* PBXContainerItemProxy */;
+		};
+		4B52A4123061842200F8C8D5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4B52A4063061842200F8C8D5 /* MorrowWatchWidget */;
+			targetProxy = 4B52A4113061842200F8C8D5 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -584,6 +671,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = MorrowWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6AA3WFTR94;
@@ -591,6 +679,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MorrowWatch-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Morrow";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "文字盤の現在地の天気を表示するために、位置情報を使います。位置は保存しません。";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.gucchii.morrow;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
@@ -617,6 +706,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = MorrowWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 6AA3WFTR94;
@@ -624,6 +714,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = MorrowWatch-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Morrow";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "文字盤の現在地の天気を表示するために、位置情報を使います。位置は保存しません。";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.gucchii.morrow;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
@@ -638,6 +729,62 @@
 				SKIP_INSTALL = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
+		};
+		4B52A4083061842200F8C8D5 /* Debug configuration for PBXNativeTarget "MorrowWatchWidget" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MorrowWatchWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "MorrowWatchWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 6.76.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		4B52A4093061842200F8C8D5 /* Release configuration for PBXNativeTarget "MorrowWatchWidget" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = MorrowWatchWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 6AA3WFTR94;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "MorrowWatchWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Morrow 天気";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 6.76.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.gucchii.morrow.watchkitapp.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -677,6 +824,14 @@
 			buildConfigurations = (
 				4B52A3083061842200F8C8D5 /* Debug configuration for PBXNativeTarget "MorrowWatch" */,
 				4B52A3093061842200F8C8D5 /* Release configuration for PBXNativeTarget "MorrowWatch" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		4B52A4073061842200F8C8D5 /* Build configuration list for PBXNativeTarget "MorrowWatchWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4B52A4083061842200F8C8D5 /* Debug configuration for PBXNativeTarget "MorrowWatchWidget" */,
+				4B52A4093061842200F8C8D5 /* Release configuration for PBXNativeTarget "MorrowWatchWidget" */,
 			);
 			defaultConfigurationName = Release;
 		};

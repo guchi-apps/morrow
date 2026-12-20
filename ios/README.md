@@ -202,6 +202,17 @@ PRのマージとTestFlight確認は別です。**この表が埋まるまで #4
 | 音声バー（マイク）が出るか・動くか | 3.12.1（202610031350）: NG（出るが、利用目的の宣言とWebViewの許可が無く使えない。#477で対応）。音声バーは#574で廃止 |
 | チャットの音声入力（マイク）で聞き取れる・2回目以降も聞き取れる・裏へ回すと止まる（#1313） | 未確認（iOS 26以降とiOS 18〜25で見る） |
 
+## Apple Watchの文字盤の天気（#1796）
+
+`MorrowWatchWidget/`（watchOSのWidget Extension。Bundle ID `com.gucchii.morrow.watchkitapp.widget`）。文字盤の丸型・角・横長（横長はスマートスタックにも）に天気と雨の見通しを出す。地点は「現在地」か「自宅」（watchOS 11は候補からしか選べないため固定の2つ）。
+
+- 値はiPhoneのウィジェットと同じ `POST /api/widget/weather` をWatchが直接取る。取得・型・整形は `MorrowWeather/`（iPhoneのウィジェットと共通）
+- 認証はウィジェット用トークン。iPhoneの本体が `WatchSync` の application context（`widgetToken`・`widgetOwner`。予約の `alarms` と同じ辞書）で渡し、WatchアプリがWatchのキーチェーンへ置く。ログアウトは空のトークンを送って消させる。**Watchが受け取るまでは残る**（許可の判定はサーバーが毎回行い、30日で切れる）
+- 現在地はWatchアプリで位置の許可が要る（開いたときに聞く）。取れないときは自宅の天気になる
+- 押すとWatchのMorrowが開く（iPhoneは開けない）
+- **実機の確認（未実施）**: 新しいビルドを入れ、iPhoneのMorrowをログインした状態で開く → WatchでMorrowを1回開いて位置と通知を許可 → 文字盤の編集で3つの形に「天気」を置き、地点・雨の見通し・単色の文字盤での見え方を確かめる → iPhoneでログアウトし、しばらくして「iPhoneのアプリを開くと天気が出ます」に変わることを確かめる
+- 署名: App IDはCIの `-allowProvisioningUpdates` で自動登録される想定。通らなければApple Developerで `com.gucchii.morrow.watchkitapp.widget` を登録する（人の作業）
+
 ## ウィジェット（#1482）
 
 `MorrowWidget/`（Widget Extension。Bundle ID `com.gucchii.morrow.Widget`）。今の天気を、ホーム画面の小・中・大とロック画面の横長に出す。仕組み・認証は `CLAUDE.md`「ホーム画面・ロック画面のウィジェット」。

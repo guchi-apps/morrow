@@ -149,6 +149,10 @@ final class WatchAlarmStore: NSObject, ObservableObject {
 
     /// iPhoneから届いた一覧で置き換える（この時計で作った試しの予約は残す）。
     fileprivate func receive(context: [String: Any]) {
+        // 文字盤の天気用のトークン（#1796）。空はログアウト、鍵が無ければ変えない
+        if let token = context["widgetToken"] as? String {
+            WatchWidgetToken.apply(token: token, owner: context["widgetOwner"] as? String ?? "")
+        }
         guard let list = context["alarms"] as? [[String: Any]] else { return }
         let remote = list.compactMap { Self.parse($0, local: false) }
         Self.write(Self.remoteKey, remote)

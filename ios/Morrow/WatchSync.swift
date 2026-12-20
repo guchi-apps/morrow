@@ -9,7 +9,8 @@ import WatchConnectivity
 /// 従来のローカル通知（`AlarmProvider.swift` の `WatchNotifications`）は予備として残し、同じidで対応させる。
 ///
 /// 受け渡しの鍵（`ios/MorrowWatch/WatchAlarmStore.swift` と同じ。`ios/scripts/check-consistency.mjs` が照合する）:
-/// - iPhone → Watch: application context の `alarms`（`[{ id, at（エポック秒）, label }]`。予約中の全件）
+/// - iPhone → Watch: application context の `alarms`（`[{ id, at（エポック秒）, label }]`。予約中の全件）と、
+///   文字盤の天気用の `widgetToken`・`widgetOwner`（#1796。空はログアウト）
 /// - Watch → iPhone: application context の `armedId`・`armedAt`、user info の `cancel`
 /// 予約した時刻はiPhoneとWatchの中だけに置き、Morrowのサーバーへは送らない。
 nonisolated final class WatchSync: NSObject, WCSessionDelegate, @unchecked Sendable {
@@ -51,7 +52,10 @@ nonisolated final class WatchSync: NSObject, WCSessionDelegate, @unchecked Senda
                   let date = trigger.nextTriggerDate() else { return nil }
             return ["id": request.identifier, "at": date.timeIntervalSince1970, "label": request.content.title]
         }
-        try? WCSession.default.updateApplicationContext(["alarms": alarms])
+        // 文字盤の天気用のトークン（#1796）。application context は全体を置き換えるので、毎回一緒に送る
+        var context: [String: Any] = await WidgetToken.watchPayload() as [String: Any]
+        context["alarms"] = alarms
+        try? WCSession.default.updateApplicationContext(context)
     }
 
     // MARK: - WCSessionDelegate
