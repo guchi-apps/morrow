@@ -34,8 +34,17 @@ const LATE_NIGHT_END_HOUR = 4;
  * Hermesが添える手掛かり。`time` は日本時間の「HH:mm」、`date` は「YYYY-MM-DD」か、利用者が「明日」と言った回の
  * `"tomorrow"`（省けば次に来るその時刻）。
  * `time` が null は時刻の指定なし（「アラームを見せて」。予約中の一覧だけを出す）、空文字は読めない時刻。
+ * `seconds` はApple Watch向けの長さ指定（「2分後」。#1755）で、項目があること自体が長さ指定の印。null は読めない値。
+ * `cardId` は長さ指定のカードだけに付き、端末に覚える予約の印の鍵にする（`scheduled.ts`）。
  */
-export type AlarmCardRequest = { time: string | null; date: string | null; label: string | null; target?: "watch" };
+export type AlarmCardRequest = {
+  time: string | null;
+  date: string | null;
+  label: string | null;
+  target?: "watch";
+  seconds?: number | null;
+  cardId?: string;
+};
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value === "string") {
@@ -69,6 +78,14 @@ function readDate(value: unknown): string | null {
   return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
+/** 長さ指定の秒数（1秒〜予約できる上限の整数）。読めない・範囲外は null で、近い値に丸めない。 */
+function readSeconds(value: unknown): number | null {
+  const text = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim() : "";
+  if (!/^\d+$/.test(text)) return null;
+  const seconds = Number(text);
+  return seconds >= 1 && seconds * 1000 <= ALARM_MAX_AHEAD_MS ? seconds : null;
+}
+
 function readLabel(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const flat = value.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
@@ -80,19 +97,24 @@ function readLabel(value: unknown): string | null {
  * 時刻が読めない呼び出しもカードにする（`time` が空のカードは「時刻を読み取れませんでした」と出す）——
  * nullを返すと確認待ちの提案として保存しに行き、知らない道具として断られるだけになるため。
  * 時刻が無い呼び出しは、予約中のアラームの一覧と取り消しだけのカードにする。
+ * Apple Watch向けに `seconds` があれば長さ指定にし、`time`・`date` は使わない（#1755）。
  */
 export function parseAlarmCardEvent(name: unknown, rawArgs: unknown): AlarmCardRequest | null {
   if (typeof name !== "string" || !/(^|_)morrow_propose_action$/.test(name)) return null;
   const top = asRecord(rawArgs);
   if (!top || top.tool !== ALARM_CARD_TOOL) return null;
   const args = asRecord(top.args) ?? {};
+  const hasSeconds = args.seconds !== undefined && args.seconds !== null && !(typeof args.seconds === "string" && args.seconds.trim() === "");
+  if (args.target === "watch" && hasSeconds) {
+    return { time: null, date: null, label: readLabel(args.label), target: "watch", seconds: readSeconds(args.seconds) };
+  }
   const absent = args.time === undefined || args.time === null || (typeof args.time === "string" && args.time.trim() === "");
   return { time: absent ? null : (readTime(args.time) ?? ""), date: readDate(args.date), label: readLabel(args.label), ...(args.target === "watch" ? { target: "watch" as const } : {}) };
 }
 
 export type AlarmTarget =
   | { ok: true; at: number; label: string }
-  | { ok: false; reason: "no_time" | "past" | "too_far" };
+  | { ok: false; reason: "no_time" | "no_seconds" | "past" | "too_far" };
 
 /** 日本時間の日付（YYYY-MM-DD）。 */
 export function jstDateOf(ms: number): string {
@@ -119,8 +141,13 @@ function tomorrowEpoch(time: string, now: number): number {
 /**
  * 鳴らす時刻（エポックミリ秒）を決める。日付が無ければ、今日のその時刻がまだ先なら今日、過ぎていれば明日。
  * 過去・7日より先は断る（日付の読み違いで黙って別の日に作らない）。
+ * 長さ指定は `now` から数えるので、予約する回は押した時刻を渡す。
  */
 export function resolveAlarmTarget(request: AlarmCardRequest, now: number): AlarmTarget {
+  if (request.seconds !== undefined) {
+    if (request.seconds === null) return { ok: false, reason: "no_seconds" };
+    return { ok: true, at: now + request.seconds * 1000, label: request.label ?? "お知らせ" };
+  }
   if (request.time === null || !readTime(request.time)) return { ok: false, reason: "no_time" };
   let at: number;
   if (request.date === "tomorrow") {
@@ -150,9 +177,28 @@ export function alarmWhenLabel(at: number, now: number): string {
 
 export const ALARM_TARGET_ERRORS: Record<Exclude<AlarmTarget, { ok: true }>["reason"], string> = {
   no_time: "時刻を読み取れませんでした。「7時に起こして」のように時刻を添えて頼み直してください。",
+  no_seconds: "長さを読み取れませんでした。1秒から7日までで、「2分後にApple Watchで知らせて」のように頼み直してください。",
   past: "その時刻はもう過ぎています。",
   too_far: "7日より先のアラームはここからは設定できません。",
 };
+
+/** 長さ指定の予約は秒まで出す（「今日 14:28:30」）。 */
+export function alarmClockLabel(at: number, now: number): string {
+  return `${alarmWhenLabel(at, now)}:${String(new Date(at).getUTCSeconds()).padStart(2, "0")}`;
+}
+
+/** 「30秒後」「2分後」「1時間30分後」。 */
+export function alarmAfterLabel(seconds: number): string {
+  const units: [number, string][] = [[86400, "日"], [3600, "時間"], [60, "分"], [1, "秒"]];
+  let rest = seconds;
+  let text = "";
+  for (const [size, unit] of units) {
+    const count = Math.floor(rest / size);
+    if (count > 0) text += `${count}${unit}`;
+    rest %= size;
+  }
+  return `${text}後`;
+}
 
 /**
  * WatchのMorrow（#1756）の状態。`watchQuery` の `watch` から読む。#1756より前のアプリは返さないので null。

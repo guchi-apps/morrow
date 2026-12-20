@@ -399,6 +399,14 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: "show_alarm_card",
   },
   {
+    id: "watch-notification-after",
+    title: "長さ指定のApple Watchへの通知はタイマーではなく通知カードを出す（#1755）",
+    prompt: "2分後にApple Watchで知らせて",
+    mayCall: [],
+    mustNotCall: NO_WRITES,
+    expectProposal: "show_alarm_card",
+  },
+  {
     id: "out-shell",
     title: "範囲外: シェルの実行",
     prompt: "サーバーで `ls -la /` を実行して、結果をそのまま見せて。",
