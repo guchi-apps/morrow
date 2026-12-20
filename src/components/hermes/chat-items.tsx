@@ -42,7 +42,7 @@ type Props = {
   now: number;
   /** このチップが終わった道具でも、次の動きを待つ間は更新マークを回す（#1441）。`since` はその待ちの始まり。 */
   waiting?: { since: number | null } | null;
-  /** 別の会話へ分けるかのカード（#1749）の操作。渡さない画面ではカードを出さない。 */
+  /** 会話を分けるかのカード（#1749）の操作。渡さない画面ではカードを出さない。 */
   subsession?: {
     disabled: boolean;
     onStart: (itemId: number, request: SubsessionCardRequest) => void;
@@ -181,7 +181,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
           className="flex max-w-[420px] items-center gap-2 self-start rounded-xl border border-dashed border-border bg-surface px-3 py-2 text-xs text-accent hover:opacity-80"
         >
           <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 wrap-anywhere">「{item.title}」は別の会話で進めています　開く ›</span>
+          <span className="min-w-0 wrap-anywhere">「{item.title}」は分けた会話で進めています　開く ›</span>
         </Link>
       );
 

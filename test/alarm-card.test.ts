@@ -6,6 +6,8 @@ import {
   alarmUnavailableText,
   alarmWhenLabel,
   existingAlarmAt,
+  alarmAfterLabel,
+  alarmClockLabel,
   parseAlarmCardEvent,
   readNativeAlarmStatus,
   readNativeScheduleReply,
@@ -22,6 +24,8 @@ const NAME = "mcp__morrow_propose__morrow_propose_action";
 // 2026-12-13 22:30（日本時間）
 const NOW = Date.UTC(2026, 11, 13, 13, 30);
 const jst = (y: number, m: number, d: number, h: number, min: number) => Date.UTC(y, m - 1, d, h - 9, min);
+
+import { markScheduledAlarm, scheduledAlarmOf, unmarkScheduledAlarm } from "@/lib/alarm/scheduled";
 
 describe("アラームカードの呼び出し（#1646）", () => {
   it("提案の道具の show_alarm_card だけを読み、確認待ちの提案・活動記録カードにはしない", () => {
@@ -198,6 +202,8 @@ describe("Apple WatchのMorrowで止めるまで振動（#1756）", () => {
     assert.equal(watchAlarmState(null, { id: "a", at: soon }, NOW), "unknown");
     assert.equal(watchAlarmStateText("unknown"), null);
     assert.match(watchAlarmStateText("waiting") ?? "", /Apple WatchでMorrowを開く/);
+    assert.match(watchAlarmStateText("waiting") ?? "", /通知が出たらタップ/);
+    assert.match(watchAlarmStateText("later") ?? "", /通知が出たらタップ/);
     assert.match(watchAlarmStateText("later") ?? "", /36時間前/);
   });
 
@@ -207,5 +213,52 @@ describe("Apple WatchのMorrowで止めるまで振動（#1756）", () => {
     assert.equal(watchHasStaleArmed(watch, [{ id: "b" }]), true);
     assert.equal(watchHasStaleArmed({ ...watch, armedId: null }, []), false);
     assert.equal(watchHasStaleArmed(null, []), false);
+  });
+});
+
+describe("Apple Watchへの長さ指定の通知（#1755）", () => {
+  const read = (args: Record<string, unknown>) => parseAlarmCardEvent(NAME, { tool: "show_alarm_card", args });
+
+  it("秒数を読み、time・date は使わない", () => {
+    assert.deepEqual(read({ seconds: 30, target: "watch", time: "14:00", date: "tomorrow" }), {
+      time: null, date: null, label: null, target: "watch", seconds: 30,
+    });
+    assert.equal(read({ seconds: "120", target: "watch" })?.seconds, 120);
+  });
+
+  it("通知先の指定が無ければ秒数を使わない", () => {
+    assert.equal(read({ seconds: 180 })?.seconds, undefined);
+  });
+
+  it("渡した時刻から数える", () => {
+    assert.deepEqual(resolveAlarmTarget(read({ seconds: 30, target: "watch" })!, NOW), { ok: true, at: NOW + 30_000, label: "お知らせ" });
+  });
+
+  it("読めない・範囲外の秒数は丸めずに断る", () => {
+    for (const seconds of [0, -1, 1.5, "2分", 7 * 86400 + 1]) {
+      assert.deepEqual(resolveAlarmTarget(read({ seconds, target: "watch" })!, NOW), { ok: false, reason: "no_seconds" });
+    }
+    assert.equal(resolveAlarmTarget(read({ seconds: 7 * 86400, target: "watch" })!, NOW).ok, true);
+  });
+
+  it("見出しの表記", () => {
+    assert.equal(alarmAfterLabel(30), "30秒後");
+    assert.equal(alarmAfterLabel(5400), "1時間30分後");
+    assert.match(alarmClockLabel(NOW + 30_000, NOW), /^今日 \d{1,2}:\d{2}:30$/);
+  });
+
+  it("秒数の違う呼び出しは1枚にまとめない", () => {
+    let state = initialChatState;
+    for (const seconds of [30, 120, 120]) state = applyEvent(state, { type: "alarm_card", data: read({ seconds, target: "watch" })! });
+    assert.equal(state.items.filter((item) => item.kind === "alarm_card").length, 2);
+  });
+
+  it("予約した印は端末に覚え、取り消したら外れる", () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value) };
+    markScheduledAlarm("card-1", { id: "a", at: NOW }, NOW, storage);
+    assert.deepEqual(scheduledAlarmOf("card-1", NOW, storage), { id: "a", at: NOW });
+    unmarkScheduledAlarm("a", NOW, storage);
+    assert.equal(scheduledAlarmOf("card-1", NOW, storage), null);
   });
 });

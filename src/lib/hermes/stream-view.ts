@@ -27,7 +27,7 @@ export type RelayEvent =
   /** タイマーカード（#1674）の呼び出し。開始は端末（iOSアプリの殻）が行うので、手掛かりだけを持つ。 */
   | { type: "timer_card"; data: TimerCardRequest }
   | { type: "places_card"; data: PlacesQuery }
-  /** 別の会話へ分けるかの確認カード（#1749）。分けるのは利用者が押したときのMorrow。 */
+  /** 会話を分けるかの確認カード（#1749）。分けるのは利用者が押したときのMorrow。 */
   | { type: "subsession_card"; data: SubsessionCardRequest }
   /** ウェブの読み取りのカード（#1574）。状態はカードが自分で読むので、idだけを持つ。 */
   | { type: "web_task"; data: { taskId: string } }
@@ -114,7 +114,7 @@ export type ChatItem =
   | { kind: "timer_card"; id: number; request: TimerCardRequest }
   | { kind: "places_card"; id: number; query: PlacesQuery }
   | { kind: "subsession_card"; id: number; request: SubsessionCardRequest }
-  /** 別の会話を始めた位置の1行のリンク（#1749）。 */
+  /** 分けた会話を始めた位置の1行のリンク（#1749）。 */
   | { kind: "subsession"; id: number; sessionId: string; at: number; title: string }
   | { kind: "web_task"; id: number; taskId: string }
   | {
@@ -335,12 +335,12 @@ function cardKeyOfEntry(entry: TimelineEntry): string | null {
   return entry.type === "quake" ? `quake:${entry.id}` : null;
 }
 
-/** 確認カードを閉じる（「このまま話す」・別の会話へ移った。#1749）。 */
+/** 確認カードを閉じる（「このまま話す」・分けた会話へ移った。#1749）。 */
 export function removeItem(state: ChatState, id: number): ChatState {
   return { ...state, items: state.items.filter((item) => item.id !== id) };
 }
 
-/** その項目の直前の利用者の発言（別の会話の最初の発言にする。#1749）。無ければ空。 */
+/** その項目の直前の利用者の発言（分けた会話の最初の発言にする。#1749）。無ければ空。 */
 export function userTextBefore(state: ChatState, id: number): string {
   const index = state.items.findIndex((item) => item.id === id);
   const found = state.items.slice(0, Math.max(0, index)).findLast((item) => item.kind === "user");
@@ -400,7 +400,7 @@ export function mergeLatest(state: ChatState, entries: readonly TimelineEntry[],
   entries.forEach((entry, index) => {
     if (isKnownUser(entry)) lastKnown = index;
   });
-  // 定期実行・地震・別の会話のリンクは個別に足す・中身を新しくする（地震は推定が震度4以上へ上がると中身が変わる）
+  // 定期実行・地震・分けた会話のリンクは個別に足す・中身を新しくする（地震は推定が震度4以上へ上がると中身が変わる）
   for (const entry of entries) {
     const key = cardKeyOfEntry(entry);
     if (key === null || entry.at === null) continue;
@@ -707,7 +707,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
     case "alarm_card": {
       // 同じターンで同じ時刻を呼び直されても1枚にする（別の時刻なら並べる）
       const same = (item: ChatItem) =>
-        item.kind === "alarm_card" && item.request.time === event.data.time && item.request.date === event.data.date && item.request.target === event.data.target;
+        item.kind === "alarm_card" && item.request.time === event.data.time && item.request.date === event.data.date && item.request.target === event.data.target && item.request.seconds === event.data.seconds;
       if (state.items.slice(lastUserIndex(state) + 1).some(same)) return state;
       return push(closeAssistant(state), (id) => ({ kind: "alarm_card", id, request: event.data }));
     }

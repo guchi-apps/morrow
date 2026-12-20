@@ -496,16 +496,18 @@ Hermes Agent（subpc）への指示を出す**実行窓口のチャットを新�
 - **どの話の続きかはTypeSafeのSystem One（Jev。`TYPESAFE_API_KEY`。未設定なら機能ごと隠れる）が選ぶ**（直前の続き・最近の8テーマ・新しい話。確率0.5未満と失敗は直前の続き）。**外へ送るのは今回と同じ会話の直前の利用者の発言の先頭300字とテーマ名だけ**で、返答・注記（メール本文など）は送らない。`detectSensitive()` に当たる発言は送らない
 - **テーマ名（20字まで。Codex、用途「メールの判定」・機能 `hermes_thread`）をDBに持つのは#732の例外。** 発言の本文は持たない。削除の契機は利用者の削除・テーマの削除・365日動きが無い（`/api/mail/cron` の末尾の `pruneThreads()`。何も指さなくなった印も消す）
 - 印は `ChatTurnMark.threadId`。ターンの後に履歴から発言の時刻を引いて付け、判定は返答を待たせない。中身は印のある会話の履歴をそのつど引く。公開前の発言は振り分けていない。分け違いを直す操作は無い
-- 大きなテーマを別の会話へ分ける機能（#1749）はテーマとは別物（テーマは見返すため、別の会話は会話そのものを分けるため。下の節）
+- 大きなテーマを分けた会話にする機能（#1749）はテーマとは別物（テーマは見返すため、分けた会話は会話そのものを分けるため。下の節）
 
-### 大きなテーマは別の会話に分ける（#1749。調査は `docs/chat-subsession.md`）
+### 大きなテーマは分けた会話にする（#1749。調査は `docs/chat-subsession.md`）
 
-Hermesは `morrow_propose_action` の `tool: "show_subsession_card"` で確認カードを呼ぶだけで、分けるのは利用者が押したときのMorrow（確認待ちの提案ではない。`proposal-core.ts` に足さない）。基準はSOUL（願望・迷いも拾う）で、**`SOUL.md` の反映は人の作業**。
+Hermesは `morrow_propose_action` の `tool: "show_subsession_card"` で確認カードを呼ぶだけで、分けるのは利用者が押したときのMorrow（確認待ちの提案ではない。`proposal-core.ts` に足さない）。基準はSOUL（願望・迷いも拾う。分けてと頼まれたら必ずカードを出す。#1780）で、**`SOUL.md` の反映は人の作業**（`scripts/update-hermes-bridge.sh` を引数なしで流すと指示文も反映される。反映するまでカードは出ない）。
 
-- **別の会話は `HermesSession.kind = sub`**（持つのは題名と `doneAt` だけ。本文は持たない）。**題名（30字まで）をDBに持つのは#732の例外**で、`detectSensitive()` に当たれば「別の会話」で保存する。期限は設けず、削除の契機は利用者の削除（`onDelete: Cascade`）だけ（「完了」では消さない）。画面は `/chat/sub/<id>` で `ChatView` を使い回す。カードを押すと控え（`subsession/draft.ts`。sessionStorage）の直前の発言を `/chat/sub/new` が送り、ターンが始まったときに行ができる。区切りは無く、1つのHermesセッションを続ける
+- **分けた会話は `HermesSession.kind = sub`**（持つのは題名と `doneAt` だけ。本文は持たない）。**題名（30字まで）をDBに持つのは#732の例外**で、`detectSensitive()` に当たれば「分けた会話」で保存する。期限は設けず、削除の契機は利用者の削除（`onDelete: Cascade`）だけ（「完了」では消さない）。画面は `/chat/sub/<id>` で `ChatView` を使い回す。カードを押すと控え（`subsession/draft.ts`。sessionStorage）の直前の発言を `/chat/sub/new` が送り、ターンが始まったときに行ができる。区切りは無く、1つのHermesセッションを続ける
 - **本流に混ぜない。** `timeline.ts` の `MAIN_WHERE`・`main-session.ts` の `mainSessionIds()`・チャットの確認待ちと件数は `sub` を除く。本流に残るのは始めた位置のリンク1行（`type: "subsession"`）。本流のセッションを数える条件を足すときはここも見る
-- **画面の控え（会話・順番待ち・入力欄）の鍵は別の会話のid込み**。idの無い `new` の鍵には保存しない
+- **画面の控え（会話・順番待ち・入力欄）の鍵は分けた会話のid込み**。idの無い `new` の鍵には保存しない
 - 左メニューは完了していないものを新しい順に5件（`useSubsessions()`）。「完了」は一覧から外すだけで消さず、「過去の会話」から開ける。#1626の「テーマ」（発言を振り分けて見返す）とは別物
+- **呼び名は「分けた会話」、戻り先は「チャット」**（#1783。利用者に見える文言で「別の会話」「本流」と書かない）。入力欄の案内文はチャットと同じ（題名を入れると2行になる）
+- **題名は話の進みに合わせて変わる**（#1783）。`session-summary.ts` の要約の回（発言2・4・6回目…）が、今の題名を渡して決まった日程・行き先を反映させ、行の題名も書き換える（個人情報らしき文字列があれば変えない。AIの呼び出しは増えない）。開いている画面は `GET /api/hermes/subsessions/<id>` で取り直す
 
 ### 重い処理は別の作業役に任せる（#1567。土台は#1574で実装）
 
@@ -1964,7 +1966,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ## ワークフローの構成
 
-下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v59` で参照する薄いcallerで、
+下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v60` で参照する薄いcallerで、
 ジョブ本体はこのリポジトリに持たない（CI・デプロイ・iOS配布などは、このリポジトリに本体を持つ別のファイル）。
 
 | ファイル | 内容 |
@@ -2002,7 +2004,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ```bash
 cd ~/apps/issue-deck
-git show workflows/v59:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
+git show workflows/v60:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
 ```
 
 ### CIのチェックが `queued` のまま完了しないとき（#85）

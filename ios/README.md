@@ -153,12 +153,13 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 
 - 受け渡しはWatchConnectivity（`Morrow/WatchSync.swift` ⇔ `MorrowWatch/WatchAlarmStore.swift`）。iPhone→Watchは application context の `alarms`（予約中の全件）、Watch→iPhoneは application context の `armedId`・`armedAt` と user info の `cancel`。鍵は `check-consistency.mjs` が照合する
 - Appleの資料による制約: 予約は36時間先まで・**同時に1件**・実行は最大30分・**予約（`start(at:)`）と取り消し（`invalidate()`）はWatchアプリが前面のときだけ**。そのためiPhoneから届いた予約は、Watchで一度Morrowを開くと振動として予約される（カードと画面に案内を出す）。鳴った後の次の分も開き直しが要る。カードの上限は7日のままで、36時間より先の分は予備の通知だけになる
+- **開く手間を1タップにする（#1787）**: 予約を裏で受け取ったら（`WKApplicationDelegate.handle(_ backgroundTasks:)` の `WKWatchConnectivityRefreshBackgroundTask`。受け取りと通知の更新が済んでから完了させ、20秒で手放す）、未予約の近い1件について、Watchのローカル通知（id `morrow-watch-arm-reminder`・カテゴリ `morrow-watch-arm` の「振動で予約」）を出す。36時間より先の分は、その36時間前に出るよう予約する。押すと前面で開き `arm()` が予約する。同じ予約（id＋時刻）では出し直さず、予約できた・無くなったら外す。前面では出さない。通知の許可はWatchアプリを開いたときに聞く（未決定のときだけ）。背景で起こされる時刻はwatchOSが決めるので、出ない・遅れることがある。開かずに予約する方法が無い理由は `docs/hermes-route.md`「Apple Watchへの通知」
 - カードで取り消した・置き換えた予約は、WatchでMorrowを開くまでWatchの予約に残る。カードは「Watchにまだ残っています」と出し、Watchはその時刻に起こされたら最新の一覧（application context）を最大3秒待って読み直し、一覧に無ければ鳴らさずに終える
 - 時刻になると `handle(_:)`（アプリが終わっていた場合）か実行枠の開始で `notifyUser(hapticType:repeatHandler:)` を呼び、2秒おきに振動する。アプリが前面でなければシステムのアラーム画面（Stop・Open）が出る。**鳴らさずに終えると警告が出て、以後の予約を止められることがある**
 - アプリが一度終わると、予約済みの実行枠をこちらから取り消せない。取り消した予約の時刻に起こされたときは、鳴らさずに終える（警告が出うる）
 - iPhoneのローカル通知（#1675）は予備として残る（Watchアプリが無い・予約できなかったときも通知は届く）
 - 背景モードは `MorrowWatch-Info.plist` の `WKBackgroundModes: alarm`（スマートアラーム。`smart-alarm` はApp Store Connectがアップロードで断る〔90362〕。#1773）。スマートアラームは本来「睡眠からの目覚まし」用途。内部テスト（TestFlight）は審査の対象外で、外部公開時の扱いは未確認
-- **実機の確認（未実施）**: Watchアプリの「1分後に試す」で、手首を下ろしたまま1分後に振動が始まり、Stopを押すまで続く／iPhoneのカードで3分後を予約 → WatchでMorrowを開く → 「振動で予約済み」になり、カードにも「Watchで振動」が出る／Watchで取り消すとiPhoneの予備の通知も消える
+- **実機の確認（未実施）**: iPhoneのカードで10分後を予約し、Watchを下ろしたまま待つ → Watchに「振動の予約」の通知が出て、押すとMorrowが開き「振動で予約済み」になる（#1787）／Watchアプリの「1分後に試す」で、手首を下ろしたまま1分後に振動が始まり、Stopを押すまで続く／iPhoneのカードで3分後を予約 → WatchでMorrowを開く → 「振動で予約済み」になり、カードにも「Watchで振動」が出る／Watchで取り消すとiPhoneの予備の通知も消える
 - 署名: App IDはCIの `-allowProvisioningUpdates` で自動登録される想定。通らなければApple Developerで `com.gucchii.morrow.watchkitapp` を登録する（人の作業）
 
 ### チャットの画像添付（#1157）

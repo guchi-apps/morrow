@@ -7,11 +7,11 @@ import type { SubsessionListItem } from "@/lib/subsession/core";
 
 import { PENDING_REVIEWED_EVENT } from "./memory-pending-badge";
 
-/** 別の会話を作った・完了にしたときに飛ばすイベント（左メニューを取り直す）。 */
+/** 分けた会話を作った・完了にしたときに飛ばすイベント（左メニューを取り直す）。 */
 export const SUBSESSIONS_CHANGED_EVENT = "morrow:subsessions-changed";
 
 /**
- * 左メニューの別の会話の一覧（#1749）。画面を移ったとき・作成や完了をしたとき・アプリへ戻ったときに取り直す。
+ * 左メニューの分けた会話の一覧（#1749）。画面を移ったとき・作成や完了をしたとき・アプリへ戻ったときに取り直す。
  * ページの描き直しに頼らないのは、実行中の会話の画面を作り直さないため。取れなかった回は前の表示のまま。
  */
 export function useSubsessions(enabled: boolean): SubsessionListItem[] {

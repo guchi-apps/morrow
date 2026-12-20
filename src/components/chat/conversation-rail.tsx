@@ -37,9 +37,9 @@ type Props = {
   /** メールの未読件数バッジ（#877）。AIDE待ちなので `Suspense` で後から流れてくる。 */
   mailBadgeSlot?: React.ReactNode;
   onNavigate?: () => void;
-  /** 別の会話の一覧（#1749）。0件なら見出しも出さない。 */
+  /** 分けた会話の一覧（#1749）。0件なら見出しも出さない。 */
   subsessions?: SubsessionListItem[];
-  /** 開いている画面（別の会話の選択状態に使う）。 */
+  /** 開いている画面（分けた会話の選択状態に使う）。 */
   pathname?: string;
 };
 
@@ -67,7 +67,7 @@ export function ConversationRail({
   subsessions = [],
   pathname = "",
 }: Props) {
-  // 別の会話を開いている間は「チャット」ではなく一覧の行を選択状態にする
+  // 分けた会話を開いている間は「チャット」ではなく一覧の行を選択状態にする
   const chatSelected = isChatActive && !pathname.startsWith("/chat/sub/");
   return (
     // 低い画面（iPhoneの横向きなど）で下のリンクが切れないよう、帯ごとスクロールできるようにする
@@ -177,11 +177,11 @@ export function ConversationRail({
         </Link>
       </nav>
 
-      {/* 大きなテーマを分けた別の会話（#1749）。画面リンクと下端の行の間の空きに、題名で並べる */}
+      {/* 大きなテーマを会話（#1749）。画面リンクと下端の行の間の空きに、題名で並べる */}
       <div className="min-h-0 flex-1">
         {subsessions.length > 0 && (
-          <nav aria-label="別の会話" className="py-2">
-            <h2 className="px-5 py-1 text-[0.6875rem] font-semibold text-muted">別の会話</h2>
+          <nav aria-label="分けた会話" className="py-2">
+            <h2 className="px-5 py-1 text-[0.6875rem] font-semibold text-muted">分けた会話</h2>
             {subsessions.map((item) => {
               const href = `/chat/sub/${encodeURIComponent(item.sessionId)}`;
               const active = pathname === href;

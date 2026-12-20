@@ -52,7 +52,7 @@ import { findSubsession, recordSubsessionTurn } from "@/lib/subsession/store";
  * - `mailId` 付きの発言には、そのメールの件名・本文・紐づけ済みの予定・タスクを添える（#1284）。本流では会話ではなく発言へ
  *   結ぶ（`ChatTurnMark`。#1614）。その回と、10分以内の続きで作った予定・タスクは「紐づけた予定・タスク」へ載せる（由来 `chat`）
  * - `sendId` は画面が付ける送信id（#1763）。応答の前に通信が切れた画面が `receipts/<id>` で届いたかを確かめる
- * - `sub` は別の会話（#1749）。`{ id }` で続け、`{ title, summary? }` で新しく始める。本流の区切り・伝言・テーマは使わない
+ * - `sub` は分けた会話（#1749）。`{ id }` で続け、`{ title, summary? }` で新しく始める。本流の区切り・伝言・テーマは使わない
  * - 本流では、前の発言のあとに届いた定期実行の結果も添える（#1614）。現行のセッションがHermesに無ければ新しく始め直す
  */
 
@@ -126,7 +126,7 @@ async function startTurnResponse(
       { status: 400 },
     );
   }
-  // 別の会話（#1749）。続きは持ち主の行だけ、新規は題名が要る
+  // 分けた会話（#1749）。続きは持ち主の行だけ、新規は題名が要る
   let subStart: SubsessionCardRequest | null = null;
   let subId: string | null = null;
   if (body?.sub !== undefined && body.sub !== null) {
@@ -313,7 +313,7 @@ async function startTurnResponse(
           .catch((error) => console.error("[aide-bot] 本流のセッションの記録に失敗した", error instanceof Error ? error.message : error));
       } else if (isSub) {
         await recordSubsessionTurn(user.id, sessionIdOfTurn, subStart?.title ?? null).catch((error) =>
-          console.error("[aide-bot] 別の会話の記録に失敗した", error instanceof Error ? error.message : error),
+          console.error("[aide-bot] 分けた会話の記録に失敗した", error instanceof Error ? error.message : error),
         );
       } else if (startMail) await linkSessionToMail(user.id, sessionIdOfTurn, startMail);
       if (todayContext) markTodayInjected(user.id, sessionIdOfTurn, todayContext.day);

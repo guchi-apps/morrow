@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth-user";
 import { isHermesProfileOwner, PROFILE_OWNER_ONLY_MESSAGE } from "@/lib/hermes/profile-owner";
 import { listSubsessions } from "@/lib/subsession/store";
 
-/** 左メニューに並べる別の会話（#1749）。完了していないものを、最後に話した順に最大5件。題名と確認待ちの件数だけ返す。 */
+/** 左メニューに並べる分けた会話（#1749）。完了していないものを、最後に話した順に最大5件。題名と確認待ちの件数だけ返す。 */
 
 export const dynamic = "force-dynamic";
 

@@ -29,7 +29,7 @@ struct WatchContentView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(timeText(alarm.at)).font(.headline)
                                 Text(alarm.label).font(.caption2).foregroundStyle(.secondary)
-                                Text(alarm.id == store.armedId ? "振動で予約済み" : "未予約（この時刻の前にアプリを開くと予約）")
+                                Text(alarm.id == store.armedId ? "振動で予約済み" : "未予約（届いた通知をタップするか、このアプリを開くと予約）")
                                     .font(.caption2)
                                     .foregroundStyle(alarm.id == store.armedId ? .green : .orange)
                             }
@@ -44,7 +44,7 @@ struct WatchContentView: View {
                 } header: {
                     Text("予約")
                 } footer: {
-                    Text("止めるまで振動で予約できるのは近い1件だけです。次の分は、鳴った後にこのアプリを開くと予約されます。")
+                    Text("止めるまで振動で予約できるのは近い1件だけです。次の分は、鳴った後に届く通知をタップするか、このアプリを開くと予約されます。")
                 }
 
                 if let notice = store.notice {
@@ -62,9 +62,6 @@ struct WatchContentView: View {
     }
 
     private func timeText(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ja_JP")
-        formatter.dateFormat = Calendar.current.isDateInToday(date) ? "今日 H:mm" : "M/d(E) H:mm"
-        return formatter.string(from: date)
+        WatchAlarmStore.timeText(date)
     }
 }
