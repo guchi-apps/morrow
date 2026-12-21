@@ -8,9 +8,9 @@ import { appendedNote, containsNote, diffNoteLines, parseNoteRead, parseNoteWrit
 // 応答の形は guchi-apps/aide の `src/mcp/tools/notes.ts`・YoteiFlowの `GET /api/internal/travels/[id]`（2026-12-05に確認。aide#974）
 describe("メモの応答の読み取り", () => {
   it("移動は travel.note、予定は note を読む", () => {
-    assert.deepEqual(parseNoteRead("travel", { ok: true, travel: { id: "t1", title: "高槻駅 → 東京駅", note: "改札は中央口" }, googleExport: { exported: false } }), {
+    assert.deepEqual(parseNoteRead("travel", { ok: true, travel: { id: "t1", title: "石巻駅 → 東京駅", note: "改札は中央口" }, googleExport: { exported: false } }), {
       ok: true,
-      title: "高槻駅 → 東京駅",
+      title: "石巻駅 → 東京駅",
       note: "改札は中央口",
     });
     assert.deepEqual(parseNoteRead("travel", { ok: true, travel: { title: "t", note: null } }), { ok: true, title: "t", note: "" });

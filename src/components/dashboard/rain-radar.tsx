@@ -209,6 +209,8 @@ export function RainRadar({
   const [opening, startOpening] = useTransition();
   const [locatingArea, setLocatingArea] = useState(false);
   const router = useRouter();
+  // 代表地点を取りに行っている間の取り消し（#1815）
+  const openingRef = useRef<AbortController | null>(null);
   const viewRef = useRef({ latitude, longitude, zoom: RADAR_ZOOM_DEFAULT });
   // 取り直しの非同期処理から「いま見ているコマ」を読むための控え（描画には使わない）。
   const currentRef = useRef<RadarFrame | undefined>(undefined);
@@ -568,20 +570,43 @@ export function RainRadar({
   const isSelectedArea = (label: MapLabel) =>
     !!boundaries && !!areaRing && label.rings.includes(boundaries.rings.indexOf(areaRing));
 
+  // 代表地点を待つ間に吹き出しを閉じた・別の市町村を選んだ・別の画面へ移り始めたら、天気は切り替えない（#1815）
+  useEffect(() => {
+    const cancel = () => openingRef.current?.abort();
+    const onClick = (event: MouseEvent) => {
+      if ((event.target as Element).closest("a[href]")) cancel();
+    };
+    document.addEventListener("click", onClick, true);
+    window.addEventListener("popstate", cancel);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener("popstate", cancel);
+      cancel();
+    };
+  }, [tapped?.label]);
+
   // タップした市町村の天気へ切り替える。地名検索の代表地点を使い、引けなければ面の内側の地点にする
   const openWeather = async (label: MapLabel) => {
     if (!boundaries || locatingArea || opening || isSelectedArea(label)) return;
     setLocatingArea(true);
+    const controller = new AbortController();
+    openingRef.current = controller;
     let preferred: { latitude: number; longitude: number } | null = null;
     // 政令市の区は検索で引けないので、区の内側の地点を使う
     if (!/市.+区$/.test(label.name)) {
       try {
         const query = new URLSearchParams({ prefecture: label.prefecture, city: label.name });
-        const response = await fetch(`/api/weather/areas?${query}`, { signal: AbortSignal.timeout(GEO_TIMEOUT_MS) });
+        const response = await fetch(`/api/weather/areas?${query}`, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(GEO_TIMEOUT_MS)]),
+        });
         if (response.ok) preferred = await response.json();
       } catch (error) {
-        console.error("[aide-bot] 市町村の代表地点を取得できなかった", error);
+        if (!controller.signal.aborted) console.error("[aide-bot] 市町村の代表地点を取得できなかった", error);
       }
+    }
+    if (controller.signal.aborted) {
+      setLocatingArea(false);
+      return;
     }
     const point = weatherPointFor(boundaries, label, preferred);
     const date = new URLSearchParams(window.location.search).get("d") ?? undefined;

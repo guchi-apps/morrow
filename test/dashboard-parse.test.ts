@@ -34,7 +34,7 @@ const SCHEDULE_OK = {
         { title: "祝日", allDay: true, startTime: null, endTime: null, calendarName: null, outcome: null },
         { title: "飲み会", allDay: false, startTime: "19:00", endTime: "21:00", outcome: "CANCELED" },
       ],
-      travels: [{ title: "高槻市 → 大日", startTime: "06:42", endTime: "07:09" }],
+      travels: [{ title: "石巻市 → 大日", startTime: "06:42", endTime: "07:09" }],
       tasks: [],
       reminders: [{ title: "普通ごみ", time: "08:30", category: "ゴミの日" }],
       freeSlots: [{ from: "18:24", to: "19:00", minutes: 36 }, { from: "bad", to: "22:00" }],
@@ -44,21 +44,21 @@ const SCHEDULE_OK = {
 
 describe("parseWeatherLocation", () => {
   it("地点（location）は返っていれば読み、無ければnull（#586）", () => {
-    assert.deepEqual(parseWeatherLocation({ ...WEATHER_OK, location: { name: "高槻市", latitude: 34.85, longitude: 135.62 } }), {
-      name: "高槻市",
-      latitude: 34.85,
-      longitude: 135.62,
+    assert.deepEqual(parseWeatherLocation({ ...WEATHER_OK, location: { name: "石巻市", latitude: 38.43, longitude: 141.30 } }), {
+      name: "石巻市",
+      latitude: 38.43,
+      longitude: 141.30,
     });
     assert.equal(parseWeatherLocation(WEATHER_OK), null);
   });
 
   it("座標が範囲外・数でなければ座標は捨て、名前だけ残す", () => {
-    const broken = parseWeatherLocation({ ...WEATHER_OK, location: { name: "高槻市", latitude: 200, longitude: "x" } });
-    assert.deepEqual(broken, { name: "高槻市", latitude: null, longitude: null });
+    const broken = parseWeatherLocation({ ...WEATHER_OK, location: { name: "石巻市", latitude: 200, longitude: "x" } });
+    assert.deepEqual(broken, { name: "石巻市", latitude: null, longitude: null });
   });
 
   it("同期が止まっている（stale）・state が ok 以外の応答でも地点は読める（#1116）", () => {
-    const location = { name: "高槻市", latitude: 34.85, longitude: 135.62 };
+    const location = { name: "石巻市", latitude: 38.43, longitude: 141.30 };
     assert.deepEqual(parseWeatherLocation({ ...WEATHER_OK, stale: true, location }), location);
     assert.deepEqual(parseWeatherLocation({ state: "missing", reason: "未同期", location }), location);
     assert.deepEqual(parseWeatherLocation({ state: "ok", data: { location } }), location);
@@ -80,7 +80,7 @@ describe("parseSchedule", () => {
       [
         [null, "祝日"],
         ["00:26", "風呂"],
-        ["06:42", "高槻市 → 大日"],
+        ["06:42", "石巻市 → 大日"],
         ["07:45", "出張（門真）"],
         ["08:30", "普通ごみ"],
         ["19:00", "飲み会"],

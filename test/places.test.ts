@@ -56,8 +56,8 @@ test("近い順に並べ、座標は3桁に丸め、地図は全部の点が入�
   const origin = { latitude: 35, longitude: 135 };
   const sorted = nearest(parseOverpass(RESPONSE, SOBA) ?? [], origin, 5);
   assert.equal(sorted[0].name, "そば処 みほん");
-  assert.deepEqual(roundForSearch({ latitude: 35.123456, longitude: 135.98765 }), { latitude: 35.123, longitude: 135.988 });
-  assert.ok(fitMap([origin, { latitude: 35.01, longitude: 135.01 }], 320, 200).zoom < fitMap([origin, origin], 320, 200).zoom);
+  assert.deepEqual(roundForSearch({ latitude: 35.123456, longitude: 140.98765 }), { latitude: 35.123, longitude: 140.988 });
+  assert.ok(fitMap([origin, { latitude: 38.31, longitude: 138.31 }], 320, 200).zoom < fitMap([origin, origin], 320, 200).zoom);
   assert.equal(openingHoursLabel("24/7"), "24時間営業");
 });
 

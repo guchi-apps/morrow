@@ -170,7 +170,7 @@ describe("ウィジェットの応答", () => {
     hourly: hours("2026-12-06", 0, 24, (h) => (h >= 17 ? { pop: 80, precipitation: 0.8, code: 61 } : {})),
     daily: [{ date: "2026-12-06", code: 3, max: 19, min: 11, pop: 70 }],
   };
-  const base = { owner: "abc", place: { name: "高槻市", kind: "here" as const, latitude: 34.85, longitude: 135.62 }, forecast, now, warnings: { status: "ok" as const, items: [] } };
+  const base = { owner: "abc", place: { name: "石巻市", kind: "here" as const, latitude: 38.43, longitude: 141.30 }, forecast, now, warnings: { status: "ok" as const, items: [] } };
 
   it("今の値・今日の最高/最低・次の時間からの並びを返す", () => {
     const weather = buildWidgetWeather({ ...base, fetchedAt: now - 60_000 })!;
@@ -182,7 +182,7 @@ describe("ウィジェットの応答", () => {
     assert.equal(weather.rain?.label, "17時ごろから雨");
     assert.equal(weather.stale, false);
     assert.equal(weather.forecastAt, new Date(now - 60_000).toISOString());
-    assert.deepEqual(weather.place, { name: "高槻市", kind: "here", latitude: 34.85, longitude: 135.62 });
+    assert.deepEqual(weather.place, { name: "石巻市", kind: "here", latitude: 38.43, longitude: 141.30 });
   });
 
   it("予報が古ければ、取得時刻はその古い時刻のままで stale になる", () => {
@@ -198,15 +198,15 @@ describe("ウィジェットの応答", () => {
 
 describe("ウィジェットの地点の選択（#1491）", () => {
   it("現在地は位置を丸めて受け、位置が無ければ null の位置（自宅へ落とす）", () => {
-    assert.deepEqual(parsePlaceSelection({ place: "here", latitude: 34.85123, longitude: 135.61789 }), {
+    assert.deepEqual(parsePlaceSelection({ place: "here", latitude: 38.43123, longitude: 141.29789 }), {
       kind: "here",
-      point: { latitude: 34.85, longitude: 135.62 },
+      point: { latitude: 38.43, longitude: 141.30 },
     });
     assert.deepEqual(parsePlaceSelection({ place: "here" }), { kind: "here", point: null });
   });
 
   it("自宅は位置が付いていても自宅", () => {
-    assert.deepEqual(parsePlaceSelection({ place: "home", latitude: 34.8, longitude: 135.6 }), { kind: "home" });
+    assert.deepEqual(parsePlaceSelection({ place: "home", latitude: 38.4, longitude: 141.3 }), { kind: "home" });
   });
 
   it("登録地点はidを取り出し、一覧のidと往復できる", () => {
@@ -214,7 +214,7 @@ describe("ウィジェットの地点の選択（#1491）", () => {
   });
 
   it("place の無い本文は #1482 の形として読む（更新前のウィジェット）", () => {
-    assert.deepEqual(parsePlaceSelection({ latitude: 34.8, longitude: 135.6 }), { kind: "here", point: { latitude: 34.8, longitude: 135.6 } });
+    assert.deepEqual(parsePlaceSelection({ latitude: 38.4, longitude: 141.3 }), { kind: "here", point: { latitude: 38.4, longitude: 141.3 } });
     assert.deepEqual(parsePlaceSelection({}), { kind: "home" });
     assert.deepEqual(parsePlaceSelection(null), { kind: "home" });
   });

@@ -166,7 +166,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
                 検索できませんでした。時間をおいてやり直してください。
               </p>
             ) : search.found.length === 0 ? (
-              <p className="text-[0.8125rem] text-muted">市町村が見つかりませんでした。「三条」「栗東市」のように市町村名で探してください。</p>
+              <p className="text-[0.8125rem] text-muted">市町村が見つかりませんでした。「三条」「多賀城市」のように市町村名で探してください。</p>
             ) : (
               <ul>
                 {search.found.map((item) => (

@@ -72,11 +72,11 @@ describe("記憶の保留の読み取りと検証", () => {
 });
 
 describe("記憶ファイルの書式", () => {
-  // 2026-11-24にHermesの MemoryStore で add を2回した実物: `呼び名はかずさん\n§\n自宅の最寄りは草津駅`（末尾の改行なし）
-  const REAL = "呼び名はかずさん\n§\n自宅の最寄りは草津駅";
+  // 2026-11-24にHermesの MemoryStore で add を2回した実物: `呼び名はたろうさん\n§\n自宅の最寄りは塩竈駅`（末尾の改行なし）
+  const REAL = "呼び名はたろうさん\n§\n自宅の最寄りは塩竈駅";
 
   it("実物を項目へ分け、同じ書式へ戻せる", () => {
-    assert.deepEqual(parseMemoryFile(REAL), ["呼び名はかずさん", "自宅の最寄りは草津駅"]);
+    assert.deepEqual(parseMemoryFile(REAL), ["呼び名はたろうさん", "自宅の最寄りは塩竈駅"]);
     assert.equal(serializeMemoryFile(parseMemoryFile(REAL)), REAL);
     assert.equal(serializeMemoryFile(["1つだけ"]), "1つだけ");
     assert.equal(serializeMemoryFile([]), "");
@@ -87,11 +87,11 @@ describe("記憶ファイルの書式", () => {
     assert.deepEqual(parseMemoryFile(""), []);
   });
   it("削除は全文が一致した項目だけ（部分一致では消さない）", () => {
-    const entries = ["呼び名はかずさん", "呼び名は"];
-    assert.deepEqual(removeEntryByText(entries, "呼び名は"), ["呼び名はかずさん"]);
+    const entries = ["呼び名はたろうさん", "呼び名は"];
+    assert.deepEqual(removeEntryByText(entries, "呼び名は"), ["呼び名はたろうさん"]);
     assert.equal(removeEntryByText(entries, "呼び名"), null);
     assert.equal(removeEntryByText(entries, " "), null);
-    assert.deepEqual(removeEntryByText(entries, " 呼び名はかずさん\n"), ["呼び名は"]);
+    assert.deepEqual(removeEntryByText(entries, " 呼び名はたろうさん\n"), ["呼び名は"]);
   });
 });
 
@@ -133,7 +133,7 @@ describe("記憶のブリッジ", () => {
     const home = await mkdtemp(join(tmpdir(), "morrow-memory-"));
     await mkdir(join(home, "pending", "memory"), { recursive: true });
     await mkdir(join(home, "memories"), { recursive: true });
-    await writeFile(join(home, "memories", "USER.md"), "呼び名はかずさん\n§\n自宅の最寄りは草津駅");
+    await writeFile(join(home, "memories", "USER.md"), "呼び名はたろうさん\n§\n自宅の最寄りは塩竈駅");
     return home;
   }
 
@@ -203,15 +203,15 @@ describe("記憶のブリッジ", () => {
       await writeFile(join(home, "memories", "MEMORY.md"), "メモA");
       const store = createMemoryStore({ hermesHome: home, connect: fakeLink([], {}) });
       assert.deepEqual(await store.listEntries(), [
-        { target: "user", text: "呼び名はかずさん" },
-        { target: "user", text: "自宅の最寄りは草津駅" },
+        { target: "user", text: "呼び名はたろうさん" },
+        { target: "user", text: "自宅の最寄りは塩竈駅" },
         { target: "memory", text: "メモA" },
       ]);
       await assert.rejects(store.removeEntry("user", "呼び名"), MemoryNotFoundError); // 部分一致は消さない
-      await assert.rejects(store.removeEntry("memory", "呼び名はかずさん"), MemoryNotFoundError); // 置き場違い
-      await store.removeEntry("user", "呼び名はかずさん");
-      assert.equal(await readFile(join(home, "memories", "USER.md"), "utf8"), "自宅の最寄りは草津駅"); // Hermesと同じ書式のまま
-      await store.removeEntry("user", "自宅の最寄りは草津駅");
+      await assert.rejects(store.removeEntry("memory", "呼び名はたろうさん"), MemoryNotFoundError); // 置き場違い
+      await store.removeEntry("user", "呼び名はたろうさん");
+      assert.equal(await readFile(join(home, "memories", "USER.md"), "utf8"), "自宅の最寄りは塩竈駅"); // Hermesと同じ書式のまま
+      await store.removeEntry("user", "自宅の最寄りは塩竈駅");
       assert.equal(await readFile(join(home, "memories", "USER.md"), "utf8"), "");
       assert.deepEqual((await readdir(join(home, "memories"))).filter((f) => f.endsWith(".tmp")), []); // 一時ファイルを残さない
     } finally {
