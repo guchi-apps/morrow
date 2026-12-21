@@ -97,10 +97,28 @@ export type PendingAnalysis = {
   withdrawal: { amount: number; date: string | null } | null;
 };
 
-export type PendingMailAction = { labels: string[] };
+/** `todos` は「やること」の文（先頭の数件）、`more` は載せきれなかった件数。 */
+export type PendingMailAction = { labels: string[]; todos: string[]; more: number };
+
+/** 「やること」を一覧に出す件数。 */
+export const PENDING_TODO_MAX = 2;
 
 /** 画面へ返す1通。件名・差出人は応答にだけ載せ、Morrowには残さない（#732）。 */
-export type PendingMail = { id: string; subject: string; from: string; receivedAt: number | null; labels: string[]; key: string };
+export type PendingMail = {
+  id: string;
+  /** 一覧の見出し。外国語の件名で訳があれば日本語訳。 */
+  title: string;
+  /** 訳を見出しにしたときだけ、元の件名。 */
+  originalSubject: string | null;
+  /** メールの内容の説明（分析の要約）。 */
+  summary: string;
+  from: string;
+  receivedAt: number | null;
+  labels: string[];
+  todos: string[];
+  more: number;
+  key: string;
+};
 
 export type PendingMailView =
   | { status: "ok"; mails: PendingMail[]; partial: boolean }
@@ -109,6 +127,49 @@ export type PendingMailView =
 function fieldOf(fields: unknown, key: string): string | null {
   const value = fields && typeof fields === "object" ? (fields as Record<string, unknown>)[key] : null;
   return typeof value === "string" ? value : null;
+}
+
+/** 一覧の見出し。かなを含む件名は日本語なので、訳があっても元の件名を出す。 */
+export function pendingMailTitle(subject: string, subjectJa: string | null): { title: string; originalSubject: string | null } {
+  const original = subject.trim();
+  if (subjectJa && original && subjectJa !== original && !/[\u3041-\u30ff]/.test(original)) return { title: subjectJa, originalSubject: original };
+  return { title: original || "（件名なし）", originalSubject: null };
+}
+
+function monthDay(date: string): string {
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+}
+
+/** 提案1件を「何をするか」の文にする。材料が足りなければ処理の名前だけ。 */
+function todoOf(kind: PendingMailKind, fields: unknown): string {
+  const title = fieldOf(fields, "title");
+  const label = PENDING_MAIL_LABELS[kind];
+  switch (kind) {
+    case "task": {
+      const due = fieldOf(fields, "due");
+      return title ? `${title}${due ? `（期限 ${monthDay(due)}）` : ""}` : label;
+    }
+    case "event": {
+      const date = fieldOf(fields, "date");
+      const when = date ? [monthDay(date), fieldOf(fields, "startTime")].filter(Boolean).join(" ") : null;
+      return title ? `予定に登録する: ${title}${when ? `（${when}）` : ""}` : label;
+    }
+    case "payment": {
+      const payee = fieldOf(fields, "place") || fieldOf(fields, "name");
+      const amount = fields && typeof fields === "object" ? (fields as Record<string, unknown>).amount : null;
+      const detail = [payee, typeof amount === "number" ? `${amount.toLocaleString("ja-JP")}円` : null].filter(Boolean).join(" ");
+      return detail ? `${label}: ${detail}` : label;
+    }
+    case "link":
+      return title ? `「${title}」にこのメールを紐づける` : label;
+    case "note":
+      return title ? `「${title}」にメモを残す` : label;
+    case "reschedule": {
+      const date = fieldOf(fields, "date");
+      const field = fieldOf(fields, "field") === "due" ? "期限" : "予定日";
+      return title && date ? `「${title}」の${field}を${monthDay(date)}に変える` : label;
+    }
+  }
 }
 
 function isPendingKind(kind: string): kind is PendingMailKind {
@@ -120,23 +181,27 @@ function isPendingKind(kind: string): kind is PendingMailKind {
  * 予定の日・引き落とし日が過ぎたものは数えない（タスクは期限を過ぎても残す——まだやっていないため）。
  */
 export function pendingMailAction(analysis: PendingAnalysis, today: string): PendingMailAction | null {
-  const kinds: PendingMailKind[] = [];
+  const items: { kind: PendingMailKind; fields: unknown }[] = [];
   for (const suggestion of analysis.suggest.suggestions) {
-    if (!isPendingKind(suggestion.kind) || kinds.includes(suggestion.kind)) continue;
+    if (!isPendingKind(suggestion.kind)) continue;
     if (suggestion.kind === "event" || suggestion.kind === "note") {
       const date = fieldOf(suggestion.fields, suggestion.kind === "event" ? "date" : "dateText");
       if (date !== null && date < today) continue;
     }
-    kinds.push(suggestion.kind);
+    items.push({ kind: suggestion.kind, fields: suggestion.fields });
   }
   const recommended = analysis.suggest.recommended;
-  kinds.sort((a, b) => Number(b === recommended) - Number(a === recommended));
-  const labels = kinds.map((kind) => PENDING_MAIL_LABELS[kind]);
+  items.sort((a, b) => Number(b.kind === recommended) - Number(a.kind === recommended));
+  const labels = [...new Set(items.map((item) => PENDING_MAIL_LABELS[item.kind]))];
+  const todos = [...new Set(items.map((item) => todoOf(item.kind, item.fields)))];
   const withdrawal = analysis.withdrawal;
   if (withdrawal && (withdrawal.date === null || withdrawal.date >= today)) {
-    labels.unshift(withdrawal.date ? `引き落とし ${Number(withdrawal.date.slice(5, 7))}/${Number(withdrawal.date.slice(8, 10))}` : "引き落とし前の確認");
+    const day = withdrawal.date ? monthDay(withdrawal.date) : null;
+    labels.unshift(day ? `引き落とし ${day}` : "引き落とし前の確認");
+    todos.unshift(`${day ? `${day}の` : ""}引き落とし ${withdrawal.amount.toLocaleString("ja-JP")}円に備えて残高を確認する`);
   }
-  return labels.length > 0 ? { labels } : null;
+  if (labels.length === 0) return null;
+  return { labels, todos: todos.slice(0, PENDING_TODO_MAX), more: Math.max(0, todos.length - PENDING_TODO_MAX) };
 }
 
 // ---- 印の鍵（#1422） ----

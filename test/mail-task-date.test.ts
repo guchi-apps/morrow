@@ -50,6 +50,6 @@ describe("分析の返答の突き合わせ", () => {
   it("控えの1行と、確認待ちに載る名前", () => {
     const suggest = parse(reply("2026-12-13"), { planned: "2026-12-17" });
     assert.equal(summarizeSuggestion(suggest.suggestions[0]!), "タッチペンを受け取る / 予定日を12/13に変更");
-    assert.deepEqual(pendingMailAction({ suggest, withdrawal: null }, "2026-12-12"), { labels: ["タスクの日付を変更"] });
+    assert.deepEqual(pendingMailAction({ suggest, withdrawal: null }, "2026-12-12"), { labels: ["タスクの日付を変更"], todos: ["「タッチペンを受け取る」の予定日を12/13に変える"], more: 0 });
   });
 });
