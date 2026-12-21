@@ -122,9 +122,9 @@ export function MailAnalysis({
         setError(outcome.error);
         return;
       }
-      const { summary, suggest, withdrawal, utilityBill: billBody, links, utilityBillState: billState, balance: check, card: cardCheck } = outcome.value;
+      const { summary, suggest, withdrawal, utilityBill: billBody, links, subjectJa, utilityBillState: billState, balance: check, card: cardCheck } = outcome.value;
       setError(null);
-      setResult({ summary, suggest, withdrawal, utilityBill: billBody, links });
+      setResult({ summary, suggest, withdrawal, utilityBill: billBody, links, subjectJa });
       setUtilityBill(billState ?? null);
       setAnimate(!outcome.value.cached);
       setStored(outcome.value.cached);
@@ -379,7 +379,7 @@ async function requestAnalysis(id: string, refresh: boolean, signal: AbortSignal
       });
       status = response.status;
       data = (await response.json().catch(() => null)) as (Analysis & { balance?: BalanceCheck | null; card?: CardCheck | null; cached?: boolean; error?: string }) | null;
-      if (response.ok && data?.summary && data.suggest) return { ok: true, value: { summary: data.summary, suggest: data.suggest, withdrawal: data.withdrawal ?? null, utilityBill: data.utilityBill ?? null, links: data.links ?? [], utilityBillState: data.utilityBillState ?? null, balance: data.balance ?? null, card: data.card ?? null, cached: data.cached === true } };
+      if (response.ok && data?.summary && data.suggest) return { ok: true, value: { summary: data.summary, suggest: data.suggest, withdrawal: data.withdrawal ?? null, utilityBill: data.utilityBill ?? null, links: data.links ?? [], subjectJa: data.subjectJa ?? null, utilityBillState: data.utilityBillState ?? null, balance: data.balance ?? null, card: data.card ?? null, cached: data.cached === true } };
     } catch {
       // 別アプリへ移るなどで通信だけが途切れた。サーバーの分析は続いているので取り直す
       if (signal.aborted) return aborted;

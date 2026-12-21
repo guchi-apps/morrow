@@ -381,11 +381,29 @@ const rowButtonClass =
 function MailRow({ mail, onDismissed }: { mail: PendingMail; onDismissed: () => void }) {
   const { busy, error, dismiss } = useDismiss(mail.key, onDismissed);
   return (
-    <li className="flex items-center gap-3 border-b border-border py-2 pl-4 pr-4 last:border-b-0 md:pl-7 md:pr-7">
-      <Mail className="size-4 shrink-0 text-muted" aria-hidden="true" />
-      <Link href={`/mail/${encodeURIComponent(mail.id)}?back=/pending`} className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        <p className="break-words text-sm">{mail.subject || "（件名なし）"}</p>
-        <p className="flex flex-wrap items-center gap-1 text-xs text-muted">
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-border px-4 py-3 last:border-b-0 sm:flex-nowrap md:px-7">
+      <Mail className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+      <Link
+        href={`/mail/${encodeURIComponent(mail.id)}?back=/pending`}
+        className="min-w-0 flex-1 basis-[calc(100%-1.75rem)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:basis-0"
+      >
+        <p className="break-words text-sm font-bold">{mail.title}</p>
+        {mail.todos.length > 0 && (
+          <div className="mt-1.5 rounded-[10px] bg-accent-surface px-2.5 py-2">
+            <p className="text-[0.6875rem] font-bold text-accent">やること</p>
+            <ul className="text-[0.8125rem]">
+              {mail.todos.map((todo) => (
+                <li key={todo} className="break-words">
+                  {todo}
+                </li>
+              ))}
+            </ul>
+            {mail.more > 0 && <p className="text-xs text-muted">ほか{mail.more}件</p>}
+          </div>
+        )}
+        <p className="mt-1.5 line-clamp-3 break-words text-xs">{mail.summary}</p>
+        {mail.originalSubject && <p className="mt-1 truncate text-[0.6875rem] text-muted">元の件名: {mail.originalSubject}</p>}
+        <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
           {mail.labels.map((label) => (
             <span key={label} className="rounded-full bg-background px-2 py-px">
               {label}
@@ -399,7 +417,14 @@ function MailRow({ mail, onDismissed }: { mail: PendingMail; onDismissed: () => 
           </p>
         )}
       </Link>
-      <button type="button" onClick={() => void dismiss()} disabled={busy} className={rowButtonClass} aria-label={`「${mail.subject}」は対応しない`}>
+      {/* スマホは本文の下に置き、本文を幅いっぱいに使う */}
+      <button
+        type="button"
+        onClick={() => void dismiss()}
+        disabled={busy}
+        className={cn(rowButtonClass, "ml-7 sm:ml-0")}
+        aria-label={`「${mail.title}」は対応しない`}
+      >
         {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : "対応しない"}
       </button>
     </li>

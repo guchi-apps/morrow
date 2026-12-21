@@ -52,6 +52,12 @@ describe("parseAnalyzeReply", () => {
     assert.equal(result.suggest.suggestions.length, 1);
   });
 
+  it("件名の日本語訳を読む。無い・文字列でない回はnull", () => {
+    assert.equal(parseAnalyzeReply('{"summary":"x","subjectJa":"ビルドに問題があります"}')?.subjectJa, "ビルドに問題があります");
+    assert.equal(parseAnalyzeReply('{"summary":"x","subjectJa":null}')?.subjectJa, null);
+    assert.equal(parseAnalyzeReply('{"summary":"x"}')?.subjectJa, null);
+  });
+
   it("提案が無ければ空。要約が無い・読めない返答はnull", () => {
     assert.deepEqual(parseAnalyzeReply('{"summary":"x"}')?.suggest, { recommended: null, suggestions: [] });
     assert.equal(parseAnalyzeReply('{"recommended":"task","suggestions":[]}'), null);
