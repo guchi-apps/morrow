@@ -5,7 +5,7 @@ import { listMailCached, type MailUser } from "@/lib/mail/aide-client";
 import type { MailSummary } from "@/lib/mail/contract";
 
 import { dismissedKeys } from "./dismissal";
-import { PENDING_MAIL_DAYS, PENDING_MAIL_MAX, PENDING_MAIL_PAGES, dismissalKeys, pendingMailAction, type PendingMail, type PendingMailView } from "./pending-core";
+import { PENDING_MAIL_DAYS, PENDING_MAIL_MAX, PENDING_MAIL_PAGES, dismissalKeys, pendingMailAction, pendingMailTitle, type PendingMail, type PendingMailView } from "./pending-core";
 
 /**
  * 確認待ちの「メールで対応する」（#1422）。**サーバー専用。**
@@ -66,8 +66,16 @@ export async function loadPendingMails(user: MailUser, now = new Date()): Promis
       const reply = analysisOf.get(message.id);
       const analysis = reply ? parseAnalyzeReply(reply) : null;
       const action = analysis ? pendingMailAction(analysis, today) : null;
-      if (!action) continue;
-      mails.push({ id: message.id, subject: message.subject, from: message.from, receivedAt: message.receivedAt, labels: action.labels, key });
+      if (!analysis || !action) continue;
+      mails.push({
+        id: message.id,
+        ...pendingMailTitle(message.subject, analysis.subjectJa),
+        summary: analysis.summary.summary,
+        from: message.from,
+        receivedAt: message.receivedAt,
+        ...action,
+        key,
+      });
       if (mails.length >= PENDING_MAIL_MAX) break;
     }
     return { status: "ok", mails, partial: inbox.partial };

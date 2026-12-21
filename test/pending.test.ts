@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { completeTaskKey, dismissalKeys, isDismissalKey, isOpenProposal, pendingMailAction, pendingTotal, proposalFailureNote, todayTasks } from "../src/lib/pending/pending-core.ts";
+import { completeTaskKey, dismissalKeys, isDismissalKey, isOpenProposal, pendingMailAction, pendingMailTitle, pendingTotal, proposalFailureNote, todayTasks } from "../src/lib/pending/pending-core.ts";
 import { parseTaskSnapshot } from "../src/lib/mail/tracking-task.ts";
 
 const TODAY = "2026-12-05";
@@ -88,6 +88,27 @@ describe("メールで対応する（#1422）", () => {
     assert.deepEqual(pendingMailAction(analysis(null, [], { amount: 5000, date: "2026-12-10" }), TODAY)?.labels, ["引き落とし 12/10"]);
     assert.deepEqual(pendingMailAction(analysis(null, [], { amount: 5000, date: null }), TODAY)?.labels, ["引き落とし前の確認"]);
     assert.equal(pendingMailAction(analysis(null, [], { amount: 5000, date: "2026-12-04" }), TODAY), null);
+  });
+
+  it("「やること」は提案1件ごとに作り、載せきれない分は件数にする", () => {
+    const action = pendingMailAction(
+      analysis("task", [
+        { kind: "payment", fields: { place: "架空電力", amount: 7842 } },
+        { kind: "task", fields: { title: "荷物を受け取る", due: "2026-12-08" } },
+        { kind: "task", fields: { title: "二つ目を受け取る" } },
+      ]),
+      TODAY,
+    );
+    assert.deepEqual(action?.todos, ["荷物を受け取る（期限 12/8）", "二つ目を受け取る"]);
+    assert.equal(action?.more, 1);
+    assert.deepEqual(pendingMailAction(analysis(null, [], { amount: 5000, date: "2026-12-10" }), TODAY)?.todos, ["12/10の引き落とし 5,000円に備えて残高を確認する"]);
+  });
+
+  it("外国語の件名だけ日本語訳を見出しにする", () => {
+    assert.deepEqual(pendingMailTitle("Your build has issues", "ビルドに問題があります"), { title: "ビルドに問題があります", originalSubject: "Your build has issues" });
+    assert.deepEqual(pendingMailTitle("ご請求のお知らせ", "請求の通知"), { title: "ご請求のお知らせ", originalSubject: null });
+    assert.deepEqual(pendingMailTitle("Your build has issues", null), { title: "Your build has issues", originalSubject: null });
+    assert.deepEqual(pendingMailTitle("", null), { title: "（件名なし）", originalSubject: null });
   });
 });
 

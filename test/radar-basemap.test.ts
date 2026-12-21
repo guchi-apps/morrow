@@ -7,6 +7,7 @@ import {
   DARK_PALETTE,
   LIGHT_PALETTE,
   MUNI_MIN_ZOOM,
+  areaAt,
   basemapView,
   boxVisible,
   drawAreaHighlight,
@@ -14,6 +15,7 @@ import {
   findAreaRing,
   layoutLabels,
   parseBoundaries,
+  weatherPointFor,
   worldPx,
 } from "../src/lib/weather/radar-basemap.ts";
 
@@ -117,6 +119,40 @@ describe("選んだ地区の強調（#1073）", () => {
     assert.ok(!calls.includes("fillRect"));
     assert.ok(calls.includes("fill:undefined"));
     assert.deepEqual(strokes.map((s) => s.color), ["#e0603e"]);
+  });
+});
+
+describe("タップした市町村（#1809）", () => {
+  it("点から県名つきの市町村を引く。海の上はnull", () => {
+    assert.ok(data);
+    const ritto = data.labels.find((item) => item.name === "栗東市");
+    assert.ok(ritto);
+    const label = areaAt(data, ritto.latitude, ritto.longitude);
+    assert.deepEqual([label?.prefecture, label?.name], ["滋賀県", "栗東市"]);
+    assert.equal(areaAt(data, 30, 140), null);
+  });
+
+  it("どの市町村も、天気を開く座標は丸めた後で面の内側にある", () => {
+    assert.ok(data);
+    const outside = data.labels.filter((label) => {
+      const point = weatherPointFor(data, label, null);
+      return areaAt(data, point.latitude, point.longitude) !== label;
+    });
+    assert.deepEqual(outside.map((label) => label.name), []);
+  });
+
+  it("代表地点が面の外なら使わず、内側なら使う", () => {
+    assert.ok(data);
+    const label = data.labels.find((item) => item.name === "栗東市");
+    assert.ok(label);
+    // 代表点から約1kmの、面の内側の点
+    const near = { latitude: label.latitude + 0.0101, longitude: label.longitude };
+    assert.deepEqual(weatherPointFor(data, label, near), {
+      latitude: Math.round(near.latitude * 100) / 100,
+      longitude: Math.round(near.longitude * 100) / 100,
+    });
+    const outside = weatherPointFor(data, label, { latitude: 34.0, longitude: 135.0 });
+    assert.equal(areaAt(data, outside.latitude, outside.longitude), label);
   });
 });
 
