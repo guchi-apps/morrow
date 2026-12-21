@@ -51,13 +51,13 @@ describe("提案をまとめて出す（#1051）", () => {
 
 describe("紐づけ済みの予定・移動と「予定にする」（#1411）", () => {
   const event = (title: string, date: string | null) => normalizeSuggestion("event", { title, date })!;
-  const travel = { kind: "travel" as const, targetId: "tr1", title: "高槻駅 → 東京駅", dateText: "2026-12-15" };
+  const travel = { kind: "travel" as const, targetId: "tr1", title: "石巻駅 → 東京駅", dateText: "2026-12-15" };
 
   it("日付と題名が合えば登録済み（タスクと別の日は当てない）", () => {
-    const card = event("高槻駅 → 東京駅", "2026-12-15");
+    const card = event("石巻駅 → 東京駅", "2026-12-15");
     assert.equal(linkedScheduleFor(card, [travel]), travel);
     assert.equal(linkedScheduleFor(card, [{ ...travel, kind: "task" }]), null);
-    assert.equal(linkedScheduleFor(event("高槻駅 → 東京駅", "2026-12-16"), [travel]), null);
+    assert.equal(linkedScheduleFor(event("石巻駅 → 東京駅", "2026-12-16"), [travel]), null);
   });
 
   it("日付しか合わなければ登録済みにせず、同じ日の紐づけとして注記する（#1429）", () => {

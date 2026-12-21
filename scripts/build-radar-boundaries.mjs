@@ -5,14 +5,14 @@
 //   https://raw.githubusercontent.com/smartnews-smri/japan-topography/main/data/municipality/topojson/s0010/N03-21_210101.json
 // 出力: public/radar/japan-boundaries.json
 //
-// 湖: 行政区域は琵琶湖などを市町村の面に含めてしまい、湖が分けられない。そこで国土数値情報「湖沼」（W09-05。
+// 湖: 行政区域は大きな湖を市町村の面に含めてしまい、湖が分けられない。そこで国土数値情報「湖沼」（W09-05。
 //   https://nlftp.mlit.go.jp/ksj/gml/data/W09/W09-05/W09-05_GML.zip の W09-05-g_Lake.shp）のポリゴンを簡素化して
 //   lakes に入れる（陸の上に海の色で重ねて描く）。
 //
 //   node scripts/build-radar-boundaries.mjs <入力のTopoJSON> <湖沼のshp> [出力先]
 //
 // labels は地図に書く市区町村名（#1416）。[名前, 代表点の経度, 緯度, その名前の面を作る rings の添字, 都道府県名] の並び。
-// 代表点は一番大きい輪の内側で、縁と湖からいちばん遠い点。政令市の区は「京都市北区」の形にする。
+// 代表点は一番大きい輪の内側で、縁と湖からいちばん遠い点。政令市の区は「仙台市泉区」の形にする。
 //
 // TopoJSONは隣り合う面が境界の弧を共有する。弧を参照する面の数で次の3つに分ける:
 //   coast … 1つの面だけが持つ弧（海岸線）。湖は行政区域では陸の一部なので、上の lakes で別に重ねる
