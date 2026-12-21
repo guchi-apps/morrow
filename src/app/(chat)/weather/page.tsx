@@ -153,7 +153,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
   }
 
   return (
-    <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface">
+    <div data-weather-scroll className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto bg-surface">
       <div className="mx-auto flex w-full max-w-[1000px] flex-col">
         {/* 取得時刻と🔍（検索・エリアから選ぶ）はヘッダーへ出す（#1418） */}
         <WeatherHeader time={jstTimeLabel(now)} q={q} />

@@ -11,7 +11,7 @@
 //
 //   node scripts/build-radar-boundaries.mjs <入力のTopoJSON> <湖沼のshp> [出力先]
 //
-// labels は地図に書く市区町村名（#1416）。[名前, 代表点の経度, 緯度, その名前の面を作る rings の添字] の並び。
+// labels は地図に書く市区町村名（#1416）。[名前, 代表点の経度, 緯度, その名前の面を作る rings の添字, 都道府県名] の並び。
 // 代表点は一番大きい輪の内側で、縁と湖からいちばん遠い点。政令市の区は「京都市北区」の形にする。
 //
 // TopoJSONは隣り合う面が境界の弧を共有する。弧を参照する面の数で次の3つに分ける:
@@ -171,7 +171,7 @@ function nameOf(properties) {
   const { N03_001: prefecture, N03_003: parent, N03_004: city } = properties;
   if (!city || city === "所属未定地") return null;
   const name = parent?.endsWith("市") ? parent + city : city;
-  return { key: `${prefecture}/${RENAMED[name] ?? name}`, name: RENAMED[name] ?? name };
+  return { key: `${prefecture}/${RENAMED[name] ?? name}`, name: RENAMED[name] ?? name, prefecture };
 }
 
 const [scaleX, scaleY] = topology.transform.scale;
@@ -268,10 +268,15 @@ const named = new Map();
 geometries.forEach((geometry, index) => {
   const entry = nameOf(geometry.properties);
   if (!entry) return;
-  if (!named.has(entry.key)) named.set(entry.key, { name: entry.name, rings: [] });
+  if (!named.has(entry.key)) named.set(entry.key, { name: entry.name, prefecture: entry.prefecture, rings: [] });
   named.get(entry.key).rings.push(...ringsOfFace[index]);
 });
-const labels = [...named.values()].map(({ name, rings: refs }) => [name, ...labelPoint(refs.map((ref) => ringPoints(rings[ref]))), refs]);
+const labels = [...named.values()].map(({ name, prefecture, rings: refs }) => [
+  name,
+  ...labelPoint(refs.map((ref) => ringPoints(rings[ref]))),
+  refs,
+  prefecture,
+]);
 
 const out = { lakes, transform: topology.transform, arcs: topology.arcs, rings, coast, pref, muni, labels };
 fs.mkdirSync(output.replace(/\/[^/]+$/, ""), { recursive: true });

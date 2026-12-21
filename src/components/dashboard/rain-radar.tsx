@@ -1,11 +1,13 @@
 "use client";
 
 import { CloudRain, Crosshair, LocateFixed, Maximize2, Minus, Pause, Play, Plus, X, Zap } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { jstTimeLabel } from "@/lib/day-key";
 import { locateOnce, locatePermission } from "@/lib/geolocation";
 import { cn } from "@/lib/utils";
+import { weatherHref } from "@/lib/weather/place-input";
 import {
   RADAR_FORECAST_TIMES_URL,
   RADAR_LONG_TIMES_URL,
@@ -40,12 +42,15 @@ import {
   type Boundaries,
   DARK_PALETTE,
   LIGHT_PALETTE,
+  type MapLabel,
+  areaAt,
   basemapView,
   drawAreaHighlight,
   drawBasemap,
   findAreaRing,
   layoutLabels,
   parseBoundaries,
+  weatherPointFor,
   worldPx,
 } from "@/lib/weather/radar-basemap";
 
@@ -67,6 +72,14 @@ const KEY_PAN_PX = 64;
 /** 選んだ地区の塗りと縁取り（#1073）。雨雲の上に重ねるので半透明。 */
 const AREA_FILL = "rgba(224, 96, 62, 0.22)";
 const AREA_STROKE = "#e0603e";
+/** タップした市町村（#1809）。選んでいる地区と区別できるように青の点線にする。 */
+const TAP_FILL = "rgba(37, 99, 235, 0.2)";
+const TAP_STROKE = "#2563eb";
+/** これより指が動いたらドラッグ（px）。 */
+const TAP_SLOP_PX = 6;
+/** 吹き出しの半分の幅の見込み（枠からはみ出さないように寄せる）と、上に出すのに必要な高さ。 */
+const CALLOUT_HALF_PX = 120;
+const CALLOUT_HEIGHT_PX = 68;
 /** 市区町村名の文字（大きい表示だけ。#1416）。 */
 const LABEL_FONT = "-apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', sans-serif";
 const LIGHT_LABEL = { text: "#3a4356", selected: "#a63a1f", halo: "rgba(255,255,255,0.92)" };
@@ -189,6 +202,13 @@ export function RainRadar({
   const [locateError, setLocateError] = useState<string | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ distance: number; zoom: number } | null>(null);
+  // 1本指のまま動かさずに離したらタップ
+  const gestureRef = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
+  // タップした市町村と、吹き出しを出す位置（#1809）
+  const [tapped, setTapped] = useState<{ label: MapLabel; latitude: number; longitude: number } | null>(null);
+  const [opening, startOpening] = useTransition();
+  const [locatingArea, setLocatingArea] = useState(false);
+  const router = useRouter();
   const viewRef = useRef({ latitude, longitude, zoom: RADAR_ZOOM_DEFAULT });
   // 取り直しの非同期処理から「いま見ているコマ」を読むための控え（描画には使わない）。
   const currentRef = useRef<RadarFrame | undefined>(undefined);
@@ -370,10 +390,17 @@ export function RainRadar({
     canvas.width = Math.round(size.width * ratio);
     canvas.height = Math.round(size.height * ratio);
     const ctx = canvas.getContext("2d");
-    if (!ctx || !boundaries || !areaRing) return;
+    if (!ctx || !boundaries) return;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    drawAreaHighlight(ctx, boundaries, areaRing, basemapView(centerLat, centerLon, zoom, size.width, size.height), AREA_FILL, AREA_STROKE);
-  }, [mapNode, boundaries, areaRing, centerLat, centerLon, zoom, size.width, size.height, dpr]);
+    const view = basemapView(centerLat, centerLon, zoom, size.width, size.height);
+    if (areaRing) drawAreaHighlight(ctx, boundaries, areaRing, view, AREA_FILL, AREA_STROKE);
+    if (tapped && !(areaRing && tapped.label.rings.includes(boundaries.rings.indexOf(areaRing)))) {
+      ctx.setLineDash([6, 3]);
+      const rings = tapped.label.rings.map((index) => boundaries.rings[index]);
+      drawAreaHighlight(ctx, boundaries, rings, view, TAP_FILL, TAP_STROKE);
+      ctx.setLineDash([]);
+    }
+  }, [mapNode, boundaries, areaRing, tapped, centerLat, centerLon, zoom, size.width, size.height, dpr]);
 
   // 現在地。位置は1回だけ取り、追跡しない。許可済みなら開いたときに点だけ出す（地図は動かさない）
   const locate = (recenter: boolean) => {
@@ -538,12 +565,50 @@ export function RainRadar({
     return () => node.removeEventListener("wheel", onWheel);
   }, [mapNode]);
 
+  const isSelectedArea = (label: MapLabel) =>
+    !!boundaries && !!areaRing && label.rings.includes(boundaries.rings.indexOf(areaRing));
+
+  // タップした市町村の天気へ切り替える。地名検索の代表地点を使い、引けなければ面の内側の地点にする
+  const openWeather = async (label: MapLabel) => {
+    if (!boundaries || locatingArea || opening || isSelectedArea(label)) return;
+    setLocatingArea(true);
+    let preferred: { latitude: number; longitude: number } | null = null;
+    // 政令市の区は検索で引けないので、区の内側の地点を使う
+    if (!/市.+区$/.test(label.name)) {
+      try {
+        const query = new URLSearchParams({ prefecture: label.prefecture, city: label.name });
+        const response = await fetch(`/api/weather/areas?${query}`, { signal: AbortSignal.timeout(GEO_TIMEOUT_MS) });
+        if (response.ok) preferred = await response.json();
+      } catch (error) {
+        console.error("[aide-bot] 市町村の代表地点を取得できなかった", error);
+      }
+    }
+    const point = weatherPointFor(boundaries, label, preferred);
+    const date = new URLSearchParams(window.location.search).get("d") ?? undefined;
+    dialogRef.current?.close();
+    startOpening(() => router.push(weatherHref({ name: label.name, ...point }, date)));
+    document.querySelector("[data-weather-scroll]")?.scrollTo({ top: 0 });
+    setLocatingArea(false);
+  };
+
+  // 枠の中の位置（中心からのpx）を指したとき。同じ市町村をもう一度指したら天気を開く
+  const tapAt = (dx: number, dy: number) => {
+    if (!boundaries) return;
+    const view = viewRef.current;
+    const point = panCenter(view.latitude, view.longitude, view.zoom, -dx, -dy);
+    const label = areaAt(boundaries, point.latitude, point.longitude);
+    if (label && tapped?.label === label) void openWeather(label);
+    else setTapped(label ? { label, ...point } : null);
+  };
+
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if ((event.target as HTMLElement).closest("button")) return;
-    stopForMove();
+    if (event.button !== 0 || (event.target as HTMLElement).closest("button, [data-radar-callout]")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size === 1) gestureRef.current = { x: event.clientX, y: event.clientY, dragging: false };
     if (pointers.current.size === 2) {
+      gestureRef.current = null;
+      stopForMove();
       const [a, b] = [...pointers.current.values()];
       pinchRef.current = { distance: Math.hypot(a.x - b.x, a.y - b.y), zoom: viewRef.current.zoom };
     }
@@ -551,6 +616,12 @@ export function RainRadar({
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const previous = pointers.current.get(event.pointerId);
     if (!previous) return;
+    const gesture = gestureRef.current;
+    if (gesture && !gesture.dragging) {
+      // 指のわずかな揺れでは動かさない（動かすとタップにならない）
+      if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) <= TAP_SLOP_PX) return;
+      gesture.dragging = true;
+    }
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.current.size >= 2 && pinchRef.current) {
       const [a, b] = [...pointers.current.values()];
@@ -562,7 +633,16 @@ export function RainRadar({
     }
     dragBy(event.clientX - previous.x, event.clientY - previous.y);
   };
+  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = gestureRef.current;
+    if (gesture && !gesture.dragging && pointers.current.has(event.pointerId)) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      tapAt(event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2);
+    }
+    onPointerEnd(event);
+  };
   const onPointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    gestureRef.current = null;
     pointers.current.delete(event.pointerId);
     pinchRef.current = null;
     // 2本指から1本が残ったときは、残った指の位置から動かし直す（ずれた差分で飛ばない）
@@ -575,7 +655,14 @@ export function RainRadar({
       ArrowDown: [0, -KEY_PAN_PX],
     };
     const arrow = arrows[event.key];
-    if (arrow) {
+    // 中のボタンのEnter・Escは奪わない
+    if (event.key === "Enter" && event.target === event.currentTarget) {
+      event.preventDefault();
+      tapAt(0, 0);
+    } else if (event.key === "Escape" && tapped) {
+      event.preventDefault();
+      setTapped(null);
+    } else if (arrow) {
       event.preventDefault();
       dragBy(arrow[0], arrow[1]);
     } else if (event.key === "+" || event.key === "=") {
@@ -659,16 +746,28 @@ export function RainRadar({
   const thunderOutOfRange = showThunder && !!thunderTimes && !thunderFrame;
   const markSettled = (url: string) => setSettled((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
 
+  const callout = (() => {
+    if (!tapped || size.width === 0) return null;
+    const target = worldPx(tapped.latitude, tapped.longitude, zoom);
+    const center = worldPx(centerLat, centerLon, zoom);
+    const x = size.width / 2 + target.x - center.x;
+    const y = size.height / 2 + target.y - center.y;
+    if (x < 0 || x > size.width || y < 0 || y > size.height) return null;
+    const half = Math.min(CALLOUT_HALF_PX, size.width / 2);
+    // 指した点には重ねない（重なると、離した指がそのままボタンを押す端末がある）
+    return { left: Math.min(Math.max(x, half), size.width - half), top: y, below: y < CALLOUT_HEIGHT_PX };
+  })();
+
   const map = (
     <div
       ref={setMapNode}
       role="application"
       data-swipe-drawer-ignore
-      aria-label="雨雲レーダーの地図。ドラッグか矢印キーで動かし、プラスとマイナスで拡大縮小できます"
+      aria-label="雨雲レーダーの地図。ドラッグか矢印キーで動かし、プラスとマイナスで拡大縮小できます。タップかEnterで市町村を選べます"
       tabIndex={0}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerEnd}
+      onPointerUp={onPointerUp}
       onPointerCancel={onPointerEnd}
       onKeyDown={onKeyDown}
       className={cn(
@@ -806,6 +905,42 @@ export function RainRadar({
           </button>
         ))}
       </div>
+      {tapped && callout && (
+        <div
+          data-radar-callout
+          role="status"
+          className={cn(
+            "absolute flex w-max max-w-[240px] -translate-x-1/2 cursor-auto items-center gap-1.5 rounded-xl border-[1.5px] border-[#2563eb] bg-white py-1.5 pr-1 pl-3 text-slate-800 shadow-[0_4px_14px_rgba(0,0,0,0.25)]",
+            callout.below ? "translate-y-3" : "-translate-y-[calc(100%+0.75rem)]",
+          )}
+          style={{ left: callout.left, top: callout.top }}
+        >
+          <span className="min-w-0 leading-tight">
+            <span className="block text-[0.6875rem] text-slate-500">{tapped.label.prefecture}</span>
+            <b className="block truncate text-[0.875rem]">{tapped.label.name}</b>
+          </span>
+          {isSelectedArea(tapped.label) ? (
+            <span className="shrink-0 text-xs text-slate-500">表示中</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void openWeather(tapped.label)}
+              disabled={locatingArea || opening}
+              className="h-9 shrink-0 rounded-lg bg-[#2563eb] px-2.5 text-xs font-bold text-white disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb]"
+            >
+              {locatingArea || opening ? "読み込み中…" : "天気を見る ›"}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="市町村の表示を閉じる"
+            onClick={() => setTapped(null)}
+            className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-500 focus-visible:outline-2 focus-visible:outline-[#2563eb]"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
   const controls = (
