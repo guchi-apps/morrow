@@ -338,7 +338,7 @@ describe("link_mail（#1388）", () => {
   it("紐づけ先を確かめられないうちは押せない", () => {
     const proposal = parse(args)!;
     assert.equal(proposalView(row(proposal.args))?.canExecute, false);
-    const view = proposalView(row({ ...proposal.args, linkTarget: { kind: "travel", title: "高槻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" } }));
+    const view = proposalView(row({ ...proposal.args, linkTarget: { kind: "travel", title: "石巻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" } }));
     assert.equal(view?.canExecute, true);
     assert.deepEqual(view?.mails?.map((m) => m.id), ["m-1"]);
     assert.ok(view?.fields.length === 0);

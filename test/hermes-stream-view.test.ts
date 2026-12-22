@@ -72,7 +72,7 @@ describe("イベントの畳み込み", () => {
     assert.equal(isAutoWriteTool("get_mail"), false);
     assert.equal(toolHint("search_mail", { query: "クリーニング 仕上がり" }), "「クリーニング 仕上がり」");
     assert.equal(toolHint("get_mail", { ids: ["m1"] }), null);
-    assert.equal(toolHint("web_search", { query: "高槻市 天気" }), "「高槻市 天気」");
+    assert.equal(toolHint("web_search", { query: "石巻市 天気" }), "「石巻市 天気」");
     assert.equal(toolLabel("mcp_x_web_extract"), "ウェブページの読み取り");
     // URLのパス・クエリは出さずドメインだけ
     assert.equal(toolHint("web_extract", { urls: ["https://tenki.jp/forecast/6/30?q=secret"] }), "tenki.jp");

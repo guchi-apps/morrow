@@ -149,7 +149,7 @@ describe("紐づけの提案（#1029）", () => {
 });
 
 describe("予定・移動への紐づけと「予定にする」の重なり（#1411）", () => {
-  const travel = { kind: "travel" as const, targetId: "tr1", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" };
+  const travel = { kind: "travel" as const, targetId: "tr1", calendarId: null, title: "石巻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" };
   const link = { kind: "link", fields: { kind: "travel", targetId: "tr1", calendarId: null, title: "x" } };
   const event = (title: string, date: string, startTime: string | null = null) => ({ kind: "event", fields: { title, date, startTime } });
   const run = (suggestions: unknown[]) => JSON.parse(sanitizeLinkSuggestions(JSON.stringify({ recommended: "event", suggestions }), [travel]));
@@ -157,7 +157,7 @@ describe("予定・移動への紐づけと「予定にする」の重なり（#
   it("日付しか合わない「予定にする」は別の用件かもしれないので残す（#1429）", () => {
     assert.equal(run([event("懇親会", "2026-12-15", "18:00"), link]).suggestions.length, 2);
     assert.equal(run([event("健診", "2026-12-15"), link]).suggestions.length, 2);
-    assert.deepEqual(run([event("高槻駅 → 東京駅", "2026-12-15"), link]).suggestions.map((s: { kind: string }) => s.kind), ["link"]);
+    assert.deepEqual(run([event("石巻駅 → 東京駅", "2026-12-15"), link]).suggestions.map((s: { kind: string }) => s.kind), ["link"]);
   });
 
   it("同じ日で開始時刻も近い「予定にする」が1件なら落として紐づけをおすすめにする", () => {
@@ -175,7 +175,7 @@ describe("予定・移動への紐づけと「予定にする」の重なり（#
 });
 
 describe("移動・予定のメモの提案（#1435）", () => {
-  const travel = { kind: "travel" as const, targetId: "t1", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15", time: "06:20", linked: true };
+  const travel = { kind: "travel" as const, targetId: "t1", calendarId: null, title: "石巻駅 → 東京駅", dateText: "2026-12-15", time: "06:20", linked: true };
   const reply = (suggestions: unknown[], recommended = "note") => JSON.stringify({ summary: "要約", points: [], recommended, suggestions });
   const note = (fields: Record<string, unknown>) => ({ kind: "note", reason: "座席の情報", confidence: 0.9, fields });
 
@@ -183,7 +183,7 @@ describe("移動・予定のメモの提案（#1435）", () => {
     const out = JSON.parse(
       sanitizeLinkSuggestions(reply([note({ kind: "travel", targetId: "t1", title: "でたらめ", text: "13号車\n2番A席", mode: "replace" }), note({ kind: "travel", targetId: "nai", text: "x" })]), [travel]),
     ) as { suggestions: { fields: Record<string, unknown> }[] };
-    assert.deepEqual(out.suggestions.map((s) => s.fields), [{ kind: "travel", targetId: "t1", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15", text: "13号車\n2番A席" }]);
+    assert.deepEqual(out.suggestions.map((s) => s.fields), [{ kind: "travel", targetId: "t1", calendarId: null, title: "石巻駅 → 東京駅", dateText: "2026-12-15", text: "13号車\n2番A席" }]);
     const parsed = parseAnalyzeReply(JSON.stringify({ ...out, summary: "要約", points: [] }));
     const card = parsed?.suggest.suggestions[0];
     assert.equal(card?.kind === "note" && card.fields.mode, "append");

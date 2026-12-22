@@ -6,26 +6,26 @@ import { describe, it } from "node:test";
 
 import { chooseHomeLocation, HOME_LOCATION_TTL_MS } from "../src/lib/dashboard/home-location-core.ts";
 
-const TAKATSUKI = { name: "高槻市", latitude: 34.85, longitude: 135.62 };
+const ISHINOMAKI = { name: "石巻市", latitude: 38.43, longitude: 141.30 };
 const NOW = Date.UTC(2026, 10, 22);
 
 describe("chooseHomeLocation", () => {
   it("座標つきで読めたらそれを使う（覚えているものより新しい）", () => {
-    const fresh = { name: "草津市", latitude: 35.01, longitude: 135.96 };
-    assert.deepEqual(chooseHomeLocation(fresh, { location: TAKATSUKI, at: NOW - 1000 }, NOW), fresh);
+    const fresh = { name: "塩竈市", latitude: 38.31, longitude: 140.96 };
+    assert.deepEqual(chooseHomeLocation(fresh, { location: ISHINOMAKI, at: NOW - 1000 }, NOW), fresh);
   });
 
   it("AIDEから読めなかった（null）ときは覚えている地点を使う", () => {
-    assert.deepEqual(chooseHomeLocation(null, { location: TAKATSUKI, at: NOW - 1000 }, NOW), TAKATSUKI);
+    assert.deepEqual(chooseHomeLocation(null, { location: ISHINOMAKI, at: NOW - 1000 }, NOW), ISHINOMAKI);
   });
 
   it("名前だけの応答では座標を失わない", () => {
-    const nameOnly = { name: "高槻市", latitude: null, longitude: null };
-    assert.deepEqual(chooseHomeLocation(nameOnly, { location: TAKATSUKI, at: NOW }, NOW), TAKATSUKI);
+    const nameOnly = { name: "石巻市", latitude: null, longitude: null };
+    assert.deepEqual(chooseHomeLocation(nameOnly, { location: ISHINOMAKI, at: NOW }, NOW), ISHINOMAKI);
   });
 
   it("覚えているものが期限を過ぎたら使わない", () => {
-    assert.equal(chooseHomeLocation(null, { location: TAKATSUKI, at: NOW - HOME_LOCATION_TTL_MS }, NOW), null);
+    assert.equal(chooseHomeLocation(null, { location: ISHINOMAKI, at: NOW - HOME_LOCATION_TTL_MS }, NOW), null);
   });
 
   it("何も無ければ読めたもの（null）のまま", () => {

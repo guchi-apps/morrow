@@ -133,7 +133,7 @@ describe("スキルの自動登録の判定（#1362）", () => {
 
 describe("指示文らしき文の検出", () => {
   it("ふつうの好み・事実には反応しない", () => {
-    for (const text of ["朝の予定は箇条書きで", "会社は草津", "買い物は週末にまとめる", "返事は短めが好み"]) {
+    for (const text of ["朝の予定は箇条書きで", "会社は塩竈", "買い物は週末にまとめる", "返事は短めが好み"]) {
       assert.equal(looksLikeInstruction(text), false, text);
     }
   });
