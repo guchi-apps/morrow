@@ -7,10 +7,10 @@ import { ForecastFetchError, isRetryableStatus, withOneRetry } from "@/lib/weath
 
 describe("readNativeLocation（iOSの殻の返事。#1087）", () => {
   it("座標が読めれば ok", () => {
-    assert.deepEqual(readNativeLocation({ status: "ok", latitude: 34.74, longitude: 135.57, accuracy: 65 }), {
+    assert.deepEqual(readNativeLocation({ status: "ok", latitude: 38.3, longitude: 140.99, accuracy: 65 }), {
       status: "ok",
-      latitude: 34.74,
-      longitude: 135.57,
+      latitude: 38.3,
+      longitude: 140.99,
     });
   });
 
