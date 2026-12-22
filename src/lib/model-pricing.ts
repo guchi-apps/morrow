@@ -1,4 +1,4 @@
-import { MODEL_IDS, isModelId, modelDefinition, type ModelPrice } from "@/lib/llm/catalog";
+import { isModelId, modelDefinition, type ModelPrice } from "@/lib/llm/catalog";
 
 /**
  * 概算金額の計算（#996）。**Prismaに触れない純粋なモジュール**（クライアントからもimportする）。
@@ -14,17 +14,13 @@ export type { ModelPrice };
 export const JPY_PER_USD = 150;
 
 /**
- * モデル名から単価を引く。日付付きのID（`claude-haiku-4-5-20251001`）も同じモデルとして扱うが、
- * 完全一致を先に確かめ、前方一致はいちばん長いIDを採る（`claude-opus-5-5` が `claude-opus-5` に拾われないように）。
+ * モデル名から単価を引く。完全一致のほかは、日付付きのID（`claude-haiku-4-5-20251001`）だけを同じモデルとして扱う。
+ * 前方一致にはしない（一覧に無い `claude-opus-5-7` のような新しい版が、旧世代の `claude-opus-5` の単価に当たるため）。
  */
 export function priceOf(model: string): ModelPrice | null {
   const normalized = model.trim().toLowerCase();
-  const key = isModelId(normalized)
-    ? normalized
-    : MODEL_IDS.filter((id) => normalized.startsWith(`${id}-`) && modelDefinition(id).price !== null).sort(
-        (a, b) => b.length - a.length,
-      )[0];
-  return key ? modelDefinition(key).price : null;
+  const key = isModelId(normalized) ? normalized : normalized.replace(/-\d{8}$/, "");
+  return isModelId(key) ? modelDefinition(key).price : null;
 }
 
 export type TokenCounts = {

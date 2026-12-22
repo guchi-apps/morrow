@@ -60,7 +60,8 @@ export type ModelDefinition = {
  * `slug` から拾う。
  *
  * 単価の正は StatusHub の `src/lib/ai-app-usage/models.ts`（`MODELS`）で、**ここは写し**
- * （2026-11-15時点。二重管理なので、向こうが直ったらここも直す）。Codexはサブスク定額で実際の請求は無く、
+ * （2026-11-15時点。二重管理なので、向こうが直ったらここも直す。Claude 5.5・5.6の行は
+ * 2026-12-22にAnthropicの公式の料金ページで確かめた）。Codexはサブスク定額で実際の請求は無く、
  * 金額は公開API価格での換算の目安。`ApiUsage.model` に残る過去のモデルの行は消さない。
  */
 export const MODEL_CATALOG = {
@@ -109,6 +110,12 @@ export const MODEL_CATALOG = {
     choice: null,
     price: { input: 10, output: 50, cacheWrite: 12.5, cacheRead: 0.25 },
   },
+  "claude-opus-5-6": {
+    provider: "anthropic",
+    label: "Opus 5.6",
+    choice: null,
+    price: { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+  },
   "claude-opus-5-5": {
     provider: "anthropic",
     label: "Opus 5.5",
@@ -120,6 +127,18 @@ export const MODEL_CATALOG = {
     label: "Opus 5",
     choice: null,
     price: { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
+  },
+  "claude-sonnet-5-6": {
+    provider: "anthropic",
+    label: "Sonnet 5.6",
+    choice: null,
+    price: { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
+  },
+  "claude-sonnet-5-5": {
+    provider: "anthropic",
+    label: "Sonnet 5.5",
+    choice: null,
+    price: { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
   },
   "claude-sonnet-5": {
     provider: "anthropic",
