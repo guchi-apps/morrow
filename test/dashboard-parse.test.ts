@@ -29,12 +29,12 @@ const SCHEDULE_OK = {
     {
       date: "2026-10-19",
       events: [
-        { title: "出張（門真）", allDay: false, startTime: "07:45", endTime: "17:15", calendarName: "仕事", outcome: null, url: "https://www.google.com/calendar/event?eid=x" },
+        { title: "出張（仙台）", allDay: false, startTime: "07:45", endTime: "17:15", calendarName: "仕事", outcome: null, url: "https://www.google.com/calendar/event?eid=x" },
         { title: "風呂", allDay: false, startTime: "00:26", endTime: "00:40", calendarName: "活動記録", outcome: null, url: "javascript:alert(1)" },
         { title: "祝日", allDay: true, startTime: null, endTime: null, calendarName: null, outcome: null },
         { title: "飲み会", allDay: false, startTime: "19:00", endTime: "21:00", outcome: "CANCELED" },
       ],
-      travels: [{ title: "石巻市 → 大日", startTime: "06:42", endTime: "07:09" }],
+      travels: [{ title: "石巻市 → 仙台", startTime: "06:42", endTime: "07:09" }],
       tasks: [],
       reminders: [{ title: "普通ごみ", time: "08:30", category: "ゴミの日" }],
       freeSlots: [{ from: "18:24", to: "19:00", minutes: 36 }, { from: "bad", to: "22:00" }],
@@ -80,8 +80,8 @@ describe("parseSchedule", () => {
       [
         [null, "祝日"],
         ["00:26", "風呂"],
-        ["06:42", "石巻市 → 大日"],
-        ["07:45", "出張（門真）"],
+        ["06:42", "石巻市 → 仙台"],
+        ["07:45", "出張（仙台）"],
         ["08:30", "普通ごみ"],
         ["19:00", "飲み会"],
       ],
@@ -102,7 +102,7 @@ describe("parseSchedule", () => {
     const view = parseSchedule(SCHEDULE_OK);
     if (view.status !== "ok") return assert.fail();
     assert.equal(view.items.find((item) => item.title === "風呂")?.url, null);
-    assert.match(view.items.find((item) => item.title === "出張（門真）")?.url ?? "", /^https:/);
+    assert.match(view.items.find((item) => item.title === "出張（仙台）")?.url ?? "", /^https:/);
   });
 
   it("空き時間は形の正しいものだけ", () => {

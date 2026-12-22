@@ -189,7 +189,12 @@ describe("市区町村名（#1416）", () => {
 
   it("最大まで拡大して代表点が枠の外でも、見えている面に名前を置く", () => {
     // 代表点（多賀城市の中央付近）が外れるほど南へずらした枠
-    const labels = layout(38.27, 141.01, 12, 361, 271);
+    assert.ok(data);
+    const rep = data.labels.find((item) => item.name === "多賀城市");
+    assert.ok(rep);
+    const view = basemapView(38.255, 141.01, 12, 361, 271);
+    assert.ok(worldPx(rep.latitude, rep.longitude, 12).y < view.top, "代表点は枠の上に外れている");
+    const labels = layout(38.255, 141.01, 12, 361, 271);
     assert.ok(labels.some((label) => label.name === "多賀城市"));
   });
 
