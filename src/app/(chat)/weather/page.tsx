@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { RainRadar } from "@/components/dashboard/rain-radar";
 import { AutoLocate } from "@/components/weather/auto-locate";
 import { PlaceActions } from "@/components/weather/place-actions";
+import { PlaceSwitchingContent, PlaceSwitchingProvider } from "@/components/weather/place-switching";
 import { PlacesAccordion } from "@/components/weather/places-accordion";
 import { WeatherHeader } from "@/components/weather/weather-header";
 import { DaySummaryPanel } from "@/components/weather/day-summary";
@@ -185,123 +186,127 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
           </section>
         )}
 
-        <div className="grid lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-          <PlacesAccordion
-            // 選択中の地点が変わったら閉じた状態で作り直す（クエリだけの遷移では開閉の状態が残るため。#1418）
-            key={selected ? `${isHere ? "here:" : ""}${keyOf(selected)}` : "none"}
-            current={currentLabel}
-            registeredCount={allStored.length}
-            max={MAX_WEATHER_PLACES}
-            defaultOpen={entries.length === 0 || (!selected && !shouldAutoLocate(query))}
-          >
-            {entries.length === 0 && (
-              <p className="px-1 text-[0.8125rem] text-muted">まだありません。右上の🔍から市町村を探して、登録してください。</p>
-            )}
-            <ul className="flex flex-col">
-              {entries.map(({ place, home: isHomeEntry, id, here: isHereEntry }) => {
-                const daily = forecasts.get(keyOf(place))?.daily.find((day) => day.date === date) ?? null;
-                const on = selected
-                  ? isHereEntry
-                    ? isHere
-                    : isHomeEntry
-                      ? isHome
-                      : registeredPlace?.id === id
-                  : false;
-                return (
-                  <li key={id}>
-                    <Link
-                      href={isHereEntry ? hereHref(id === "here" ? place : { latitude: hereSpot!.latitude, longitude: hereSpot!.longitude }, date === today ? undefined : date) : weatherHref(place, date === today ? undefined : date)}
-                      aria-current={on ? "page" : undefined}
-                      className={cn(
-                        "flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
-                        on && "bg-rail-active font-bold outline-1 outline-foreground/45 -outline-offset-1",
-                      )}
-                    >
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        {on && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
-                        <WeatherIcon code={daily?.code ?? null} className="size-3.5 shrink-0 text-topic" />
-                        {isHereEntry && <HerePin className="shrink-0" />}
-                        {!(id === "here" && place.name === HERE_NAME) && <span className="truncate">{place.name}</span>}
-                      </span>
-                      <span className="shrink-0 text-xs tabular-nums text-muted">
-                        {daily ? `${temp(daily.max)} / ${temp(daily.min)}` : "—"}
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-            {!home && (
-              <p className="px-1 pt-1 text-[0.6875rem] text-muted">自宅の地点はAIDEから届くと、ここの先頭に出ます。</p>
-            )}
-          </PlacesAccordion>
+        <PlaceSwitchingProvider>
+          <div className="grid lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+            <PlacesAccordion
+              // 選択中の地点が変わったら閉じた状態で作り直す（クエリだけの遷移では開閉の状態が残るため。#1418）
+              key={selected ? `${isHere ? "here:" : ""}${keyOf(selected)}` : "none"}
+              current={currentLabel}
+              registeredCount={allStored.length}
+              max={MAX_WEATHER_PLACES}
+              defaultOpen={entries.length === 0 || (!selected && !shouldAutoLocate(query))}
+            >
+              {entries.length === 0 && (
+                <p className="px-1 text-[0.8125rem] text-muted">まだありません。右上の🔍から市町村を探して、登録してください。</p>
+              )}
+              <ul className="flex flex-col">
+                {entries.map(({ place, home: isHomeEntry, id, here: isHereEntry }) => {
+                  const daily = forecasts.get(keyOf(place))?.daily.find((day) => day.date === date) ?? null;
+                  const on = selected
+                    ? isHereEntry
+                      ? isHere
+                      : isHomeEntry
+                        ? isHome
+                        : registeredPlace?.id === id
+                    : false;
+                  return (
+                    <li key={id}>
+                      <Link
+                        href={isHereEntry ? hereHref(id === "here" ? place : { latitude: hereSpot!.latitude, longitude: hereSpot!.longitude }, date === today ? undefined : date) : weatherHref(place, date === today ? undefined : date)}
+                        aria-current={on ? "page" : undefined}
+                        className={cn(
+                          "flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-[0.8125rem] transition-colors hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
+                          on && "bg-rail-active font-bold outline-1 outline-foreground/45 -outline-offset-1 group-data-[switching]/places:bg-transparent group-data-[switching]/places:font-normal group-data-[switching]/places:outline-0",
+                        )}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {on && <Check className="size-3.5 shrink-0 group-data-[switching]/places:hidden" aria-hidden="true" />}
+                          <WeatherIcon code={daily?.code ?? null} className="size-3.5 shrink-0 text-topic" />
+                          {isHereEntry && <HerePin className="shrink-0" />}
+                          {!(id === "here" && place.name === HERE_NAME) && <span className="truncate">{place.name}</span>}
+                        </span>
+                        <span className="shrink-0 text-xs tabular-nums text-muted">
+                          {daily ? `${temp(daily.max)} / ${temp(daily.min)}` : "—"}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+              {!home && (
+                <p className="px-1 pt-1 text-[0.6875rem] text-muted">自宅の地点はAIDEから届くと、ここの先頭に出ます。</p>
+              )}
+            </PlacesAccordion>
 
-          <section aria-label="1日の天気" className="flat-sec flex min-w-0 flex-col gap-2.5 max-lg:border-t-8 max-lg:border-t-background">
-            {!selected ? (
-              shouldAutoLocate(query) ? (
-                <AutoLocate date={offset === 0 ? undefined : date} />
-              ) : (
-                <p className="text-[0.8125rem] text-muted">「登録した地点」から地点を選ぶと、その場所の0〜23時の天気が出ます。右上の🔍から市町村を探すこともできます。</p>
-              )
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="flex items-baseline gap-2 text-base font-bold">
-                    {selected.name}
-                    {isHere && <HerePin />}
-                  </h3>
-                  {!isHome && !isHere && (
-                    <PlaceActions
-                      name={registeredPlace?.name ?? selected.name}
-                      latitude={registeredPlace?.latitude ?? selected.latitude}
-                      longitude={registeredPlace?.longitude ?? selected.longitude}
-                      registered={registered}
-                    />
-                  )}
-                </div>
-
-                {/* 注意報・警報（#1464）。予報の描画を待たせないよう後から流し込み、予報が取れなかった回でも出す */}
-                <Suspense key={keyOf(selected)} fallback={<p className="text-xs text-muted">注意報・警報を確認中…</p>}>
-                  <WarningPanel point={selected} />
-                </Suspense>
-
-                {/* 地震（#1664）。持ち主は「地震」の画面（#1703）へのリンクと津波の帯だけ。それ以外の利用者は従来の欄（強震モニタは出さない） */}
-                <Suspense key={`quake:${keyOf(selected)}`} fallback={<p className="text-xs text-muted">地震情報を確認中…</p>}>
-                  {isHermesProfileOwner(user) ? <QuakeLink now={now.getTime()} /> : <QuakePanel point={selected} showKmoni={false} now={now.getTime()} />}
-                </Suspense>
-
-                {!detail ? (
-                  <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-danger-surface px-3 py-2.5 text-[0.8125rem] leading-relaxed text-danger">
-                    <span>この地点の天気を取得できませんでした。時間をおいてもう一度取得してください。</span>
-                    {/* 現在地は位置から取り直す（素の /weather）。素の <a> で開き直し、予報も取り直させる（#1087） */}
-                    <a
-                      href={isHere ? (offset === 0 ? "/weather" : `/weather?d=${date}`) : weatherHref(selected, offset === 0 ? undefined : date)}
-                      className="shrink-0 rounded-[9px] border border-danger/40 bg-surface px-3 py-1 text-xs font-bold text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    >
-                      もう一度取得
-                    </a>
-                  </div>
+            <section aria-label="1日の天気" className="flat-sec flex min-w-0 flex-col gap-2.5 max-lg:border-t-8 max-lg:border-t-background">
+              <PlaceSwitchingContent>
+                {!selected ? (
+                  shouldAutoLocate(query) ? (
+                    <AutoLocate date={offset === 0 ? undefined : date} />
+                  ) : (
+                    <p className="text-[0.8125rem] text-muted">「登録した地点」から地点を選ぶと、その場所の0〜23時の天気が出ます。右上の🔍から市町村を探すこともできます。</p>
+                  )
                 ) : (
                   <>
-                    <DaySummaryPanel summaries={summaries} days={days} initialDate={date} resetKey={`${keyOf(selected)}:${date}`}>
-                      <HourlyStrip
-                        cells={detail.cells}
-                        nowIndex={nowIndex}
-                        resetKey={`${keyOf(selected)}:${date}`}
-                        dateBands={dateBands ?? undefined}
-                        focusIndex={focusIndex}
-                      />
-                    </DaySummaryPanel>
-                    <p className="text-[0.6875rem] text-muted">
-                      {OPEN_METEO_ATTRIBUTION}
-                    </p>
-                    <RainRadar key={keyOf(selected)} latitude={selected.latitude} longitude={selected.longitude} centerLabel={selected.name} />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="flex items-baseline gap-2 text-base font-bold">
+                        {selected.name}
+                        {isHere && <HerePin />}
+                      </h3>
+                      {!isHome && !isHere && (
+                        <PlaceActions
+                          name={registeredPlace?.name ?? selected.name}
+                          latitude={registeredPlace?.latitude ?? selected.latitude}
+                          longitude={registeredPlace?.longitude ?? selected.longitude}
+                          registered={registered}
+                        />
+                      )}
+                    </div>
+
+                    {/* 注意報・警報（#1464）。予報の描画を待たせないよう後から流し込み、予報が取れなかった回でも出す */}
+                    <Suspense key={keyOf(selected)} fallback={<p className="text-xs text-muted">注意報・警報を確認中…</p>}>
+                      <WarningPanel point={selected} />
+                    </Suspense>
+
+                    {/* 地震（#1664）。持ち主は「地震」の画面（#1703）へのリンクと津波の帯だけ。それ以外の利用者は従来の欄（強震モニタは出さない） */}
+                    <Suspense key={`quake:${keyOf(selected)}`} fallback={<p className="text-xs text-muted">地震情報を確認中…</p>}>
+                      {isHermesProfileOwner(user) ? <QuakeLink now={now.getTime()} /> : <QuakePanel point={selected} showKmoni={false} now={now.getTime()} />}
+                    </Suspense>
+
+                    {!detail ? (
+                      <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] bg-danger-surface px-3 py-2.5 text-[0.8125rem] leading-relaxed text-danger">
+                        <span>この地点の天気を取得できませんでした。時間をおいてもう一度取得してください。</span>
+                        {/* 現在地は位置から取り直す（素の /weather）。素の <a> で開き直し、予報も取り直させる（#1087） */}
+                        <a
+                          href={isHere ? (offset === 0 ? "/weather" : `/weather?d=${date}`) : weatherHref(selected, offset === 0 ? undefined : date)}
+                          className="shrink-0 rounded-[9px] border border-danger/40 bg-surface px-3 py-1 text-xs font-bold text-danger focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        >
+                          もう一度取得
+                        </a>
+                      </div>
+                    ) : (
+                      <>
+                        <DaySummaryPanel summaries={summaries} days={days} initialDate={date} resetKey={`${keyOf(selected)}:${date}`}>
+                          <HourlyStrip
+                            cells={detail.cells}
+                            nowIndex={nowIndex}
+                            resetKey={`${keyOf(selected)}:${date}`}
+                            dateBands={dateBands ?? undefined}
+                            focusIndex={focusIndex}
+                          />
+                        </DaySummaryPanel>
+                        <p className="text-[0.6875rem] text-muted">
+                          {OPEN_METEO_ATTRIBUTION}
+                        </p>
+                        <RainRadar key={keyOf(selected)} latitude={selected.latitude} longitude={selected.longitude} centerLabel={selected.name} />
+                      </>
+                    )}
                   </>
                 )}
-              </>
-            )}
-          </section>
-        </div>
+              </PlaceSwitchingContent>
+            </section>
+          </div>
+        </PlaceSwitchingProvider>
       </div>
     </div>
   );
