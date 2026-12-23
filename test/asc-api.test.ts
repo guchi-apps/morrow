@@ -51,7 +51,7 @@ describe("pickApiCreatedDevCertificates", () => {
     const picked = pickApiCreatedDevCertificates([
       c("1", "Created via API", "DEVELOPMENT"),
       c("2", "Created via API", "IOS_DEVELOPMENT"),
-      c("3", "Kazuki Guchi", "DEVELOPMENT"),
+      c("3", "Taro Example", "DEVELOPMENT"),
       c("4", "Created via API", "DISTRIBUTION"),
       c("5", "Created via API", "IOS_DISTRIBUTION"),
     ]);

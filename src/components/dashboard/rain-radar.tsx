@@ -4,6 +4,7 @@ import { CloudRain, Crosshair, LocateFixed, Maximize2, Minus, Pause, Play, Plus,
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 
+import { useSetSwitchingPlace } from "@/components/weather/place-switching";
 import { jstTimeLabel } from "@/lib/day-key";
 import { locateOnce, locatePermission } from "@/lib/geolocation";
 import { cn } from "@/lib/utils";
@@ -209,6 +210,13 @@ export function RainRadar({
   const [opening, startOpening] = useTransition();
   const [locatingArea, setLocatingArea] = useState(false);
   const router = useRouter();
+  // 切り替え中は画面側で前の市町村の表示を消す（#1818）。取り消し・取り外しで戻る
+  const setSwitching = useSetSwitchingPlace();
+  const switchingTo = (locatingArea || opening) && tapped ? tapped.label.name : null;
+  useEffect(() => {
+    setSwitching(switchingTo);
+    return () => setSwitching(null);
+  }, [switchingTo, setSwitching]);
   // 代表地点を取りに行っている間の取り消し（#1815）
   const openingRef = useRef<AbortController | null>(null);
   const viewRef = useRef({ latitude, longitude, zoom: RADAR_ZOOM_DEFAULT });
@@ -589,6 +597,9 @@ export function RainRadar({
   const openWeather = async (label: MapLabel) => {
     if (!boundaries || locatingArea || opening || isSelectedArea(label)) return;
     setLocatingArea(true);
+    // スケルトンを見せるため、全画面は先に閉じて先頭へ戻す（#1818）
+    dialogRef.current?.close();
+    document.querySelector("[data-weather-scroll]")?.scrollTo({ top: 0 });
     const controller = new AbortController();
     openingRef.current = controller;
     let preferred: { latitude: number; longitude: number } | null = null;
@@ -610,9 +621,7 @@ export function RainRadar({
     }
     const point = weatherPointFor(boundaries, label, preferred);
     const date = new URLSearchParams(window.location.search).get("d") ?? undefined;
-    dialogRef.current?.close();
     startOpening(() => router.push(weatherHref({ name: label.name, ...point }, date)));
-    document.querySelector("[data-weather-scroll]")?.scrollTo({ top: 0 });
     setLocatingArea(false);
   };
 

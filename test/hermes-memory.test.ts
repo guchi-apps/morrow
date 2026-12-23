@@ -32,11 +32,11 @@ function memoryWith(payload: unknown): Pick<PendingMemory, "ops"> {
 
 describe("記憶の保留の読み取りと検証", () => {
   it("単発のaddを読み、通る", () => {
-    const memory = memoryWith({ action: "add", target: "user", content: "呼び名は「かず」" });
-    assert.deepEqual(memory.ops, [{ action: "add", target: "user", content: "呼び名は「かず」" }]);
+    const memory = memoryWith({ action: "add", target: "user", content: "呼び名は「たろう」" });
+    assert.deepEqual(memory.ops, [{ action: "add", target: "user", content: "呼び名は「たろう」" }]);
     assert.deepEqual(validatePendingMemory(memory), []);
     assert.equal(memoryTitle(memory), "あなたについての記憶を追加");
-    assert.equal(memoryReviewText(memory), "呼び名は「かず」");
+    assert.equal(memoryReviewText(memory), "呼び名は「たろう」");
   });
 
   it("batchの操作を並びのまま読み、固定された対象の項目を持つ", () => {

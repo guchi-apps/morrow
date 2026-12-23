@@ -21,6 +21,24 @@ test("完全一致を先に引き、日付付きIDは前方一致で拾う", () 
   assert.equal(priceOf("claude-haiku-4-5-20251001")?.input, 1);
 });
 
+test("5.6の単価を引き、旧世代の単価に当たらない（#1823）", () => {
+  const expected = {
+    "claude-opus-5-6": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
+    "claude-sonnet-5-6": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
+    "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
+  };
+  for (const [model, price] of Object.entries(expected)) {
+    assert.deepEqual(priceOf(model), price, model);
+    assert.deepEqual(priceOf(`${model}-20261201`), price, model);
+  }
+});
+
+test("一覧に無い版は、前の版の単価を流用せず null", () => {
+  for (const model of ["claude-opus-5-7", "claude-sonnet-5-7-20270101", "claude-opus-5-mini", "gpt-6-sol-pro"]) {
+    assert.equal(priceOf(model), null, model);
+  }
+});
+
 test("金額の表記と円換算", () => {
   assert.equal(formatUsd(0), "$0");
   assert.equal(formatUsd(0.001), "<$0.01");

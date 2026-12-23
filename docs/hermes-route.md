@@ -200,7 +200,7 @@ Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存
    `hermes -p morrow tools enable memory --platform cli` → `hermes -p morrow config set memory.write_approval true` → `hermes -p morrow serve` の再起動
    （`memory.memory_enabled`・`user_profile_enabled` は現状どちらも `true`）
 3. SOUL.mdをsubpcへ反映する（上の「SOUL.mdの反映」と同じ手順）
-4. 確認: 「次からは『かず』と呼んで」と送り、`/memory` にカードが出る・却下すると `pending/memory/` が空になる・承認で `~/.hermes/profiles/morrow/memories/USER.md` ができる・**区切り（翌日など）の後の発言で**呼び方が変わる。保存済み一覧の削除で `USER.md` から1項目だけ消える。**ブリッジ経由の `tool.complete` の `name` が `memory` か**（通知が出るか）もここで確かめ、違えば `turns/route.ts` の判定を直す
+4. 確認: 「次からは『たろう』と呼んで」と送り、`/memory` にカードが出る・却下すると `pending/memory/` が空になる・承認で `~/.hermes/profiles/morrow/memories/USER.md` ができる・**区切り（翌日など）の後の発言で**呼び方が変わる。保存済み一覧の削除で `USER.md` から1項目だけ消える。**ブリッジ経由の `tool.complete` の `name` が `memory` か**（通知が出るか）もここで確かめ、違えば `turns/route.ts` の判定を直す
 
 ### スキルの棚卸し（人の作業。subpc。2026-11-24時点の一覧で分類）
 
