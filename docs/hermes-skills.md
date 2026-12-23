@@ -127,7 +127,7 @@ hermes profile delete morrow-eval
 - 隣に `<file>.lock`（0600・空）ができる。Hermesの書き込みはこのファイルのflockで直列化され、本体は一時ファイル＋renameで置き換わる
 - **記憶は会話（セッション）の開始時に読み込んで固定する**（`_system_prompt_snapshot` は「frozen at load time」。会話の途中の書き込みは反映されない）。承認・削除とも、効くのは新しい会話から
 - 保留の `payload` は `memory` 道具の呼び出しそのもの（`{action, target, content, old_text, matched_entry}` または `{action: "batch", target, operations[]}`）。`replace`/`remove`/`patch` は保留に入る時点で対象の項目の全文が `matched_entry` に固定される（承認時に別の項目へ当たらない）。**`memory` の `command.dispatch` に `diff` は無い**（スキルだけ）
-- **未実測（実機で確かめる）**: ブリッジ経由の `tool.complete` の `name` が `memory` で、`result` に `"staged":true` が入ること（`turns/route.ts` はこれで通知する。違えば通知が出ないだけで、`/memory` の件数バッジで気付ける）
+- **通知は道具の結果に頼らない**: ターンの終わりに `src/lib/hermes/auto-approve-run.ts`（#1362）が保留ファイルを読み、確認待ちに残った案・自動で登録した案を知らせる。ターンの中継は `tool.complete` の道具名 `memory` を判定しない
 
 ## 追記（#1362）他ハーネスの運用調査と自動登録（2026-12-03）
 
