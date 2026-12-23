@@ -15,7 +15,7 @@ test("単価の無いモデルは null（推測しない）", () => {
   assert.equal(priceLabel("gpt-6-astra"), null);
 });
 
-test("完全一致を先に引き、日付付きIDは前方一致で拾う", () => {
+test("完全一致を先に引き、日付付きIDは8桁の日付を除いて引く", () => {
   assert.equal(priceOf("claude-opus-5-5")?.input, 4);
   assert.equal(priceOf("claude-opus-5")?.input, 5);
   assert.equal(priceOf("claude-haiku-4-5-20251001")?.input, 1);
