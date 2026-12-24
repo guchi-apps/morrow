@@ -122,7 +122,7 @@ export function ChatComposer({
             speech.message
           ) : (
             <>
-              <span className="chat-mic-dot size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+              <Mic className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
               {speech.state === "starting" ? "音声入力を準備中…" : "聞き取り中… もう一度押すと止まります"}
             </>
           )}
@@ -167,7 +167,7 @@ export function ChatComposer({
               aria-pressed={speech.state !== "idle"}
               aria-label={speech.state === "idle" ? "音声で入力" : "聞き取りを止める"}
               title={speech.state === "idle" ? "音声で入力" : "聞き取りを止める"}
-              className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40 ${speech.state === "idle" ? "text-muted hover:bg-foreground/5" : "chat-mic-on bg-accent text-on-accent"}`}
+              className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full disabled:opacity-40 ${speech.state === "idle" ? "text-muted hover:bg-foreground/5" : "bg-accent text-on-accent"}`}
             >
               <Mic className="size-5" aria-hidden="true" />
             </button>

@@ -91,7 +91,7 @@ export function ModelSettings({ initial }: Props) {
 
       {GROUPS.map((group) => (
         <section key={group} className="flex flex-col gap-2">
-          <h3 className="text-[0.6875rem] font-medium uppercase tracking-wider text-muted">
+          <h3 className="text-[0.6875rem] font-medium text-muted">
             {MODEL_USE_GROUP_LABELS[group]}
           </h3>
 
