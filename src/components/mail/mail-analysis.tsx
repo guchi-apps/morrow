@@ -191,7 +191,7 @@ export function MailAnalysis({
     <section aria-label="AIの分析" aria-busy={loading} className="flat-sec flex flex-col gap-2 text-xs leading-relaxed">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[0.6875rem] text-muted">
-          ✨ AIの分析
+          AIの分析
           {loading
             ? waiting === "busy"
               ? "　前のAIの処理が終わるのを待っています…"
@@ -343,7 +343,7 @@ function SummaryReveal({ summary, points, animate, resetKey }: { summary: string
     <div>
       <p>
         {head}
-        {typing && lastIndex < 0 && <span aria-hidden className="analysis-caret ml-px inline-block h-[1em] w-0.5 bg-accent align-text-bottom" />}
+        {typing && lastIndex < 0 && <span aria-hidden className="ml-px inline-block h-[1em] w-0.5 bg-accent align-text-bottom" />}
       </p>
       {points.length > 0 && (
         <ul className="mt-1 list-disc pl-4">
@@ -351,7 +351,7 @@ function SummaryReveal({ summary, points, animate, resetKey }: { summary: string
             text === "" ? null : (
               <li key={index}>
                 {text}
-                {typing && index === lastIndex && <span aria-hidden className="analysis-caret ml-px inline-block h-[1em] w-0.5 bg-accent align-text-bottom" />}
+                {typing && index === lastIndex && <span aria-hidden className="ml-px inline-block h-[1em] w-0.5 bg-accent align-text-bottom" />}
               </li>
             ),
           )}

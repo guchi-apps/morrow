@@ -1,3 +1,5 @@
+import { Loader2 } from "lucide-react";
+
 /** スケルトンの帯1本（#699・#881）。メールと各画面のloading.tsxで共有する。 */
 export function Bar({ className }: { className: string }) {
   return <div className={`mail-skeleton ${className}`} aria-hidden="true" />;
@@ -7,11 +9,7 @@ export function Bar({ className }: { className: string }) {
 export function LoadingLabel({ children }: { children: React.ReactNode }) {
   return (
     <p role="status" className="flex items-center gap-2 text-[0.6875rem] text-muted">
-      <span className="mail-loading-dots flex gap-1" aria-hidden="true">
-        <span className="size-1.5 rounded-full bg-accent" />
-        <span className="size-1.5 rounded-full bg-accent" />
-        <span className="size-1.5 rounded-full bg-accent" />
-      </span>
+      <Loader2 className="size-3.5 shrink-0 animate-spin text-accent motion-reduce:animate-none" aria-hidden="true" />
       {children}
     </p>
   );

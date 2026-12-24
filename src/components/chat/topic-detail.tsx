@@ -99,7 +99,7 @@ export function TopicDetail({ topic, categories, onClose }: Props) {
 
             <div className="flat-sec">
               <h3 className="mb-1.5 text-xs font-bold tracking-[0.08em] text-muted">秘書の一言</h3>
-              <p className="border-l-[3px] border-border pl-2.5 text-sm leading-relaxed">{topic.lead}</p>
+              <p className="rounded-lg bg-rail py-2 pr-3 pl-4 text-sm leading-relaxed">{topic.lead}</p>
               {topic.url && (
                 <a
                   href={topic.url}
