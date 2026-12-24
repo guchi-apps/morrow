@@ -449,8 +449,8 @@ describe("進捗・使用量・再送（#1158）", () => {
   });
 
   it("使用量はターンの終わりに1行だけ出し、取れなければ出さない", () => {
-    assert.equal(usageText({ input: 1200, cache_read: 800, output: 40 }), "今回の使用量: 入力 2,000・出力 40 トークン");
-    assert.equal(usageText({ prompt: 5000, input: 100, output: 7 }), "今回の使用量: 入力 5,000・出力 7 トークン");
+    assert.equal(usageText({ input: 1200, cache_read: 800, output: 40 }), "今回の使用量: 入力 2,000、出力 40 トークン");
+    assert.equal(usageText({ prompt: 5000, input: 100, output: 7 }), "今回の使用量: 入力 5,000、出力 7 トークン");
     assert.equal(usageText(undefined), null);
     assert.equal(usageText({}), null);
     const withUsage = run([{ type: "message.complete", data: { text: "はい", status: "complete", usage: { input: 10, output: 5 } } }]);

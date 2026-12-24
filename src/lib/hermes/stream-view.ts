@@ -629,7 +629,7 @@ export function usageText(usage: HermesUsage | undefined): string | null {
   const input = Math.max(n(usage.prompt), n(usage.input) + n(usage.cache_read) + n(usage.cache_write));
   const output = n(usage.output);
   if (input + output <= 0) return null;
-  return `今回の使用量: 入力 ${input.toLocaleString("ja-JP")}・出力 ${output.toLocaleString("ja-JP")} トークン`;
+  return `今回の使用量: 入力 ${input.toLocaleString("ja-JP")}、出力 ${output.toLocaleString("ja-JP")} トークン`;
 }
 
 export function applyEventAt(state: ChatState, event: RelayEvent, now: number): ChatState {
