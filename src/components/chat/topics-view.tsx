@@ -1,6 +1,7 @@
 import { Clock, Newspaper } from "lucide-react";
 
 import { HeaderDialog } from "@/components/chat/header-dialog";
+import { Explain } from "@/components/ui/explain";
 import { jstTimeLabel } from "@/lib/day-key";
 import { nextScheduledLabel } from "@/lib/scheduled-push-rule";
 import type { TopicBoard } from "@/lib/topics";
@@ -45,7 +46,7 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
             {lastFetchedAt
               ? `最終取得 ${jstTimeLabel(lastFetchedAt)}（${elapsedLabel(lastFetchedAt, now)}）`
               : enabledCategories.length === 0
-                ? "仕入れを止めています"
+                ? "取得を止めています"
                 : "まだ取得していません"}
           </span>
         </div>
@@ -62,7 +63,7 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
             schedules.length > 0
               ? hasDevice
                 ? `${schedules.length}件登録中`
-                : `${schedules.length}件登録中・通知する端末が未登録`
+                : `${schedules.length}件登録中（端末は未登録）`
               : "未登録"
           }
         >
@@ -78,8 +79,8 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
           empty={
             <p className="flat-sec mt-2 text-xs leading-relaxed text-muted">
               {enabledCategories.length === 0
-                ? "仕入れを止めています。ヘッダーの「取得する内容」で種類を1つ以上チェックしてから「最近の記事を取得する」を押してください。"
-                : "まだニュースがありません。「最近の記事を取得する」を押すと仕入れが始まり、30秒ほどで並びます。"}
+                ? "取得を止めています。「取得する内容」で種類を選んでから「最近の記事を取得する」を押してください。"
+                : "まだニュースがありません。「最近の記事を取得する」を押すと30秒ほどで並びます。"}
             </p>
           }
         />
@@ -87,21 +88,20 @@ export function TopicsView({ board, now, seenAt, schedules, hasDevice }: Props) 
         <HeaderDialog
           icon={<Newspaper className="size-4" aria-hidden="true" />}
           label="取得する内容"
-          summary={enabledCategories.length > 0 ? `ニュースを仕入れる種類・${enabledCategories.length}種類を仕入れ中` : "ニュースを仕入れる種類・仕入れを止めています"}
+          summary={enabledCategories.length > 0 ? `ニュースを取得する種類（${enabledCategories.length}種類を取得中）` : "ニュースを取得する種類（取得を止めています）"}
         >
           <p className="text-[0.6875rem] leading-relaxed text-muted">
-            チェックした種類だけを、定時のお知らせの前と「最近の記事を取得する」を押したときにウェブで調べます。
+            チェックした種類をウェブで調べます。
           </p>
           <TopicCategoryPicker initial={categories} />
         </HeaderDialog>
 
-        <p className="px-4 py-4 text-[0.6875rem] leading-relaxed text-muted md:px-7">
-          <b className="font-medium text-foreground">
-            ニュースはお知らせとは別の場所に溜まります。ヘッダーの「取得する時間」に登録した曜日・時刻には、ニュースの取得と見出しの通知（Push）が行われます（24時間より古いものは送らず、届けるニュースが無い日は通知しません）。
-          </b>
-          ニュースは{lifetimeHours}時間経つと入れ替わります。要点と一言はモデルが
-          記事から書いたもので、細部は出典の記事で確かめてください。画像は出典のサイトから直接読み込みます。
-        </p>
+        <div className="px-4 py-4 text-[0.6875rem] leading-relaxed text-muted md:px-7">
+          <p>ニュースは{lifetimeHours}時間経つと入れ替わります。</p>
+          <Explain className="mt-1 text-[0.6875rem]">
+            「取得する時間」に登録した曜日・時刻には、取得と見出しの通知を行います（24時間より古いものは送らず、届けるニュースが無い日は通知しません）。要点と一言はモデルが記事から書いたものです。画像は出典のサイトから直接読み込みます。
+          </Explain>
+        </div>
       </div>
     </div>
   );

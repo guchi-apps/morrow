@@ -54,7 +54,7 @@ export function TopicVisual({ topic, className }: Props) {
       </span>
       <span className="min-w-0">
         <span className="line-clamp-2 text-xs font-bold leading-snug">{topic.title}</span>
-        <span className="block truncate text-[0.6875rem] text-muted">{[topic.sourceName, host].filter(Boolean).join("・")}</span>
+        <span className="block truncate text-[0.6875rem] text-muted">{[topic.sourceName, host].filter(Boolean).join("\u3000")}</span>
       </span>
     </div>
   );

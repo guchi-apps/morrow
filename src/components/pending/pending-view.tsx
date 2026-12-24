@@ -439,7 +439,8 @@ function FailureRow({ failure, onDismissed }: { failure: PendingFailure; onDismi
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm">{failure.title}</p>
         <p className="text-xs font-semibold text-danger">
-          {failure.note}・{shortDateTime.format(new Date(failure.at))}
+          {failure.note}
+          <span className="ml-3 font-normal text-muted">{shortDateTime.format(new Date(failure.at))}</span>
         </p>
         <Link href={failure.href} className={cn("text-xs", linkClass)}>
           {failure.linkLabel}

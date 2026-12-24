@@ -24,7 +24,6 @@ export type PushKind = (typeof PUSH_KINDS)[number];
 export type PushKindInfo = {
   label: string;
   hint: string;
-  when: string;
   /** 見本の通知。本物と同じタイトル・遷移先にして、届き方を確かめられるようにする。 */
   sample: { title: string; body: string; url: string };
 };
@@ -33,7 +32,6 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
   "scheduled-push": {
     label: "定時のお知らせ",
     hint: "ニュースの画面で決めた曜日・時刻に、ニュースの見出しを届けます。",
-    when: "ニュースの画面で設定した時刻",
     sample: {
       title: "定時のお知らせ（ニュース）",
       body: "（見本）見出しがここに並びます。",
@@ -44,7 +42,6 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
   "mail-notice": {
     label: "必要なメール",
     hint: "新着メールのうち、メールの画面で決めた基準で「必要」と判定したものを知らせます。",
-    when: "15分ごとの新着確認と「いま確認」",
     sample: {
       title: "（見本）メールの件名がここに出ます",
       body: "差出人 — 必要と判断した理由がここに並びます。",
@@ -55,8 +52,7 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
   // 返答・質問の知らせは別の種類（`hermes-reply`。#1150）。
   "hermes-approval": {
     label: "チャットの確認待ち",
-    hint: "チャットでHermesが出した提案のうち、あなたの確認が要るもの（取り消せない操作）があるときに知らせます。押すとチャットが開きます。",
-    when: "Hermesが確認待ちの提案を出したとき",
+    hint: "チャットで秘書が出した提案のうち、あなたの確認が要るもの（取り消せない操作）があるときに知らせます。押すとチャットが開きます。",
     sample: {
       title: "確認待ちがあります",
       body: "（見本）チャットを開いて、内容を確かめてください。",
@@ -66,8 +62,7 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
   // Hermesが作ったスキル案の確認待ち（#1154）と自動登録（#1362）。押すとスキルの画面を開くだけで、通知から直接は承認しない。
   "hermes-skill": {
     label: "スキルの登録・確認待ち",
-    hint: "Hermesが「次からも使える手順（スキル）」を自動で登録したとき、または登録してよいか確認が要る案を作ったときに知らせます。押すとスキルの画面が開きます。",
-    when: "Hermesがスキルを登録した・確認待ちの案を作ったとき",
+    hint: "秘書が「次からも使える手順（スキル）」を自動で登録したとき、または登録してよいか確認が要る案を作ったときに知らせます。押すとスキルの画面が開きます。",
     sample: {
       title: "スキルの確認待ちがあります",
       body: "（見本）スキルの画面を開いて、内容を確かめてください。",
@@ -77,8 +72,7 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
   // Hermesが作った記憶の案の確認待ち（#1155）と自動登録（#1362）。押すと記憶の画面を開くだけで、通知から直接は承認しない。
   "hermes-memory": {
     label: "記憶の保存・確認待ち",
-    hint: "Hermesが「次からも覚えておく」内容を自動で保存したとき、または保存してよいか確認が要る案を作ったときに知らせます。押すと記憶の画面が開きます。",
-    when: "Hermesが記憶を保存した・確認待ちの案を作ったとき",
+    hint: "秘書が「次からも覚えておく」内容を自動で保存したとき、または保存してよいか確認が要る案を作ったときに知らせます。押すと記憶の画面が開きます。",
     sample: {
       title: "記憶の確認待ちがあります",
       body: "（見本）記憶の画面を開いて、内容を確かめてください。",
@@ -89,10 +83,9 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
   // 本文には返答の中身を載せない（通知はAppleやブラウザの配信サービスを通るため）。
   "hermes-reply": {
     label: "チャットの返答",
-    hint: "チャットの画面を閉じている間に、Hermesの返答が届いたとき・Hermesが選択肢で確認したいことがあるときに知らせます。押すとその会話が開きます。",
-    when: "画面を閉じている間にHermesの返答・質問が届いたとき",
+    hint: "チャットの画面を閉じている間に、秘書の返答が届いたとき・秘書が選択肢で確認したいことがあるときに知らせます。押すとその会話が開きます。",
     sample: {
-      title: "Hermesの返答が届きました",
+      title: "秘書の返答が届きました",
       body: "（見本）チャットを開いて、結果を確かめてください。",
       url: "/chat",
     },
@@ -101,7 +94,6 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
   "hermes-schedule": {
     label: "定期実行の結果",
     hint: "チャットから登録した定期実行が終わった・失敗したときに知らせます。押すとその会話が開きます。オフでも実行はされます（止めるのは設定の「定期実行」）。",
-    when: "定期実行が終わったとき",
     sample: {
       title: "定期実行の結果が届きました",
       body: "（見本）「週末のお出かけ提案」の結果を確かめてください。",
@@ -112,7 +104,6 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
   "work-apply": {
     label: "出張・年休の申請漏れ",
     hint: "仕事を始めたとき、YoteiFlowの勤務記録に「事前申請が未チェックの出張・年休」「終わったのに事後登録が未の出張」があれば知らせます。押すと申請の画面が開きます。出張・年休の記録そのものを入れ忘れた場合は見つけられません。AIDEの接続に勤務記録を読む許可が無いと確認できず、通知も届きません（その場合は設定の接続一覧でAIDEを「繋ぎ直す」）。",
-    when: "仕事の活動を開始したとき（未申請があるときだけ）",
     sample: {
       title: "出張の申請を確認してください",
       body: "（見本）12/15の出張の事前申請がまだです",
@@ -123,7 +114,6 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
   quake: {
     label: "地震",
     hint: "「地震」の画面で選んだ地点（自宅・登録地点・最後の現在地）で震度1以上になりそうなとき（緊急地震速報からの推定）と、気象庁が震度1以上を発表したときに知らせます。推定は実際とずれることがあります。寝ている間も保留せず届きます。",
-    when: "緊急地震速報・気象庁の震度情報を受けたとき",
     sample: {
       title: "地震：自宅で震度2くらいの揺れの予測",
       body: "（見本）緊急地震速報からの推定です。実際とずれることがあります。",

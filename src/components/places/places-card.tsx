@@ -191,7 +191,7 @@ export function PlacesCard({ query }: { query: PlacesQuery }) {
           {label}
           {places.length > 0 ? ` ${places.length}件` : ""}
         </p>
-        <p className="text-xs text-muted">{range}以内・近い順</p>
+        <p className="text-xs text-muted">{range}以内で近い順</p>
       </div>
 
       {view.state === "done" && places.length > 0 ? (
@@ -214,7 +214,8 @@ export function PlacesCard({ query }: { query: PlacesQuery }) {
                   <span className="min-w-0">
                     <span className="block break-words text-sm font-semibold">{place.name}</span>
                     <span className="block text-xs text-muted">
-                      {place.kind}・{distanceLabel(place.distanceM)}
+                      <span className="mr-3">{place.kind}</span>
+                      <span>{distanceLabel(place.distanceM)}</span>
                     </span>
                     <span className="block break-words text-xs text-muted">{place.hours ?? "営業時間の登録なし"}</span>
                   </span>

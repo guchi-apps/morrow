@@ -101,7 +101,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
             </div>
             {item.status === "unknown" && (
               <p className="mt-1.5 text-xs text-muted">
-                途中で止まったため、実行されたか分かりません。予定・タスクの画面で確かめてから、無ければ改めて頼んでください（確かめずに頼み直すと重複することがあります）。
+                途中で止まったため、実行されたか分かりません。予定・タスクの画面で確かめてから頼み直してください（重複することがあります）。
               </p>
             )}
             {item.status === "failed" && item.result?.failure && (
@@ -212,7 +212,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
             <>
               {item.retry.risky && (
                 <p className="max-w-[420px] text-center text-xs text-muted">
-                  途中まで実行された可能性があります。予定・タスクなどの画面で結果を確かめてから、必要なら入力欄で送り直してください（確かめずに送ると重複することがあります）。
+                  途中まで実行された可能性があります。結果を確かめてから送り直してください（重複することがあります）。
                 </p>
               )}
               <button
@@ -329,7 +329,7 @@ function ApprovalCard({
   return (
     <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
-        <span>Hermesが許可を求めています</span>
+        <span>秘書が許可を求めています</span>
         {item.status !== "waiting" && (
           <span className="rounded-full bg-border px-2 py-px text-xs font-normal text-muted">
             {item.status === "once" ? "許可しました（1回だけ）" : "拒否しました"}
@@ -435,7 +435,7 @@ function ClarifyCard({
   return (
     <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
-        <span>Hermesが確認しています</span>
+        <span>秘書が確認しています</span>
         {item.status !== "waiting" && (
           <span className="rounded-full bg-border px-2 py-px text-xs font-normal text-muted">
             {item.status === "answered" ? "答えました" : "期限切れ（答えられません）"}
@@ -548,7 +548,7 @@ function ClarifyCard({
           </button>
         </div>
       )}
-      {item.status === "closed" && <p className="mt-2 text-xs text-muted">答える時間（5分）を過ぎたか、会話が止まりました。続きは入力欄から伝えてください。</p>}
+      {item.status === "closed" && <p className="mt-2 text-xs text-muted">答える時間（5分）を過ぎたか、会話が止まりました。入力欄から伝えてください。</p>}
     </section>
   );
 }
@@ -565,7 +565,7 @@ function MemoChange({ before, after }: { before: string; after: string }) {
           </div>
         ))}
       </div>
-      <p className="mt-1 text-xs text-muted">緑の部分が今回の追記です。「戻して」と頼むと元のメモに戻せます。</p>
+      <p className="mt-1 text-xs text-muted">緑が今回の追記です。「戻して」と頼むと元に戻せます。</p>
     </>
   );
 }

@@ -29,7 +29,7 @@ describe("今日やる（#1421）", () => {
       [{ tasks: [task("a", "2026-12-02"), task("b", `${TODAY}T15:00:00+09:00`), task("c", null, TODAY)] }],
       TODAY,
     );
-    assert.equal(rows[0].note, "期限 12月2日(水)・3日超過");
+    assert.equal(rows[0].note, "期限 12月2日(水)（3日超過）");
     assert.equal(rows[1].note, "今日が期限");
     assert.equal(rows[2].note, "予定日 今日");
   });

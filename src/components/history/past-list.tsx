@@ -75,7 +75,7 @@ export function PastConversationList() {
         >
           <span className="block truncate text-sm font-medium">{sessionLabel(session.title)}</span>
           <span className="block text-xs text-muted">
-            {[session.mailId ? "📧 メール" : null, lastActiveLabel(session.lastActiveAt, loadedAt), `${session.messageCount}件`].filter(Boolean).join(" · ")}
+            {[session.mailId ? "📧 メール" : null, lastActiveLabel(session.lastActiveAt, loadedAt), `${session.messageCount}件`].filter(Boolean).join("\u3000")}
           </span>
         </Link>
       ))}

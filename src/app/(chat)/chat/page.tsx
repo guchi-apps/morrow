@@ -23,7 +23,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   if (!user) redirect("/login");
   // 共有morrow profileは持ち主だけが使える（#1181）
   if (!isHermesProfileOwner(user)) {
-    return <p className="p-6 text-sm text-muted">Hermesのチャットは、profileの持ち主だけが使えます。</p>;
+    return <p className="p-6 text-sm text-muted">チャットは持ち主のアカウントだけが使えます。</p>;
   }
 
   // 通知などの `?session=`（#1150）。会話1本の中にある会話（本流・定期実行）はその位置へ移り、それより前の会話は

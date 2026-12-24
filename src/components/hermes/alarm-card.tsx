@@ -3,6 +3,7 @@
 import { AlarmClock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { Explain } from "@/components/ui/explain";
 import {
   ALARM_TARGET_ERRORS,
   alarmAfterLabel,
@@ -188,7 +189,7 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
           </div>
           <div className="text-xs text-muted">
             {target.label}
-            {finished ? "・時刻を過ぎました" : relative && !scheduled ? "・押した時点から数えます" : ""}
+            {finished ? "（時刻を過ぎました）" : relative && !scheduled ? "（押した時点から数えます）" : ""}
           </div>
         </div>
       ) : listOnly ? null : (
@@ -251,7 +252,22 @@ export function AlarmCard({ request }: { request: AlarmCardRequest }) {
         </div>
       ) : null}
 
-      {status?.available && !finished ? <p className="mt-2 text-xs text-muted">{watch ? status.watch?.installed ? relative ? "Watchに「振動の予約」の通知が出たらタップする（出なければWatchでMorrowを開く）と、止めるまで振動します。開かない場合の通知は、iPhoneがロック中のときだけWatchに出ます。" : "Apple WatchのMorrowが、近い1件を止めるまで続く振動で予約します。予約はWatchでMorrowが開いているときにしかできないため、Watchに「振動の予約」の通知が出たらタップしてください（出なければWatchでMorrowを開く）。iPhoneの通常の通知も予備として届きます。" : "iPhoneがロック中で、Apple Watchを装着してロック解除し、Morrowの通知転送を許可している必要があります。無音で振動させるにはWatchの消音モードと触覚通知を確認してください。集中モードなどの設定で通知が届かない場合があります。" : "睡眠モードの起床時刻は変わりません。Morrowのアラームが別に鳴ります。"}</p> : null}
+      {status?.available && !finished ? (
+        watch ? (
+          <div className="mt-2 text-xs text-muted">
+            <p>{status.watch?.installed ? "Watchに「振動の予約」の通知が出たらタップしてください。" : "iPhoneがロック中のときだけ、Apple Watchに通知が出ます。"}</p>
+            <Explain label="鳴らないとき" className="mt-1">
+              {status.watch?.installed
+                ? relative
+                  ? "通知が出なければWatchでMorrowを開くと、止めるまで振動します。開かない場合の通知は、iPhoneがロック中のときだけWatchに出ます。"
+                  : "予約はWatchでMorrowが開いているときにしかできません。通知が出なければWatchでMorrowを開くと、近い1件を止めるまで続く振動で予約します。iPhoneの通常の通知も予備として届きます。"
+                : "Apple Watchを装着してロック解除し、Morrowの通知転送を許可してください。振動だけにする場合はWatchの消音モードと触覚通知を確認してください。集中モードなどの設定で通知が届かないことがあります。"}
+            </Explain>
+          </div>
+        ) : (
+          <p className="mt-2 text-xs text-muted">睡眠モードの起床時刻は変わりません。Morrowのアラームが別に鳴ります。</p>
+        )
+      ) : null}
 
       {watch && status && watchHasStaleArmed(status.watch, status.alarms) ? <p className="mt-2 text-xs text-danger">{WATCH_STALE_TEXT}</p> : null}
 

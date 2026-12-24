@@ -75,7 +75,7 @@ export function MailRowsSkeleton() {
 
 /** 「最近のアーカイブ」の説明文。本物の一覧と読み込み中の枠で共有する。 */
 export const ARCHIVED_DESCRIPTION =
-  "Morrowでアーカイブしたメールを、アーカイブした順に表示します（直近7日・最大30通）。Gmailなどで直接アーカイブしたものは出ません。";
+  "直近7日にMorrowでアーカイブしたメールです（最大30通）。";
 
 /** 「最近のアーカイブ」（#1122）へ切り替える間の形（#1450）。説明文は先に出し、行だけを枠にする。 */
 export function MailArchivedSkeleton() {

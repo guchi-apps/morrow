@@ -57,7 +57,11 @@ export function QuakeRow({ quake, badge, meta, now }: { quake: Quake; badge: Rea
           {quake.epicenter ?? "震源は調査中"}
           {quake.magnitude && <span className="ml-1.5 font-normal">M{quake.magnitude}</span>}
         </span>
-        <span className="block text-[0.6875rem] text-muted">{meta.filter(Boolean).join("・")}</span>
+        <span className="flex flex-wrap gap-x-3 text-[0.6875rem] text-muted">
+          {meta.filter(Boolean).map((part) => (
+            <span key={part}>{part}</span>
+          ))}
+        </span>
       </span>
       <span className="text-right text-[0.6875rem] text-muted tabular-nums">
         {when.day}
@@ -89,8 +93,8 @@ export async function QuakePanel({ point, showKmoni, now }: { point: Coordinates
       : result.status === "outside"
         ? "市町村が特定できないため、この地点の揺れは表示していません"
         : local.length === 0
-          ? `${place}・24時間以内の揺れなし`
-          : `${place}で最大震度${intensityLabel(strongest!.intensity)}${strongest!.preliminary ? "（県内・速報）" : ""}・24時間で${local.length}件`;
+          ? `${place}は24時間以内の揺れなし`
+          : `${place}で最大震度${intensityLabel(strongest!.intensity)}${strongest!.preliminary ? "（県内の速報）" : ""}、24時間で${local.length}件`;
 
   return (
     <div className="flex flex-col gap-2">
@@ -149,7 +153,7 @@ export async function QuakePanel({ point, showKmoni, now }: { point: Coordinates
 
               {major.length > 0 && (
                 <details>
-                  <summary className="cursor-pointer py-1 text-xs text-topic">全国の大きな地震（24時間・震度5弱以上）{major.length}件</summary>
+                  <summary className="cursor-pointer py-1 text-xs text-topic">全国の大きな地震（24時間以内の震度5弱以上）{major.length}件</summary>
                   <ul>
                     {major.map((quake) => {
                       const here = local.some((item) => item.quake.eid === quake.eid);

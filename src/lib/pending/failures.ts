@@ -60,7 +60,7 @@ export async function loadFailures(userId: string, now = new Date()): Promise<Pe
     });
   }
   for (const row of actions) {
-    items.push({ key: dismissalKeys.action(row.id), title: `${toolLabel(row.tool)}（Hermesの自動実行）`, note: "失敗しました", at: row.createdAt.toISOString(), href: chatHref(row.sessionId), linkLabel: "会話を開く" });
+    items.push({ key: dismissalKeys.action(row.id), title: `${toolLabel(row.tool)}（秘書の自動実行）`, note: "失敗しました", at: row.createdAt.toISOString(), href: chatHref(row.sessionId), linkLabel: "会話を開く" });
   }
 
   const dismissed = await dismissedKeys(userId, items.map((item) => item.key));

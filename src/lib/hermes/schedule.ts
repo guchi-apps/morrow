@@ -124,7 +124,7 @@ async function runSchedule(row: HermesSchedule, options: { now: Date; key: strin
 function failureText(result: UnattendedResult): string | null {
   if (result.blockedTool) return `読み取り以外の操作（${toolLabel(result.blockedTool)}）を使おうとしたため中断しました。反映されたかを確かめてください。`;
   if (result.ending === "complete") return null;
-  return result.ending === "interrupted" ? "途中で止められました。" : "Hermesの実行が途中で止まりました。";
+  return result.ending === "interrupted" ? "途中で止められました。" : "秘書の実行が途中で止まりました。";
 }
 
 /** 結果を記録して知らせる。通知には返答の中身を載せない（配信サービスを通るため）。 */

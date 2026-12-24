@@ -22,7 +22,6 @@ export function SubsessionCard({
         <GitBranch className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
         <span className="min-w-0 wrap-anywhere">「{request.title}」を分けた会話で進めますか？</span>
       </p>
-      <p className="mt-1 text-xs text-muted">長く検討が続きそうな話は、分けておくと後から見返せます。</p>
       <div className="mt-2.5 flex flex-wrap gap-2">
         <button type="button" disabled={disabled} onClick={onStart} className="rounded-[10px] bg-accent px-3.5 py-2 text-sm font-semibold text-on-accent disabled:opacity-60">
           分けた会話で進める

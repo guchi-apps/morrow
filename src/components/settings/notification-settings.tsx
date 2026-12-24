@@ -227,10 +227,6 @@ export function NotificationSettings({ publicKey, initialDeviceCount, apnsConfig
     <section className="flex flex-col gap-5">
       <header>
         <h3 className="text-sm font-medium">秘書からのお知らせ</h3>
-        <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-muted">
-          秘書からの通知を、この端末で受け取るかどうかを決めます。どんな通知を受け取るかは、
-          下の「通知の種類」で選べます。押すと該当の画面が開き、内容を確かめられます。
-        </p>
       </header>
 
       {ready && state.inApp ? (
@@ -239,7 +235,7 @@ export function NotificationSettings({ publicKey, initialDeviceCount, apnsConfig
             <b className="text-sm font-medium">このアプリの通知</b>
             <span className="mt-0.5 block text-[0.6875rem] text-muted">
               {apnsConfigured
-                ? `アプリを開いたときに許可を確認します${deviceCount > 0 ? ` ／ 登録済みの端末: ${deviceCount}台` : ""}`
+                ? `アプリを開いたときに許可を確認します${deviceCount > 0 ? `\u3000登録済みの端末: ${deviceCount}台` : ""}`
                 : "サーバー側の設定が済むまで、アプリへは通知を送れません"}
             </span>
           </div>
@@ -273,7 +269,7 @@ export function NotificationSettings({ publicKey, initialDeviceCount, apnsConfig
             <b className="text-sm font-medium">この端末で受け取る</b>
             <span className="mt-0.5 block text-[0.6875rem] text-muted">
               {state.subscribed ? "受け取ります" : "受け取りません"}
-              {deviceCount > 0 && ` ／ 登録済みの端末: ${deviceCount}台`}
+              {deviceCount > 0 && `\u3000登録済みの端末: ${deviceCount}台`}
             </span>
           </div>
 
@@ -301,7 +297,7 @@ export function NotificationSettings({ publicKey, initialDeviceCount, apnsConfig
       <p className="text-xs leading-relaxed text-muted">
         {ready && state.inApp
           ? "通知を止めたいときは、iPhoneの設定アプリの「通知」からMorrowを選んでください。"
-          : "通知は端末ごとに登録します。iPhoneとPCの両方で受け取りたいときは、それぞれの端末でこの画面を開いてオンにしてください。"}
+          : "通知は端末ごとに登録します。"}
       </p>
     </section>
   );

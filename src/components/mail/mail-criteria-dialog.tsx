@@ -22,7 +22,7 @@ export function MailCriteriaDialog({ learnedCount, custom, children }: { learned
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  const summary = `${custom ? "設定済み" : "既定の基準"}${learnedCount > 0 ? `・学習した傾向 ${learnedCount}件` : ""}`;
+  const summary = `${custom ? "設定済み" : "既定の基準"}${learnedCount > 0 ? `、学習した傾向 ${learnedCount}件` : ""}`;
   const button = (
     <button type="button" onClick={() => setOpen(true)} aria-label="お知らせする基準" title={`お知らせする基準（${summary}）`} aria-haspopup="dialog" className={`${HEADER_ICON_BUTTON} order-2`}>
       <SlidersHorizontal className="size-4" aria-hidden="true" />

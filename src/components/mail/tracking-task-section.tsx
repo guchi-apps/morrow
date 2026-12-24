@@ -134,7 +134,7 @@ export function TrackingTaskSection({
         {/* タスクが多いときは中でスクロールし、「新しいタスクを作る」は常に見える位置に置く */}
         {ordered.length > 0 && (
           <div className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
-            {ordered.map((c) => option(c.targetId, c.title, [c.dateText ? md(c.dateText) : "日付なし", c.linked ? "このメールに紐づけ済み" : null].filter(Boolean).join("・"), c === hint))}
+            {ordered.map((c) => option(c.targetId, c.title, [c.dateText ? md(c.dateText) : "日付なし", c.linked ? "このメールに紐づけ済み" : null].filter(Boolean).join("\u3000"), c === hint))}
           </div>
         )}
         {option(NEW, "＋ 新しいタスクを作る", "このメールから作る")}

@@ -197,7 +197,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
               defaultOpen={entries.length === 0 || (!selected && !shouldAutoLocate(query))}
             >
               {entries.length === 0 && (
-                <p className="px-1 text-[0.8125rem] text-muted">まだありません。右上の🔍から市町村を探して、登録してください。</p>
+                <p className="px-1 text-[0.8125rem] text-muted">まだありません。右上の🔍から登録してください。</p>
               )}
               <ul className="flex flex-col">
                 {entries.map(({ place, home: isHomeEntry, id, here: isHereEntry }) => {
@@ -234,7 +234,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
                 })}
               </ul>
               {!home && (
-                <p className="px-1 pt-1 text-[0.6875rem] text-muted">自宅の地点はAIDEから届くと、ここの先頭に出ます。</p>
+                <p className="px-1 pt-1 text-[0.6875rem] text-muted">自宅の地点は取得できると先頭に出ます。</p>
               )}
             </PlacesAccordion>
 
@@ -244,7 +244,7 @@ export default async function WeatherPage({ searchParams }: { searchParams: Prom
                   shouldAutoLocate(query) ? (
                     <AutoLocate date={offset === 0 ? undefined : date} />
                   ) : (
-                    <p className="text-[0.8125rem] text-muted">「登録した地点」から地点を選ぶと、その場所の0〜23時の天気が出ます。右上の🔍から市町村を探すこともできます。</p>
+                    <p className="text-[0.8125rem] text-muted">地点を選ぶか、右上の🔍で市町村を探してください。</p>
                   )
                 ) : (
                   <>

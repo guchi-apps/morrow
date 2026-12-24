@@ -629,7 +629,7 @@ export function usageText(usage: HermesUsage | undefined): string | null {
   const input = Math.max(n(usage.prompt), n(usage.input) + n(usage.cache_read) + n(usage.cache_write));
   const output = n(usage.output);
   if (input + output <= 0) return null;
-  return `今回の使用量: 入力 ${input.toLocaleString("ja-JP")}・出力 ${output.toLocaleString("ja-JP")} トークン`;
+  return `今回の使用量: 入力 ${input.toLocaleString("ja-JP")}、出力 ${output.toLocaleString("ja-JP")} トークン`;
 }
 
 export function applyEventAt(state: ChatState, event: RelayEvent, now: number): ChatState {
@@ -803,7 +803,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
         kind: "notice",
         id,
         tone: "error",
-        text: event.data.message || "Hermesの実行中にエラーが起きました。",
+        text: event.data.message || "秘書の実行中にエラーが起きました。",
         ...(retry ? { retry } : {}),
       }));
       return { ...endTurn(noticed), turnEnd: "error" };
@@ -852,7 +852,7 @@ export function clarifyText(questions: unknown): string {
     }
   };
   visit(questions);
-  return texts.length > 0 ? texts.join("\n") : "Hermesが確認したいことがあるようです。続きを送って答えてください。";
+  return texts.length > 0 ? texts.join("\n") : "秘書が確認したいことがあるようです。続きを送って答えてください。";
 }
 
 /**

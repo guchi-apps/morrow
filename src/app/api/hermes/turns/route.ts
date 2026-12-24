@@ -344,7 +344,7 @@ async function startTurnResponse(
   } catch (error) {
     console.error("[aide-bot] Hermesのターンの開始を読めなかった", error instanceof Error ? error.message : error);
     lastStarts.delete(user.id);
-    return NextResponse.json({ error: "Hermesとの接続が途中で切れました。", kind: "hermes_down" }, { status: 502 });
+    return NextResponse.json({ error: "秘書との接続が途中で切れました。", kind: "hermes_down" }, { status: 502 });
   }
   // 最初のイベントが `turn` でない回も、ターンは始まっている
   if (sendId && !turnId) startReceipt(user.id, sendId, null);
