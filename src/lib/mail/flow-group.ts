@@ -30,7 +30,7 @@ export function groupHeading(cards: readonly Suggestion[]): string {
   const counts = new Map<SuggestKind, number>();
   for (const card of cards) counts.set(card.kind, (counts.get(card.kind) ?? 0) + 1);
   const parts = [...counts].map(([kind, n]) => `${SHORT_LABELS[kind]}${n}`);
-  return `候補 ${cards.length}件（${parts.join("・")}）`;
+  return `候補 ${cards.length}件（${parts.join("、")}）`;
 }
 
 /**
@@ -93,7 +93,7 @@ export function bulkResultText(results: readonly BulkItemResult[]): { text: stri
   if (done.length === 0) return { text: `${results.length}件とも登録できませんでした。各行の理由を確かめてください。`, error: true };
   const counts = new Map<SuggestKind, number>();
   for (const r of done) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1);
-  const detail = [...counts].map(([kind, n]) => `${SHORT_LABELS[kind]}${n}`).join("・");
+  const detail = [...counts].map(([kind, n]) => `${SHORT_LABELS[kind]}${n}`).join("、");
   if (failed === 0) return { text: `${done.length}件を登録しました（${detail}）。`, error: false };
   return { text: `${results.length}件中${done.length}件を登録しました（${detail}）。${failed}件は登録できませんでした。`, error: true };
 }

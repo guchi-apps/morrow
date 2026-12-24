@@ -207,7 +207,7 @@ export function ChatgptQuotaGauge({ running }: { running: boolean }) {
           )}
 
           <p className="border-t border-border pt-2 text-[0.6875rem] text-muted">
-            {quota?.status === "ok" && quota.fetchedAt ? `${formatResetAt(quota.fetchedAt, now)}時点の値（ops-dashboard経由）。` : ""}
+            {quota?.status === "ok" && quota.fetchedAt ? `${formatResetAt(quota.fetchedAt, now)}時点の値。` : ""}
             塗りが使った割合、縦線が時間の経過。
           </p>
         </div>

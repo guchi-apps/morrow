@@ -59,7 +59,7 @@ export function ChatComposer({
   restoring,
   onSend,
   onStop,
-  label = "Hermesへの指示",
+  label = "秘書への指示",
   placeholder = "指示を入力…",
   above,
   onFocusChange,

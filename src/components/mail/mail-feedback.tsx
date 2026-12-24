@@ -102,7 +102,7 @@ export function MailFeedback({
           {option("archive", "アーカイブする")}
         </div>
         <span className="text-[0.6875rem] text-muted" role="status">
-          {pending !== null ? "AIが傾向を読み取っています…（数十秒）" : selected === null ? "押すとAIが傾向を読み取ります" : ""}
+          {pending !== null ? "AIが傾向を読み取っています…（数十秒）" : selected === null ? "" : ""}
         </span>
       </div>
       {learned && (

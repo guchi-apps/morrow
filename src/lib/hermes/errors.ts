@@ -19,9 +19,9 @@ export type ChatFailure = {
 export function describeHermesError(kind: HermesErrorKind): ChatFailure {
   switch (kind) {
     case "unreachable":
-      return { connection: "unreachable", status: 502, kind, message: "Hermesに届きません（DeskMiniが止まっている可能性があります）。" };
+      return { connection: "unreachable", status: 502, kind, message: "秘書に届きません（DeskMiniが止まっている可能性があります）。" };
     case "hermes_down":
-      return { connection: "hermes_down", status: 503, kind, message: "Hermesが応答しません。" };
+      return { connection: "hermes_down", status: 503, kind, message: "秘書が応答しません。" };
     case "rejected":
     case "not_configured":
       return { connection: "misconfigured", status: 503, kind, message: "接続の設定に問題があります。" };
@@ -32,17 +32,17 @@ export function describeHermesError(kind: HermesErrorKind): ChatFailure {
       // 残っているのは中断の処理の途中のことが多い（#1358）。Morrowが把握している回は `SESSION_BUSY_RUNNING` を使う
       return { connection: null, status: 409, kind, message: SESSION_BUSY_UNKNOWN };
     case "bridge_busy":
-      return { connection: null, status: 429, kind, message: "Hermesが混み合っています。少し待ってからもう一度送ってください。" };
+      return { connection: null, status: 429, kind, message: "秘書が混み合っています。少し待ってからもう一度送ってください。" };
     case "turn_not_found":
       return { connection: null, status: 404, kind, message: "実行中の指示が見つかりません（すでに終わった可能性があります）。" };
     case "skill_not_found":
       return { connection: null, status: 404, kind, message: "スキルが見つかりません（すでに処理された可能性があります）。" };
     case "skill_rejected":
-      return { connection: null, status: 409, kind, message: "Hermesがこの操作を受け付けませんでした。" };
+      return { connection: null, status: 409, kind, message: "秘書がこの操作を受け付けませんでした。" };
     case "memory_not_found":
       return { connection: null, status: 404, kind, message: "記憶が見つかりません（すでに処理された・変わった可能性があります）。" };
     case "memory_rejected":
-      return { connection: null, status: 409, kind, message: "Hermesがこの操作を受け付けませんでした。" };
+      return { connection: null, status: 409, kind, message: "秘書がこの操作を受け付けませんでした。" };
     case "login_rejected":
       // 貼り付けたURLが違う・期限切れ（#1240）。Hermes自体は動いている
       return {
@@ -61,13 +61,13 @@ export function describeHermesError(kind: HermesErrorKind): ChatFailure {
         connection: null,
         status: 503,
         kind,
-        message: "DeskMiniのHermesブリッジでスキル・記憶の機能が設定されていません（ブリッジの環境に MORROW_HERMES_HOME が必要です）。",
+        message: "DeskMiniの秘書との中継（ブリッジ）でスキル・記憶の機能が設定されていません（ブリッジの環境に MORROW_HERMES_HOME が必要です）。",
       };
     case "bridge_outdated":
       // 接続そのものは生きている（他の機能は動く）ので、接続状態は変えない
-      return { connection: null, status: 502, kind, message: "DeskMiniのHermesブリッジが古く、この機能に対応していません（ブリッジの更新が必要です）。" };
+      return { connection: null, status: 502, kind, message: "DeskMiniの秘書との中継（ブリッジ）が古く、この機能に対応していません（ブリッジの更新が必要です）。" };
     default:
-      return { connection: "unreachable", status: 502, kind, message: "Hermesの応答を読めませんでした。" };
+      return { connection: "unreachable", status: 502, kind, message: "秘書の応答を読めませんでした。" };
   }
 }
 

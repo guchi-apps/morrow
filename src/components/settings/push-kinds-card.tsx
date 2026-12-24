@@ -3,6 +3,7 @@
 import { CircleAlert } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import { Explain } from "@/components/ui/explain";
 import { PUSH_KINDS, PUSH_KIND_INFO, type PushKind } from "@/lib/push/kinds";
 import { cn } from "@/lib/utils";
 
@@ -131,8 +132,7 @@ export function PushKindsCard({ initialDisabled }: Props) {
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 text-xs leading-relaxed text-muted">{info.hint}</p>
-                <p className="mt-0.5 text-[0.6875rem] text-muted">{info.when}</p>
+                <Explain className="mt-0.5">{info.hint}</Explain>
                 {message?.kind === kind && message.tone === "info" && (
                   <span role="status" className="mt-1 block text-[0.6875rem] text-accent">
                     ✓ {message.text}
@@ -189,9 +189,6 @@ export function PushKindsCard({ initialDisabled }: Props) {
         </p>
       )}
 
-      <p className="text-xs leading-relaxed text-muted">
-        「試しに送る」は、その種類と同じ見出しの見本を、登録済みの全端末へ送ります。種類がオフでも送れます。
-      </p>
     </section>
   );
 }

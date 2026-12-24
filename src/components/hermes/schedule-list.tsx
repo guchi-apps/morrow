@@ -48,7 +48,7 @@ export function ScheduleList({ initial }: { initial: ScheduleView[] }) {
   return (
     <>
       <p className="text-xs leading-relaxed text-muted">
-        決めた曜日と時刻にHermesが実行し、結果を会話として届けます。追加はチャットで「毎週金曜の夕方に…」と頼んでください（{SCHEDULE_LIMIT}件まで）。
+        追加はチャットで「毎週金曜の夕方に…」と頼んでください（{SCHEDULE_LIMIT}件まで）。
       </p>
       {error && (
         <p role="alert" className="rounded-lg bg-danger-surface px-3 py-2 text-xs text-danger">
@@ -78,8 +78,9 @@ export function ScheduleList({ initial }: { initial: ScheduleView[] }) {
               <span className="size-5 rounded-full bg-white" />
             </button>
           </div>
-          <p className="mt-1 text-xs text-muted">
-            {row.rule} ・ {row.nextRunAt ? `次回 ${dateTimeLabel(new Date(row.nextRunAt))}` : "停止中"}
+          <p className="mt-1 flex flex-wrap justify-between gap-x-4 text-xs text-muted">
+            <span>{row.rule}</span>
+            <span>{row.nextRunAt ? `次回 ${dateTimeLabel(new Date(row.nextRunAt))}` : "停止中"}</span>
           </p>
           <LastRun row={row} />
           <div className="mt-2.5 flex flex-wrap gap-2">

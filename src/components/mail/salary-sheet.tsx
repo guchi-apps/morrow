@@ -164,7 +164,7 @@ function Body({ state, onCommit }: { state: State; onCommit: () => void }) {
         ))}
       {state.notice && <p className="rounded-md bg-[#fdf3dc] px-3 py-2 text-[0.8125rem] text-[#8a5a12] dark:bg-[#3a2e14] dark:text-[#f0c674]">{state.notice}</p>}
       {state.error && <p className="text-[0.8125rem] text-danger">{state.error}</p>}
-      <p className="text-[0.6875rem] text-muted">承認の期限は30分です。登録はAsset Managerで承認した後だけ行い、元に戻すときはAsset Managerで削除します。</p>
+      <p className="text-[0.6875rem] text-muted">承認の期限は30分です。元に戻すときはAsset Managerで削除します。</p>
     </>
   );
 }
@@ -219,7 +219,7 @@ function Done({ preview, result }: { preview: SalaryPreview; result: SalaryCommi
         <p className="rounded-md bg-fair-surface px-3 py-2 text-[0.8125rem] text-fair">
           {result.already ? "このメールの給与明細はすでに登録済みでした（新しくは作っていません）。" : "Asset Managerの給与台帳に登録しました。"}
           {result.record
-            ? ` 支給日 ${result.record.salaryDate ?? "不明"}・総支給 ${yen(result.record.grossSalary)}・手取 ${yen(result.record.netSalary)}`
+            ? `\u3000支給日 ${result.record.salaryDate ?? "不明"}\u3000総支給 ${yen(result.record.grossSalary)}\u3000手取 ${yen(result.record.netSalary)}`
             : " 登録内容の読み戻しはできませんでした。Asset Managerで確かめてください。"}
         </p>
       </>

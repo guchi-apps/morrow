@@ -85,7 +85,7 @@ export function ModelSettings({ initial }: Props) {
           用途ごとに使うモデルを選びます。賢いモデルほど、ChatGPTサブスクの利用枠が早く減ります。
         </p>
         <p className="mt-1 text-[0.6875rem] leading-snug text-muted">
-          選択肢の金額は、100万トークンあたりの単価（入力 / 出力）の目安です。StatusHubの単価表に基づく換算で、実際はサブスク定額のため請求されません。
+          選択肢の金額は、100万トークンあたりの単価（入力 / 出力）の目安です。
         </p>
       </header>
 

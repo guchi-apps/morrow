@@ -44,7 +44,7 @@ const day = (value: string) => value.replaceAll("-", "/");
 export function registeredSummary(r: RegisteredSubscription): string {
   const next = r.nextBillingDay ? `次回予定 ${Number(r.nextBillingDay.slice(5, 7))}/${Number(r.nextBillingDay.slice(8, 10))}` : null;
   const amount = registeredAmount(r);
-  return [r.name, amount && `${r.variableAmount ? "見込み" : "登録額"} ${amount}`, cycleLabel(r), next].filter((p): p is string => Boolean(p)).join("・");
+  return [r.name, amount && `${r.variableAmount ? "見込み" : "登録額"} ${amount}`, cycleLabel(r), next].filter((p): p is string => Boolean(p)).join("\u3000");
 }
 
 /** 詳細（ハーフモーダル）の項目。値の無い項目は出さない。 */

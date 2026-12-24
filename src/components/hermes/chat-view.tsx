@@ -179,8 +179,8 @@ const LATEST_GAP = 24;
 
 /** 接続できないときの帯の文。確認中・接続中は見出しの右下に短く出すだけ（#1307）。 */
 const FAILURE_TEXT: Record<Exclude<ChatConnection, "unknown" | "ok">, string> = {
-  unreachable: "Hermesに届きません（DeskMiniが止まっている可能性があります）",
-  hermes_down: "Hermesが応答しません",
+  unreachable: "秘書に届きません（DeskMiniが止まっている可能性があります）",
+  hermes_down: "秘書が応答しません",
   misconfigured: "接続の設定に問題があります",
 };
 
@@ -1437,8 +1437,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
             {!isSub && empty && (greetingKey === null || greetingUnavailable) && (
               <p className="py-10 text-center text-sm text-muted">
                 {attachMail
-                  ? "このメールについて頼みたいことを書いてください。内容の質問、タスク・予定の作成や完了などを頼めます。作ったタスク・予定はメールに紐づきます。"
-                  : "秘書に頼みたいことを書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。"}
+                  ? "このメールについて、質問やタスク・予定の作成を頼めます。"
+                  : "予定やタスク、天気、家計のことを秘書に頼めます。"}
               </p>
             )}
 

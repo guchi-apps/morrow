@@ -89,7 +89,6 @@ export function MailLinks({ id, links, canAdd = true }: { id: string; links: Lin
           ＋ 既存の予定・タスクに紐づける
         </button>
       )}
-      <p className="mt-1 text-[0.6875rem] text-muted">紐づけはMorrowの控えです。予定・タスクそのものは変わりません。</p>
       {open && (
         <PickerSheet
           id={id}

@@ -383,7 +383,7 @@ Hermesの `clarify` 道具（1〜5問。選択肢つき・複数選択・自由�
 **指示文は会話（Hermesのセッション）の開始時に固定される。** 反映しただけでは続いている会話に効かないため、
 Morrowは送信の前にブリッジの `GET /profile`（`SOUL.md` の更新時刻）を読み、現行セッションの開始後に書き換わっていれば
 新しいセッションへ引き継ぐ（#1758。区切りの理由 `instructions`。画面の会話は1本のまま）。ブリッジが `/profile` を
-持たない版の間は区切らないので、`scripts/update-hermes-bridge.sh` を流すまでは設定の「会話のセッション」で手で区切る。
+持たない版の間は区切らないので、`scripts/update-hermes-bridge.sh` を流すまでは設定の「会話の区切り」で手で区切る。
 `cp -p` のように元の更新時刻を保って置くと区切られない。
 
 Morrow専用profileの `SOUL.md` は、**リポジトリの `hermes-bridge/profile/SOUL.md` が正本**（役割・提案ルール・秘書の口調・できないこと）。

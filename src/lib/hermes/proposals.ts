@@ -310,7 +310,7 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
 
   // アーカイブ（メールAPI）・紐づけと定期実行（MorrowのDB）はAIDEへ書かないので、ここでは接続を要らない
   const local = tool === "archive_mail" || tool === "link_mail" || tool === "create_schedule";
-  if (tool === "create_schedule" && !isHermesProfileOwner(user)) return { ok: false, status: 403, message: "定期実行はHermesのprofileの持ち主だけが登録できます。" };
+  if (tool === "create_schedule" && !isHermesProfileOwner(user)) return { ok: false, status: 403, message: "定期実行は持ち主のアカウントだけが登録できます。" };
   const server = local ? null : await connectedServerFor(userId, "aide");
   if (!local && !server) return { ok: false, status: 503, message: "AIDEが接続されていません。設定の接続から繋いでください。" };
 

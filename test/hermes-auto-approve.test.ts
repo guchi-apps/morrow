@@ -147,7 +147,7 @@ describe("自動登録の通知の文面", () => {
     });
     const skillNotice = autoRegisteredNotice("skill", ["a を作成", "b を作成", "c を作成", "d を作成"]);
     assert.equal(skillNotice.title, "スキルを4件登録しました");
-    assert.equal(skillNotice.body, "a を作成・b を作成・c を作成。不要ならスキルの画面から消せます。");
+    assert.equal(skillNotice.body, "a を作成、b を作成、c を作成。不要ならスキルの画面から消せます。");
   });
 });
 

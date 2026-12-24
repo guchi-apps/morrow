@@ -251,7 +251,7 @@ export async function pumpTurn(options: {
   } catch (error) {
     // ブリッジ側の失敗。画面が残っていれば（または戻れば）エラーとして届く
     console.error("[aide-bot] Hermesのストリームが途中で切れた", error instanceof Error ? error.message : error);
-    log.push({ type: "error", data: { reason: "hermes_down", message: "Hermesとの接続が途中で切れました。" } });
+    log.push({ type: "error", data: { reason: "hermes_down", message: "秘書との接続が途中で切れました。" } });
     ending = "error";
   } finally {
     for (const receipt of webGate.finish()) await receiveWebTask(receipt);
@@ -314,9 +314,9 @@ async function notifyReply(userId: string, sessionId: string, kind: "complete" |
   try {
     if (!(await isPushKindEnabled(userId, "hermes-reply"))) return;
     const text = {
-      complete: { title: "Hermesの返答が届きました", body: "チャットを開いて、結果を確かめてください。" },
-      error: { title: "Hermesの実行が途中で止まりました", body: "チャットを開いて、どこまで進んだか確かめてください。" },
-      question: { title: "Hermesが確認したいことがあります", body: "5分以内にチャットを開いて、選択肢から答えてください。" },
+      complete: { title: "秘書の返答が届きました", body: "チャットを開いて、結果を確かめてください。" },
+      error: { title: "秘書の実行が途中で止まりました", body: "チャットを開いて、どこまで進んだか確かめてください。" },
+      question: { title: "秘書が確認したいことがあります", body: "5分以内にチャットを開いて、選択肢から答えてください。" },
     }[kind];
     await sendPushToUser(userId, {
       ...text,
@@ -334,7 +334,7 @@ async function notifyPending(userId: string, count: number, subsessionId: string
     if (!(await isPushKindEnabled(userId, "hermes-approval"))) return;
     await sendPushToUser(userId, {
       title: "確認待ちがあります",
-      body: count === 1 ? "Hermesの提案が1件、確認を待っています。" : `Hermesの提案が${count}件、確認を待っています。`,
+      body: count === 1 ? "秘書の提案が1件、確認を待っています。" : `秘書の提案が${count}件、確認を待っています。`,
       url: subsessionId ? chatUrlOf(subsessionId, true) : "/chat",
       tag: "hermes-approval",
     }, { kind: "hermes-approval" });
