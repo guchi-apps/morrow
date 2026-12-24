@@ -38,7 +38,6 @@ export function MailLearnedRules({ initial }: { initial: LearnedRule[] }) {
     <div className="flex flex-col gap-2 border-t border-border pt-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-xs font-bold">学習した傾向（{rules.length}件）</span>
-        <span className="text-[0.6875rem] text-muted">書いた基準と合わせて判定に使います</span>
       </div>
       {rules.length === 0 ? (
         <p className="rounded-[9px] border border-dashed border-border px-3 py-2.5 text-[0.6875rem] leading-relaxed text-muted">
@@ -71,8 +70,8 @@ export function MailLearnedRules({ initial }: { initial: LearnedRule[] }) {
         </ul>
       )}
       <p className="text-[0.6875rem] leading-relaxed text-muted">
-        印を押すたびにAIが傾向を足したり直したりします（最大{LEARNED_RULES_MAX}件）。読み取りのため、押したメールの差出人・件名・冒頭（約200字）を
-        OpenAI（Codex）へ渡します。メールの件名・本文そのものは保存しません。
+        最大{LEARNED_RULES_MAX}件。読み取りのため、押したメールの差出人・件名・冒頭（約200字）を
+        OpenAI（Codex）へ渡します。件名・本文は保存しません。
       </p>
       {error && (
         <p role="alert" className="text-xs text-danger">

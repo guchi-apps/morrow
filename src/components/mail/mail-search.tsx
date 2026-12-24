@@ -432,8 +432,8 @@ function SearchProgress({ state, total, onCancel }: { state: State; total: numbe
         {title}
         {state.done && total > 0 && (
           <span className="font-normal text-muted">
-            ・候補 {total}通
-            {state.cancelled ? "（近い順には並べていません）" : allQueries > 0 ? `・${allQueries + 1}つの語で検索` : ""}
+            <span className="ml-2">候補 {total}通</span>
+            {state.cancelled ? <span className="ml-2">近い順には並べていません</span> : allQueries > 0 ? <span className="ml-2">{allQueries + 1}つの語で検索</span> : null}
           </span>
         )}
       </p>

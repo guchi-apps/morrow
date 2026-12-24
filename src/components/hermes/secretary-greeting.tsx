@@ -94,7 +94,7 @@ export function SecretaryGreeting({ active, onAsk, disabled, onUnavailable }: Pr
 
   return (
     <section aria-label="秘書からの声かけ" className={`flex flex-col gap-2.5 ${active ? "" : "opacity-70"}`}>
-      <p className="-mb-1.5 text-[11px] text-muted">秘書・{greeting.at}</p>
+      <p className="-mb-1.5 text-[11px] text-muted">秘書<span className="ml-2">{greeting.at}</span></p>
       <div className="max-w-[88%] self-start rounded-2xl rounded-bl-sm border border-border bg-surface px-3.5 py-2 text-sm">{greeting.message}</div>
       {greeting.rows.length > 0 && (
         <div className="rounded-2xl border border-border bg-surface px-3.5 py-2.5 text-[13px]">

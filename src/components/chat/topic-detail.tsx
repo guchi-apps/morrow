@@ -81,7 +81,7 @@ export function TopicDetail({ topic, categories, onClose }: Props) {
                 <span className="font-bold text-topic">{topicCategoryShort(categories, topic.category)}</span>
                 {topic.sourceName !== "" && <span>{topic.sourceName}</span>}
                 {topic.publishedOn !== "" && <span className="tabular-nums">{topic.publishedOn}</span>}
-                <span className="tabular-nums">{jstTimeLabel(topic.fetchedAt)}に仕入れ</span>
+                <span className="tabular-nums">{jstTimeLabel(topic.fetchedAt)}に取得</span>
               </p>
               <h2 id="topic-detail-title" className="mt-1 text-xl font-bold leading-snug [overflow-wrap:anywhere]">
                 {topic.title}

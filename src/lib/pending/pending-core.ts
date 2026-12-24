@@ -26,7 +26,7 @@ function daysBetween(from: string, to: string): number {
 
 function noteOf(task: OpenTaskRow, day: string, today: string): string {
   const late = daysBetween(day, today);
-  if (task.due !== null) return late === 0 ? "今日が期限" : `期限 ${dayLabel(day)}・${late}日超過`;
+  if (task.due !== null) return late === 0 ? "今日が期限" : `期限 ${dayLabel(day)}（${late}日超過）`;
   return late === 0 ? "予定日 今日" : `予定日 ${dayLabel(day)}`;
 }
 

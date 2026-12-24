@@ -45,9 +45,6 @@ export default async function SettingsPage({ searchParams }: Props) {
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6 md:px-7">
         <header>
           <h2 className="text-lg font-medium">一般</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            配色、秘書からのお知らせ、通知の種類、外部サービスとの接続をここで変えられます。
-          </p>
         </header>
 
         <PaletteCard initialPalette={palette} />

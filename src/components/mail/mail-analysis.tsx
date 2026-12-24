@@ -198,7 +198,7 @@ export function MailAnalysis({
               : waiting === "network"
                 ? "　通信が戻るのを待っています…"
               : "　本文を読んでいます…（30秒ほどかかることがあります）"
-            : "（本文を読んで作成。外れることがあります）"}
+            : "（外れることがあります）"}
         </p>
         {!loading && (
           <button
@@ -436,8 +436,8 @@ function BalanceCard({
         <h3 className="text-xs font-bold">Asset Managerの引き落とし見込みへ反映</h3>
         <p className="text-[0.6875rem] text-muted">
           {card?.status === "choose"
-            ? "メールの額は確定額です。選んだカードのAsset Managerの見込みを確定額に置き換えます。"
-            : "メールの額は確定額です。「メールの額で登録」でAsset Managerの見込みを確定額に置き換えます。"}
+            ? "選んだカードのAsset Managerの見込みを、メールの確定額に置き換えます。"
+            : "Asset Managerの見込みを、メールの確定額に置き換えます。"}
         </p>
         <CardMatch card={card} mailAmount={check.amount} busy={cardBusy} error={cardError} onConfirm={onConfirmCard} />
         {card?.status === "unknown" && (
@@ -484,7 +484,7 @@ function CardMatch({ card, mailAmount, busy, error, onConfirm }: { card: CardChe
     return (
       <div className="flex flex-col gap-1.5" aria-label="カード引き落とし見込みと一致">
         <p className="text-[0.6875rem] text-muted">
-          Asset Managerの見込み（{card.cardName}・{card.paymentDate}）はメールの額{yen(card.amount)}と一致しています。確定額として登録すると、見込みが「確定」になります。
+          {card.cardName}の{card.paymentDate}の見込みは、メールの額{yen(card.amount)}と一致しています。確定額として登録すると、見込みが「確定」になります。
         </p>
         <div>
           <button
@@ -507,7 +507,7 @@ function CardMatch({ card, mailAmount, busy, error, onConfirm }: { card: CardChe
   if (card.status === "confirmed") {
     return (
       <p className="text-[0.6875rem] text-emerald-700 dark:text-emerald-300">
-        ✓ Asset Managerの見込み（{card.cardName}・{card.paymentDate}）をメールの額{yen(card.amount)}で登録済みです。
+        ✓ {card.cardName}の{card.paymentDate}の見込みを、メールの額{yen(card.amount)}で登録済みです。
       </p>
     );
   }
@@ -515,7 +515,7 @@ function CardMatch({ card, mailAmount, busy, error, onConfirm }: { card: CardChe
     <div className="flex flex-col gap-1.5 rounded-[10px] border border-amber-500/40 bg-amber-500/10 px-3 py-2" aria-label="カード引き落とし見込みとの食い違い">
       <p className="font-bold text-amber-700 dark:text-amber-300">Asset Managerの見込みと額が違います</p>
       <p className="tabular-nums">
-        {card.cardName}・{card.paymentDate}：見込み{yen(card.displayedAmount)}{card.source === "confirmed" ? "（別のメールの確定額）" : ""} → メール{yen(mailAmount)}
+        {card.cardName}の{card.paymentDate}：見込み{yen(card.displayedAmount)}{card.source === "confirmed" ? "（別のメールの確定額）" : ""} → メール{yen(mailAmount)}
       </p>
       <div>
         <button

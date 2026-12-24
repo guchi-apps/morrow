@@ -32,7 +32,7 @@ export const MEMORY_PENDING_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const MEMORY_TARGET_LABELS: Record<MemoryTarget, string> = {
   user: "あなたについての記憶",
-  memory: "Hermesのメモ",
+  memory: "秘書のメモ",
 };
 
 export type MemoryAction = "add" | "patch" | "remove" | "replace";
@@ -173,7 +173,7 @@ export function validatePendingMemory(memory: Pick<PendingMemory, "ops">): Memor
     }
     if (op.action === "remove") issues.push({ level: "warning", message: "保存済みの記憶を削除する操作です。" });
     if (op.action !== "add" && op.matchedEntry === undefined) {
-      issues.push({ level: "warning", message: "対象の項目が固定されていない保留です。Hermesが適用できないことがあります。" });
+      issues.push({ level: "warning", message: "対象の項目が固定されていない保留です。秘書が適用できないことがあります。" });
     }
   }
   return issues;

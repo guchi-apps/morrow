@@ -182,7 +182,7 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
           </div>
           <div className="mt-1 text-xs text-muted">
             {target.ok && target.label !== "タイマー" ? `${target.label}（${timerLengthLabel(end.seconds)}）` : timerLengthLabel(end.seconds)}
-            ・{finished ? "時間になりました" : `${clockTime(end.endsAt)}に鳴ります`}
+            <span className="ml-3">{finished ? "時間になりました" : `${clockTime(end.endsAt)}に鳴ります`}</span>
           </div>
           <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
             <div className="h-full bg-accent" style={{ width: `${timerRemainingRatio(end.endsAt, end.seconds, now) * 100}%` }} />
@@ -254,7 +254,7 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
 
       {status?.available && supported && target.ok ? (
         <p className="mt-2 text-xs text-muted">
-          押した時点から数えます。画面を閉じても鳴ります。{status.timerActivity ? "ロック画面でも残り時間を確認できます。" : ""}
+          押した時点から数え、画面を閉じても鳴ります。
         </p>
       ) : null}
 

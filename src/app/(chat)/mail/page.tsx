@@ -220,7 +220,7 @@ export default async function MailPage({ searchParams }: Props) {
             {archivedView ? (
               archived.groups.length === 0 && archived.failed === 0 ? (
                 <p className="flat-sec text-xs leading-relaxed text-muted">
-                  最近（7日以内）にMorrowでアーカイブしたメールはありません。アーカイブすると、ここからアーカイブした順に見返して受信トレイへ戻せます。
+                  まだありません。
                 </p>
               ) : (
                 <ArchivedList groups={archived.groups} failed={archived.failed} back={back} />

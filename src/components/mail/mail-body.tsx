@@ -44,7 +44,7 @@ export function MailBody({
   }
 
   const remote = hasRemoteImages(html);
-  const counts = [remote && external.length > 0 ? `外部 ${external.length}枚` : remote ? "外部" : null, embedded.length > 0 ? `埋め込み ${embedded.length}枚` : null].filter(Boolean).join("・");
+  const counts = [remote && external.length > 0 ? `外部 ${external.length}枚` : remote ? "外部" : null, embedded.length > 0 ? `埋め込み ${embedded.length}枚` : null].filter(Boolean).join("、");
   const body = showImages ? replaceCids(linked, dataUrls.urls) : linked;
   return (
     <div className="flex flex-col gap-2 py-3">
@@ -174,7 +174,6 @@ function BodyImages({ messageId, embedded, external, dataUrls }: { messageId: st
           </div>
         ))}
       </div>
-      <p className="px-1 text-[0.625rem] text-muted">外部の画像は元の場所を開きます（長押しなどで保存できます）。</p>
     </section>
   );
 }

@@ -68,7 +68,7 @@ export function MailChat({ id, header, kinds }: { id: string; header: MailDraftH
                     <span className="shrink-0 text-[0.6875rem] text-muted">
                       {[sessions.status === "ok" ? lastActiveLabel(session.lastActiveAt, sessions.loadedAt) : null, `${session.messageCount}件`]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join("\u3000")}
                     </span>
                   </Link>
                 </li>

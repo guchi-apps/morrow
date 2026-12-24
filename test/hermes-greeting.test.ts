@@ -110,7 +110,7 @@ describe("秘書の声かけ（#1546）", () => {
     const items = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00"].map((start, i) => event(start, `予定${i}`));
     const greeting = buildGreeting(input({ clock: "08:00", schedule: { status: "ok", items, partial: true } }));
     assert.equal(greeting.rows[0].lines.length, 4);
-    assert.equal(greeting.rows[0].sub, "ほか2件・一部を取得できませんでした");
+    assert.equal(greeting.rows[0].sub, "ほか2件\u3000一部を取得できませんでした");
   });
 
   it("画面は形の違う応答を受け付けない", () => {

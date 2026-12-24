@@ -48,7 +48,7 @@ function failureText(data: Record<string, unknown> | null): string {
 function resultText(aide: AideHealth | null): string {
   switch (aide) {
     case "ok":
-      return "AIDEの道具を読み込みました。";
+      return "AIDEに接続し直しました。";
     case "connecting":
       return "AIDEへ接続しています。少し待ってから、もう一度頼んでみてください。";
     case "login_required":

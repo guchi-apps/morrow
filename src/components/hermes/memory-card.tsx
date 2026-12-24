@@ -37,8 +37,8 @@ export function PendingCard({ memory, chat }: { memory: PendingMemory; chat?: Ch
           <h4 className="text-sm font-semibold">{memoryTitle(memory)}</h4>
         )}
         <p className="text-xs text-muted">
-          {memory.origin === "background_review" ? "Hermesが会話の後で自動で見直して作った案" : "会話の中でHermesが作った案"}
-          {memory.createdAt ? `・${new Date(memory.createdAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}` : ""}
+          <span>{memory.origin === "background_review" ? "会話の後の見直しで作った案" : "会話の中で作った案"}</span>
+          {memory.createdAt ? <span className="ml-3">{new Date(memory.createdAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}</span> : null}
         </p>
       </header>
 
@@ -51,7 +51,8 @@ export function PendingCard({ memory, chat }: { memory: PendingMemory; chat?: Ch
         return (
           <div key={index} className="flex flex-col gap-1">
             <p className="text-xs font-medium">
-              {MEMORY_TARGET_LABELS[op.target]}・{MEMORY_ACTION_LABELS[op.action]}
+              <span>{MEMORY_TARGET_LABELS[op.target]}</span>
+              <span className="ml-3 font-normal text-muted">{MEMORY_ACTION_LABELS[op.action]}</span>
             </p>
             {op.action !== "add" && before && (
               <p className="whitespace-pre-wrap break-words rounded-lg bg-background px-3 py-2 text-xs text-muted">
@@ -157,8 +158,8 @@ export function MemoryView({
       <div>
         <h2 className="text-lg font-medium">記憶</h2>
         <p className="mt-1 text-xs text-muted">
-          Hermesが「次からも覚えておく」と判断した内容です。自動で登録する設定なら確認に通る案はそのまま保存し、それ以外は確認待ちに残ります。
-          保存・削除は<strong>時間を空けた後の発言から</strong>効きます（3時間以上空くか日付が変わると反映されます）。違う内容は下の一覧から消せます。
+          秘書が覚えておく内容です。
+          保存・削除は<strong>時間を空けた後の発言から</strong>効きます（3時間以上空くか日付が変わった後）。
         </p>
       </div>
 
@@ -174,7 +175,7 @@ export function MemoryView({
         <>
           <section className="flex flex-col gap-3" aria-label="確認待ち">
             <h3 className="text-sm font-semibold">確認待ち（{pending.length}件）</h3>
-            {pending.length === 0 && <p className="text-xs text-muted">確認待ちの記憶の案はありません。7日以上放置した案は自動で消えます。</p>}
+            {pending.length === 0 && <p className="text-xs text-muted">確認待ちの記憶の案はありません。</p>}
             {pending.map((memory) => (
               <PendingCard key={memory.id} memory={memory} />
             ))}

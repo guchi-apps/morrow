@@ -113,7 +113,7 @@ export function ActivityCard({ request }: { request: ActivityCardRequest }) {
             <div className="break-words text-xl font-bold">{running.title}</div>
             <div className="text-xs text-muted">
               {running.startedAtLocal ? `${running.startedAtLocal.slice(11, 16)} から` : "開始時刻は不明"}
-              {elapsed ? `・${elapsed}` : ""}
+              {elapsed ? <span className="ml-3">{elapsed}</span> : null}
             </div>
           </div>
           <button type="button" disabled={busy} className={`${BUTTON} shrink-0 border border-accent font-semibold text-accent`} onClick={() => expected && void send({ action: "stop", expected })}>
