@@ -65,8 +65,8 @@ export const MODEL_USE_GROUP_LABELS: Record<ModelUseGroup, string> = {
 
 export const MODEL_USE_META: Record<ModelUse, { group: ModelUseGroup; label: string; hint: string }> = {
   topic: { group: "background", label: "ニュースの取得", hint: "ウェブ検索でニュース収集（重い）" },
-  mail: { group: "background", label: "メールの判定", hint: "新着メールが必要かを判定（#683）" },
-  mail_suggest: { group: "background", label: "メールの分析", hint: "開いたメールの要約と処理の候補を推論（#689・#766）" },
+  mail: { group: "background", label: "メールの判定", hint: "新着メールが必要かを判定" },
+  mail_suggest: { group: "background", label: "メールの分析", hint: "開いたメールの要約と処理の候補を推論" },
 };
 
 /**
