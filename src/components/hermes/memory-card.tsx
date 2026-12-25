@@ -179,6 +179,7 @@ export function MemoryView({
             {pending.map((memory) => (
               <PendingCard key={memory.id} memory={memory} />
             ))}
+            {pending.length > 0 && <p className="text-xs text-muted">7日以上放置した案は自動で消えます。</p>}
           </section>
 
           {groups.map(({ target, items }) => (
