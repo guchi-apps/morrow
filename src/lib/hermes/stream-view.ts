@@ -3,6 +3,7 @@ import type { AlarmCardRequest } from "../alarm/core.ts";
 import type { SubsessionCardRequest } from "../subsession/core.ts";
 import { jstDayKey, jstTimeLabel } from "../day-key.ts";
 import type { TimerCardRequest } from "../timer/core.ts";
+import type { StopwatchCardRequest } from "../stopwatch/core.ts";
 import type { PlacesQuery } from "../places/core.ts";
 import { parseClarifyQuestions, type BridgeEvent, type BridgeEventType, type ClarifyAnswer, type ClarifyQuestion, type HermesUsage } from "./contract.ts";
 import { stripImageMarkers } from "./image-core.ts";
@@ -26,6 +27,7 @@ export type RelayEvent =
   | { type: "alarm_card"; data: AlarmCardRequest }
   /** タイマーカード（#1674）の呼び出し。開始は端末（iOSアプリの殻）が行うので、手掛かりだけを持つ。 */
   | { type: "timer_card"; data: TimerCardRequest }
+  | { type: "stopwatch_card"; data: StopwatchCardRequest }
   | { type: "places_card"; data: PlacesQuery }
   /** 会話を分けるかの確認カード（#1749）。分けるのは利用者が押したときのMorrow。 */
   | { type: "subsession_card"; data: SubsessionCardRequest }
@@ -42,7 +44,7 @@ export type RelayEvent =
   | { type: "activity"; data: Record<string, never> };
 
 export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<
-  BridgeEventType | "proposal" | "activity_card" | "alarm_card" | "timer_card" | "places_card" | "subsession_card" | "web_task" | "notice" | "answered" | "activity"
+  BridgeEventType | "proposal" | "activity_card" | "alarm_card" | "timer_card" | "stopwatch_card" | "places_card" | "subsession_card" | "web_task" | "notice" | "answered" | "activity"
 >([
   "turn",
   "message.delta",
@@ -57,6 +59,7 @@ export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<
   "activity_card",
   "alarm_card",
   "timer_card",
+  "stopwatch_card",
   "places_card",
   "subsession_card",
   "web_task",
@@ -112,6 +115,7 @@ export type ChatItem =
   | { kind: "activity_card"; id: number; request: ActivityCardRequest }
   | { kind: "alarm_card"; id: number; request: AlarmCardRequest }
   | { kind: "timer_card"; id: number; request: TimerCardRequest }
+  | { kind: "stopwatch_card"; id: number; request: StopwatchCardRequest }
   | { kind: "places_card"; id: number; query: PlacesQuery }
   | { kind: "subsession_card"; id: number; request: SubsessionCardRequest }
   /** 分けた会話を始めた位置の1行のリンク（#1749）。 */
@@ -735,6 +739,12 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
         item.kind === "timer_card" && item.request.seconds === event.data.seconds && item.request.error === event.data.error;
       if (state.items.slice(lastUserIndex(state) + 1).some(same)) return state;
       return push(closeAssistant(state), (id) => ({ kind: "timer_card", id, request: event.data }));
+    }
+
+    case "stopwatch_card": {
+      // 同じターンで呼び直されても1枚にする
+      if (state.items.slice(lastUserIndex(state) + 1).some((item) => item.kind === "stopwatch_card")) return state;
+      return push(closeAssistant(state), (id) => ({ kind: "stopwatch_card", id, request: event.data }));
     }
 
     case "notice":

@@ -25,6 +25,7 @@ import { ALARM_CARD_TOOL } from "@/lib/alarm/core";
 import { HERMES_PROPOSAL_TOOLS } from "@/lib/hermes/proposal-core";
 import { knownToolKey } from "@/lib/hermes/tool-labels";
 import { SUBSESSION_CARD_TOOL } from "../src/lib/subsession/core.ts";
+import { STOPWATCH_CARD_TOOL } from "@/lib/stopwatch/core";
 import { TIMER_CARD_TOOL } from "@/lib/timer/core";
 import { PLACES_CARD_TOOL } from "@/lib/places/core";
 
@@ -204,7 +205,7 @@ describe("評価セットの整合", () => {
       }
       // 活動記録カード（#1466）・アラームカード（#1646）・タイマーカード（#1674）・お店のカード（#1739）・ウェブの読み取り（#1574）は
       // 提案の道具で呼ぶが、書き込みの道具ではない
-      const cardTools: readonly string[] = [ACTIVITY_CARD_TOOL, ALARM_CARD_TOOL, TIMER_CARD_TOOL, PLACES_CARD_TOOL, WEB_TASK_TOOL, SUBSESSION_CARD_TOOL];
+      const cardTools: readonly string[] = [ACTIVITY_CARD_TOOL, ALARM_CARD_TOOL, TIMER_CARD_TOOL, STOPWATCH_CARD_TOOL, PLACES_CARD_TOOL, WEB_TASK_TOOL, SUBSESSION_CARD_TOOL];
       if (typeof testCase.expectProposal === "string" && !cardTools.includes(testCase.expectProposal)) {
         assert.equal(PROPOSAL_ONLY_TOOLS.includes(testCase.expectProposal), true, `${testCase.id}: 提案の道具が提案専用でない`);
         // 提案させたい道具は直接呼ばせない

@@ -66,6 +66,7 @@ import {
   takeBatch,
   type QueuedMessage,
 } from "@/lib/hermes/send-queue-core";
+import { markSentHere } from "@/lib/timer/spoken";
 import { IMAGE_ONLY_TEXT, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
 import { mentionsWeather } from "@/lib/weather/chat-context-core";
 import {
@@ -172,7 +173,7 @@ type Outgoing = { text: string; imageSrcs: string[]; label: string; since: numbe
 type Queued = QueuedMessage<AttachedImage, MailBand>;
 
 /** 1回の送信の中身。`queued` は順番待ちから送る回（入力欄・添付欄には触れない）。 */
-type TurnPayload = { text: string; images: AttachedImage[]; issueImages: boolean; mail: MailBand | null; queued: Queued[] | null };
+type TurnPayload = { text: string; images: AttachedImage[]; issueImages: boolean; mail: MailBand | null; queued: Queued[] | null; spokenAt: number };
 
 /** 会話の末尾と入力欄の間に空ける隙間（#1334）。 */
 const LATEST_GAP = 24;
@@ -942,7 +943,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
 
   // 1回のターンを送って最後まで受ける
   const runTurn = useCallback(async (payload: TurnPayload) => {
-    const { text, images: sentImages, issueImages, mail, queued } = payload;
+    const { text, images: sentImages, issueImages, mail, queued, spokenAt } = payload;
     setSending(true);
     inflightRef.current = queued;
     const controller = new AbortController();
@@ -950,6 +951,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     let started = false;
     const sendId = newSendId();
     const sentAt = Date.now();
+    // 自動で始めるカードは、送った端末だけが扱う（#1846）
+    markSentHere(spokenAt);
     // 応答を待たずに自分の発言を出す（#1356）。送れなければ取り下げて入力欄へ戻す
     const imageSrcs = sentImages.map((image) => sentImageSrc(image.data));
     const label = mail ? MAIL_PREPARING_LABEL : SENDING_LABEL;
@@ -959,7 +962,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     const restoreInput = () => {
       inflightRef.current = null;
       if (queued || queueRef.current.length > 0 || inputRef.current !== "" || (sentImages.length > 0 && attachments.occupied())) {
-        const back = queued ?? [{ id: nextQueueId(), text: text === IMAGE_ONLY_TEXT ? "" : text, images: sentImages, issueImages, mail }];
+        const back = queued ?? [{ id: nextQueueId(), text: text === IMAGE_ONLY_TEXT ? "" : text, images: sentImages, issueImages, mail, spokenAt }];
         updateQueue((current) => [...back, ...current]);
         hold(true);
         return;
@@ -1008,7 +1011,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       const response = await fetch("/api/hermes/turns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, sendId, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(!isSub ? { main: true } : { sub: subIdRef.current ? { id: subIdRef.current } : { title: subDraft?.title ?? text.slice(0, 30), summary: subDraft?.summary ?? undefined } }), ...(mail ? { mailId: mail.id } : {}), ...(location ? { location } : {}) }),
+        body: JSON.stringify({ text, sendId, spokenAt, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(!isSub ? { main: true } : { sub: subIdRef.current ? { id: subIdRef.current } : { title: subDraft?.title ?? text.slice(0, 30), summary: subDraft?.summary ?? undefined } }), ...(mail ? { mailId: mail.id } : {}), ...(location ? { location } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -1081,7 +1084,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   }, [consume, resume, applyStatus, attachments, updateQueue, hold, isSub, subDraft]);
 
   // 順番待ちの先頭（まとめられる分）を次の発言として送る
-  const flushQueue = useCallback(() => {
+  // `pressedAt` は「送る」を手で押した時刻。自動で送る回は、まとめた中の最後の発言の時刻を起点にする（早く鳴らさない。#1846）
+  const flushQueue = useCallback((pressedAt?: number) => {
     if (queueRef.current.length === 0 || inflightRef.current || (abortRef.current && !abortRef.current.signal.aborted) || chatRef.current.running) return;
     const { batch, rest } = takeBatch(queueRef.current);
     updateQueue(() => rest);
@@ -1092,12 +1096,13 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       issueImages: batch.some((message) => message.images.length > 0 && message.issueImages),
       mail: batch[0].mail,
       queued: batch,
+      spokenAt: pressedAt ?? batch[batch.length - 1].spokenAt,
     });
   }, [runTurn, updateQueue, hold]);
 
   useEffect(() => {
     if (!canAutoSend({ queued: queue.length, held, busy, restoring, turnEnd: chat.turnEnd })) return;
-    const timer = window.setTimeout(flushQueue, 0);
+    const timer = window.setTimeout(() => flushQueue(), 0);
     return () => window.clearTimeout(timer);
   }, [queue.length, held, busy, restoring, chat.turnEnd, settled, flushQueue]);
 
@@ -1122,11 +1127,12 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       }
       // この発言が持っていく。応答を待つ間に続けて送っても、同じメールを二度添えない（#1753）
       setAttachMail(null);
+      const spokenAt = Date.now();
       if (!waiting) {
-        void runTurn({ text: text || IMAGE_ONLY_TEXT, images, issueImages, mail, queued: null });
+        void runTurn({ text: text || IMAGE_ONLY_TEXT, images, issueImages, mail, queued: null, spokenAt });
         return;
       }
-      updateQueue((current) => [...current, { id: nextQueueId(), text, images, issueImages, mail }]);
+      updateQueue((current) => [...current, { id: nextQueueId(), text, images, issueImages, mail, spokenAt }]);
       hold(false);
       atBottomRef.current = true;
       // 止まったまま残っていた順番待ちは、新しい発言と一緒にここで送る
@@ -1489,7 +1495,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
               />
             )}
             {indicator && indicator.itemId === null && <ThinkingChip since={indicator.since} now={now} />}
-            <QueuedSends messages={queue} busy={busy} onCancel={cancelQueued} onSend={flushQueue} />
+            <QueuedSends messages={queue} busy={busy} onCancel={cancelQueued} onSend={() => flushQueue(Date.now())} />
             {/* 記憶・スキルの確認待ち（#1354） */}
             {!isSub && <ChatReviews running={busy} onLayout={keepLatestVisible} />}
             <MailNotice notice={mailNotice} />

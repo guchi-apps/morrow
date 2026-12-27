@@ -21,6 +21,7 @@ import { TURN_ID_HEADER } from "@/lib/hermes/turn-header";
 import { pumpTurn } from "@/lib/hermes/turn-runner";
 import { streamOf } from "@/lib/hermes/turn-stream";
 import { readJsonObject } from "@/lib/json-body";
+import { parseSpokenAt } from "@/lib/timer/spoken";
 import { parseChatLocation } from "@/lib/weather/chat-context-core";
 import { markTodayInjected, todayContextFor } from "@/lib/hermes/today-context";
 import { weatherContextFor } from "@/lib/weather/chat-context";
@@ -51,6 +52,7 @@ import { findSubsession, recordSubsessionTurn } from "@/lib/subsession/store";
  *   区切るときは作業メモを更新して新しいセッションへ引き継ぐ（`main-session.ts`）。作業メモは毎回発言の先頭へ添える
  * - `mailId` 付きの発言には、そのメールの件名・本文・紐づけ済みの予定・タスクを添える（#1284）。本流では会話ではなく発言へ
  *   結ぶ（`ChatTurnMark`。#1614）。その回と、10分以内の続きで作った予定・タスクは「紐づけた予定・タスク」へ載せる（由来 `chat`）
+ * - `spokenAt` は画面が送る発言の送信時刻（#1846）。タイマー・ストップウォッチのカードへ写すだけで保存しない
  * - `sendId` は画面が付ける送信id（#1763）。応答の前に通信が切れた画面が `receipts/<id>` で届いたかを確かめる
  * - `sub` は分けた会話（#1749）。`{ id }` で続け、`{ title, summary? }` で新しく始める。本流の区切り・伝言・テーマは使わない
  * - 本流では、前の発言のあとに届いた定期実行の結果も添える（#1614）。現行のセッションがHermesに無ければ新しく始め直す
@@ -364,6 +366,7 @@ async function startTurnResponse(
     markMailId: useMain ? startMail : null,
     activity,
     userText: text,
+    spokenAt: parseSpokenAt(body?.spokenAt),
   });
 
   return new Response(streamOf(log, 0), {

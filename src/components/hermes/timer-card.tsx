@@ -1,13 +1,14 @@
 "use client";
 
 import { Timer } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 
 import type { NativeAlarmStatus } from "@/lib/alarm/core";
 import { alarmStatus, cancelAlarm, isNativeAlarmShell, startTimer } from "@/lib/alarm/native";
 import {
   TIMER_TARGET_ERRORS,
   resolveTimerTarget,
+  secondsFromSpoken,
   timerClockLabel,
   timerLengthLabel,
   timerRemainingRatio,
@@ -15,11 +16,13 @@ import {
   timerUnavailableText,
   type TimerCardRequest,
 } from "@/lib/timer/core";
+import { canAutoStart, markCardHandled } from "@/lib/timer/spoken";
 import { markStartedTimer, startedTimerOf, unmarkStartedTimer } from "@/lib/timer/started";
 
 /**
  * タイマーカード（#1674）。iOSアプリ（iOS 26以降）の殻がAlarmKitのタイマーを開始する。
- * アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**（秒数はカードを出した時点で決める）。
+ * 鳴らすのは**発言を送った時刻から指定秒後**（#1846）。送った端末で、アラームが許可済みなら、カードが届いた時点で自動で始める。
+ * 始められなかった回はボタンを出し、押しても起点は送った時刻のまま。指定の時間を過ぎていれば始めない。
  * 表示のたびに実行中のタイマーを殻から読み直し、一覧と取り消しを出す。秒数はMorrowのどこにも保存しない。
  * 開始した印（カードのid→タイマーのid）だけは端末に覚え、カードが作り直されても二重に開始させない（#1681）。
  * アラームと同じ許可（AlarmKit）を使う。
@@ -101,7 +104,9 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
   // このカードから開始したタイマーは大きく出し、一覧にはほかのタイマーだけを並べる
   const own = rows.find((timer) => timer.id === startedId && timer.endsAt !== undefined) ?? null;
   const others = rows.filter((timer) => timer !== own);
-  const end = own?.endsAt !== undefined ? { endsAt: own.endsAt, seconds: own.seconds } : ownEnd?.id === startedId ? ownEnd : null;
+  const kept = own?.endsAt !== undefined ? { endsAt: own.endsAt, seconds: own.seconds } : ownEnd?.id === startedId ? ownEnd : null;
+  // 端末が返す長さは予約した残り秒なので、このカードの分は指定の長さで出す（#1846）
+  const end = kept && target.ok && request.spokenAt !== undefined ? { endsAt: kept.endsAt, seconds: target.seconds } : kept;
   const remaining = end ? timerRemainingSeconds(end.endsAt, now) : null;
   const finished = remaining === 0;
   const running = own !== null && !finished;
@@ -123,9 +128,15 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
 
   async function start() {
     if (!target.ok || busy) return;
-    setBusy(true);
     setMessage(null);
-    const result = await startTimer(target.seconds, target.label);
+    const left = secondsFromSpoken(target.seconds, request.spokenAt);
+    if (left === null) {
+      await refresh();
+      return;
+    }
+    if (request.cardId) markCardHandled(request.cardId);
+    setBusy(true);
+    const result = await startTimer(left, target.label);
     if (result.status !== "scheduled") {
       const text =
         result.status === "denied"
@@ -144,6 +155,21 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
     await refresh();
     setBusy(false);
   }
+
+  const ready = target.ok && status?.available === true && supported;
+  // 指定の時間をもう過ぎている（返事が届くまでに経った。#1846）
+  const expired = target.ok && !startedId && secondsFromSpoken(target.seconds, request.spokenAt, now) === null;
+  const autoStart = useEffectEvent(() => {
+    // 初回の許可は確認の間の分だけ鳴るのが遅れるので、許可済みのときだけ自動で始める
+    if (status?.authorization !== "authorized" || startedId || document.visibilityState !== "visible") return;
+    if (!canAutoStart(request)) return;
+    markCardHandled(request.cardId);
+    void start();
+  });
+
+  useEffect(() => {
+    if (ready) void Promise.resolve().then(autoStart);
+  }, [ready]);
 
   async function cancel(id: string) {
     if (busy) return;
@@ -207,9 +233,11 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
       {status && !status.available ? <p className="mt-2 text-xs text-muted">{timerUnavailableText(isNativeAlarmShell(), inApp)}</p> : null}
       {status?.available && !supported ? <p className="mt-2 text-xs text-muted">{timerUnavailableText(false, true)}</p> : null}
 
-      {target.ok && status?.available && supported ? (
+      {expired ? <p className="mt-2 text-xs text-danger">送信してから指定の時間が過ぎているため、始めていません。</p> : null}
+
+      {target.ok && ready ? (
         <>
-          {startedId ? null : (
+          {startedId || expired ? null : (
             <button
               type="button"
               disabled={busy}
@@ -252,9 +280,9 @@ export function TimerCard({ request }: { request: TimerCardRequest }) {
         </div>
       ) : null}
 
-      {status?.available && supported && target.ok ? (
+      {status?.available && supported && target.ok && !expired ? (
         <p className="mt-2 text-xs text-muted">
-          押した時点から数え、画面を閉じても鳴ります。
+          {request.spokenAt === undefined ? "押した時点" : "送信した時点"}から数えます。開始した後は画面を閉じても鳴ります。
         </p>
       ) : null}
 
