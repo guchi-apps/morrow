@@ -1,6 +1,7 @@
 import { parseActivityCardEvent } from "@/lib/activity/core";
 import { parseAlarmCardEvent } from "@/lib/alarm/core";
 import { parseTimerCardEvent } from "@/lib/timer/core";
+import { parseStopwatchCardEvent } from "@/lib/stopwatch/core";
 import { parseSubsessionCardEvent } from "@/lib/subsession/core";
 import { parsePlacesCardEvent } from "@/lib/places/core";
 import { autoRegisterAfterTurn } from "@/lib/hermes/auto-approve";
@@ -74,12 +75,15 @@ export async function pumpTurn(options: {
   activity: TurnActivity;
   /** このターンで利用者が打った文（#1574。リンクの依頼はここからURLを取り出す）。 */
   userText?: string;
+  /** この発言を送った時刻（#1846。送った端末の時計）。タイマー・ストップウォッチのカードへ写す。 */
+  spokenAt?: number | null;
   /** 定期実行（#1363）。指定すると無人の回の制限が掛かる。 */
   unattended?: UnattendedHooks;
 }): Promise<void> {
   const { events, log, userId, turnId, profileOwner, activity } = options;
   const unattendedRun = options.unattended;
   const proposalMailId = options.proposalMailId === undefined ? options.mailId : options.proposalMailId;
+  const spoken = options.spokenAt ? { spokenAt: options.spokenAt } : {};
   let blockedTool: string | null = null;
   let lastActivityEvent = 0;
   const user = { id: userId };
@@ -158,7 +162,13 @@ export async function pumpTurn(options: {
           if (timer) {
             webGate.started(event.data.args, toolCount, event.data.toolId);
             // 受け直しても同じidになる（溜めたイベントをそのまま流す）。開始済みの印の鍵（#1681）
-            log.push({ type: "timer_card", data: { ...timer, cardId: crypto.randomUUID() } });
+            log.push({ type: "timer_card", data: { ...timer, cardId: crypto.randomUUID(), ...spoken } });
+            continue;
+          }
+          const stopwatch = parseStopwatchCardEvent(event.data.name, event.data.args);
+          if (stopwatch) {
+            webGate.started(event.data.args, toolCount, event.data.toolId);
+            log.push({ type: "stopwatch_card", data: { ...stopwatch, cardId: crypto.randomUUID(), ...spoken } });
             continue;
           }
           // 近くのお店のカード（#1739）も提案ではない。現在地はカードが端末で取り、秘書へは渡さない

@@ -19,6 +19,8 @@ export type QueuedMessage<Image = unknown, Mail extends { id: string } = { id: s
   /** その発言を送ったときの「Issueに貼る」（#1282）。画像が無ければ意味を持たない。 */
   issueImages: boolean;
   mail: Mail | null;
+  /** 送信ボタンを押した時刻（#1846。タイマー・ストップウォッチの起点）。 */
+  spokenAt: number;
 };
 
 let lastId = 0;

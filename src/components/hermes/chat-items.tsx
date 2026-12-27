@@ -8,6 +8,7 @@ import { ActivityCard } from "@/components/hermes/activity-card";
 import { AlarmCard } from "@/components/hermes/alarm-card";
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
 import { SubsessionCard } from "@/components/hermes/subsession-card";
+import { StopwatchCard } from "@/components/hermes/stopwatch-card";
 import { TimerCard } from "@/components/hermes/timer-card";
 import type { SubsessionCardRequest } from "@/lib/subsession/core";
 import { PlacesCard } from "@/components/places/places-card";
@@ -164,6 +165,8 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 
     case "timer_card":
       return <TimerCard request={item.request} />;
+    case "stopwatch_card":
+      return <StopwatchCard request={item.request} />;
 
     case "places_card":
       return <PlacesCard query={item.query} />;
