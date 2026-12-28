@@ -16,6 +16,7 @@ export const PUSH_KINDS = [
   "hermes-reply",
   "hermes-schedule",
   "work-apply",
+  "utility-bill",
   "quake",
 ] as const;
 
@@ -108,6 +109,16 @@ export const PUSH_KIND_INFO: Record<PushKind, PushKindInfo> = {
       title: "出張の申請を確認してください",
       body: "（見本）12/15の出張の事前申請がまだです",
       url: "/pending",
+    },
+  },
+  // subpcの定期実行が取り込んだ電気・ガスの請求と、その失敗・停止（#1855）。
+  "utility-bill": {
+    label: "電気・ガスの請求の取込",
+    hint: "電気・ガスの新しい請求を自動で取り込んだときと、取り込みが失敗した・止まったときに知らせます。新しい請求が無い日は知らせません。",
+    sample: {
+      title: "電気の請求を取り込みました",
+      body: "（見本）2026年1月分 1,000円・100kWh",
+      url: "/chat",
     },
   },
   // 地震の通知（#1703）。寝ている間も保留せず、有効期限は短い（遅れて届いても意味が無い）。押すと地震の画面（強震モニタ）を開く。

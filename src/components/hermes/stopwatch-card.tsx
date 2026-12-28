@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   elapsedOf,
+  keptStopwatch,
   readStopwatch,
   resumeStopwatch,
   startStopwatch,
@@ -18,7 +19,7 @@ import { canAutoStart, markCardHandled, wasCardHandled } from "@/lib/timer/spoke
 /**
  * ストップウォッチカード（#1846）。計り始める頼みは、発言を送った時刻を起点に自動で始める。
  * 計測は端末に1本だけで、`localStorage` に持つ（画面を読み直しても続く。サーバーへは送らない）。
- * すでに計測中のときは上書きせず、「計り直す」を押したときだけ始め直す。
+ * 計測中・停止中の計測が残っているときは上書きせず、「計り直す」を押したときだけ始め直す。
  */
 
 const STOPWATCH_KEY = "morrow:stopwatch";
@@ -51,7 +52,8 @@ function save(watch: Stopwatch | null): void {
 export function StopwatchCard({ request }: { request: StopwatchCardRequest }) {
   const [watch, setWatch] = useState<Stopwatch | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [alreadyRunning, setAlreadyRunning] = useState(false);
+  /** このカードの自動開始を、残っていた計測があるために見送った。 */
+  const [skipped, setSkipped] = useState(false);
 
   const refresh = useCallback(() => {
     setNow(Date.now());
@@ -62,7 +64,7 @@ export function StopwatchCard({ request }: { request: StopwatchCardRequest }) {
     void Promise.resolve().then(() => {
       if (request.action === "start" && canAutoStart(request)) {
         markCardHandled(request.cardId);
-        if (load()?.runningSince != null) setAlreadyRunning(true);
+        if (keptStopwatch(load())) setSkipped(true);
         else save(startStopwatch(request.spokenAt));
       }
       refresh();
@@ -80,7 +82,7 @@ export function StopwatchCard({ request }: { request: StopwatchCardRequest }) {
   }, [running]);
 
   function change(next: Stopwatch | null) {
-    setAlreadyRunning(false);
+    setSkipped(false);
     save(next);
   }
 
@@ -130,10 +132,10 @@ export function StopwatchCard({ request }: { request: StopwatchCardRequest }) {
         )}
       </div>
 
-      {alreadyRunning && running ? (
+      {skipped && watch ? (
         <div className="mt-2">
           <p role="status" className="text-xs text-muted">
-            すでに計測中のため、そのまま続けています。
+            {running ? "すでに計測中のため、そのまま続けています。" : "停止中の計測があるため、そのまま残しています。"}
           </p>
           <button
             type="button"

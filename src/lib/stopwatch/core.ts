@@ -41,6 +41,15 @@ export function startStopwatch(at: number): Stopwatch {
   return { elapsedMs: 0, runningSince: at };
 }
 
+/**
+ * 計り始める頼みで自動で始めるときの判定。端末の計測は1本だけなので、残っている計測（計測中・停止中）は
+ * 上書きせず、何が残っているかを返す（置き換えるのは利用者が「計り直す」を押したときだけ。#1851）。
+ */
+export function keptStopwatch(current: Stopwatch | null): "running" | "stopped" | null {
+  if (!current) return null;
+  return current.runningSince === null ? "stopped" : "running";
+}
+
 export function elapsedOf(watch: Stopwatch, now: number): number {
   return watch.elapsedMs + (watch.runningSince === null ? 0 : Math.max(0, now - watch.runningSince));
 }

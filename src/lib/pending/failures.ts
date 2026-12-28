@@ -3,6 +3,7 @@ import { currentToolName } from "@/lib/hermes/legacy-tool-names";
 import { PROPOSAL_LABELS, isHermesProposalTool } from "@/lib/hermes/proposal-core";
 import { runStateOf } from "@/lib/hermes/schedule-core";
 import { toolLabel } from "@/lib/hermes/tool-labels";
+import { currentUtilityBillProblem } from "@/lib/utility-bill/report";
 
 import { dismissedKeys } from "./dismissal";
 import { AUTO_ACTION_FAILURE_DAYS, FAILURE_DAYS, dismissalKeys, proposalFailureNote, type PendingFailure } from "./pending-core";
@@ -10,7 +11,7 @@ import { AUTO_ACTION_FAILURE_DAYS, FAILURE_DAYS, dismissalKeys, proposalFailureN
 /**
  * 確認待ちの「うまくいかなかった」（#1422）。**サーバー専用。** Hermes profileの持ち主だけが呼ぶ。
  * 提案の失敗・結果不明のままの期限切れ（`listProposals()` は24時間しか返さないので直接引く）、最後の回が失敗した定期実行
- * （止まった実行中も `runStateOf()` で失敗に数える）、Hermesの自動の書き込みの失敗。「確認した」の印があるものは出さない。
+ * （止まった実行中も `runStateOf()` で失敗に数える）、Hermesの自動の書き込みの失敗、電気・ガスの請求の取込の失敗・停止（#1855）。「確認した」の印があるものは出さない。
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -19,7 +20,7 @@ const chatHref = (sessionId: string) => `/chat?session=${encodeURIComponent(sess
 
 export async function loadFailures(userId: string, now = new Date()): Promise<PendingFailure[]> {
   const since = new Date(now.getTime() - FAILURE_DAYS * DAY_MS);
-  const [proposals, schedules, actions] = await Promise.all([
+  const [proposals, schedules, actions, utility] = await Promise.all([
     db.hermesProposal.findMany({
       where: { userId, updatedAt: { gt: since }, OR: [{ status: "failed" }, { status: "expired", outcome: "unknown_expired" }] },
       select: { id: true, tool: true, status: true, outcome: true, sessionId: true, updatedAt: true },
@@ -36,6 +37,7 @@ export async function loadFailures(userId: string, now = new Date()): Promise<Pe
       orderBy: { createdAt: "desc" },
       take: 30,
     }),
+    currentUtilityBillProblem(userId, now),
   ]);
 
   const items: PendingFailure[] = [];
@@ -61,6 +63,10 @@ export async function loadFailures(userId: string, now = new Date()): Promise<Pe
   }
   for (const row of actions) {
     items.push({ key: dismissalKeys.action(row.id), title: `${toolLabel(row.tool)}（秘書の自動実行）`, note: "失敗しました", at: row.createdAt.toISOString(), href: chatHref(row.sessionId), linkLabel: "会話を開く" });
+  }
+
+  if (utility) {
+    items.push({ key: dismissalKeys.utility(utility.id), title: "電気・ガスの請求の取込（subpcの定期実行）", note: utility.note, at: utility.at.toISOString(), href: "/chat", linkLabel: "チャットで確認する" });
   }
 
   const dismissed = await dismissedKeys(userId, items.map((item) => item.key));
