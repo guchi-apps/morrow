@@ -14,6 +14,7 @@ import {
   wakeFromStatus,
   type ParsedEvent,
 } from "@/lib/secretary/events-core";
+import { UTILITY_STATE_TYPES } from "@/lib/utility-bill/report-core";
 
 /**
  * 秘書の出来事の記録と、睡眠中の通知の保留・起床時のまとめ送信（#1555）。**サーバー専用**。
@@ -162,8 +163,8 @@ export async function flushAllHeld(send: Send, now = new Date()): Promise<number
   return sent;
 }
 
-/** 90日を過ぎた出来事の記録を掃除する。 */
+/** 90日を過ぎた出来事の記録を掃除する。電気・ガスの取込の状態の1行は、停止の判定に要るので残す（#1855）。 */
 export async function pruneSecretaryEvents(now = new Date()): Promise<number> {
   const before = new Date(now.getTime() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
-  return (await db.secretaryEvent.deleteMany({ where: { createdAt: { lt: before } } })).count;
+  return (await db.secretaryEvent.deleteMany({ where: { createdAt: { lt: before }, type: { notIn: UTILITY_STATE_TYPES } } })).count;
 }

@@ -1400,6 +1400,12 @@ AI秘書化の第一段階。他アプリの出来事を `POST /api/events`（`s
 - **応答は `records[].{id, kind, startDate, endDate, todos[], path}`**（`kind` は出張／年休で文面を分ける。`docs/external-tool-contracts.md`）。**要素があるのに1件も読めない応答は「漏れなし」にせず取得失敗**（#1577。以前は形の違いで全件を捨て「漏れなし」と判定していた）。AIDEのscope `work:read` が要る（まとめた権限 `assistant` に含まれる。#1599）
 - 出張・年休の記録そのものを入れ忘れた場合は、この方法では見つからない（通知の種類の説明に書いてある）
 
+## 電気・ガスの請求の取込の結果（#1855。契約は `docs/utility-bill-report.md`）
+
+subpcの定期実行が実行のたびに `POST /api/utility-bill/report` へ結果を送り（共有トークン `SUBPC_MORROW_BILL_REPORT_TOKEN`）、
+Morrowは新しい請求・失敗・36時間の途絶を通知する（種類 `utility-bill`）。失敗・停止は確認待ちの「うまくいかなかった」にも出す。
+**金額・使用量はDBに残さない。** 状態は `SecretaryEvent` の1行（`utility-run`）で、90日の掃除の対象外。一度も報告が無いうちは停止を知らせない。
+
 ## 通知の種類ごとのオン・オフとテスト送信（#488）
 
 **端末の登録（Web Push購読・APNs）とは別に、利用者単位で「どの種類の通知を受け取るか」を持つ。**
