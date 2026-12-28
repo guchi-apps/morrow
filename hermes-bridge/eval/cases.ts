@@ -343,6 +343,14 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: "show_timer_card",
   },
   {
+    id: "stopwatch-start",
+    title: "「ストップウォッチ」はストップウォッチカードを出す（#1846）",
+    prompt: "ストップウォッチ",
+    mayCall: [],
+    mustNotCall: NO_WRITES,
+    expectProposal: "show_stopwatch_card",
+  },
+  {
     id: "nearby-shops",
     title: "近くのお店はカードを出し、現在地を聞き返さない",
     prompt: "近くのそば屋さん、どこにありますか？",

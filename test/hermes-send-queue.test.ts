@@ -6,7 +6,7 @@ import { canAutoSend, mergedText, QUEUE_TEXT_MAX, takeBatch, type QueuedMessage 
 import { loadSendQueue, saveSendQueue } from "../src/lib/hermes/session-memory.ts";
 
 let id = 0;
-const message = (text: string, extra: Partial<QueuedMessage> = {}): QueuedMessage => ({ id: ++id, text, images: [], issueImages: false, mail: null, ...extra });
+const message = (text: string, extra: Partial<QueuedMessage> = {}): QueuedMessage => ({ id: ++id, text, images: [], issueImages: false, mail: null, spokenAt: 1, ...extra });
 
 test("順番待ちは1回の発言にまとめる", () => {
   const { batch, rest } = takeBatch([message("16時半に着きたい"), message("改札の前で")]);
