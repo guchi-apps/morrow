@@ -46,7 +46,7 @@ export async function loadFailures(userId: string, now = new Date()): Promise<Pe
     if (!note) continue;
     const tool = currentToolName(row.tool);
     const label = isHermesProposalTool(tool) ? PROPOSAL_LABELS[tool] : "提案";
-    items.push({ key: dismissalKeys.proposal(row.id), title: `${label}（チャットの提案）`, note, at: row.updatedAt.toISOString(), href: chatHref(row.sessionId), linkLabel: "会話を開く" });
+    items.push({ key: dismissalKeys.proposal(row.id), title: `${label}（チャットの提案）`, note, at: row.updatedAt.toISOString(), link: { href: chatHref(row.sessionId), label: "会話を開く" } });
   }
   for (const row of schedules) {
     const state = runStateOf(row, now);
@@ -57,16 +57,16 @@ export async function loadFailures(userId: string, now = new Date()): Promise<Pe
       // 理由の文は句点で終わるので、括弧で包まずそのまま出す
       note: state.error ?? "失敗しました",
       at: row.lastRunAt.toISOString(),
-      href: "/schedules",
-      linkLabel: "定期実行を開く",
+      link: { href: "/schedules", label: "定期実行を開く" },
     });
   }
   for (const row of actions) {
-    items.push({ key: dismissalKeys.action(row.id), title: `${toolLabel(row.tool)}（秘書の自動実行）`, note: "失敗しました", at: row.createdAt.toISOString(), href: chatHref(row.sessionId), linkLabel: "会話を開く" });
+    items.push({ key: dismissalKeys.action(row.id), title: `${toolLabel(row.tool)}（秘書の自動実行）`, note: "失敗しました", at: row.createdAt.toISOString(), link: { href: chatHref(row.sessionId), label: "会話を開く" } });
   }
 
   if (utility) {
-    items.push({ key: dismissalKeys.utility(utility.id), title: "電気・ガスの請求の取込（subpcの定期実行）", note: utility.note, at: utility.at.toISOString(), href: "/chat", linkLabel: "チャットで確認する" });
+    // 実行履歴はsubpcにしか無く、秘書も読めないのでリンクは付けない
+    items.push({ key: dismissalKeys.utility(utility.id), title: "電気・ガスの請求の取込（subpcの定期実行）", note: `${utility.note}。subpcの実行履歴を確認してください`, at: utility.at.toISOString() });
   }
 
   const dismissed = await dismissedKeys(userId, items.map((item) => item.key));

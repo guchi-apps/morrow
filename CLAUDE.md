@@ -563,7 +563,7 @@ Hermesは `morrow_propose_action` の `tool: "show_subsession_card"` で確認�
 **Discordはもう使っていない（2026-12-28確認）。** Hermesへの指示の受け口はMorrowのチャットだけで、Discordを残して役割を分ける決定（#729）は取り下げた。Discordに残すとしていた役割の行き先は `docs/hermes-discord.md`。
 
 - **Discordを通知先・指示の入口として新しく足さない。** Hermesとメールの用件で端末を鳴らすのはMorrowだけ
-- subpcのdefault profileにはDiscordへの接続と定期実行の配信が残っている。止め方は guchi-apps/subpc#171 で決める
+- subpcのdefault profileのDiscord接続と、Discord向けの定期実行は止めた（2026-12-28。guchi-apps/subpc#171。手順と注意はsubpcの `docs/hermes.md`）
 - **default profileとはセッション・記憶を共有しない**（profile分離。#725）。profileを `--clone` で作るときは、作成後に `MEMORY.md`・`USER.md` を空にし、`--clone-channels` は付けない
 
 ### 秘書の人格（#226）
