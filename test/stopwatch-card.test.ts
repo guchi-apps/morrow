@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { parseProposalEvent } from "@/lib/hermes/proposal-core";
 import { applyEvent, initialChatState } from "@/lib/hermes/stream-view";
-import { elapsedOf, parseStopwatchCardEvent, readStopwatch, resumeStopwatch, startStopwatch, stopStopwatch, stopwatchLabel } from "@/lib/stopwatch/core";
+import { elapsedOf, keptStopwatch, parseStopwatchCardEvent, readStopwatch, resumeStopwatch, startStopwatch, stopStopwatch, stopwatchLabel } from "@/lib/stopwatch/core";
 
 const NAME = "mcp__morrow_propose__morrow_propose_action";
 
@@ -27,6 +27,12 @@ describe("ストップウォッチカード（#1846）", () => {
     const stopped = stopStopwatch(started, 9_000);
     assert.equal(elapsedOf(stopped, 100_000), 8_000);
     assert.equal(elapsedOf(resumeStopwatch(stopped, 100_000), 102_000), 10_000);
+  });
+
+  it("残っている計測は、計測中でも停止中でも自動では上書きしない（#1851）", () => {
+    assert.equal(keptStopwatch(null), null);
+    assert.equal(keptStopwatch(startStopwatch(1_000)), "running");
+    assert.equal(keptStopwatch(stopStopwatch(startStopwatch(1_000), 9_000)), "stopped");
   });
 
   it("保存した値を読み、壊れた値は捨てる", () => {
