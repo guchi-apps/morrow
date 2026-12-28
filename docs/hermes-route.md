@@ -5,7 +5,7 @@
 チャット画面（#728）・操作の範囲と承認（#727）はこの経路の上に作る。
 
 **状態: ブリッジ（`hermes-bridge/`）とMorrow側のクライアント（`src/lib/hermes/`）は #737、チャット画面は #794 で実装済み。** チャット画面（`/chat`）は #794 で実装済み。subpc側の設定・トークン登録・疎通確認は #738（手作業）。
-DiscordのHermes（default profile）との境界・通知の重複は `docs/hermes-discord.md`（#729）。
+指示の受け口はMorrowのチャットだけ。Discordは使っていない（以前の役割の行き先は `docs/hermes-discord.md`。#1853）。
 
 ## 結論
 
@@ -128,7 +128,7 @@ subpcで常駐する小さなHTTPサーバー。Hermesのメソッドのうち�
 Morrow profile は `session_search`（過去の会話を検索して要約する道具。toolset名も `session_search`）が無効。有効にすると「先週頼んだ引っ越しの件どうなった？」に、Hermesが自分で過去の会話を検索して答えられる。**Morrow側に本文の複製は作らない**（検索はHermesの中で完結する）。`~/.hermes` の変更は人の作業（#762）。
 
 1. morrow profileの `config.yaml` の `platform_toolsets`（Morrowが使うプラットフォームの項目）へ `session_search` を足し、Hermesを再起動する
-2. **対象が morrow profile の会話だけであることを実測する**: `session_search` はprofile自身のセッションDBを引く（`tools/session_search_tool.py`）。Discord（default profile）の会話が結果に混ざらないこと、`source` が `discord` の行が出ないことを、Discordで目印の語を話してからMorrowのチャットで検索して確かめる
+2. **対象が morrow profile の会話だけであることを実測する**: `session_search` はprofile自身のセッションDBを引く（`tools/session_search_tool.py`）。default profileの会話が結果に混ざらないこと、`source` が `discord` の行が出ないことを、default profileに残っている過去の会話にだけ出てくる語をMorrowのチャットで検索して確かめる（Discordは使っていない。#1853）
 3. 実測は「確認項目」に結果（日付・方法）を書き足す。混ざる場合は有効化を戻し、Issueで報告する
 4. `docs/hermes-actions.md` の道具の分類表に `session_search` を足すときは「読み取り（自動）」とする（外へ書き込まない）
 
@@ -182,7 +182,7 @@ Hermesが作る「再利用できる手順（スキル）」は、Hermesの保�
 
 ## 記憶の確認・承認とスキルの棚卸し（#1155）
 
-Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存する（#1362からは確認に通るものはMorrowが自動で承認する。「記憶・スキルの自動登録」）。スキルの承認（#1154）と同じ仕組みで、確認カードの部品（`review-parts.tsx`）を共有する。**Discord（default profile）とは記憶を共有しない**（`docs/hermes-discord.md`）。実測は `docs/hermes-skills.md` の追記（書式・反映のタイミング）。
+Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存する（#1362からは確認に通るものはMorrowが自動で承認する。「記憶・スキルの自動登録」）。スキルの承認（#1154）と同じ仕組みで、確認カードの部品（`review-parts.tsx`）を共有する。**default profileとは記憶を共有しない**（`docs/hermes-discord.md`）。実測は `docs/hermes-skills.md` の追記（書式・反映のタイミング）。
 
 - **仕組み**: morrow profileで `memory.write_approval: true` にすると、`memory` 道具の書き込みは `<HERMES_HOME>/pending/memory/<id>.json` へ保留される。ブリッジ（`hermes-bridge/memory.ts`）が保留を**ファイルから直接読み**、承認・却下は `command.dispatch`（`memory approve|reject <id>`）。`arg` は `pending`・`approve`・`reject`＋8桁hexだけ（`isAllowedMemoryArg()`。**`diff` は通さない**。スキルの許可とは別の関数）
 - **ブリッジのAPI**: `GET /memory/pending`・`POST /memory/pending/<id>/approve|discard`・`GET /memory/entries`・`DELETE /memory/entries`（`{ target, text }`）。失敗は `memory_not_found`（404）・`memory_rejected`（409）
@@ -204,11 +204,11 @@ Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存
 
 ### スキルの棚卸し（人の作業。subpc。2026-11-24時点の一覧で分類）
 
-morrow profileには、default profile（Discord）から `--clone` で写った58件の同梱スキルと、Hermesが作ったもの（`personal-notes-cache`）が入っている。Morrowの方針（窓口は台帳以外を触らない。Hermesの道具はAIDEの許可リストだけ）と合わないものは外す。**`skills` ツールセットを有効にする前（#1154の手順2より前）に済ませる**——有効にすると一覧・検索に混ざる。
+morrow profileには、default profile（以前Discordで使っていたもの）から `--clone` で写った58件の同梱スキルと、Hermesが作ったもの（`personal-notes-cache`）が入っている。Morrowの方針（窓口は台帳以外を触らない。Hermesの道具はAIDEの許可リストだけ）と合わないものは外す。**`skills` ツールセットを有効にする前（#1154の手順2より前）に済ませる**——有効にすると一覧・検索に混ざる。
 
 | 分類 | スキル | 理由 |
 |---|---|---|
-| **外す** | `personal-notes-cache` | Discord側のHermesが作った。自宅の住所などをローカルのメモへ保存する手順で、`read_file` 等のファイル道具が前提（morrowでは動かず、個人情報の置き場が増える） |
+| **外す** | `personal-notes-cache` | default profileのHermesが作った。自宅の住所などをローカルのメモへ保存する手順で、`read_file` 等のファイル道具が前提（morrowでは動かず、個人情報の置き場が増える） |
 | **外す** | `apple/*`（apple-notes・findmy・apple-reminders・imessage）・`note-taking/obsidian` | Mac・ローカルアプリ前提。台帳（AIDE）以外へ書く |
 | **外す** | `autonomous-ai-agents/*`（computer-use・opencode・codex・claude-code・hermes-agent）・`software-development/*`・`devops/sdlc-review` | 開発用。シェル・ファイルの道具が前提で、Morrowの窓口ではできない（SOULも断る） |
 | **外す** | `email/*`（himalaya・email-inbox-triage）・`productivity/google-workspace`・`productivity/notion`・`productivity/airtable`・`productivity/box`・`productivity/teams-meeting-pipeline`・`social-media/xurl` | 台帳以外の外部サービスを直接触る。メールはAIDEの読み取り道具（`search_mail`・`get_mail`。#1151）で読む。送信・下書きはしない |
@@ -417,7 +417,7 @@ SOUL.mdはセッションの開始時に読まれる。**反映後は区切り�
 ## AIDEのOAuthはprofileごと（#809）
 
 Morrow専用profileの `mcp_servers.aide` は `auth: oauth`。**OAuthのトークンはprofileごとに持ち、`--clone` でも写らない**
-（既定profile〔Discord〕の分は `~/.hermes/mcp-tokens/aide.*`、Morrow profileには無かった）。トークンが無いと、Hermesは起動はするが
+（既定profileの分は `~/.hermes/mcp-tokens/aide.*`、Morrow profileには無かった）。トークンが無いと、Hermesは起動はするが
 AIDEの道具を1本も読み込まず、チャットは「接続中」のまま「予定表を確認できない」と答える（#809。天気はウェブ検索で代わりに答える）。
 
 - **見分け方**: `~/.hermes/profiles/morrow/logs/agent.log` に
