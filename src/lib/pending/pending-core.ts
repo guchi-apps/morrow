@@ -214,9 +214,11 @@ export const dismissalKeys = {
   /** 最後の実行の時刻を含める。「確認した」の後の次の失敗は別の印になる。 */
   schedule: (id: string, lastRunAt: Date) => `schedule:${id}:${lastRunAt.getTime()}`,
   action: (id: string) => `action:${id}`,
+  /** 電気・ガスの請求の取込の不調（#1855）。続いている失敗・停止ごとに別の印。 */
+  utility: (id: string) => `utility:${id}`,
 };
 
-const KEY_PATTERN = /^(mail|proposal|schedule|action):[!-~]{1,395}$/;
+const KEY_PATTERN = /^(mail|proposal|schedule|action|utility):[!-~]{1,395}$/;
 
 /** 画面から送られた鍵の形。種類の外・制御文字・長すぎる値は受け付けない。 */
 export function isDismissalKey(value: unknown): value is string {
