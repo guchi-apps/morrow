@@ -57,6 +57,19 @@ const SCHEMAS: Record<string, Schema> = {
   },
   // #1258。**Morrowのサーバーは呼ばない**（Hermesが呼ぶ）。2026-11-29にguchi-apps/aideのdevelop
   // （`src/mcp/tools/shopping.ts` の inputSchema。aide#926・#927・#938）のソースで確認（区分 `wanted` は本番反映前で実物は未呼び出し）
+  // #1863・aide#1154。**Morrowのサーバーは呼ばない**（Hermesが呼ぶ）。2026-12-29にaideのPR #1156（developへマージ済み）の
+  // `src/mcp/tools/kurashio-island.ts` の inputSchema と説明で確認（長さ・文字の上限はクラシオの判定。本番反映前で実物は未呼び出し）
+  add_island_item: {
+    props: {
+      idempotencyKey: { type: "string", pattern: /^[A-Za-z0-9._:-]{1,64}$/ },
+      kind: { type: "string", pattern: /^[a-z0-9_-]{1,20}$/ },
+      name: { type: "string", minLength: 1, maxLength: 20 },
+      date: { type: "string", pattern: /^\d{4}-\d{2}-\d{2}$/ },
+      art: { type: "array", minItems: 1, maxItems: 10 },
+      afloat: { type: "boolean" },
+    },
+    required: ["idempotencyKey", "kind", "name", "art"],
+  },
   list_shopping_items: { props: {} },
   add_shopping_item: {
     props: {
@@ -662,6 +675,17 @@ describe("Hermesが呼ぶメールの読み取り（#1151・aide#905）", () => 
       total += body.length;
     }
     assert.ok(total <= LIMITS.total);
+  });
+});
+
+describe("Hermesが呼ぶ島の飾り（#1863・aide#1154）", () => {
+  it("SOULで決めた形の入力が契約に収まる", () => {
+    assertValid("add_island_item", { idempotencyKey: "gym-2026-12-29", kind: "gym", name: "ダンベル", art: ["K..K", "KKKK"] });
+    // 会話の文を渡す項目は無い
+    assert.notDeepEqual(
+      violations(SCHEMAS.add_island_item, { idempotencyKey: "k", kind: "gym", name: "n", art: ["K"], message: "今日は" }),
+      [],
+    );
   });
 });
 
