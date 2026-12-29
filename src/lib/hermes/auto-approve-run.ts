@@ -150,7 +150,7 @@ async function notify(
     newMemoryLeft.length > 0
       ? {
           title: "記憶の確認待ちがあります",
-          body: `Hermesが覚えたい内容が${newMemoryLeft.length}件、確認を待っています。`,
+          body: `秘書が覚えたい内容が${newMemoryLeft.length}件、確認を待っています。`,
           url: "/memory",
           tag: "hermes-memory",
         }
@@ -163,7 +163,7 @@ async function notify(
     newSkillLeft.length > 0
       ? {
           title: "スキルの確認待ちがあります",
-          body: `Hermesが作ったスキル案が${newSkillLeft.length}件、確認を待っています。`,
+          body: `秘書が作ったスキル案が${newSkillLeft.length}件、確認を待っています。`,
           url: "/skills",
           tag: "hermes-skill",
         }

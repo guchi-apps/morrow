@@ -65,7 +65,7 @@ function SkillDiff({ id, initial }: { id: string; initial: string | null }) {
         if (event.currentTarget.open) void load();
       }}
     >
-      <summary className="cursor-pointer text-muted">Hermesが出した差分（全文）</summary>
+      <summary className="cursor-pointer text-muted">変更の差分（全文）</summary>
       {loading && (
         <p role="status" className="mt-1 flex items-center gap-1.5 text-muted">
           <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
@@ -101,8 +101,8 @@ export function PendingCard({ skill, chat }: { skill: PendingSkill; chat?: ChatR
           <h4 className="text-sm font-semibold">{skillTitle(skill)}</h4>
         )}
         <p className="text-xs text-muted">
-          {skill.origin === "background_review" ? "Hermesが会話の後で自動で見直して作った案" : "会話の中でHermesが作った案"}
-          {skill.createdAt ? `・${new Date(skill.createdAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}` : ""}
+          <span>{skill.origin === "background_review" ? "会話の後の見直しで作った案" : "会話の中で作った案"}</span>
+          {skill.createdAt ? <span className="ml-3">{new Date(skill.createdAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}</span> : null}
         </p>
         {skill.summary && <p className="text-xs text-muted">{skill.summary}</p>}
       </header>
@@ -110,7 +110,7 @@ export function PendingCard({ skill, chat }: { skill: PendingSkill; chat?: ChatR
       {!resolved && skill.touchesBundled && (
         <p className="flex items-start gap-1.5 rounded-lg bg-amber-500/15 px-2.5 py-2 text-xs">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          同梱スキルの変更です。差分を必ず確かめてください。
+          最初から入っているスキルの変更です。差分を必ず確かめてください。
         </p>
       )}
 
@@ -235,7 +235,7 @@ export function SkillsView({
       <div>
         <h2 className="text-lg font-medium">スキル</h2>
         <p className="mt-1 text-xs text-muted">
-          Hermesが「次からも使える手順」として作ったスキルです。自動で登録する設定なら確認に通る案はそのまま登録し、それ以外は確認待ちに残ります。不要なものは下の一覧から消せます。
+          秘書が作った「次からも使える手順」です。
         </p>
       </div>
 
@@ -251,15 +251,15 @@ export function SkillsView({
         <>
           <section className="flex flex-col gap-3" aria-label="確認待ち">
             <h3 className="text-sm font-semibold">確認待ち（{pending.length}件）</h3>
-            {pending.length === 0 && <p className="text-xs text-muted">確認待ちのスキル案はありません。7日以上放置した案は自動で消えます。</p>}
+            {pending.length === 0 && <p className="text-xs text-muted">確認待ちのスキル案はありません。</p>}
             {pending.map((skill) => (
               <PendingCard key={skill.id} skill={skill} />
             ))}
+            {pending.length > 0 && <p className="text-xs text-muted">7日以上放置した案は自動で消えます。</p>}
           </section>
 
           <section aria-label="登録済み">
-            <h3 className="text-sm font-semibold">登録済み（Hermesが作ったもの {mine.length}件）</h3>
-            {mine.length > 0 && <p className="mt-1 text-xs text-muted">名前を押すと本文を読めます。</p>}
+            <h3 className="text-sm font-semibold">登録済み（{mine.length}件）</h3>
             {mine.length === 0 ? (
               <p className="mt-1 text-xs text-muted">まだありません。</p>
             ) : (
@@ -269,7 +269,7 @@ export function SkillsView({
                 ))}
               </ul>
             )}
-            {bundledCount > 0 && <p className="mt-2 text-xs text-muted">Hermes同梱のスキル {bundledCount}件は削除できません。</p>}
+            {bundledCount > 0 && <p className="mt-2 text-xs text-muted">最初から入っているスキル{bundledCount}件は削除できません。</p>}
           </section>
         </>
       )}

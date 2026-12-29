@@ -88,7 +88,7 @@ describe("composeMailPush", () => {
       { id: "b", from: "x@y", subject: "s2", reason: "" },
     ]);
     assert.equal(many.url, "/mail");
-    assert.equal(many.title, "必要なメール（2通）");
+    assert.equal(many.title, "メール（2通）");
   });
 
   it("1通で件名が無ければ「（件名なし）」、長い件名は60字で切る（#1007）", () => {
@@ -137,7 +137,7 @@ describe("composeMailPushes（#1134）", () => {
     const items = composeMailPushes(mk(8), "mail-notice");
     assert.equal(items.length, 6);
     assert.equal(items[5]!.url, "/mail");
-    assert.equal(items[5]!.title, "ほか3通の必要なメール");
+    assert.equal(items[5]!.title, "ほか3通のメール");
   });
   it("分けて送った2組の「ほか◯通」は tag が重ならない", () => {
     const first = composeMailPushes(mk(7), "mail-notice");

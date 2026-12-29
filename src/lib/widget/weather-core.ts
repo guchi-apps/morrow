@@ -18,7 +18,12 @@ export const HOURLY_COUNT = 12;
 /** 雨とみなす1時間の降水量（mm） */
 const RAIN_MM = 0.1;
 
-export type RainOutlook = { state: "raining" | "coming" | "dry"; label: string };
+export type RainOutlook = {
+  state: "raining" | "coming" | "dry";
+  label: string;
+  /** Apple Watchの丸型向けの短い表記（#1796）。「15時〜」「翌5時〜」「〜17時」 */
+  short: string;
+};
 
 /**
  * 雨とみなす時間。**降水量だけで決める**。天気画面の「降水確率50%以上」（`RAIN_POP`）を使うと、降水量0mmのくもりの夜でも
@@ -36,6 +41,11 @@ function hourLabel(time: string, nowDate: string): string {
   return `${prefix}${hour}時`;
 }
 
+/** `hourLabel()` の短い版。見通しは24時間なので、今日でなければ翌日 */
+function shortHour(time: string, nowDate: string): string {
+  return `${time.slice(0, 10) === nowDate ? "" : "翌"}${Number(time.slice(11, 13))}時`;
+}
+
 /**
  * 今から雨が降るか。`nowHour` は日本時間の毎正時（`2026-12-06T14:00`）。いまの時間が雨なら「◯時ごろやむ」、
  * 雨でなければ先の `OUTLOOK_HOURS` 時間で最初に雨になる時間を「◯時ごろから雨」。予報は1時間単位なので「ごろ」。
@@ -49,11 +59,13 @@ export function rainOutlook(forecast: Forecast, nowHour: string): RainOutlook | 
 
   if (isRainy(current)) {
     const stop = forecast.hourly.slice(index + 1, index + 1 + OUTLOOK_HOURS).find((point) => !isRainy(point));
-    return { state: "raining", label: stop ? `${hourLabel(stop.time, nowDate)}ごろやむ` : "今日は雨が続きそう" };
+    return stop
+      ? { state: "raining", label: `${hourLabel(stop.time, nowDate)}ごろやむ`, short: `〜${shortHour(stop.time, nowDate)}` }
+      : { state: "raining", label: "今日は雨が続きそう", short: "雨" };
   }
   const start = forecast.hourly.slice(index + 1, index + 1 + OUTLOOK_HOURS).find(isRainy);
-  if (start) return { state: "coming", label: `${hourLabel(start.time, nowDate)}ごろから雨` };
-  return { state: "dry", label: `${OUTLOOK_HOURS}時間は雨なし` };
+  if (start) return { state: "coming", label: `${hourLabel(start.time, nowDate)}ごろから雨`, short: `${shortHour(start.time, nowDate)}〜` };
+  return { state: "dry", label: `${OUTLOOK_HOURS}時間は雨なし`, short: "雨なし" };
 }
 
 const LEVEL_SUFFIX = /(特別警報|危険警報|警報|注意報)$/;

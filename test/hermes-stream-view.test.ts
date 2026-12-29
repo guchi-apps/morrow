@@ -72,7 +72,7 @@ describe("イベントの畳み込み", () => {
     assert.equal(isAutoWriteTool("get_mail"), false);
     assert.equal(toolHint("search_mail", { query: "クリーニング 仕上がり" }), "「クリーニング 仕上がり」");
     assert.equal(toolHint("get_mail", { ids: ["m1"] }), null);
-    assert.equal(toolHint("web_search", { query: "高槻市 天気" }), "「高槻市 天気」");
+    assert.equal(toolHint("web_search", { query: "石巻市 天気" }), "「石巻市 天気」");
     assert.equal(toolLabel("mcp_x_web_extract"), "ウェブページの読み取り");
     // URLのパス・クエリは出さずドメインだけ
     assert.equal(toolHint("web_extract", { urls: ["https://tenki.jp/forecast/6/30?q=secret"] }), "tenki.jp");
@@ -240,6 +240,25 @@ describe("道具の表示名", () => {
     // null は更新なら「解除」、作成なら指定なし
     assert.deepEqual(argLines({ due: null }, "mcp_aide_update_task"), [{ label: "期限", value: "解除" }]);
     assert.deepEqual(argLines({ due: null, planned: null }, "create_task"), []);
+  });
+
+  it("島の飾り（#1863）は絵と冪等キーを出さず、重複と失敗の理由を出す", () => {
+    const name = "mcp_aide_add_island_item";
+    assert.equal(toolLabel(name), "島に飾りを追加");
+    assert.ok(isAutoWriteTool(name));
+    const args = { idempotencyKey: "gym-2026-12-29", kind: "gym", name: "ダンベル", date: "2026-12-29", art: ["KK"], afloat: false };
+    assert.deepEqual(argLines(args, name), [
+      { label: "名称", value: "ダンベル" },
+      { label: "日付", value: "2026-12-29" },
+    ]);
+    assert.equal(resultSummary({ result: JSON.stringify({ status: "created", id: "1" }) }, name), null);
+    assert.equal(
+      resultSummary({ result: JSON.stringify({ status: "duplicate", id: "1" }) }, name)?.note,
+      "同じ飾りを受付済みのため、追加していません",
+    );
+    const failed = { error: JSON.stringify({ status: "not_configured", reason: "共有トークンを取得できません" }) };
+    assert.ok(resultFailed(failed));
+    assert.equal(resultSummary(failed, name)?.failure, "共有トークンを取得できません");
   });
 
   it("買い物リスト（#1258）の道具は表示名を持ち、結果カードに項目と変えなかった理由を出す", () => {
@@ -449,8 +468,8 @@ describe("進捗・使用量・再送（#1158）", () => {
   });
 
   it("使用量はターンの終わりに1行だけ出し、取れなければ出さない", () => {
-    assert.equal(usageText({ input: 1200, cache_read: 800, output: 40 }), "今回の使用量: 入力 2,000・出力 40 トークン");
-    assert.equal(usageText({ prompt: 5000, input: 100, output: 7 }), "今回の使用量: 入力 5,000・出力 7 トークン");
+    assert.equal(usageText({ input: 1200, cache_read: 800, output: 40 }), "今回の使用量: 入力 2,000、出力 40 トークン");
+    assert.equal(usageText({ prompt: 5000, input: 100, output: 7 }), "今回の使用量: 入力 5,000、出力 7 トークン");
     assert.equal(usageText(undefined), null);
     assert.equal(usageText({}), null);
     const withUsage = run([{ type: "message.complete", data: { text: "はい", status: "complete", usage: { input: 10, output: 5 } } }]);

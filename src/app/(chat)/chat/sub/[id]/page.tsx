@@ -8,11 +8,11 @@ import { listProposals, withMails } from "@/lib/hermes/proposals";
 import { findSubsession } from "@/lib/subsession/store";
 
 /**
- * 別の会話（#1749）。`/chat/sub/<HermesのセッションID>`。`new` は確認カードを押した直後で、
+ * 分けた会話（#1749）。`/chat/sub/<HermesのセッションID>`。`new` は確認カードを押した直後で、
  * 端末の控え（`subsession/draft.ts`）から最初の発言を送ってから、URLを実際のidへ書き換える。
  */
 
-export const metadata = { title: "別の会話" };
+export const metadata = { title: "分けた会話" };
 export const dynamic = "force-dynamic";
 
 export default async function SubsessionPage({ params }: { params: Promise<{ id: string }> }) {

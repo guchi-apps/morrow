@@ -26,7 +26,7 @@ export function MailFlowRecords({ records }: { records: { kind: string; summary:
           );
         })}
       </ul>
-      <p className="mt-1 text-[0.6875rem] text-muted">登録時点の内容です。あとから台帳側で変えても、ここは更新されません。</p>
+      <p className="mt-1 text-[0.6875rem] text-muted">登録した時点の内容です。</p>
     </section>
   );
 }

@@ -35,9 +35,6 @@ export default async function LoginPage({
         <h1>
           <AppLogo className="text-3xl" iconClassName="block size-[1.6em] shrink-0" />
         </h1>
-        <p className="mt-4 text-sm text-muted">
-          NotionやAIDEを参照して、あなたのプライベートを補佐します。
-        </p>
 
         {errorKey && (
           <p

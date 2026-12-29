@@ -181,6 +181,7 @@ export const SUGGEST_RULES: readonly string[] = [
   "日付・用件が分かれるときは、同じ種類を複数出してよい（例: 受け取り日が2日に分かれる注文は task を2件、開催日と支払期限があれば event と task を1件ずつ）。同じ内容を重ねて出さない",
   "recommended は、いちばん先にやるとよい1件の kind。suggestions に含まれる kind だけ",
   "reason は候補の理由を日本語で80文字以内",
+  "task・event の title と task の memo は、本文が外国語でも日本語で書く（固有名詞・アプリ名・型番は原文のまま）。ほかの項目（place・name・location・品目など）は本文の表記のまま訳さない",
   "confidence は 0〜1。本文から確かに読み取れたものだけ高くする",
   "本文に書かれていない値は推測しない。読み取れない項目は null にする（金額・日付・時刻を埋め合わせない）",
   "payment の amount は円建ての合計（整数）。外貨建てなら円へ換算せず amount を null にして originalAmount・originalCurrency（ISO 4217）に元の金額を入れる。date は購入日（YYYY-MM-DD）で、メールの受信日を使わない。time は購入時刻（HH:MM）が本文に書かれているときだけ入れ、無ければ null。time は必ず24時間表記の HH:MM にする（01:07PM は 13:07）。date・time は本文のタイムゾーンのままにして時差の換算は自分でせず、その時刻にタイムゾーンの表記（PST・PDT・UTC・GMT・-0800 など）があれば utcOffset にUTCとの時差（+HH:MM・-HH:MM。PSTなら -08:00、UTCなら +00:00）を入れる。表記が無ければ utcOffset は null（言語・通貨・差出人から推測しない）",

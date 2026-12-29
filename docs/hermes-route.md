@@ -5,7 +5,7 @@
 チャット画面（#728）・操作の範囲と承認（#727）はこの経路の上に作る。
 
 **状態: ブリッジ（`hermes-bridge/`）とMorrow側のクライアント（`src/lib/hermes/`）は #737、チャット画面は #794 で実装済み。** チャット画面（`/chat`）は #794 で実装済み。subpc側の設定・トークン登録・疎通確認は #738（手作業）。
-DiscordのHermes（default profile）との境界・通知の重複は `docs/hermes-discord.md`（#729）。
+指示の受け口はMorrowのチャットだけ。Discordは使っていない（以前の役割の行き先は `docs/hermes-discord.md`。#1853）。
 
 ## 結論
 
@@ -128,7 +128,7 @@ subpcで常駐する小さなHTTPサーバー。Hermesのメソッドのうち�
 Morrow profile は `session_search`（過去の会話を検索して要約する道具。toolset名も `session_search`）が無効。有効にすると「先週頼んだ引っ越しの件どうなった？」に、Hermesが自分で過去の会話を検索して答えられる。**Morrow側に本文の複製は作らない**（検索はHermesの中で完結する）。`~/.hermes` の変更は人の作業（#762）。
 
 1. morrow profileの `config.yaml` の `platform_toolsets`（Morrowが使うプラットフォームの項目）へ `session_search` を足し、Hermesを再起動する
-2. **対象が morrow profile の会話だけであることを実測する**: `session_search` はprofile自身のセッションDBを引く（`tools/session_search_tool.py`）。Discord（default profile）の会話が結果に混ざらないこと、`source` が `discord` の行が出ないことを、Discordで目印の語を話してからMorrowのチャットで検索して確かめる
+2. **対象が morrow profile の会話だけであることを実測する**: `session_search` はprofile自身のセッションDBを引く（`tools/session_search_tool.py`）。default profileの会話が結果に混ざらないこと、`source` が `discord` の行が出ないことを、default profileに残っている過去の会話にだけ出てくる語をMorrowのチャットで検索して確かめる（Discordは使っていない。#1853）
 3. 実測は「確認項目」に結果（日付・方法）を書き足す。混ざる場合は有効化を戻し、Issueで報告する
 4. `docs/hermes-actions.md` の道具の分類表に `session_search` を足すときは「読み取り（自動）」とする（外へ書き込まない）
 
@@ -182,7 +182,7 @@ Hermesが作る「再利用できる手順（スキル）」は、Hermesの保�
 
 ## 記憶の確認・承認とスキルの棚卸し（#1155）
 
-Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存する（#1362からは確認に通るものはMorrowが自動で承認する。「記憶・スキルの自動登録」）。スキルの承認（#1154）と同じ仕組みで、確認カードの部品（`review-parts.tsx`）を共有する。**Discord（default profile）とは記憶を共有しない**（`docs/hermes-discord.md`）。実測は `docs/hermes-skills.md` の追記（書式・反映のタイミング）。
+Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存する（#1362からは確認に通るものはMorrowが自動で承認する。「記憶・スキルの自動登録」）。スキルの承認（#1154）と同じ仕組みで、確認カードの部品（`review-parts.tsx`）を共有する。**default profileとは記憶を共有しない**（`docs/hermes-discord.md`）。実測は `docs/hermes-skills.md` の追記（書式・反映のタイミング）。
 
 - **仕組み**: morrow profileで `memory.write_approval: true` にすると、`memory` 道具の書き込みは `<HERMES_HOME>/pending/memory/<id>.json` へ保留される。ブリッジ（`hermes-bridge/memory.ts`）が保留を**ファイルから直接読み**、承認・却下は `command.dispatch`（`memory approve|reject <id>`）。`arg` は `pending`・`approve`・`reject`＋8桁hexだけ（`isAllowedMemoryArg()`。**`diff` は通さない**。スキルの許可とは別の関数）
 - **ブリッジのAPI**: `GET /memory/pending`・`POST /memory/pending/<id>/approve|discard`・`GET /memory/entries`・`DELETE /memory/entries`（`{ target, text }`）。失敗は `memory_not_found`（404）・`memory_rejected`（409）
@@ -200,15 +200,15 @@ Hermesの記憶（`MEMORY.md`・`USER.md`）は、Hermesの保留を経て保存
    `hermes -p morrow tools enable memory --platform cli` → `hermes -p morrow config set memory.write_approval true` → `hermes -p morrow serve` の再起動
    （`memory.memory_enabled`・`user_profile_enabled` は現状どちらも `true`）
 3. SOUL.mdをsubpcへ反映する（上の「SOUL.mdの反映」と同じ手順）
-4. 確認: 「次からは『かず』と呼んで」と送り、`/memory` にカードが出る・却下すると `pending/memory/` が空になる・承認で `~/.hermes/profiles/morrow/memories/USER.md` ができる・**区切り（翌日など）の後の発言で**呼び方が変わる。保存済み一覧の削除で `USER.md` から1項目だけ消える。**ブリッジ経由の `tool.complete` の `name` が `memory` か**（通知が出るか）もここで確かめ、違えば `turns/route.ts` の判定を直す
+4. 確認: `/memory` で自動登録をオフにしてから「次からは『たろう』と呼んで」と送り、`/memory` にカードが出る・却下すると `pending/memory/` が空になる・承認で `~/.hermes/profiles/morrow/memories/USER.md` ができる・**区切り（翌日など）の後の発言で**呼び方が変わる。保存済み一覧の削除で `USER.md` から1項目だけ消える。通知「記憶の確認待ちがあります」が出ることも確かめる（通知の種類「記憶の保存・確認待ち」がオンの場合。ターンの終わりに `src/lib/hermes/auto-approve-run.ts` が保留ファイルを読んで出すので、道具名の判定は使わない）。確認後は自動登録をオンに戻す
 
 ### スキルの棚卸し（人の作業。subpc。2026-11-24時点の一覧で分類）
 
-morrow profileには、default profile（Discord）から `--clone` で写った58件の同梱スキルと、Hermesが作ったもの（`personal-notes-cache`）が入っている。Morrowの方針（窓口は台帳以外を触らない。Hermesの道具はAIDEの許可リストだけ）と合わないものは外す。**`skills` ツールセットを有効にする前（#1154の手順2より前）に済ませる**——有効にすると一覧・検索に混ざる。
+morrow profileには、default profile（以前Discordで使っていたもの）から `--clone` で写った58件の同梱スキルと、Hermesが作ったもの（`personal-notes-cache`）が入っている。Morrowの方針（窓口は台帳以外を触らない。Hermesの道具はAIDEの許可リストだけ）と合わないものは外す。**`skills` ツールセットを有効にする前（#1154の手順2より前）に済ませる**——有効にすると一覧・検索に混ざる。
 
 | 分類 | スキル | 理由 |
 |---|---|---|
-| **外す** | `personal-notes-cache` | Discord側のHermesが作った。自宅の住所などをローカルのメモへ保存する手順で、`read_file` 等のファイル道具が前提（morrowでは動かず、個人情報の置き場が増える） |
+| **外す** | `personal-notes-cache` | default profileのHermesが作った。自宅の住所などをローカルのメモへ保存する手順で、`read_file` 等のファイル道具が前提（morrowでは動かず、個人情報の置き場が増える） |
 | **外す** | `apple/*`（apple-notes・findmy・apple-reminders・imessage）・`note-taking/obsidian` | Mac・ローカルアプリ前提。台帳（AIDE）以外へ書く |
 | **外す** | `autonomous-ai-agents/*`（computer-use・opencode・codex・claude-code・hermes-agent）・`software-development/*`・`devops/sdlc-review` | 開発用。シェル・ファイルの道具が前提で、Morrowの窓口ではできない（SOULも断る） |
 | **外す** | `email/*`（himalaya・email-inbox-triage）・`productivity/google-workspace`・`productivity/notion`・`productivity/airtable`・`productivity/box`・`productivity/teams-meeting-pipeline`・`social-media/xurl` | 台帳以外の外部サービスを直接触る。メールはAIDEの読み取り道具（`search_mail`・`get_mail`。#1151）で読む。送信・下書きはしない |
@@ -383,7 +383,7 @@ Hermesの `clarify` 道具（1〜5問。選択肢つき・複数選択・自由�
 **指示文は会話（Hermesのセッション）の開始時に固定される。** 反映しただけでは続いている会話に効かないため、
 Morrowは送信の前にブリッジの `GET /profile`（`SOUL.md` の更新時刻）を読み、現行セッションの開始後に書き換わっていれば
 新しいセッションへ引き継ぐ（#1758。区切りの理由 `instructions`。画面の会話は1本のまま）。ブリッジが `/profile` を
-持たない版の間は区切らないので、`scripts/update-hermes-bridge.sh` を流すまでは設定の「会話のセッション」で手で区切る。
+持たない版の間は区切らないので、`scripts/update-hermes-bridge.sh` を流すまでは設定の「会話の区切り」で手で区切る。
 `cp -p` のように元の更新時刻を保って置くと区切られない。
 
 Morrow専用profileの `SOUL.md` は、**リポジトリの `hermes-bridge/profile/SOUL.md` が正本**（役割・提案ルール・秘書の口調・できないこと）。
@@ -391,15 +391,18 @@ Morrow専用profileの `SOUL.md` は、**リポジトリの `hermes-bridge/profi
 指示文は保証にならない。実行の可否は許可リストと確認カードが決める（`docs/hermes-actions.md`）。
 文面を変えるときは `src/lib/persona.ts` の `SECRETARY_VOICE_RULES` と `HERMES_PROPOSAL_TOOLS`（`proposal-core.ts`）に揃える（`test/hermes-soul.test.ts` が道具名と要点を見る）。
 
-**developではなくmainのファイルを使うので、develop→mainのリリース後に実施する。** 先に試すときは `origin/main` を、PRのコミットのSHAへ替える（`scripts/update-hermes-bridge.sh <コミット>` と同じ考え方）。確認チェックリストは反映後に行う。
+**developではなくmainのファイルを使うので、develop→mainのリリース後に実施する。** 確認チェックリストは反映後に行う。
 
-反映（subpcで。ブリッジの更新〔#1145〕と同じチェックアウトを使う）:
+反映（subpcで。ブリッジの更新〔#1145〕と同じ1コマンド。#1780）:
 
 ```bash
-ssh subpc 'cd ~/apps/morrow-hermes-bridge && git fetch origin main && git checkout --detach origin/main \
-  && cp ~/.hermes/profiles/morrow/SOUL.md ~/.hermes/profiles/morrow/SOUL.md.bak \
-  && cp hermes-bridge/profile/SOUL.md ~/.hermes/profiles/morrow/SOUL.md'
+ssh subpc '~/apps/morrow-hermes-bridge/scripts/update-hermes-bridge.sh'
 ```
+
+- **引数なしの回だけ**、ブリッジの再起動と `/health` の確認の後に指示文を写す。元の版は `SOUL.md.bak-<日時>-…` に残る（上書きしない）
+- **版を指定した回（戻すとき・先に試すとき）は指示文を変えない**（違いがあれば知らせるだけ）。指示文だけ戻すときは控えを `cp` で戻す
+- ブリッジへの接続があって止まった回は、指示文も反映されていない。終わってから流し直す
+- スクリプトは流し始めた時点の版で動くので、**指示文の反映が入る版（#1780）へ上げる最初の回だけ2回流す**
 
 SOUL.mdはセッションの開始時に読まれる。**反映後は区切りの後の発言で確かめる**（会話は1本で、3時間以上空くか日付が変わるまで同じセッションが続く。すぐ確かめるときは設定の「一般」の「新しいセッションにする」を押してから送る。効かなければHermesのuser unitを再起動する）。
 
@@ -414,7 +417,7 @@ SOUL.mdはセッションの開始時に読まれる。**反映後は区切り�
 ## AIDEのOAuthはprofileごと（#809）
 
 Morrow専用profileの `mcp_servers.aide` は `auth: oauth`。**OAuthのトークンはprofileごとに持ち、`--clone` でも写らない**
-（既定profile〔Discord〕の分は `~/.hermes/mcp-tokens/aide.*`、Morrow profileには無かった）。トークンが無いと、Hermesは起動はするが
+（既定profileの分は `~/.hermes/mcp-tokens/aide.*`、Morrow profileには無かった）。トークンが無いと、Hermesは起動はするが
 AIDEの道具を1本も読み込まず、チャットは「接続中」のまま「予定表を確認できない」と答える（#809。天気はウェブ検索で代わりに答える）。
 
 - **見分け方**: `~/.hermes/profiles/morrow/logs/agent.log` に
@@ -629,6 +632,23 @@ AIDEの `add_shopping_item` に区分 `wanted`（必須）が増え、一覧と�
 - 前提はmorrow profileの `platform_toolsets` に `clarify` と `search`（下の「秘書の web_extract を外す」の前は `web`）があること
 - 手作業（人の作業。subpc）: `SOUL.md` を反映（上の「SOUL.mdの反映」）して再起動し、チャットで上の例を送って、候補が出る・選ぶまで追加されないことを確かめる
 
+## 趣味の話を島の飾りにする（#1863・aide#1154・kurashio#956）
+
+チャットで趣味や体験の話をすると、Hermesが `add_island_item` でクラシオのホームの島に飾りを足す（分類は `docs/hermes-actions.md`、契約は `docs/external-tool-contracts.md`）。ブリッジは道具名を扱わないので更新は要らない。scope `kurashio-island:write` はまとめた権限 `assistant` に含まれるので、**繋ぎ直しは要らない**（`assistant` より前の形のトークンだけ `hermes -p morrow mcp login aide`）。
+
+### 手作業（人の作業。この順で）
+
+**AIDEより先に `SOUL.md` を反映しない。**
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | kurashio#956 がmainへ出て、共有トークン `MYROOM_INTERNAL_ISLAND_WRITE_API_KEY` が登録されている（kurashio#965） | kurashioのホームの歯車が「島の設定」になっている |
+| 2 | aide#1154 がmainへ出て、本番のAIDEの `tools/list` に `add_island_item` がある | Claude CodeのAIDEコネクタで道具が見える |
+| 3 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ `add_island_item` を足す | `grep -c -- '- add_island_item$' ~/.hermes/profiles/morrow/config.yaml` が1 |
+| 4 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に「島の飾り」がある |
+| 5 | チャットで「今日は筋トレした」と話す → 同じ話をもう一度する | 結果カード「島に飾りを追加」が出て、クラシオの島に飾りが1つ増える。2回目は増えない |
+| 6 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | `island-*` の件で違反0 |
+
 ## 秘書の web_extract を外す（#1575）
 
 秘書は `web_search` だけを持ち、ページの中身は作業役（`docs/hermes-worker.md`）に頼む。
@@ -708,7 +728,7 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 
 ### タイマーカード（#1674）
 
-「3分タイマーをかけて」「10分測って」には、Hermesが `show_timer_card`（`args: { seconds, label? }`）を呼び、チャットにタイマーカードが出る（`src/components/hermes/timer-card.tsx`・`src/lib/timer/`・殻の `ios/Morrow/AlarmProvider.swift` の `morrowAlarm` の `timer`）。アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**で、**AlarmKitのカウントダウン（`AlarmConfiguration.timer`）**として予約する（#1692）。残り時間は、ロック画面とDynamic Islandではウィジェット拡張のライブアクティビティ（`ios/MorrowWidget/TimerLiveActivity.swift`。型は本体と共有する `ios/MorrowShared/`）が出し、チャットのカードは1秒ごとに数え下げる。**描く側が無いと、システムがアラームを消して鳴らさないことがある**（Appleの資料）。AlarmKitは終了時刻を返さないので、殻が予約時に `UserDefaults` へ印（id→秒数・終了時刻）を控え、`query` の `timers`（`endsAt` つき）と `alarms` を分ける（鳴り終えた・止めた印は消す）。このためライブアクティビティに一時停止は置かない（止められると残り時間がずれる）。一時停止・取り消しのボタンは無く、取り消しはカードから行う。`seconds` は1〜86,400（24時間）の整数で、「3分」は180、「1分30秒」は90。読めない・範囲外の秒数はカードで理由を出し、近い値に丸めない。開始すると実行中のタイマーの一覧と「取り消す」を出し、`seconds` を省いた呼び出し（「タイマーを見せて」）は一覧と取り消しだけのカードになる。アラームと同じ許可（AlarmKit）を使い、初回は許可を得た時点から数える。開始済みの印（カードのid→タイマーのid）はブラウザの `localStorage` にだけ24時間持ち、画面の移動や受け直しでカードが作り直されても開始ボタンを出し直さない（`src/lib/timer/started.ts`・#1681）。実行中の一覧は殻が返すものだけで、並んでいる間は2秒ごとに読み直して鳴り終えた分を外す。ブラウザ・iOS 26より前・Webの反映より古いアプリ（`query` が `timers` を返さない）では、使えない旨を出す。**秒数・ラベルはMorrowのサーバー・DBに送らない・残さない**（端末の `UserDefaults` のid→秒数と、`localStorage` のid同士の印だけ）。**ブリッジの更新は不要**（`morrow_propose_action` の汎用の道具で呼ぶ）。
+「3分タイマーをかけて」「10分測って」には、Hermesが `show_timer_card`（`args: { seconds, label? }`）を呼び、チャットにタイマーカードが出る（`src/components/hermes/timer-card.tsx`・`src/lib/timer/`・殻の `ios/Morrow/AlarmProvider.swift` の `morrowAlarm` の `timer`）。アラームと違い、鳴らすのは絶対時刻ではなく**発言を送った時刻から指定秒後**（下の「送った時刻から数える」）で、**AlarmKitのカウントダウン（`AlarmConfiguration.timer`）**として予約する（#1692）。残り時間は、ロック画面とDynamic Islandではウィジェット拡張のライブアクティビティ（`ios/MorrowWidget/TimerLiveActivity.swift`。型は本体と共有する `ios/MorrowShared/`）が出し、チャットのカードは1秒ごとに数え下げる。**描く側が無いと、システムがアラームを消して鳴らさないことがある**（Appleの資料）。AlarmKitは終了時刻を返さないので、殻が予約時に `UserDefaults` へ印（id→秒数・終了時刻）を控え、`query` の `timers`（`endsAt` つき）と `alarms` を分ける（鳴り終えた・止めた印は消す）。このためライブアクティビティに一時停止は置かない（止められると残り時間がずれる）。一時停止・取り消しのボタンは無く、取り消しはカードから行う。`seconds` は1〜86,400（24時間）の整数で、「3分」は180、「1分30秒」は90。読めない・範囲外の秒数はカードで理由を出し、近い値に丸めない。開始すると実行中のタイマーの一覧と「取り消す」を出し、`seconds` を省いた呼び出し（「タイマーを見せて」）は一覧と取り消しだけのカードになる。アラームと同じ許可（AlarmKit）を使い、開始済みの印（カードのid→タイマーのid）はブラウザの `localStorage` にだけ24時間持ち、画面の移動や受け直しでカードが作り直されても開始ボタンを出し直さない（`src/lib/timer/started.ts`・#1681）。実行中の一覧は殻が返すものだけで、並んでいる間は2秒ごとに読み直して鳴り終えた分を外す。ブラウザ・iOS 26より前・Webの反映より古いアプリ（`query` が `timers` を返さない）では、使えない旨を出す。**秒数・ラベルはMorrowのサーバー・DBに送らない・残さない**（端末の `UserDefaults` のid→秒数と、`localStorage` のid同士の印だけ）。**ブリッジの更新は不要**（`morrow_propose_action` の汎用の道具で呼ぶ）。
 
 反映（人の作業。Morrowの本番反映とTestFlightの新ビルドの後）:
 
@@ -717,6 +737,27 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 | 1 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | チャットで「3分タイマーをかけて」と送るとタイマーカードが出る |
 | 2 | iOS 26以降のiPhoneのアプリでカードの「タイマーを開始」を押す | 30秒・3分のタイマーが指定どおりに鳴る。カードの残り時間が数え下がり、ロック画面とDynamic Islandにも残り時間が出て、取り消すと消える（#1692。実機で未確認） |
 | 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only timer-countdown` | 違反0で、注意が出ない |
+
+### 送った時刻から数える（#1846）
+
+タイマーとストップウォッチの起点は、カードのボタンを押した時刻ではなく**発言を送った時刻**。画面が `POST /api/hermes/turns` の `spokenAt`（送った端末の時計）を送り、中継はカードの `spokenAt` へ写すだけで保存しない。
+
+- 自動で始めるのは、送った端末の、まだ扱っていないカードだけ（`src/lib/timer/spoken.ts`。`localStorage` に送信時刻とカードのidを24時間）
+- タイマーはアラームが許可済みで画面が表にあるとき、`spokenAt`＋長さに鳴るよう残り秒を予約する。初回の許可前・開始の失敗はボタンを出し、押しても起点は同じ（`spokenAt` の無いカードは押した時点）。指定の時間を過ぎていれば始めない
+- 残り秒はボタンを押した時点で計算するので、許可を聞いた回は、確認に掛かった時間だけ遅れて鳴る
+- 予約できるのはカードが届いた端末だけ。**カードが出る前にアプリを離れて読み込み直すと、カードは復元されず予約されない**
+- 順番待ちをまとめて自動で送る回は最後の発言の時刻（早く鳴らさない）、止めた・失敗した後に「送る」を押した回は押した時刻
+- このカードの長さは指定の秒数で出すが、ほかのカードの一覧とロック画面は予約した残り秒になる
+
+ストップウォッチは `show_stopwatch_card`（`args: { action: "start" | "show" }`・`src/lib/stopwatch/`・`stopwatch-card.tsx`）。端末に1本で、停止・再開・リセットはカードから行う。計測中・停止中の計測があるときに別の開始が来ても上書きせず「今回の発言から計り直す」を出す。ロック画面には出ない。
+
+反映（人の作業。Morrowの本番反映の後。iOSの新ビルドは上の#1692まで入っていれば不要）:
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | 「ストップウォッチ」と送るとカードが出て、送った時刻から数えている。停止してからもう一度送っても、停止中の値が残る |
+| 2 | iPhoneでアラームを許可した状態で「1分タイマー」と送る | カードが届くと自動で始まり、送信から1分で鳴る（実機で未確認） |
+| 3 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval --only timer-countdown,stopwatch-start` | 違反0で、注意が出ない |
 
 ### 近くのお店のカード（#1739）
 
@@ -846,7 +887,16 @@ pnpm hermes-eval:compare hermes-bridge/eval/results/<結果>.json               
 
 **#1756から、同じ予約をApple WatchのMorrow（watchOSアプリ）へも渡し、止めるまで続く振動で鳴らす**（スマートアラームの実行枠 `WKExtendedRuntimeSession`。仕組み・制約は `ios/README.md`「Apple WatchのMorrow」）。Watchの振動は36時間先からしか予約できず（カードの上限は7日のまま。それより先は予備の通知だけ）、同時に予約できるのは近い1件だけ、しかもWatchでMorrowを開いたときにしか予約・取り消しできない。カードは予約ごとに「Watchで振動」「Watchで開く待ち」「36時間前を過ぎてから開く」「Watchアプリなし」と、カードで取り消した予約がWatchに残っていることを出す（`watchAlarmState()`。`src/lib/alarm/core.ts`）。ローカル通知は予備として残す。時刻はサーバーへ送らない。
 
-AlarmKitを使わないのは、実機で試した結果による（2026-12-14）。Appleの資料は、AlarmKitのアラームがペアリング済みのApple Watchにも出るとするが（[Scheduling an alarm with AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit)）、公開版のタイマーカードで試すとWatchは反応しなかった（原因は未特定）。時刻だけの指定に限り、乗換の降車時刻の自動計算は含まない。
+**#1787から、開く手間を1タップにした。** Watchアプリは予約を裏で受け取ると（watchOSがWatchConnectivityの背景タスクで起こしたとき）、未予約の近い1件について、Watch自身のローカル通知「振動の予約」を出す（36時間より先の分は、その36時間前に出るよう予約しておく）。押すとWatchアプリが前面で開き、そのまま振動で予約される。予約できた・取り消された・鳴り終わったら通知を外す。背景で起こされる時刻はwatchOSが決めるので、すぐ出る保証は無く、通知が出なければ従来どおり自分で開く。通知の許可はWatchアプリを開いたときに聞く。カードの文言も「通知が出たらタップ（出なければ開く）」にした。
+
+**Watchを開かずに予約する方法は無い**と判断した（#1787。どれも実機未確認で、Appleの資料と仕組みから判断）:
+- `WKExtendedRuntimeSession.start(at:)` は前面のときしか呼べない（Appleの資料）。背景で起こされた間も前面ではない
+- `HKHealthStore.startWatchApp(with:)` はワークアウトの設定（`HKWorkoutConfiguration`）を渡してWatchのワークアウトを始めるための口で、HealthKitの権限とワークアウトのセッション開始が前提。アラームの予約のために使うのは目的外で、審査・電池・ヘルスケアへの記録の問題があるため採らない
+- AlarmKitはWatchで反応しなかった（下記）。重大な通知（Critical Alerts）はAppleの特別な許可が要り用途外。iPhoneの通知の転送はiPhoneがロック中などに限られ、振動は1回。どれも止めるまで続く振動にならない
+
+AlarmKitを使わないのは、実機で試した結果による（2026-12-14）。Appleの資料は、AlarmKitのアラームがペアリング済みのApple Watchにも出るとするが（[Scheduling an alarm with AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit)）、公開版のタイマーカードで試すとWatchは反応しなかった（原因は未特定）。乗換の降車時刻の自動計算は含まない。
+
+**長さ指定（#1755）**: 「30秒後／2分後にApple Watchで知らせて」は、`show_alarm_card` の `args: { seconds, target: "watch" }`（`time`・`date` は省く）。1秒〜7日の整数で、読めない・範囲外はカードで理由を出す（丸めない）。鳴らす時刻は**押した時点**から数え、初回で通知の許可を聞いた回は、許可の後にもう一度予約し直す。時刻で二重予約を見分けられないので、カードのid→予約（id・時刻）を端末の `localStorage` に覚える（`src/lib/alarm/scheduled.ts`）。ほかの予約は置き換えない。短い時間は、時刻前にWatchでMorrowを開かないと振動にならず、通常の通知はiPhoneがロック中などでないとWatchに出ない。iPhone・Watchアプリの変更は無い。`target` が無い `seconds` は使わない（長さだけの指定はタイマーカード）。
 
 ## 処理中に続けて送る（順番待ち。#1743）
 

@@ -127,14 +127,11 @@ export function ScheduledPushSettingsCard({ initial, hasDevice, categories }: Pr
             <CalendarClock className="size-[22px]" aria-hidden="true" />
           </span>
           <p className="text-xs leading-relaxed text-muted">
-            時刻は30分刻みです。設定した時刻を過ぎた最初の確認（30分ごと）で届きます。
+            指定した時刻の直後の確認（30分ごと）で届きます。
           </p>
         </div>
 
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-muted" aria-live="polite">
-            {refreshing ? "読み込んでいます…" : "時刻の早い順に並びます。"}
-          </p>
+        <div className="flex items-center justify-end">
           <button
             type="button"
             disabled={busy}
@@ -142,7 +139,7 @@ export function ScheduledPushSettingsCard({ initial, hasDevice, categories }: Pr
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
           >
             <RefreshCw className={cn("size-4", refreshing && "animate-spin")} aria-hidden="true" />
-            {refreshing ? "更新中…" : "更新"}
+            {refreshing ? "読み込み中…" : "一覧を読み込み直す"}
           </button>
         </div>
 
@@ -251,7 +248,7 @@ export function ScheduledPushSettingsCard({ initial, hasDevice, categories }: Pr
 
         {!hasDevice && (
           <p className="rounded-lg bg-rail px-3.5 py-2.5 text-xs leading-relaxed text-muted">
-            通知を受け取る端末がまだ登録されていません。上の「お知らせ」で通知をオンにすると届くようになります。
+            通知を受け取る端末が未登録です。設定で通知をオンにすると届きます。
           </p>
         )}
       </div>

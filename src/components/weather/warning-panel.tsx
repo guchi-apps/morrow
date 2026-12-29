@@ -55,7 +55,7 @@ export async function WarningPanel({ point }: { point: Coordinates }) {
         <span>
           {warnings.length === 0
             ? `${municipality}に${floodFailed ? "気象の" : ""}注意報・警報は発表されていません`
-            : `${municipality}・気象庁${reported ? ` ${dayLabel(jstDayKey(reported))} ${jstTimeLabel(reported)}発表` : ""}`}
+            : `${municipality}（気象庁${reported ? ` ${dayLabel(jstDayKey(reported))} ${jstTimeLabel(reported)}発表` : ""}）`}
         </span>
         <JmaLink href={url}>気象庁で詳しく見る</JmaLink>
       </p>

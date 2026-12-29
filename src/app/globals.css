@@ -459,9 +459,14 @@ body {
 
 .chat-md blockquote {
   margin: 0 0 0.75rem;
-  padding-left: 0.9rem;
-  border-left: 3px solid var(--border);
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  border-radius: 8px;
+  background: var(--rail);
   color: var(--muted);
+}
+
+.chat-md blockquote > :last-child {
+  margin-bottom: 0;
 }
 
 .chat-md code {
@@ -535,12 +540,6 @@ body {
   color: var(--muted);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .chat-md-streaming > :last-child::after {
-    animation: analysis-caret 1s steps(1) infinite;
-  }
-}
-
 /* 話題のテーマ別タブ（#404）。切り替えたときの短いフェード。 */
 .topic-tab-fade {
   animation: topic-tab-fade 0.18s ease-out both;
@@ -578,25 +577,6 @@ body {
   }
 }
 
-.mail-loading-dots > span {
-  animation: mail-loading-dot 1s ease-in-out infinite;
-}
-.mail-loading-dots > span:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.mail-loading-dots > span:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes mail-loading-dot {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
 /*
  * 動きを減らす設定の端末では、立ち絵の揺れとフェードを止める（絵の差し替えだけにする）。
  * 状態は文言（「はい、聞いていますよ」等）でも出しているため、止めても何が起きているかは分かる。
@@ -620,8 +600,7 @@ body {
   .ind-dots > span,
   .ind-bars > span,
   .topic-tab-fade,
-  .mail-skeleton,
-  .mail-loading-dots > span {
+  .mail-skeleton {
     animation: none !important;
   }
 }
@@ -665,9 +644,6 @@ body {
     animation: analysis-reveal 0.35s ease-out both;
     animation-delay: var(--reveal-delay, 0s);
   }
-  .analysis-caret {
-    animation: analysis-caret 1s steps(1) infinite;
-  }
 }
 @keyframes analysis-reveal {
   0% {
@@ -677,53 +653,5 @@ body {
   100% {
     opacity: 1;
     transform: none;
-  }
-}
-@keyframes analysis-caret {
-  50% {
-    opacity: 0;
-  }
-}
-
-/* チャットの音声入力（#1313）。聞き取り中のマイクの輪と、状態の点 */
-.chat-mic-on {
-  position: relative;
-}
-
-.chat-mic-on::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-  border-radius: 9999px;
-  border: 2px solid var(--accent);
-  animation: chat-mic-pulse 1.4s ease-out infinite;
-  pointer-events: none;
-}
-
-.chat-mic-dot {
-  animation: chat-mic-blink 1s ease-in-out infinite;
-}
-
-@keyframes chat-mic-pulse {
-  from {
-    transform: scale(0.9);
-    opacity: 0.6;
-  }
-  to {
-    transform: scale(1.25);
-    opacity: 0;
-  }
-}
-
-@keyframes chat-mic-blink {
-  50% {
-    opacity: 0.3;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chat-mic-on::after,
-  .chat-mic-dot {
-    animation: none;
   }
 }

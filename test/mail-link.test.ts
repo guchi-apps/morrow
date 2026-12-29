@@ -169,14 +169,14 @@ describe("parseCalendarChoices（予定の保存先の候補。#908）", () => {
 
 describe("findScheduleTarget（#1388。チャットの提案の紐づけ先を引き直す）", () => {
   // 形は2026-12-04に `list_events` の実物で確認。`travels[].id` はAIDE側の対応後に返る（それまではidなし）
-  const travel = { title: "高槻駅 → 東京駅", origin: "高槻駅", destination: "東京駅", mode: "PUBLIC_TRANSIT", startTime: "06:12", endTime: "08:57", estimated: true };
+  const travel = { title: "石巻駅 → 東京駅", origin: "石巻駅", destination: "東京駅", mode: "PUBLIC_TRANSIT", startTime: "06:12", endTime: "08:57", estimated: true };
   const event = { id: "ev1", calendarId: "cal1", title: "出張", allDay: false, startTime: "09:30", endTime: "17:00", calendarName: "仕事", outcome: null };
   const day = (travels: unknown[], events: unknown[] = [event]) => ({ days: [{ date: "2026-12-15", events, travels }] });
   const query = (kind: "event" | "travel", targetId: string, calendarId: string | null = null) => ({ kind, targetId, calendarId, date: "2026-12-15" });
 
   it("移動はidで探し、題名と日付を応答から作る", () => {
     const found = findScheduleTarget(day([{ ...travel, id: "tr1" }]), query("travel", "tr1"));
-    assert.deepEqual(found, { ok: true, target: { kind: "travel", targetId: "tr1", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15" }, time: "06:12" });
+    assert.deepEqual(found, { ok: true, target: { kind: "travel", targetId: "tr1", calendarId: null, title: "石巻駅 → 東京駅", dateText: "2026-12-15" }, time: "06:12" });
   });
 
   it("移動のidが返らないときは理由を分ける", () => {
@@ -222,13 +222,13 @@ describe("移動の候補と本文の日付（#1411）", () => {
           date: "2026-12-15",
           events: [],
           travels: [
-            { id: "cmx8mszpz001dk1id1b2dbp4y", title: "高槻駅 → 東京駅", origin: "高槻駅", destination: "東京駅", mode: "PUBLIC_TRANSIT", startTime: "06:12", endTime: "08:57", estimated: true },
+            { id: "cmx8mszpz001dk1id1b2dbp4y", title: "石巻駅 → 東京駅", origin: "石巻駅", destination: "東京駅", mode: "PUBLIC_TRANSIT", startTime: "06:12", endTime: "08:57", estimated: true },
             { id: null, title: "idなし", startTime: "10:00" },
           ],
         },
       ],
     };
-    assert.deepEqual(parseTravelCandidates(json), [{ kind: "travel", targetId: "cmx8mszpz001dk1id1b2dbp4y", calendarId: null, title: "高槻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" }]);
+    assert.deepEqual(parseTravelCandidates(json), [{ kind: "travel", targetId: "cmx8mszpz001dk1id1b2dbp4y", calendarId: null, title: "石巻駅 → 東京駅", dateText: "2026-12-15", time: "06:12" }]);
     assert.equal(normalizeLinkTarget({ kind: "travel", targetId: "t1", title: "移動", dateText: "2026-12-15" })?.kind, "travel");
   });
 

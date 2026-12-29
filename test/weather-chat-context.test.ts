@@ -34,11 +34,11 @@ describe("parseChatLocation", () => {
 
 describe("formatWeatherContext", () => {
   it("現在地の今日・明日の予報を添える", () => {
-    const result = formatWeatherContext({ source: "here", placeName: "高槻市", forecast, today: "2026-11-15" });
-    assert.match(result.prompt, /現在地（高槻市）/);
+    const result = formatWeatherContext({ source: "here", placeName: "石巻市", forecast, today: "2026-11-15" });
+    assert.match(result.prompt, /現在地（石巻市）/);
     assert.match(result.prompt, /今日（2026-11-15）: 快晴.*最高18℃/);
     assert.match(result.prompt, /明日（2026-11-16）/);
-    assert.equal(result.label, "現在地（高槻市）の天気を参照しました");
+    assert.equal(result.label, "現在地（石巻市）の天気を参照しました");
   });
   it("現在地が無いときは自宅だと伝える", () => {
     const result = formatWeatherContext({ source: "home", placeName: "自宅", forecast, today: "2026-11-15" });

@@ -48,7 +48,7 @@ describe("municipalityCandidates", () => {
     { title: "新潟県三条市", latitude: 37.63, longitude: 138.96 },
     { title: "新潟県三条市", latitude: 37.634, longitude: 138.964 },
     { title: "新潟県三条市本町", latitude: 37.63, longitude: 138.96 },
-    { title: "京都府京都市中京区三条通", latitude: 35.01, longitude: 135.76 },
+    { title: "京都府京都市中京区三条通", latitude: 38.31, longitude: 135.76 },
     { title: "新潟県燕市", latitude: 37.67, longitude: 138.88 },
   ];
   it("市町村の題だけを残し、同じ地点（小数2桁）は1つにまとめる", () => {
@@ -81,27 +81,27 @@ describe("municipalityCandidates", () => {
 
 describe("findRegisteredPlace（#868）", () => {
   const stored = [
-    { id: "a", name: "栗東市", latitude: 35.01, longitude: 135.99 },
+    { id: "a", name: "多賀城市", latitude: 38.31, longitude: 140.99 },
     { id: "b", name: "三条市", latitude: 37.64, longitude: 138.96 },
   ];
   it("座標が一致すれば名前が違っても登録済み", () => {
-    assert.equal(findRegisteredPlace({ name: "別名", latitude: 35.01, longitude: 135.99 }, stored)?.id, "a");
+    assert.equal(findRegisteredPlace({ name: "別名", latitude: 38.31, longitude: 140.99 }, stored)?.id, "a");
   });
   it("座標が少しずれても同名なら登録済み", () => {
-    assert.equal(findRegisteredPlace({ name: "栗東市", latitude: 35.03, longitude: 136.02 }, stored)?.id, "a");
+    assert.equal(findRegisteredPlace({ name: "多賀城市", latitude: 38.33, longitude: 141.02 }, stored)?.id, "a");
   });
   it("同名でも遠ければ、名前が違って座標も違えば、登録済みにしない", () => {
-    assert.equal(findRegisteredPlace({ name: "栗東市", latitude: 36.5, longitude: 136.02 }, stored), null);
-    assert.equal(findRegisteredPlace({ name: "草津市", latitude: 35.03, longitude: 136.02 }, stored), null);
+    assert.equal(findRegisteredPlace({ name: "多賀城市", latitude: 36.5, longitude: 141.02 }, stored), null);
+    assert.equal(findRegisteredPlace({ name: "塩竈市", latitude: 38.33, longitude: 141.02 }, stored), null);
   });
 });
 
 describe("withoutHomeDuplicates（#1504）", () => {
-  const home = { name: "高槻市", latitude: 34.85, longitude: 135.62 };
+  const home = { name: "石巻市", latitude: 38.43, longitude: 141.30 };
   const stored = [
-    { id: "a", name: "栗東市", latitude: 35.01, longitude: 135.99 },
-    { id: "b", name: "高槻市", latitude: 34.846, longitude: 135.617 },
-    { id: "c", name: "別名", latitude: 34.85, longitude: 135.62 },
+    { id: "a", name: "多賀城市", latitude: 38.31, longitude: 140.99 },
+    { id: "b", name: "石巻市", latitude: 38.426, longitude: 141.297 },
+    { id: "c", name: "別名", latitude: 38.43, longitude: 141.30 },
   ];
   it("自宅と同じ座標・同名で近い登録地点を除く", () => {
     assert.deepEqual(withoutHomeDuplicates(stored, home).map((p) => p.id), ["a"]);
@@ -113,13 +113,13 @@ describe("withoutHomeDuplicates（#1504）", () => {
 
 describe("現在地のURL（#882）", () => {
   it("hereHref は here=1 と丸めた座標を持ち、hereFromQuery で読み戻せる", () => {
-    const href = hereHref({ latitude: 34.8512, longitude: 135.6149 }, "2026-11-15");
-    assert.equal(href, "/weather?here=1&lat=34.85&lon=135.61&d=2026-11-15");
+    const href = hereHref({ latitude: 38.4312, longitude: 141.2949 }, "2026-11-15");
+    assert.equal(href, "/weather?here=1&lat=38.43&lon=141.29&d=2026-11-15");
     const query = Object.fromEntries(new URL(href, "http://x").searchParams);
-    assert.deepEqual(hereFromQuery(query), { name: "現在地", latitude: 34.85, longitude: 135.61 });
+    assert.deepEqual(hereFromQuery(query), { name: "現在地", latitude: 38.43, longitude: 141.29 });
   });
   it("印が無い・座標が読めない・範囲外はnull", () => {
-    assert.equal(hereFromQuery({ lat: "34.85", lon: "135.61" }), null);
+    assert.equal(hereFromQuery({ lat: "38.43", lon: "141.29" }), null);
     assert.equal(hereFromQuery({ here: "1", lat: "abc", lon: "135" }), null);
     assert.equal(hereFromQuery({ here: "1", lat: "95", lon: "135" }), null);
     assert.equal(hereFromQuery({ here: "0", lat: "34", lon: "135" }), null);
@@ -133,7 +133,7 @@ describe("shouldAutoLocate（#882）", () => {
   });
   it("検索・地点・現在地の指定があれば取りに行かない（座標が壊れていても）", () => {
     assert.equal(shouldAutoLocate({ q: "三条" }), false);
-    assert.equal(shouldAutoLocate({ n: "栗東市", lat: "35", lon: "135" }), false);
+    assert.equal(shouldAutoLocate({ n: "多賀城市", lat: "35", lon: "135" }), false);
     assert.equal(shouldAutoLocate({ lat: "abc" }), false);
     assert.equal(shouldAutoLocate({ here: "1", lat: "34", lon: "135" }), false);
   });

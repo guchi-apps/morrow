@@ -215,7 +215,7 @@ export function composeMailPush(mails: NeededMail[]): { title: string; body: str
   });
   const body = lines.join("\n");
   return {
-    title: `必要なメール（${mails.length}通）`,
+    title: `メール（${mails.length}通）`,
     body: body.length > PUSH_BODY_LIMIT ? `${body.slice(0, PUSH_BODY_LIMIT - 1)}…` : body,
     url: mails.length === 1 ? `/mail/${encodeURIComponent(mails[0]!.id)}` : "/mail",
   };
@@ -240,7 +240,7 @@ export function composeMailPushes(mails: NeededMail[], tagPrefix: string): MailP
   if (rest.length > 0) {
     const composed = composeMailPush(rest.length === 1 ? [rest[0]!] : rest);
     items.push({
-      title: rest.length === 1 ? composed.title : `ほか${rest.length}通の必要なメール`,
+      title: rest.length === 1 ? composed.title : `ほか${rest.length}通のメール`,
       body: composed.body,
       url: rest.length === 1 ? composed.url : "/mail",
       // 重要と通常を分けて送る回（#1563）に同じ tag だと後の通知が前を置き換えるので、先頭のメールで分ける

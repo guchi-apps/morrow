@@ -26,7 +26,7 @@ function skill(ops: SkillOp[], touchesBundled = false) {
 
 describe("記憶の自動登録の判定（#1362）", () => {
   it("ふつうの追加は自動", () => {
-    assert.deepEqual(memoryAutoDecision(memory({ action: "add", target: "user", content: "呼び名は「かず」" })), { auto: true });
+    assert.deepEqual(memoryAutoDecision(memory({ action: "add", target: "user", content: "呼び名は「たろう」" })), { auto: true });
   });
 
   it("対象が固定された書き換えは自動", () => {
@@ -46,7 +46,7 @@ describe("記憶の自動登録の判定（#1362）", () => {
   });
 
   it("ブリッジが全部読めた印の無い保留は確認待ち", () => {
-    assert.equal(memoryAutoDecision({ ops: [{ action: "add", target: "user", content: "呼び名は「かず」" }], complete: false }).auto, false);
+    assert.equal(memoryAutoDecision({ ops: [{ action: "add", target: "user", content: "呼び名は「たろう」" }], complete: false }).auto, false);
   });
 
   it("個人情報らしき文字列は確認待ち", () => {
@@ -133,7 +133,7 @@ describe("スキルの自動登録の判定（#1362）", () => {
 
 describe("指示文らしき文の検出", () => {
   it("ふつうの好み・事実には反応しない", () => {
-    for (const text of ["朝の予定は箇条書きで", "会社は草津", "買い物は週末にまとめる", "返事は短めが好み"]) {
+    for (const text of ["朝の予定は箇条書きで", "会社は塩竈", "買い物は週末にまとめる", "返事は短めが好み"]) {
       assert.equal(looksLikeInstruction(text), false, text);
     }
   });
@@ -147,7 +147,7 @@ describe("自動登録の通知の文面", () => {
     });
     const skillNotice = autoRegisteredNotice("skill", ["a を作成", "b を作成", "c を作成", "d を作成"]);
     assert.equal(skillNotice.title, "スキルを4件登録しました");
-    assert.equal(skillNotice.body, "a を作成・b を作成・c を作成。不要ならスキルの画面から消せます。");
+    assert.equal(skillNotice.body, "a を作成、b を作成、c を作成。不要ならスキルの画面から消せます。");
   });
 });
 
@@ -158,7 +158,7 @@ describe("保留を全部読めるかの判定（#1362）", () => {
     assert.equal(memoryPayloadComplete({ action: "batch", target: "user", operations: Array.from({ length: 11 }, (_, i) => add(`項目${i}`)) }), false);
     assert.equal(memoryPayloadComplete({ action: "batch", target: "user", operations: [add("a"), { action: "wipe", target: "user" }] }), false);
     assert.equal(memoryPayloadComplete(add("あ".repeat(1201))), false);
-    assert.equal(memoryPayloadComplete(add("呼び名は「かず」")), true);
+    assert.equal(memoryPayloadComplete(add("呼び名は「たろう」")), true);
     assert.equal(memoryPayloadComplete({ action: "batch", operations: [] }), false);
   });
 

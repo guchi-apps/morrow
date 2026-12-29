@@ -10,7 +10,7 @@ import { findSubsession } from "@/lib/subsession/store";
 import { parseTimelineCursor } from "@/lib/hermes/timeline-core";
 import { activeTurnOfSession } from "@/lib/hermes/turn-pump";
 
-/** 別の会話（#1749）の履歴。会話1本の `GET /api/hermes/main/messages` と同じ形で返す（画面を使い回すため）。 */
+/** 分けた会話（#1749）の履歴。会話1本の `GET /api/hermes/main/messages` と同じ形で返す（画面を使い回すため）。 */
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +32,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     return NextResponse.json({ ...page, activeTurn: cursor ? null : (activeTurnOfSession(user.id, id) ?? before) });
   } catch (error) {
     const kind = error instanceof HermesError ? error.kind : "unreachable";
-    console.warn(`[hermes] 別の会話の履歴の取得に失敗（${kind}）`, error instanceof Error ? error.message : String(error));
+    console.warn(`[hermes] 分けた会話の履歴の取得に失敗（${kind}）`, error instanceof Error ? error.message : String(error));
     const failure = describeHermesError(kind);
     return NextResponse.json({ error: failure.message, kind: failure.kind }, { status: failure.status });
   }

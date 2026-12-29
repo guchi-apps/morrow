@@ -25,13 +25,13 @@ describe("住所検索の応答", () => {
 
 describe("市町村コード表", () => {
   const table = parseMuniTable(`
-GSI.MUNI_ARRAY["27207"] = '27,大阪府,27207,高槻市';
+GSI.MUNI_ARRAY["4202"] = '4,宮城県,4202,石巻市';
 GSI.MUNI_ARRAY["27127"] = '27,大阪府,27127,大阪市　北区';
 GSI.MUNI_ARRAY["1101"] = '1,北海道,1101,札幌市　中央区';
 `);
 
   it("逆ジオコーダのコードから名前を引く（先頭の0・区の全角空白を揃える）", () => {
-    assert.equal(municipalityFromReverse({ results: { muniCd: "27207", lv01Nm: "高槻町" } }, table), "高槻市");
+    assert.equal(municipalityFromReverse({ results: { muniCd: "04202", lv01Nm: "石巻町" } }, table), "石巻市");
     assert.equal(municipalityFromReverse({ results: { muniCd: "27127" } }, table), "大阪市北区");
     assert.equal(municipalityFromReverse({ results: { muniCd: "01101" } }, table), "札幌市中央区");
   });

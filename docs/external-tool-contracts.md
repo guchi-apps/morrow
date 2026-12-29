@@ -81,6 +81,14 @@ Hermes（morrow profile）が許可リストで呼ぶ読み取りだけの道具
 | `list_data_sources` | なし | `{ok, apps[].{app, ok, sources[].{name, description, params[], fields[]}}}`。目録を取れなかったアプリは `ok:false`・`kind`・`reason` | `data:read`（まとめた権限 `assistant` に含まれる）。1つも取れない・未設定は `isError` |
 | `query_data` | `app`・`source`（必須）・`params`（目録の条件だけ）・`limit`（1〜50。既定20） | `{ok:true, app, source, count, items[], hasMore, note?}`。`items` の項目は目録の `fields` だけ。空配列は「0件」 | 同上。失敗は `isError` と `{ok:false, kind, reason, next}`（`items` は無い）。`kind` は `not_configured`・`unknown_app`・`unknown_source`・`invalid_params`・`unauthorized`・`upstream_error`・`timeout`・`bad_response` |
 
+### 島の飾り（#1863・aide#1154・kurashio#956）
+
+Hermes（morrow profile）が許可リストで呼ぶ。Morrowのサーバーは呼ばない。**2026-12-29に `guchi-apps/aide` のdevelop（PR #1156の `src/mcp/tools/kurashio-island.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。`test/external-tool-contracts.test.ts` が入力を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。
+
+| 道具 | 入力 | 応答 | scope・失敗 |
+|---|---|---|---|
+| `add_island_item` | `idempotencyKey`（必須・半角英数字と `. _ : -` の64字まで）・`kind`（必須・小文字と数字と `_ -` の20字まで）・`name`（必須・20字まで）・`art`（必須・文字列の配列。幅14×高さ10まで）・`date`（`YYYY-MM-DD`。未来は不可）・`afloat` | `{status:"created"\|"duplicate"\|"filled", id}` | `kurashio-island:write`（`assistant` に含まれる）。失敗は `isError` と `{status, reason}`（`invalid`・`not_configured`・`unauthorized`・`unsupported`・`failed`・`unknown`）。`invalid` は `problems[]`・`limits` を足す |
+
 ### 買い物リスト（#1258・aide#926、区分は#1280・aide#938、編集・削除は#1607・aide#1027）
 
 Hermes（morrow profile）が許可リストで呼ぶ。**`delete_shopping_item` だけは許可リストに入れず、Morrowのサーバーが呼ぶ**（削除前の `dryRun` と確認カードの承認後。接続のscope `shopping:write` はまとめた権限 `assistant` に含まれる）。編集・削除の2本は2026-12-12にaideのmain（PR #1030）のソースで確認した（実物は未呼び出し）。**2026-11-29に `guchi-apps/aide` のdevelop（`src/mcp/tools/shopping.ts`・`src/core/connectors/notion/shopping.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。区分 `wanted` は同日にaideのPR #940マージ後のdevelopで確認した（同じく本番反映前）。`wanted` は `true`＝欲しいもの（Notionの `ほしい物`）、`false`＝買うもの。`test/external-tool-contracts.test.ts` が入力と一覧のスタブの形を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。

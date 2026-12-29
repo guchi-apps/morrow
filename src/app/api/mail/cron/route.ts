@@ -13,6 +13,7 @@ import { pruneQuakeData } from "@/lib/quake/settings";
 import { sendPushImmediately } from "@/lib/push/subscriptions";
 import { flushAllHeld, pruneSecretaryEvents } from "@/lib/secretary/events";
 import { runMailChecks } from "@/lib/mail/triage";
+import { checkUtilityBillStale } from "@/lib/utility-bill/report";
 
 /**
  * 必要なメールのお知らせ（#683）の新着確認だけを起動する、メール専用のcron口（#768）。
@@ -58,6 +59,8 @@ export async function POST(request: Request) {
     await pruneArchiveLog().catch((error: unknown) => console.error("[aide-bot] アーカイブの控えの掃除に失敗した", error));
     // 12時間を超えた睡眠は起きたとみなし、保留した通知をまとめて届ける（#1555）
     await flushAllHeld(sendPushImmediately).catch((error: unknown) => console.error("[aide-bot] 保留した通知を流せなかった", error));
+    // 電気・ガスの請求の取込の報告が途絶えていたら知らせる（#1855）
+    await checkUtilityBillStale().catch((error: unknown) => console.error("[aide-bot] 電気・ガスの取込の停止を確認できなかった", error));
     // 90日を過ぎた出来事の記録を掃除する（#1555）
     await pruneSecretaryEvents().catch((error: unknown) => console.error("[aide-bot] 出来事の記録の掃除に失敗した", error));
     // 24時間を過ぎた最後の現在地と、7日を過ぎた地震の通知の控えを掃除する（#1703）

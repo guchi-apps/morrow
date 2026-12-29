@@ -200,5 +200,5 @@ export function alertText(kind: AlertKind, hits: readonly PointIntensity[], epic
     return { title: `地震：${head}`, body: `${source}（緊急地震速報からの推定。実際とずれることがあります）`, headline: `${names}で震度${intensityLabel(top.intensity)}くらい` };
   }
   const head = `${names}で震度${intensityLabel(top.intensity)}を観測`;
-  return { title: `地震：${head}`, body: `気象庁の発表。${source}${maxIntensity ? `・最大震度${intensityLabel(maxIntensity)}` : ""}`, headline: `${names}で震度${intensityLabel(top.intensity)}` };
+  return { title: `地震：${head}`, body: `気象庁の発表。${source}${maxIntensity ? `、最大震度${intensityLabel(maxIntensity)}` : ""}`, headline: `${names}で震度${intensityLabel(top.intensity)}` };
 }

@@ -95,5 +95,5 @@ function cardPreview(card: Suggestion): string {
               : card.kind === "note"
                 ? [linkTargetLabel(card.fields), card.fields.text.replace(/\n+/g, " / ")]
               : [card.fields.title, day(card.fields.date), card.fields.startTime ? `${card.fields.startTime}〜${card.fields.endTime ?? ""}` : null];
-  return parts.filter((part): part is string => Boolean(part)).join("・");
+  return parts.filter((part): part is string => Boolean(part)).join("\u3000");
 }

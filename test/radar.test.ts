@@ -81,7 +81,7 @@ describe("frameDate", () => {
 
 describe("isInRadarArea", () => {
   it("日本は範囲内、海外は範囲外", () => {
-    assert.equal(isInRadarArea(35.02, 135.99), true);
+    assert.equal(isInRadarArea(38.32, 140.99), true);
     assert.equal(isInRadarArea(26.2, 127.68), true);
     assert.equal(isInRadarArea(43.06, 141.35), true);
     assert.equal(isInRadarArea(21.3, -157.86), false);
@@ -91,17 +91,17 @@ describe("isInRadarArea", () => {
 
 describe("tilesFor", () => {
   it("地点を含むタイルを返し、枠の中心が地点に当たる", () => {
-    const tiles = tilesFor(35.02, 135.99, 10, 300, 225);
-    const home = tiles.find((tile) => tile.x === 898 && tile.y === 405);
+    const tiles = tilesFor(38.32, 140.99, 10, 300, 225);
+    const home = tiles.find((tile) => tile.x === 913 && tile.y === 393);
     assert.ok(home);
-    // 地点はタイル(898,405)の約(209,137)px。枠の中心(150,112)からの差がタイルの位置になる。
-    assert.ok(Math.abs(home.left + 209 - 150) <= 2);
-    assert.ok(Math.abs(home.top + 137 - 112) <= 2);
+    // 地点はタイル(913,393)の約(10,212)px。枠の中心(150,112)からの差がタイルの位置になる。
+    assert.ok(Math.abs(home.left + 10 - 150) <= 2);
+    assert.ok(Math.abs(home.top + 212 - 112) <= 2);
   });
 
   it("枠を隙間なく覆い、枠の外のタイルを含まない", () => {
     const [width, height] = [512, 384];
-    const tiles = tilesFor(35.02, 135.99, 8, width, height);
+    const tiles = tilesFor(38.32, 140.99, 8, width, height);
     for (const tile of tiles) {
       assert.ok(tile.left < width && tile.left + 256 > 0);
       assert.ok(tile.top < height && tile.top + 256 > 0);
@@ -203,12 +203,12 @@ describe("地図の移動と拡大縮小（#872）", () => {
   });
 
   it("0pxの移動では中心が変わらず、右へドラッグすると中心は西へ寄る", () => {
-    const same = panCenter(35.02, 135.99, 10, 0, 0);
-    assert.ok(Math.abs(same.latitude - 35.02) < 1e-9 && Math.abs(same.longitude - 135.99) < 1e-9);
-    const moved = panCenter(35.02, 135.99, 10, 100, 0);
-    assert.ok(moved.longitude < 135.99);
-    assert.ok(Math.abs(moved.latitude - 35.02) < 1e-9);
-    assert.ok(panCenter(35.02, 135.99, 10, 0, 100).latitude > 35.02);
+    const same = panCenter(38.32, 140.99, 10, 0, 0);
+    assert.ok(Math.abs(same.latitude - 38.32) < 1e-9 && Math.abs(same.longitude - 140.99) < 1e-9);
+    const moved = panCenter(38.32, 140.99, 10, 100, 0);
+    assert.ok(moved.longitude < 140.99);
+    assert.ok(Math.abs(moved.latitude - 38.32) < 1e-9);
+    assert.ok(panCenter(38.32, 140.99, 10, 0, 100).latitude > 38.32);
   });
 
   it("レーダーの範囲の外へは動かせない", () => {

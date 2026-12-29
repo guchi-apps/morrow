@@ -3,8 +3,9 @@
  * クライアントのカードからもimportするので、Prisma・AIDEの呼び出しを持ち込まない。
  *
  * アラームカード（#1646）と同じ形で、Hermesは `morrow_propose_action` の `tool: "show_timer_card"` でカードを呼ぶだけで、
- * 開始は利用者が押したときにiOSアプリの殻がAlarmKit（iOS 26以降）のタイマーで行う。
- * アラームと違い、鳴らすのは絶対時刻ではなく**押した時点から指定秒後**。秒数・ラベルはどこにも保存しない。
+ * 開始はiOSアプリの殻がAlarmKit（iOS 26以降）のタイマーで行う。送った端末で許可済みならカードが届くと自動で始め
+ * （#1846。`spoken.ts`）、それ以外は利用者がボタンを押したとき。どちらも鳴らすのは**発言を送った時刻から指定秒後**。
+ * 秒数・ラベルはどこにも保存しない。
  * **確認待ちの提案ではない**（保存・通知・件数のどれにも入れない）。
  */
 
@@ -17,7 +18,7 @@ export const TIMER_MAX_SECONDS = 24 * 60 * 60;
 const LABEL_LIMIT = 40;
 
 /**
- * Hermesが添える手掛かり。`seconds` は押した時点から数える秒数（整数）。
+ * Hermesが添える手掛かり。`seconds` は計る長さの秒数（整数）。起点は `spokenAt`。
  * `seconds` が null は指定なし（「タイマーを見せて」。実行中のタイマーの一覧だけを出す）。
  * 読めない・範囲外の秒数は `seconds: 0` と `error` で持つ（近い値に丸めない）。
  */
@@ -27,6 +28,8 @@ export type TimerCardRequest = {
   error: "unreadable" | "too_long" | null;
   /** カードを見分けるid（中継が付ける。画面が作り直されても開始済みを引けるように。#1681）。 */
   cardId?: string;
+  /** その発言を送った時刻（送った端末の時計。#1846）。無ければ押した時点から数える。 */
+  spokenAt?: number;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -105,6 +108,16 @@ export function timerLengthLabel(seconds: number): string {
   if (minutes > 0) parts.push(`${minutes}分`);
   if (rest > 0 || parts.length === 0) parts.push(`${rest}秒`);
   return parts.join("");
+}
+
+/**
+ * 端末へ予約する秒数。発言を送った時刻＋指定の長さに鳴るように、経った分を引く（#1846）。
+ * null は指定の時間をもう過ぎている。送った時刻が無ければ指定の長さのまま。
+ */
+export function secondsFromSpoken(seconds: number, spokenAt: number | undefined, now = Date.now()): number | null {
+  if (spokenAt === undefined) return seconds;
+  const left = (spokenAt + seconds * 1000 - now) / 1000;
+  return left <= 0 ? null : Math.min(seconds, Math.max(TIMER_MIN_SECONDS, Math.round(left)));
 }
 
 /** 鳴るまでの残り秒（切り上げ。過ぎていれば0）。`endsAt` はエポックミリ秒（#1692）。 */

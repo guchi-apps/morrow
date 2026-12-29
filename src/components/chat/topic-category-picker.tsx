@@ -4,6 +4,7 @@ import { Check, ChevronDown, ChevronUp, CircleAlert, Pencil, Plus, Search, Trash
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { Explain } from "@/components/ui/explain";
 import {
   MAX_TOPIC_CATEGORIES,
   TOPIC_LABEL_MAX,
@@ -72,7 +73,7 @@ export function TopicCategoryPicker({ initial }: Props) {
       await request(`/api/settings/topics/${category.id}`, "PATCH", { enabled });
       const next = categories.map((item) => (item.id === category.id ? { ...item, enabled } : item));
       setCategories(next);
-      return next.some((item) => item.enabled) ? "保存しました。次の仕入れから反映されます" : "仕入れを止めました";
+      return next.some((item) => item.enabled) ? "保存しました。次の取得から反映されます" : "ニュースの取得を止めました";
     });
 
   const move = (index: number, delta: -1 | 1) =>
@@ -91,7 +92,7 @@ export function TopicCategoryPicker({ initial }: Props) {
     });
 
   const remove = (category: TopicCategory) => {
-    if (!window.confirm(`「${category.label}」を削除しますか？仕入れ済みの記事は残ります。`)) return;
+    if (!window.confirm(`「${category.label}」を削除しますか？取得済みの記事は残ります。`)) return;
     return run(async () => {
       await request(`/api/settings/topics/${category.id}`, "DELETE");
       setCategories(categories.filter((item) => item.id !== category.id));
@@ -114,7 +115,7 @@ export function TopicCategoryPicker({ initial }: Props) {
       }
       setDraft(null);
       setArticles(null);
-      return "保存しました。次の仕入れから反映されます";
+      return "保存しました。次の取得から反映されます";
     });
   };
 
@@ -159,7 +160,7 @@ export function TopicCategoryPicker({ initial }: Props) {
   return (
     <div className="flex flex-col gap-3">
       {categories.length === 0 && (
-        <p className="text-xs leading-relaxed text-muted">種類がありません。「種類を追加」から作ると、仕入れを始めます。</p>
+        <p className="text-xs leading-relaxed text-muted">種類がありません。「種類を追加」から作ると、取得を始めます。</p>
       )}
 
       <ul className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 md:grid-cols-3">
@@ -175,7 +176,7 @@ export function TopicCategoryPicker({ initial }: Props) {
               type="button"
               role="checkbox"
               aria-checked={category.enabled}
-              aria-label={`${category.label}を仕入れる`}
+              aria-label={`${category.label}を取得する`}
               disabled={busy}
               onClick={() => void toggle(category)}
               className="mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-[5px] border-[1.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 data-[on=true]:border-accent data-[on=true]:bg-accent data-[on=true]:text-accent-foreground data-[on=false]:border-muted data-[on=false]:bg-surface"
@@ -312,7 +313,7 @@ export function TopicCategoryPicker({ initial }: Props) {
                     {article.title}
                   </a>
                   <span className="ml-1.5 text-[0.6875rem] text-muted">
-                    {[article.sourceName, article.publishedOn].filter((part) => part !== "").join("・")}
+                    {[article.sourceName, article.publishedOn].filter((part) => part !== "").join("\u3000")}
                   </span>
                   <p className="m-0 text-muted">{article.summary}</p>
                 </li>
@@ -337,10 +338,12 @@ export function TopicCategoryPicker({ initial }: Props) {
         </div>
       )}
 
-      <p className="text-[0.6875rem] leading-relaxed text-muted">
-        <b className="font-medium text-foreground">すべて外すと仕入れを止めます。</b>
-        種類が増えるほど1回の仕入れは重くなります。仕入れと試し検索はChatGPTのサブスク枠で動き、費用は付きません（使った量は「使用量」に出ます）。
-      </p>
+      <div className="text-[0.6875rem] leading-relaxed text-muted">
+        <p className="font-medium text-foreground">すべて外すと取得を止めます。</p>
+        <Explain className="mt-1 text-[0.6875rem]">
+          種類が増えるほど1回の取得は重くなります。取得と試し検索はChatGPTのサブスク枠で動き、費用は付きません（使った量は「使用量」に出ます）。
+        </Explain>
+      </div>
 
       {message && (
         <p

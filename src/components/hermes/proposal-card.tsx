@@ -244,8 +244,9 @@ export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
         <div className="mt-2 rounded-lg bg-red-50 px-2.5 py-2 dark:bg-red-950">
           <b>{view.preview.title}</b>
           <br />
-          {[view.preview.when, view.preview.calendar].filter(Boolean).join(" ／ ")}
-          <div className="text-xs text-muted">Morrowが削除前に実物を確認した内容です（削除はしていません）</div>
+          {view.preview.when}
+          {view.preview.calendar ? <div>{view.preview.calendar}</div> : null}
+          <div className="text-xs text-muted">まだ削除していません</div>
         </div>
       ) : null}
       {needsDeletePreview(view.tool) && live && !view.preview ? (
@@ -316,7 +317,7 @@ export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
       {live && folded.length > 0 ? (
         <>
           <button type="button" aria-expanded={showMore} onClick={() => setShowMore((open) => !open)} className="mt-2 text-left text-xs text-muted">
-            {showMore ? "▾" : "▸"} そのほかの項目（{folded.map((f) => f.label).join("・")}）
+            {showMore ? "▾" : "▸"} そのほかの項目（{folded.length}件）
           </button>
           {showMore ? fieldList(folded) : null}
         </>
@@ -359,8 +360,7 @@ export function ProposalCard({ proposal, onChange, back = "/chat" }: Props) {
           </button>
         ) : null}
       </div>
-      {view.tool === "create_schedule" && live ? <p className="mt-2 text-xs text-muted">押すまで登録されません。定期実行では、調べて伝えるだけで予定やタスクは変更しません。</p> : null}
-      {issue && live ? <p className="mt-2 text-xs text-muted">押すまでIssueは作成されません。内容はここで直せます。</p> : null}
+      {view.tool === "create_schedule" && live ? <p className="mt-2 text-xs text-muted">定期実行は調べて伝えるだけで、予定やタスクは変更しません。</p> : null}
     </section>
   );
 }

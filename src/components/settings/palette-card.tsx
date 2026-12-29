@@ -48,7 +48,7 @@ export function PaletteCard({ initialPalette }: { initialPalette: PaletteId }) {
           カラー
         </h3>
         <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-muted">
-          ボタンや選択中の表示の色を選びます。この端末だけに保存します。明るい・暗いは端末の設定に合わせます。
+          ボタンなどの色を選びます。この端末だけに保存します。
         </p>
       </header>
       <div role="radiogroup" aria-labelledby="palette-heading" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">

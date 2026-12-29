@@ -8,6 +8,7 @@ import { ActivityCard } from "@/components/hermes/activity-card";
 import { AlarmCard } from "@/components/hermes/alarm-card";
 import { ChatMarkdown } from "@/components/hermes/chat-markdown";
 import { SubsessionCard } from "@/components/hermes/subsession-card";
+import { StopwatchCard } from "@/components/hermes/stopwatch-card";
 import { TimerCard } from "@/components/hermes/timer-card";
 import type { SubsessionCardRequest } from "@/lib/subsession/core";
 import { PlacesCard } from "@/components/places/places-card";
@@ -42,7 +43,7 @@ type Props = {
   now: number;
   /** このチップが終わった道具でも、次の動きを待つ間は更新マークを回す（#1441）。`since` はその待ちの始まり。 */
   waiting?: { since: number | null } | null;
-  /** 別の会話へ分けるかのカード（#1749）の操作。渡さない画面ではカードを出さない。 */
+  /** 会話を分けるかのカード（#1749）の操作。渡さない画面ではカードを出さない。 */
   subsession?: {
     disabled: boolean;
     onStart: (itemId: number, request: SubsessionCardRequest) => void;
@@ -101,7 +102,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
             </div>
             {item.status === "unknown" && (
               <p className="mt-1.5 text-xs text-muted">
-                途中で止まったため、実行されたか分かりません。予定・タスクの画面で確かめてから、無ければ改めて頼んでください（確かめずに頼み直すと重複することがあります）。
+                途中で止まったため、実行されたか分かりません。予定・タスクの画面で確かめてから頼み直してください（重複することがあります）。
               </p>
             )}
             {item.status === "failed" && item.result?.failure && (
@@ -164,6 +165,8 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
 
     case "timer_card":
       return <TimerCard request={item.request} />;
+    case "stopwatch_card":
+      return <StopwatchCard request={item.request} />;
 
     case "places_card":
       return <PlacesCard query={item.query} />;
@@ -181,7 +184,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
           className="flex max-w-[420px] items-center gap-2 self-start rounded-xl border border-dashed border-border bg-surface px-3 py-2 text-xs text-accent hover:opacity-80"
         >
           <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 wrap-anywhere">「{item.title}」は別の会話で進めています　開く ›</span>
+          <span className="min-w-0 wrap-anywhere">「{item.title}」は分けた会話で進めています　開く ›</span>
         </Link>
       );
 
@@ -212,7 +215,7 @@ export function ChatItemView({ item, turnId, onApproval, onClarify, onProposalCh
             <>
               {item.retry.risky && (
                 <p className="max-w-[420px] text-center text-xs text-muted">
-                  途中まで実行された可能性があります。予定・タスクなどの画面で結果を確かめてから、必要なら入力欄で送り直してください（確かめずに送ると重複することがあります）。
+                  途中まで実行された可能性があります。結果を確かめてから送り直してください（重複することがあります）。
                 </p>
               )}
               <button
@@ -329,7 +332,7 @@ function ApprovalCard({
   return (
     <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
-        <span>Hermesが許可を求めています</span>
+        <span>秘書が許可を求めています</span>
         {item.status !== "waiting" && (
           <span className="rounded-full bg-border px-2 py-px text-xs font-normal text-muted">
             {item.status === "once" ? "許可しました（1回だけ）" : "拒否しました"}
@@ -435,7 +438,7 @@ function ClarifyCard({
   return (
     <section className="max-w-[560px] self-start rounded-2xl border border-border bg-surface p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2 font-semibold">
-        <span>Hermesが確認しています</span>
+        <span>秘書が確認しています</span>
         {item.status !== "waiting" && (
           <span className="rounded-full bg-border px-2 py-px text-xs font-normal text-muted">
             {item.status === "answered" ? "答えました" : "期限切れ（答えられません）"}
@@ -548,7 +551,7 @@ function ClarifyCard({
           </button>
         </div>
       )}
-      {item.status === "closed" && <p className="mt-2 text-xs text-muted">答える時間（5分）を過ぎたか、会話が止まりました。続きは入力欄から伝えてください。</p>}
+      {item.status === "closed" && <p className="mt-2 text-xs text-muted">答える時間（5分）を過ぎたか、会話が止まりました。入力欄から伝えてください。</p>}
     </section>
   );
 }
@@ -565,7 +568,7 @@ function MemoChange({ before, after }: { before: string; after: string }) {
           </div>
         ))}
       </div>
-      <p className="mt-1 text-xs text-muted">緑の部分が今回の追記です。「戻して」と頼むと元のメモに戻せます。</p>
+      <p className="mt-1 text-xs text-muted">緑が今回の追記です。「戻して」と頼むと元に戻せます。</p>
     </>
   );
 }

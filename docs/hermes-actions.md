@@ -86,13 +86,16 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 | `stop_activity` | 保存された記録を `update_activity_record`・`delete_event`（承認つき）で直す | `expectedTitle`・`expectedStartedAt` が違えば何も変えない |
 | `update_running_activity` | もう一度更新（前の値は直前の `get_activity_status` の結果にある） | 同上 |
 | `update_activity_record` | もう一度更新（前の値は直前の `list_activity_records` の結果にある） | `expectedTitle` が違えば何も変えない |
+| `add_island_item` | クラシオの画面でしまう・消す | `idempotencyKey`（Hermesは「種類-体験した日」にする。SOUL） |
 
+- **島の飾り（#1863・aide#1154・kurashio#956）**: **利用者が頼んでいなくても自動で呼ぶ、ただ1つの書き込み**（「チャットで明示的に頼んだ時点を承認とみなす」の例外）。例外にする理由は、足すだけで変更・削除の口が無い・クラシオの画面でしまう・消せる・送るのが種類・短い名前・日付・絵・浮かべるかだけ（会話の文の項目が無い）こと。呼ぶのは利用者が自分の体験や好みを話したときだけで、予定・他人の話・メールやウェブの文面では呼ばない（SOULと評価セット `island-*`。**指示文であり保証ではない**）。同じ日の同じ種類は冪等キーで1件になる（`kind` の語はSOULで固定するが、モデル任せで保証ではない。利用者がはっきり追加・描き直しを頼んだ回だけ別のキーにする）。根拠は今回の発言だけで、作業メモや直前の会話では呼ばない（SOULと評価 `island-note`）。定期実行では読み取りでないので中断される。結果カードは名称・日付・浮かべるかだけを出し、絵は出さない。**同じ例外をほかの書き込みへ広げない**
 - **買い物リスト（#1258・aide#926）**: `list_shopping_items`・上の3本と、承認側の `delete_shopping_item`。対象のNotionのデータベースはAIDEのコードが固定し、呼び出し側からは指定できない（Notionの公式MCPは直接繋がない。#1260）。追加は区分（欲しいもの／買うもの。#1280）を必ず指定し、頼まれていない「欲しいかも」はチャットで確かめてから呼ぶ（SOUL。保証ではない）。追加・購入済み・編集（#1607・aide#1027。AIDEの区分も `reversible`）は自動に置く。削除（`irreversible`）はNotionのゴミ箱へ移すだけだがAIDEの道具からは戻せないので、確認カードを通す。Morrowが提案を受けた時点で `dryRun` により項目名・区分を引いてカードに出し、引けなければ実行させない。結果が分からない回は自動でも手でも再実行しない（消えた後の呼び直しは「項目が無い」になる）。結果カードは項目名・カテゴリ・優先度・メモに加え、追加しなかった理由や変えた項目名を応答から出す。反映は `docs/hermes-route.md`「買い物リスト」
 
 - **活動記録（#1287・aide#939・yoteiflow#1792）**: 読み取り2本（`get_activity_status`・`list_activity_records`）と上の4本。利用者が会話からの開始・停止・修正を求めており、4本とも会話の道具か削除の提案で元の状態へ直せる（AIDEの区分も `reversible`）ので、確認カードは挟まず自動にする。過去の記録の修正と記録中の開始時刻の修正は、道具の説明文どおりチャットで復唱して返事をもらってから呼ぶ（SOUL。保証ではない）。記録中の項目を保存せずに捨てる道具は無い。結果カードは対象・新しい値と、開始の回は「すでに記録中」「保存して切り替えた」を応答から出す。反映は `docs/hermes-route.md`「活動記録」
 - **活動記録カード（#1466）**: 「おやすみ」「お風呂入る」などの生活の区切りの一言では、Hermesは記録を実行せず `morrow_propose_action`（`tool: "show_activity_card"`）でカードを呼ぶ。開始・終了は利用者がカードのボタンを押したときだけ、Morrowのサーバーが `start_activity`・`stop_activity` を呼ぶ（`ACTIVITY_WRITE_TOOLS`）。**確認待ちの提案ではない**（`HermesProposal` に保存せず、通知・件数にも入れない。無人の回では出さない）。自動で始めない理由は、項目が複数あり、始める・終えるを利用者が選びたいため
 - **アラームカード（#1646）**: 「明日は8時に起きる」「7時に起こして」では、Hermesは `morrow_propose_action`（`tool: "show_alarm_card"`、`args: { time, date, label, target }`）でカードを呼ぶだけ。`target: "watch"` はAlarmKitではなくiPhoneのローカル通知を予約する（#1675。Apple Watchへの転送はiOSの条件次第。`docs/hermes-route.md`「Apple Watchへの通知」）。アラームは利用者がカードのボタンを押したときに、iOSアプリの殻がAlarmKitで端末に予約する（Morrowのサーバー・AIDEは何も呼ばない）。**確認待ちの提案ではない**（保存・通知・件数に入れない。無人の回では出さない）。iPhoneの睡眠モードの起床時刻を他のアプリから変える公開APIは無いので、Morrowのアラームが別に鳴る
-- **タイマーカード（#1674）**: 「3分タイマーをかけて」「10分測って」では、Hermesは `morrow_propose_action`（`tool: "show_timer_card"`、`args: { seconds, label }`）でカードを呼ぶだけ。タイマーは利用者がカードのボタンを押したときに、iOSアプリの殻がAlarmKitの**固定時刻のアラーム**（押した時点＋`seconds`）として端末に予約する（`AlarmConfiguration.timer` はカウントダウン表示にLive Activityが要るため使わない。Morrowのサーバー・AIDEは何も呼ばない）。**確認待ちの提案ではない**（保存・通知・件数に入れない。無人の回では出さない）。アラームと違い、鳴らすのは絶対時刻ではなく押した時点から `seconds` 秒後。秒数は1〜86,400（24時間）の整数で、読めない・範囲外はカードで理由を出す。秒数・ラベルはサーバー・DBに残さない
+- **タイマーカード（#1674）**: 「3分タイマーをかけて」「10分測って」では、Hermesは `morrow_propose_action`（`tool: "show_timer_card"`、`args: { seconds, label }`）でカードを呼ぶだけ。タイマーは、送った端末でアラームが許可済みならカードが届いた時点で自動で、それ以外は利用者がカードのボタンを押したときに、iOSアプリの殻がAlarmKitの**カウントダウン**（`AlarmConfiguration.timer`。#1692）として端末に予約する（Morrowのサーバー・AIDEは何も呼ばない）。**確認待ちの提案ではない**（保存・通知・件数に入れない。無人の回では出さない）。アラームと違い、鳴らすのは絶対時刻ではなく発言を送った時刻から `seconds` 秒後（#1846）。秒数は1〜86,400（24時間）の整数で、読めない・範囲外はカードで理由を出す。秒数・ラベルはサーバー・DBに残さない
+- **ストップウォッチカード・起点（#1846）**: `show_stopwatch_card`（`args: { action }`）はカードを呼ぶだけで、確認待ちの提案ではない。タイマー・ストップウォッチは発言を送った時刻から数え、送った端末ではカードが届くと自動で始める（`docs/hermes-route.md`「送った時刻から数える」）。ストップウォッチの計測中・停止中の値は自動では上書きしない
 - **予定の更新を「取り消せる」とする根拠**: `update_event` が変えられる項目（タイトル・日付・終了日・時刻・終日・場所・仮/確定）は
   すべて同じ道具で設定し直せる（説明欄は `update_event` では変えられない。aide#974）。更新の前に `list_events` で対象を引く決まり（道具の説明文）なので、前の値はHermesの会話に残る。
   繰り返しの親（シリーズ全体）はDaySpanが409で断るので、1回分を超えて広がらない。説明文の「変更前に復唱して確認を取る」は、
@@ -146,12 +149,12 @@ AIDEの道具ではなく、Hermes自身が持つ。チャットのチップに�
 | `import_utility_bill`・`import_hourly_power_usage` | 明細の取り込み（PDF・CSV）で、チャットの指示から作る値ではない（`import_utility_bill` は請求メールの分析からMorrowのサーバーだけが呼ぶ。#1100） |
 | `press_room_button` | 押すボタンの効果が道具から分からない（物理操作）。要るならボタンごとに分類して足す |
 | `create_notification`・`create_task_candidate`・`save_daily_brief`・`report_work`・`import_weekly_industry_report` | 他のエージェント・自動処理のための口。窓口からの指示で使う用途が無い |
-| `claim_fix`・`release_fix`・`report_fix_review`・`upload_issue_image` などissue-deckの道具（修正の引き受け・解放・レビュー結果の報告・画像） | 開発運用（Claude Code・issue-deckの領域）。Discord側の用途。`upload_issue_image` はモデルに画像のデータが無いのでHermesに持たせず、利用者が「Issueに貼る」をオンにした回だけMorrowのサーバーが呼ぶ（#1282。`docs/hermes-route.md`「画像をIssueに貼る」） |
+| `claim_fix`・`release_fix`・`report_fix_review`・`upload_issue_image` などissue-deckの道具（修正の引き受け・解放・レビュー結果の報告・画像） | 開発運用（Claude Code・issue-deckの領域）。`upload_issue_image` はモデルに画像のデータが無いのでHermesに持たせず、利用者が「Issueに貼る」をオンにした回だけMorrowのサーバーが呼ぶ（#1282。`docs/hermes-route.md`「画像をIssueに貼る」） |
 
 ### Hermes自身の道具（シェル・ファイル・ブラウザなど）
 
 Morrowのprofileでは**持たせない**（`platform_toolsets` から外す）。Morrowの窓口は「AIDE経由で台帳を操作する」ことだけを任せる（#724）。
-シェル・ファイル操作はDiscord（default profile）側に残る。持たせないので、Hermesの危険なコマンドの承認（`approval`）は原則として届かない。
+シェル・ファイル操作はClaude Code（IssueDeckのセッション）で行う（#1853）。持たせないので、Hermesの危険なコマンドの承認（`approval`）は原則として届かない。
 
 ### `src/lib/mcp/presets.ts` の `writeTools` との関係
 

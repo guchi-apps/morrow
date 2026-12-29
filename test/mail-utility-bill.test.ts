@@ -115,7 +115,7 @@ describe("importArgs（AIDEの import_utility_bill の入力）", () => {
 describe("状態の表示", () => {
   const b = bill();
   it("反映した・反映済み・額が違う・未反映・契約不明・確認できないを分けて出す", () => {
-    assert.match(describeState({ status: "reflected", how: "created", bill: b }).text, /反映しました（2026年11月分・電気 8,912円・275kWh）/);
+    assert.match(describeState({ status: "reflected", how: "created", bill: b }).text, /反映しました（2026年11月分\u3000電気 8,912円\u3000275kWh）/);
     assert.match(describeState({ status: "reflected", how: "already", bill: b }).text, /反映済みです/);
     assert.equal(describeState({ status: "reflected", how: "already", bill: b }).tone, "ok");
     assert.match(describeState({ status: "differs", bill: b, savedAmountsYen: [8000] }).text, /クラシオ 8,000円.*メール 8,912円.*上書きはしていません/);
@@ -125,7 +125,7 @@ describe("状態の表示", () => {
     assert.match(describeState({ status: "unavailable", bill: b, reason: "接続にこの操作の許可がありません。設定の接続から繋ぎ直してください", scope: true }).text, /確認できませんでした.*繋ぎ直して/);
   });
   it("ガスはm³で出す", () => {
-    assert.match(describeState({ status: "reflected", how: "created", bill: bill({ kind: "gas", usageValue: 12, usageUnit: "m3" }) }).text, /ガス 8,912円・12m³/);
+    assert.match(describeState({ status: "reflected", how: "created", bill: bill({ kind: "gas", usageValue: 12, usageUnit: "m3" }) }).text, /ガス 8,912円\u300012m³/);
   });
 });
 

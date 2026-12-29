@@ -34,7 +34,8 @@ export default async function ThreadsPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{thread.title}</span>
                     <span className="text-xs text-muted">
-                      {dayLabel(jstDayKey(new Date(thread.lastAt)))} ・ 発言 {thread.count}件
+                      {dayLabel(jstDayKey(new Date(thread.lastAt)))}
+                      <span className="ml-3">発言 {thread.count}件</span>
                     </span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />

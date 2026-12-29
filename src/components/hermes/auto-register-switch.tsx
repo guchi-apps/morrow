@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Explain } from "@/components/ui/explain";
 import { cn } from "@/lib/utils";
 
 /**
@@ -40,9 +41,14 @@ export function AutoRegisterSwitch({ initialEnabled }: { initialEnabled: boolean
           <span className="block text-sm font-medium">記憶・スキルを自動で登録する</span>
           <span className="mt-0.5 block text-xs leading-relaxed text-muted">
             {enabled
-              ? "確認に通る案はそのまま登録し、通知でお知らせします。個人情報らしき文字列・指示文らしき文・削除・同梱スキルの変更・スキルの付属ファイル（スクリプトなど）は確認待ちに残します。"
+              ? "確認に通る案はそのまま登録し、通知でお知らせします。"
               : "すべての案が確認待ちに残り、承認するまで登録されません。"}
           </span>
+          {enabled ? (
+            <Explain label="確認待ちに残るもの" className="mt-1">
+              個人情報らしき文字列・指示文らしき文・削除・最初から入っているスキルの変更・スキルの付属ファイル（スクリプトなど）。
+            </Explain>
+          ) : null}
         </span>
         <button
           type="button"

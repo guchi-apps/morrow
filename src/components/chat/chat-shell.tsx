@@ -64,7 +64,7 @@ export function ChatShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   useVisualViewportFit();
   const pendingCount = usePendingCount();
-  // 別の会話（#1749）の一覧。profileの持ち主だけ
+  // 分けた会話（#1749）の一覧。profileの持ち主だけ
   const subsessions = useSubsessions(showHermesProfile);
   // 右スワイプで開き、左スワイプで閉じる（#1245。干渉する場所は `swipe-drawer-rule.ts` で除く）。触っている間だけ指に追従する開き具合が入る。
   const drawerRef = useRef<HTMLDivElement>(null);

@@ -1,6 +1,7 @@
 import { parseActivityCardEvent } from "@/lib/activity/core";
 import { parseAlarmCardEvent } from "@/lib/alarm/core";
 import { parseTimerCardEvent } from "@/lib/timer/core";
+import { parseStopwatchCardEvent } from "@/lib/stopwatch/core";
 import { parseSubsessionCardEvent } from "@/lib/subsession/core";
 import { parsePlacesCardEvent } from "@/lib/places/core";
 import { autoRegisterAfterTurn } from "@/lib/hermes/auto-approve";
@@ -68,18 +69,21 @@ export async function pumpTurn(options: {
   markMain?: boolean;
   /** 本流でこの発言に添えたメール（#1614）。 */
   markMailId?: string | null;
-  /** 別の会話（#1749）のターン。分けるかのカードは出さず、通知はその会話を開く。 */
+  /** 分けた会話（#1749）のターン。分けるかのカードは出さず、通知はその会話を開く。 */
   subsession?: boolean;
   /** 実行中の表示の時刻（#1358）。 */
   activity: TurnActivity;
   /** このターンで利用者が打った文（#1574。リンクの依頼はここからURLを取り出す）。 */
   userText?: string;
+  /** この発言を送った時刻（#1846。送った端末の時計）。タイマー・ストップウォッチのカードへ写す。 */
+  spokenAt?: number | null;
   /** 定期実行（#1363）。指定すると無人の回の制限が掛かる。 */
   unattended?: UnattendedHooks;
 }): Promise<void> {
   const { events, log, userId, turnId, profileOwner, activity } = options;
   const unattendedRun = options.unattended;
   const proposalMailId = options.proposalMailId === undefined ? options.mailId : options.proposalMailId;
+  const spoken = options.spokenAt ? { spokenAt: options.spokenAt } : {};
   let blockedTool: string | null = null;
   let lastActivityEvent = 0;
   const user = { id: userId };
@@ -149,7 +153,8 @@ export async function pumpTurn(options: {
           const alarm = parseAlarmCardEvent(event.data.name, event.data.args);
           if (alarm) {
             webGate.started(event.data.args, toolCount, event.data.toolId);
-            log.push({ type: "alarm_card", data: alarm });
+            // 長さ指定だけ、予約した印の鍵を付ける（#1755。タイマーカードと同じ）
+            log.push({ type: "alarm_card", data: alarm.seconds === undefined ? alarm : { ...alarm, cardId: crypto.randomUUID() } });
             continue;
           }
           // タイマーカード（#1674）も同じ。開始は利用者が押したときに端末（iOSアプリの殻）が行う
@@ -157,7 +162,13 @@ export async function pumpTurn(options: {
           if (timer) {
             webGate.started(event.data.args, toolCount, event.data.toolId);
             // 受け直しても同じidになる（溜めたイベントをそのまま流す）。開始済みの印の鍵（#1681）
-            log.push({ type: "timer_card", data: { ...timer, cardId: crypto.randomUUID() } });
+            log.push({ type: "timer_card", data: { ...timer, cardId: crypto.randomUUID(), ...spoken } });
+            continue;
+          }
+          const stopwatch = parseStopwatchCardEvent(event.data.name, event.data.args);
+          if (stopwatch) {
+            webGate.started(event.data.args, toolCount, event.data.toolId);
+            log.push({ type: "stopwatch_card", data: { ...stopwatch, cardId: crypto.randomUUID(), ...spoken } });
             continue;
           }
           // 近くのお店のカード（#1739）も提案ではない。現在地はカードが端末で取り、秘書へは渡さない
@@ -167,7 +178,7 @@ export async function pumpTurn(options: {
             log.push({ type: "places_card", data: places });
             continue;
           }
-          // 別の会話へ分けるかのカード（#1749）も提案ではない。分けるのは利用者が押したとき。別の会話の中では出さない
+          // 会話を分けるかのカード（#1749）も提案ではない。分けるのは利用者が押したとき。分けた会話の中では出さない
           const subsession = parseSubsessionCardEvent(event.data.name, event.data.args);
           if (subsession) {
             webGate.started(event.data.args, toolCount, event.data.toolId);
@@ -250,7 +261,7 @@ export async function pumpTurn(options: {
   } catch (error) {
     // ブリッジ側の失敗。画面が残っていれば（または戻れば）エラーとして届く
     console.error("[aide-bot] Hermesのストリームが途中で切れた", error instanceof Error ? error.message : error);
-    log.push({ type: "error", data: { reason: "hermes_down", message: "Hermesとの接続が途中で切れました。" } });
+    log.push({ type: "error", data: { reason: "hermes_down", message: "秘書との接続が途中で切れました。" } });
     ending = "error";
   } finally {
     for (const receipt of webGate.finish()) await receiveWebTask(receipt);
@@ -313,9 +324,9 @@ async function notifyReply(userId: string, sessionId: string, kind: "complete" |
   try {
     if (!(await isPushKindEnabled(userId, "hermes-reply"))) return;
     const text = {
-      complete: { title: "Hermesの返答が届きました", body: "チャットを開いて、結果を確かめてください。" },
-      error: { title: "Hermesの実行が途中で止まりました", body: "チャットを開いて、どこまで進んだか確かめてください。" },
-      question: { title: "Hermesが確認したいことがあります", body: "5分以内にチャットを開いて、選択肢から答えてください。" },
+      complete: { title: "秘書の返答が届きました", body: "チャットを開いて、結果を確かめてください。" },
+      error: { title: "秘書の実行が途中で止まりました", body: "チャットを開いて、どこまで進んだか確かめてください。" },
+      question: { title: "秘書が確認したいことがあります", body: "5分以内にチャットを開いて、選択肢から答えてください。" },
     }[kind];
     await sendPushToUser(userId, {
       ...text,
@@ -333,7 +344,7 @@ async function notifyPending(userId: string, count: number, subsessionId: string
     if (!(await isPushKindEnabled(userId, "hermes-approval"))) return;
     await sendPushToUser(userId, {
       title: "確認待ちがあります",
-      body: count === 1 ? "Hermesの提案が1件、確認を待っています。" : `Hermesの提案が${count}件、確認を待っています。`,
+      body: count === 1 ? "秘書の提案が1件、確認を待っています。" : `秘書の提案が${count}件、確認を待っています。`,
       url: subsessionId ? chatUrlOf(subsessionId, true) : "/chat",
       tag: "hermes-approval",
     }, { kind: "hermes-approval" });

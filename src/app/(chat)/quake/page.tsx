@@ -38,14 +38,14 @@ export default async function QuakePage() {
   const predicted = source.eew ? predictedPoints(source.eew, points) : [];
 
   const rows: QuakePointRow[] = [
-    { key: "home", name: "自宅", note: home ? `${home.name}（AIDEの地点）` : "自宅の地点を取得できません（AIDEの接続を確認してください）", enabled: setting.notifyHome, disabled: !home },
+    { key: "home", name: "自宅", note: home ? home.name : "自宅の地点を取得できません（AIDEの接続を確認してください）", enabled: setting.notifyHome, disabled: !home },
     ...places.map((place) => ({ key: place.id, name: place.name, note: "天気の登録地点", enabled: place.quakeNotify })),
     {
       key: "current",
       name: "現在地",
       note: setting.current
-        ? `${setting.current.name}・${jstTimeLabel(setting.current.at)}にアプリを開いた場所（約1km単位・24時間で消去）`
-        : "アプリを開いたとき位置の許可があれば、その場所を使います（保存は1件・約1km単位・24時間で消去）",
+        ? `${setting.current.name}（${jstTimeLabel(setting.current.at)}にアプリを開いた場所。約1km単位、24時間で消去）`
+        : "アプリを開いたとき位置の許可があれば、その場所を使います（約1km単位、24時間で消去）",
       enabled: setting.notifyCurrent,
     },
   ];
@@ -92,17 +92,17 @@ export default async function QuakePage() {
             <p className="mt-1 text-sm">登録した地点では震度1に届かない推定です。</p>
           )}
           <p className="mt-0.5 text-[0.6875rem]">
-            {source.eew.epicenter} M{source.eew.magnitude}・深さ約{source.eew.depthKm}km・発表 {jstTimeLabel(new Date(source.eew.announcedAt))}。推定は公式の予報ではなく、実際とずれることがあります。
+            {source.eew.epicenter}<span className="ml-2">M{source.eew.magnitude}</span><span className="ml-2">深さ約{source.eew.depthKm}km</span><span className="ml-2">{jstTimeLabel(new Date(source.eew.announcedAt))}発表</span><br />推定は公式の予報ではなく、実際とずれることがあります。
           </p>
         </div>
       )}
       {!source.eew && source.enabled && !source.eewOk && (
         <div role="status" className="border-b border-border bg-danger-surface px-4 py-2 text-[0.8125rem] text-danger md:px-7">
-          緊急地震速報を取得できていません（取得元は非公式のサービスです）。気象庁の震度情報での通知は続きます。
+          緊急地震速報を取得できていません。気象庁の震度情報での通知は続きます。
         </div>
       )}
       {!source.enabled && (
-        <p className="border-b border-border px-4 py-2 text-[0.6875rem] text-muted md:px-7">緊急地震速報の取得は動いていません（本番の設定でだけ動きます）。</p>
+        <p className="border-b border-border px-4 py-2 text-[0.6875rem] text-muted md:px-7">緊急地震速報の取得は止まっています。</p>
       )}
 
       {tsunami.status === "ok" && tsunami.tsunami && (
@@ -148,7 +148,7 @@ export default async function QuakePage() {
                     now={now}
                     badge={<IntensityBadge intensity={item.intensity as Intensity} caption={item.preliminary ? "県内" : labels[0]} />}
                     meta={[
-                      labels.join("・"),
+                      labels.join("、"),
                       item.preliminary ? "震度速報（市町村別は未発表）" : null,
                       depthLabel(item.quake.depthKm),
                       item.quake.maxIntensity ? `最大震度${intensityLabel(item.quake.maxIntensity)}` : null,
@@ -161,7 +161,7 @@ export default async function QuakePage() {
 
           <section aria-label="全国の大きな地震" className="flat-sec">
             <h2 className="mb-1 flex items-center gap-2 text-[0.8125rem] font-bold">
-              全国の大きな地震 <span className="text-[0.6875rem] font-normal text-muted">24時間・震度5弱以上</span>
+              全国の大きな地震 <span className="text-[0.6875rem] font-normal text-muted">24時間以内の震度5弱以上</span>
             </h2>
             {majorFailed ? (
               <p className="text-xs text-danger">取得できませんでした。</p>

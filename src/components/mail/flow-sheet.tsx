@@ -222,19 +222,19 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
           </div>
           <p className="text-[0.6875rem] leading-relaxed text-muted">
             {found && byAmount
-              ? `金額（${found[0].amount?.toLocaleString("ja-JP") ?? ""}円）が一致する定期払いがAsset Managerに1件あります。名前は一致していないので、同じものか確かめてください。${card.kind === "payment" ? "今回の請求を記録したという意味ではありません。" : ""}`
+              ? `金額（${found[0].amount?.toLocaleString("ja-JP") ?? ""}円）が一致する定期払いがあります。名前は違うので、同じものか確かめてください。${card.kind === "payment" ? "今回の請求を記録したものではありません。" : ""}`
               : found && card.kind === "payment"
-              ? "Asset Managerの定期払いの一覧に、この支払いに合う登録があります。今回の請求を記録したという意味ではありません。家計簿への取り込みは下のボタンから行えます。"
+              ? "この支払いに合う定期払いがあります。今回の請求を記録したものではありません。"
               : found
-              ? "Asset Managerの定期払いの一覧に同じ項目が見つかったので、そちらの登録内容を表示しています（読み取った値より優先）。"
+              ? "定期払いに同じ項目があるため、その登録内容を表示しています。"
               : card.kind === "payment"
-              ? "AIが本文から読み取った値です。Asset Managerの画面で直してから確定してください。"
+              ? "AIが本文から読み取った値です。"
               : card.kind === "link"
-              ? `AIが、すでにある${LINK_KIND_META[card.fields.kind].label}とこのメールの関連を見つけました。外れることがあるので、確かめてから紐づけてください。`
+              ? `AIが関連を見つけた${LINK_KIND_META[card.fields.kind].label}です。確かめてから紐づけてください。`
               : card.kind === "reschedule"
-              ? "AIが、本文の到着予定日とタスクの日付のずれを見つけました。外れることがあるので、確かめてから変更してください。"
-              : `AIが本文から読み取った値です。外れることがあるので、確かめてから${card.kind === "subscription" || card.kind === "tracking" ? "開いてください" : card.kind === "note" ? "保存してください" : "登録してください"}。`}
-            {card.reason && <>　理由: {card.reason}</>}
+              ? "AIが到着予定日とタスクの日付のずれを見つけました。確かめてから変更してください。"
+              : `AIが読み取った値です。確かめてから${card.kind === "subscription" || card.kind === "tracking" ? "開いてください" : card.kind === "note" ? "保存してください" : "登録してください"}。`}
+            {card.reason && <span className="block">理由: {card.reason}</span>}
           </p>
 
           {found && <RegisteredPanel key={found.map((r) => r.id).join(",")} card={card} matches={found} manual={match?.status === "matched" && match.by === "manual"} />}
@@ -327,7 +327,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
                 </Field>
                 <OptionalDateTime label="期限" dateKey="due" timeKey="dueTime" fields={f} onEdit={(key, value) => onEdit("task", key, value)} />
                 <OptionalDateTime label="予定日" dateKey="planned" timeKey="plannedTime" fields={f} onEdit={(key, value) => onEdit("task", key, value)} />
-                <p className="col-span-2 -mt-1 text-[0.6875rem] text-muted">期限・予定日はどちらも空のままで作れます。時刻は日付を選ぶと入力できます。</p>
+                <p className="col-span-2 -mt-1 text-[0.6875rem] text-muted">期限・予定日は空でも作れます。</p>
                 <Field label="メモ" className="col-span-2">
                   <textarea rows={2} className={textarea} value={String(f.memo ?? "")} onChange={(e) => onEdit("task", "memo", e.target.value)} />
                 </Field>
@@ -438,18 +438,20 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
                   {linkTargetLabel(card.fields)}を開く ↗
                 </a>
               )}
-              <p className="text-center text-[0.6875rem] text-muted">紐づけはMorrowの控えです。予定・タスクそのものは変わりません。あとから「このメールに紐づけた予定・タスク」で解除できます。</p>
+              <p className="text-center text-[0.6875rem] text-muted">予定・タスクは変わりません。あとから解除できます。</p>
             </>
           ) : card.kind === "subscription" && found ? (
             <>
               <details className="text-xs text-muted">
                 <summary className="cursor-pointer">メールから読み取った値（参考）</summary>
-                {String(f.name ?? "")}・{f.amount !== null && f.amount !== undefined ? `${f.amount}${f.currency === "USD" ? "ドル" : "円"}` : "金額は読み取れず"}・{f.cycle === "YEARLY" ? "毎年" : "毎月"}
+                <div>{String(f.name ?? "")}</div>
+                <div>{f.amount !== null && f.amount !== undefined ? `${f.amount}${f.currency === "USD" ? "ドル" : "円"}` : "金額は読み取れず"}</div>
+                <div>{f.cycle === "YEARLY" ? "毎年" : "毎月"}</div>
               </details>
               <a href={ASSET_MANAGER_SUBSCRIPTIONS_URL} target="_blank" rel="noopener noreferrer" className="rounded-[10px] bg-accent px-3 py-2.5 text-center text-sm font-bold text-accent-foreground">
                 Asset Managerで開く ↗
               </a>
-              <p className="text-[0.6875rem] text-muted">表示は読み取り専用です。メールの内容と違うときは、Asset Manager側で直してください（iPhoneのMorrowアプリではAsset Managerアプリで開きます）。</p>
+              <p className="text-[0.6875rem] text-muted">メールの内容と違うときは、Asset Managerで直してください。</p>
             </>
           ) : card.kind === "subscription" ? (
             <>
@@ -462,7 +464,7 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
               >
                 {meta.run}
               </a>
-              <p className="text-[0.6875rem] text-muted">入力欄の内容は引き継がれません。Asset Managerのサブスク画面が開くだけなので（iPhoneのMorrowアプリではAsset Managerアプリで開きます）、登録はAsset Manager側で行ってください。</p>
+              <p className="text-[0.6875rem] text-muted">入力した内容は引き継がれません。登録はAsset Managerで行ってください。</p>
             </>
           ) : card.kind === "task" && outcome?.done ? (
             <>
@@ -472,8 +474,8 @@ export function FlowSheet({ mailId, card, attachable, attach, onToggleAttach, on
               </a>
               <p className="text-center text-[0.6875rem] text-muted">
                 {taskOpensInApp(card.fields)
-                  ? "タスクの日のカレンダーが開きます（iPhoneのMorrowアプリでは予定フローのアプリで開きます）。"
-                  : "日付が無いので、ブラウザでDaySpanのタスク一覧が開きます（アプリでは開きません）。"}
+                  ? "タスクの日のカレンダーが開きます。"
+                  : "日付が無いので、DaySpanのタスク一覧がブラウザで開きます。"}
               </p>
             </>
           ) : (
@@ -606,7 +608,7 @@ function LinkControl({ match, onChangeLink }: { match: SubscriptionMatch; onChan
               閉じる
             </button>
           </div>
-          <p className="text-[0.6875rem] text-muted">Morrowの表示だけを直します。Asset Managerの登録は変わりません。</p>
+          <p className="text-[0.6875rem] text-muted">Asset Managerの登録は変わりません。</p>
         </div>
       )}
       {error && <p className="text-danger">{error}</p>}
@@ -643,7 +645,7 @@ function TrackingActions({ card }: { card: Extract<Suggestion, { kind: "tracking
           {copied ? "番号をコピーしました" : "追跡番号をコピー"}
         </button>
       )}
-      <p className="text-center text-[0.6875rem] text-muted">番号を入れた状態で配送会社のサイトが開きます（iPhoneのMorrowアプリでは外部のブラウザで開きます）。</p>
+      <p className="text-center text-[0.6875rem] text-muted">番号を入れた状態で配送会社のサイトが開きます。</p>
     </>
   );
 }
@@ -688,7 +690,7 @@ function PaymentActions({
         </button>
       )}
       <p className="text-center text-[0.6875rem] text-muted">
-        確認待ちのレシートとして作り、Asset Managerで開きます（iPhoneのMorrowアプリではAsset Managerアプリで開きます）。カテゴリ・メモ・品目の修正と確定はAsset Managerで行います。
+        確認待ちのレシートを作ります。品目の修正と確定はAsset Managerで行います。
       </p>
     </>
   );

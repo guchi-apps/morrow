@@ -77,7 +77,7 @@ export function QuakePointsCard({ rows }: { rows: QuakePointRow[] }) {
           {error}
         </p>
       )}
-      <p className="mt-1 text-[0.6875rem] text-muted">地点の追加は天気画面の「登録」から。通知そのもののオン・オフは設定の「通知の種類」で。</p>
+      <p className="mt-1 text-[0.6875rem] text-muted">地点の追加は天気画面の「登録」から。</p>
     </section>
   );
 }

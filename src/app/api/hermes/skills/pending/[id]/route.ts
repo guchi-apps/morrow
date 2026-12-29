@@ -30,7 +30,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const skill = await (await hermesClient()).pendingSkill(id);
     if (!skill) return NextResponse.json({ error: "このスキル案は見つかりません（すでに処理された可能性があります）。" }, { status: 404 });
     // 取れなかった（null）を「差分が無い」と混ぜない
-    if (skill.diff === null) return NextResponse.json({ error: "Hermesから差分を取得できませんでした。" }, { status: 502 });
+    if (skill.diff === null) return NextResponse.json({ error: "差分を取得できませんでした。" }, { status: 502 });
     return NextResponse.json({ diff: skill.diff });
   } catch (error) {
     const kind = error instanceof HermesError ? error.kind : "unreachable";

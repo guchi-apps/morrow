@@ -27,7 +27,7 @@ const BUCKET_LABEL: Record<UsageBucket, string> = {
   topic: MODEL_USE_META.topic.label,
   mail: MODEL_USE_META.mail.label,
   mail_suggest: MODEL_USE_META.mail_suggest.label,
-  hermes_chat: "Hermesのチャット",
+  hermes_chat: "秘書のチャット",
   other: "その他",
 };
 
@@ -51,7 +51,10 @@ function UsageFigures({ label, usage }: { label: string; usage: BucketUsage }) {
       <span className="min-w-0 flex-1">
         {label}
         <small className="block text-[0.6875rem] text-muted">
-          入力 {formatTokens(usage.input)} ・ 出力 {formatTokens(usage.output)} ・ キャッシュ {formatTokens(usage.cache)} ・ {usage.calls}回
+          <span className="inline-block mr-3">入力 {formatTokens(usage.input)}</span>
+          <span className="inline-block mr-3">出力 {formatTokens(usage.output)}</span>
+          <span className="inline-block mr-3">キャッシュ {formatTokens(usage.cache)}</span>
+          <span className="inline-block">{usage.calls}回</span>
         </small>
       </span>
       <span className="text-right tabular-nums">
@@ -117,7 +120,7 @@ export function UsageChart({ days }: { days: DayUsage[] | null }) {
         </div>
       </div>
       <p className="text-[0.72rem] leading-snug text-muted">
-        日毎の合計（入力・出力・キャッシュ）。金額は公開API価格での換算の目安で、実際はサブスク定額のため請求されません。
+        日ごとの合計。金額は公開API価格で換算した目安で、サブスク定額のため請求されません。
       </p>
 
       <dl className="flex flex-wrap gap-x-5 gap-y-2">
@@ -137,7 +140,7 @@ export function UsageChart({ days }: { days: DayUsage[] | null }) {
           <dt className="text-[0.6875rem] text-muted">概算金額（換算）</dt>
           <dd className="text-lg font-semibold tabular-nums text-accent">≈ {formatUsd(cost)}</dd>
           <dd className="text-[0.6875rem] text-muted">
-            {formatJpy(cost)}・1日 ≈ {formatUsd(cost / shown.length)}
+            {formatJpy(cost)}<span className="ml-3">1日 ≈ {formatUsd(cost / shown.length)}</span>
           </dd>
         </div>
       </dl>
@@ -191,7 +194,7 @@ export function UsageChart({ days }: { days: DayUsage[] | null }) {
       )}
 
       <div className="text-xs font-medium">
-        {detail ? `${dayLabel(detail.day)} の内訳（${formatTokens(detail.total)}・${detail.calls}回）` : "用途ごとの合計"}
+        {detail ? `${dayLabel(detail.day)} の内訳（${formatTokens(detail.total)}、${detail.calls}回）` : "用途ごとの合計"}
       </div>
       <ul className="flex flex-col">
         {rows.map((row) => (

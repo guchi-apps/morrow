@@ -176,8 +176,8 @@ export function formatYen(amount: number): string {
 export function describeBill(bill: UtilityBill): string {
   const [year, month] = bill.billingMonth.split("-");
   const kind = bill.kind === "electricity" ? "電気" : "ガス";
-  const usage = bill.usageValue !== null && bill.usageUnit ? `・${bill.usageValue}${bill.usageUnit === "m3" ? "m³" : bill.usageUnit}` : "";
-  return `${year}年${Number(month)}月分・${kind} ${formatYen(bill.amountYen)}${usage}`;
+  const usage = bill.usageValue !== null && bill.usageUnit ? `\u3000${bill.usageValue}${bill.usageUnit === "m3" ? "m³" : bill.usageUnit}` : "";
+  return `${year}年${Number(month)}月分\u3000${kind} ${formatYen(bill.amountYen)}${usage}`;
 }
 
 export type StateView = { tone: "ok" | "warn" | "muted"; text: string };

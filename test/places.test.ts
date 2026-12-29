@@ -92,7 +92,7 @@ test("鍵と取る項目を付けて呼び、半径の外を落として近い�
 });
 
 test("座標は3桁に丸め、地図で開くリンクはお店のidを指す", () => {
-  assert.deepEqual(roundForSearch({ latitude: 35.123456, longitude: 135.98765 }), { latitude: 35.123, longitude: 135.988 });
+  assert.deepEqual(roundForSearch({ latitude: 35.123456, longitude: 140.98765 }), { latitude: 35.123, longitude: 140.988 });
   assert.equal(
     directionsUrl({ id: "abc", latitude: 35, longitude: 135 }),
     "https://www.google.com/maps/dir/?api=1&destination=35,135&destination_place_id=abc",

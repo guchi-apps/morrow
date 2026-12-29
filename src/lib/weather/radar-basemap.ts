@@ -32,6 +32,8 @@ export type Boundaries = {
 
 export type MapLabel = {
   name: string;
+  /** 都道府県名（タップした市町村の表示に使う。#1809）。古いデータでは空。 */
+  prefecture: string;
   longitude: number;
   latitude: number;
   rings: number[];
@@ -142,11 +144,13 @@ export function parseBoundaries(json: unknown): Boundaries | null {
     if (!Array.isArray(data.labels)) return null;
     for (const raw of data.labels as unknown[]) {
       if (!Array.isArray(raw)) return null;
-      const [name, longitude, latitude, refs] = raw as unknown[];
+      const [name, longitude, latitude, refs, prefecture = ""] = raw as unknown[];
       if (typeof name !== "string" || typeof longitude !== "number" || typeof latitude !== "number") return null;
       if (!isNumberArray(refs) || refs.length === 0 || refs.some((index) => !rings[index])) return null;
+      if (typeof prefecture !== "string") return null;
       labels.push({
         name,
+        prefecture,
         longitude,
         latitude,
         rings: refs,
@@ -323,25 +327,67 @@ export function findAreaRing(data: Boundaries, latitude: number, longitude: numb
   return best;
 }
 
+/** 点を含む市区町村（名前つき）。海上・所属未定地はnull。 */
+export function areaAt(data: Boundaries, latitude: number, longitude: number): MapLabel | null {
+  const ring = findAreaRing(data, latitude, longitude);
+  if (!ring) return null;
+  const index = data.rings.indexOf(ring);
+  return data.labels.find((label) => label.rings.includes(index)) ?? null;
+}
+
+/** 内側の点を探す刻み（度。URLの座標の丸めと同じ）と、代表点から広げる最大の段数。 */
+const GRID_DEG = 0.01;
+const GRID_STEPS = 40;
+
+/**
+ * その市町村の天気を開く座標（#1809）。天気のURLは小数2桁に丸めるので、**丸めた後も市町村の面の内側にある点**を返す
+ * （外だと、切り替えた先で隣の市町村が強調される）。`preferred`（地名検索の代表地点）→ 面の代表点 → 代表点の周りの順に試す。
+ */
+export function weatherPointFor(
+  data: Boundaries,
+  label: MapLabel,
+  preferred: { latitude: number; longitude: number } | null,
+): { latitude: number; longitude: number } {
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const inside = (latitude: number, longitude: number) => areaAt(data, latitude, longitude) === label;
+  for (const point of preferred ? [preferred, label] : [label]) {
+    const rounded = { latitude: round(point.latitude), longitude: round(point.longitude) };
+    if (inside(rounded.latitude, rounded.longitude)) return rounded;
+  }
+  for (let step = 1; step <= GRID_STEPS; step++) {
+    for (let i = -step; i <= step; i++) {
+      for (let j = -step; j <= step; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== step) continue;
+        const latitude = round(label.latitude + i * GRID_DEG);
+        const longitude = round(label.longitude + j * GRID_DEG);
+        if (inside(latitude, longitude)) return { latitude, longitude };
+      }
+    }
+  }
+  return { latitude: round(label.latitude), longitude: round(label.longitude) };
+}
+
 /** 選んだ地区を塗り・縁取りで強調する（雨雲の上に重ねる専用のCanvas用。海は透明のまま）。 */
 export function drawAreaHighlight(
   ctx: BasemapContext,
   data: Boundaries,
-  ring: Boundaries["rings"][number],
+  ring: Boundaries["rings"][number] | Boundaries["rings"][number][],
   view: BasemapView,
   fill: string,
   stroke: string,
 ): void {
   ctx.beginPath();
-  let first = true;
-  for (const ref of ring.refs) {
-    const reverse = ref < 0;
-    tracePoints(ctx, data.arcs[reverse ? ~ref : ref], view, reverse, !first, first);
-    first = false;
+  for (const one of Array.isArray(ring) ? ring : [ring]) {
+    let first = true;
+    for (const ref of one.refs) {
+      const reverse = ref < 0;
+      tracePoints(ctx, data.arcs[reverse ? ~ref : ref], view, reverse, !first, first);
+      first = false;
+    }
+    ctx.closePath();
   }
-  ctx.closePath();
   ctx.fillStyle = fill;
-  ctx.fill();
+  ctx.fill(Array.isArray(ring) ? "evenodd" : undefined);
   ctx.lineJoin = "round";
   ctx.strokeStyle = stroke;
   ctx.lineWidth = 2.5;

@@ -167,7 +167,7 @@ export function KmoniView() {
         className={cn("w-full max-w-[413px] rounded-[10px] bg-white", shown.kind !== "live" && "opacity-40")}
         style={{ aspectRatio: `${CANVAS_W} / ${MAP_H}` }}
       />
-      <p className="text-[0.6875rem] text-muted">リアルタイム震度（地表）・1秒ごと。画面に見えている間だけ更新します。</p>
+      <p className="text-[0.6875rem] text-muted">地表のリアルタイム震度です。</p>
     </div>
   );
 }

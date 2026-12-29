@@ -89,7 +89,6 @@ export function MailAttachments({ messageId, attachments }: { messageId: string;
     <section className="border-t border-border px-4 py-2.5 md:px-7" aria-label="添付ファイル">
       <h3 className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 text-xs font-semibold text-muted">
         <span>添付ファイル（{attachments.length}）</span>
-        <span className="text-[0.6875rem] font-normal">保存を押すと中身を検査してから保存します</span>
       </h3>
       <ul className="flex flex-col">
         {attachments.map((file, index) => (
@@ -105,7 +104,7 @@ export function MailAttachments({ messageId, attachments }: { messageId: string;
         ))}
       </ul>
       <p className="mt-1.5 text-[0.625rem] leading-relaxed text-muted">
-        検査はファイルの形式と中身の構造を見る簡易チェックで、ウイルス対策ソフトの代わりではありません。差出人に心当たりが無いファイルは開かないでください。
+        簡易チェックで、ウイルス対策ソフトの代わりではありません。心当たりの無いファイルは開かないでください。
       </p>
       <CautionSheet
         target={confirm ? { name: attachments[confirm.index]!.filename, check: confirm.check } : null}
@@ -170,7 +169,8 @@ function AttachmentRow({
           <VerdictBadge verdict={verdict} checking={checking} available={available} />
         </p>
         <p className="text-[0.6875rem] text-muted">
-          {check?.kindLabel ?? categoryLabel(category)}・{sizeLabel(file.size)}
+          <span>{check?.kindLabel ?? categoryLabel(category)}</span>
+          <span className="ml-3">{sizeLabel(file.size)}</span>
         </p>
         {verdict && verdict !== "safe" && reasons.length > 0 && (
           <p className={cn("mt-1 rounded-md px-2 py-1 text-[0.6875rem]", verdict === "danger" ? "bg-danger-surface text-danger" : "bg-[#fdf3dc] text-[#8a5a12] dark:bg-[#3a2e14] dark:text-[#f0c674]")}>

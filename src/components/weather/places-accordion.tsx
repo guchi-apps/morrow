@@ -3,6 +3,8 @@
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
+import { Bar } from "@/components/ui/page-skeleton";
+import { useSwitchingPlace } from "@/components/weather/place-switching";
 import { cn } from "@/lib/utils";
 
 /**
@@ -29,10 +31,12 @@ export function PlacesAccordion({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const listId = useId();
+  // 切り替え中は前の地点の名前・気温・選択の印を出さない（#1818）
+  const switching = useSwitchingPlace();
   const count = `登録 ${registeredCount}／${max}件`;
 
   return (
-    <section aria-label="登録した地点" className="flat-sec flex min-w-0 flex-col gap-1 max-lg:py-1.5 lg:border-r lg:!px-4">
+    <section aria-label="登録した地点" data-switching={switching === null ? undefined : ""} className="group/places flat-sec flex min-w-0 flex-col gap-1 max-lg:py-1.5 lg:border-r lg:!px-4">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -41,7 +45,16 @@ export function PlacesAccordion({
         className="flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-[0.8125rem] hover:bg-rail-active focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent lg:hidden"
       >
         <span className="shrink-0 text-xs font-bold tracking-[0.06em] text-muted">地点</span>
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 font-bold">{current}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 font-bold">
+          {switching === null ? (
+            current
+          ) : (
+            <>
+              <span className="truncate">{switching}</span>
+              <Bar className="h-2.5 w-20 shrink-0" />
+            </>
+          )}
+        </span>
         <span className="shrink-0 text-[0.6875rem] tabular-nums text-muted">{count}</span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted transition-transform", open && "rotate-180")} aria-hidden="true" />
       </button>

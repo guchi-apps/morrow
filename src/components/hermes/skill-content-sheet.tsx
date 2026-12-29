@@ -14,9 +14,9 @@ const VIEWS = [
 ] as const;
 
 function updatedLabel(updatedAt: number | null): string {
-  if (updatedAt === null) return "SKILL.md";
+  if (updatedAt === null) return "";
   const at = new Date(updatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  return `最終更新 ${at}・SKILL.md`;
+  return `最終更新 ${at}`;
 }
 
 /** 登録済みスキルの本文を読むシート（#1742）。閲覧だけ。開くたびにその1件を読み直す。 */

@@ -83,6 +83,8 @@ const AUTO_WRITE_LABELS: Record<string, string> = {
   stop_activity: "活動の記録を停止",
   update_running_activity: "記録中の開始時刻を修正",
   update_activity_record: "活動記録を修正",
+  // #1863・aide#1154。趣味の話から足すクラシオの島の飾り。頼まれていなくても自動で呼ぶ唯一の書き込み（SOUL）
+  add_island_item: "島に飾りを追加",
 };
 
 const KNOWN: Record<string, string> = { ...READ_LABELS, ...AUTO_WRITE_LABELS };
@@ -280,6 +282,8 @@ const ARG_LABELS: Record<string, string> = {
   priority: "優先度",
   purchased: "購入済み",
   labels: "ラベル",
+  // 島の飾り（#1863）。絵（`art`）・種類・冪等キーは出さない
+  afloat: "海に浮かべる",
 };
 
 /** 起票先のowner。AIDEの `create_issue` は owner を含まない名前だけを受ける（`guchi-apps` 固定）。 */
@@ -360,6 +364,8 @@ export function argLines(rawArgs: unknown, toolName?: string | null): ArgLine[] 
       else value = text === null ? null : (taskDateText(text) ?? text);
     } else if ((key === "category" || key === "memo") && raw === null && knownToolKey(toolName) === "update_shopping_item") {
       value = "消去";
+    } else if (key === "afloat") {
+      value = raw === true ? "はい" : null;
     } else if (key === "wanted") {
       value = typeof raw === "boolean" ? shoppingListName(raw) : null;
     } else {
@@ -492,6 +498,25 @@ function memoChange(r: Record<string, unknown>): { before: string; after: string
   return { before: r.previousNote, after: r.note };
 }
 
+/**
+ * 島の飾りの追加（#1863・aide#1154）の応答 `{status, id}`、失敗は `{status, reason}`。
+ * 同じキーの再送は成功のまま何も増えないので出し分ける。形が違えば null。
+ */
+function islandNote(r: Record<string, unknown>): string | null {
+  if (r.status === "duplicate") return "同じ飾りを受付済みのため、追加していません";
+  return null;
+}
+
+/** 失敗した飾りの追加の理由。Hermesは応答のJSONを `error` の文字列に包むので、素の `reason` を先に拾う。 */
+function islandFailure(result: unknown): string | null {
+  for (const node of nodesOf(result)) {
+    if (typeof node !== "object" || node === null) continue;
+    const { status, reason } = node as Record<string, unknown>;
+    if (typeof status === "string" && typeof reason === "string" && reason.trim() !== "") return clipReason(reason);
+  }
+  return null;
+}
+
 /** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由・買い物リスト・活動記録の対象）。何も取れなければ null。 */
 export function resultSummary(result: unknown, toolName?: string | null): ResultSummary | null {
   let failure: string | null = null;
@@ -500,6 +525,8 @@ export function resultSummary(result: unknown, toolName?: string | null): Result
   let note: string | null = null;
   let memo: { before: string; after: string } | null = null;
   const failed = resultFailed(result);
+  const island = knownToolKey(toolName) === "add_island_item";
+  if (island && failed) failure = islandFailure(result);
   for (const node of nodesOf(result)) {
     if (typeof node === "string") {
       const http = HTTP_ERROR.exec(node);
@@ -510,6 +537,7 @@ export function resultSummary(result: unknown, toolName?: string | null): Result
     }
     const r = node as Record<string, unknown>;
     if (!failed && note === null) note = shoppingNote(r, toolName) ?? activityNote(r);
+    if (!failed && note === null && island) note = islandNote(r);
     if (!failed && memo === null) memo = memoChange(r);
     // 活動記録の4本は `dryRun` を持ち、`{ok, dryRun, wouldSend}` を返す（#1287）
     if (!failed && note === null && r.dryRun === true && "wouldSend" in r) note = "下見だけで、変更していません";

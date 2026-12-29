@@ -67,7 +67,7 @@ export function parseGsiSearch(json: unknown): GsiCandidate[] {
 const PREFECTURE = /^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)/;
 const MUNICIPALITY_SUFFIX = /[市町村区]$/;
 
-/** 「滋賀県栗東市」→「栗東市」。都道府県の付かない題は付いたまま返す。 */
+/** 「宮城県多賀城市」→「多賀城市」。都道府県の付かない題は付いたまま返す。 */
 function withoutPrefecture(title: string): string {
   return title.replace(PREFECTURE, "");
 }
@@ -82,7 +82,7 @@ export type MunicipalityCandidate = Coordinates & { name: string; title: string 
 export function municipalityCandidates(query: string, candidates: GsiCandidate[], limit = 6): MunicipalityCandidate[] {
   const text = query.trim();
   if (!text) return [];
-  // 題は県名を外して比べるので、検索語の先頭の県名も外す（エリア選択は「滋賀県栗東市」で引く。#1095）
+  // 題は県名を外して比べるので、検索語の先頭の県名も外す（エリア選択は「宮城県多賀城市」で引く。#1095）
   const needle = withoutPrefecture(text).replace(/[市町村区]$/, "") || text;
   const seen = new Set<string>();
   const found: MunicipalityCandidate[] = [];

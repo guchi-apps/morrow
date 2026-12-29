@@ -225,9 +225,9 @@ describe("toolCallFor", () => {
   });
 
   it("予定の場所は正規化されて create_event の location に載り、空なら載せない（#949）", () => {
-    const withPlace = toolCallFor(normalizeSuggestion("event", { title: "オイル交換", date: "2026-11-15", startTime: "17:45", location: "オートバックス高槻店" })!, mail, "u1");
+    const withPlace = toolCallFor(normalizeSuggestion("event", { title: "オイル交換", date: "2026-11-15", startTime: "17:45", location: "オートバックス石巻店" })!, mail, "u1");
     assert.ok(withPlace.ok);
-    assert.equal(withPlace.args.location, "オートバックス高槻店");
+    assert.equal(withPlace.args.location, "オートバックス石巻店");
     assert.equal(withPlace.args.startTime, "17:45");
     const without = toolCallFor(normalizeSuggestion("event", { title: "オイル交換", date: "2026-11-15", location: "  " })!, mail, "u1");
     assert.ok(without.ok);

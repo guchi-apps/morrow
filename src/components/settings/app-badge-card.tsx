@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { Explain } from "@/components/ui/explain";
 import { setAppBadge } from "@/lib/app-badge";
 import { cn } from "@/lib/utils";
 
@@ -37,9 +38,6 @@ export function AppBadgeCard({ initialEnabled }: { initialEnabled: boolean }) {
     <section className="flex flex-col gap-3">
       <header>
         <h3 className="text-sm font-medium">アプリアイコンのバッジ</h3>
-        <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-muted">
-          ホーム画面のアイコンに、未読メールの件数を表示します。メールメニューの件数と同じ数です。
-        </p>
       </header>
       <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3.5">
         <span className="min-w-0 flex-1 text-sm font-medium">未読メールの件数を表示する</span>
@@ -64,9 +62,7 @@ export function AppBadgeCard({ initialEnabled }: { initialEnabled: boolean }) {
           />
         </button>
       </div>
-      <p className="text-xs leading-relaxed text-muted">
-        iOSアプリは閉じている間もサーバーから更新します（数分遅れることがあります）。25件を超える分は数えません（アイコンは数字のみ）。
-      </p>
+      <Explain>iOSアプリは閉じている間もサーバーから更新します（数分遅れることがあります）。25件を超える分は数えません（アイコンは数字のみ）。</Explain>
       {error && (
         <p role="alert" className="text-xs text-danger">
           {error}

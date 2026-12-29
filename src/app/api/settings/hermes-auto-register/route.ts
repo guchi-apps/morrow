@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function PATCH(request: Request) {
   const user = await profileOwnerUser();
-  if (!user) return NextResponse.json({ error: "この操作はHermesのprofileの持ち主だけができます。" }, { status: 403 });
+  if (!user) return NextResponse.json({ error: "この操作は持ち主のアカウントだけができます。" }, { status: 403 });
 
   const body = await readJsonObject(request);
   if (!body || typeof body.enabled !== "boolean") {

@@ -76,7 +76,7 @@ export const MCP_PRESETS: McpPreset[] = [
       { group: "予定・タスク", items: ["予定の確認・登録・変更", "タスクの確認・完了", "移動・予定のメモ"] },
       {
         group: "暮らし",
-        items: ["天気", "部屋の温度・湿度", "エアコン", "買い物リスト", "活動記録", "ごみ収集", "プリンター"],
+        items: ["天気", "部屋の温度・湿度", "エアコン", "買い物リスト", "活動記録", "ごみ収集", "プリンター", "島の飾り"],
       },
       {
         group: "お金",
@@ -150,6 +150,9 @@ export const MCP_PRESETS: McpPreset[] = [
       "stop_activity",
       "update_running_activity",
       "update_activity_record",
+      // #1863・aide#1154。クラシオの島の飾りを1件足す。Hermesがmorrow profileの許可リストで呼び、Morrowのサーバーは呼ばない
+      // （scope `kurashio-island:write` はまとめた権限 `assistant` に含まれる）。
+      "add_island_item",
     ],
     // #366。読み取り・疎通確認だけの道具。AIDEが道具を足しても、ここへ足すまでは
     // 書き込みを渡さない回に見えない。足すときは道具の説明文が「読み取りだけ」と言えるか確かめる。

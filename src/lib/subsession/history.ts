@@ -3,7 +3,7 @@ import { HermesError } from "@/lib/hermes/client-core";
 import { HISTORY_MAX_LIMIT } from "@/lib/hermes/contract";
 import type { TimelineCursor, TimelinePage } from "@/lib/hermes/timeline-core";
 
-/** 別の会話（#1749）の1ページ。**サーバー専用。** 1つのHermesセッションの発言を、会話1本と同じ形で返す。 */
+/** 分けた会話（#1749）の1ページ。**サーバー専用。** 1つのHermesセッションの発言を、会話1本と同じ形で返す。 */
 export async function loadSubsessionPage(sessionId: string, cursor: TimelineCursor | null): Promise<TimelinePage> {
   const before = cursor && "session" in cursor && cursor.session === sessionId ? cursor.beforeAt : undefined;
   const history = await (await hermesClient()).history(sessionId, { limit: HISTORY_MAX_LIMIT, before }).catch((error) => {

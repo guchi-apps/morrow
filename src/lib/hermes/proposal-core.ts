@@ -547,7 +547,7 @@ export function parseShoppingDeletePreview(json: unknown): DeletePreview | null 
   const title = flattenText(item.name, 100);
   if (title === "") return null;
   const category = typeof item.category === "string" ? flattenText(item.category, 60) : "";
-  const detail = [category, item.purchased === true ? "購入済み" : ""].filter(Boolean).join("・");
+  const detail = [category, item.purchased === true ? "購入済み" : ""].filter(Boolean).join("\u3000");
   return { title, when: item.wanted ? "欲しいもの" : "買うもの", calendar: detail || null };
 }
 
@@ -680,7 +680,7 @@ const OUTCOME_TEXT: Record<string, string> = {
   deleted: "予定を削除しました。",
   shoppingDeleted: "買い物リストから削除しました。戻すときは、Notionのゴミ箱から戻せます。",
   created: "サブスクを登録しました。",
-  updated: "台帳を更新しました。",
+  updated: "更新しました。",
   unchanged: "すでに同じ内容でした。変更はありません。",
   scheduleLimit: "定期実行は5件までです。設定の「定期実行」で減らしてから、頼み直してください。",
   duplicateCandidates: "同名・類似名の契約があるため、登録しませんでした。",

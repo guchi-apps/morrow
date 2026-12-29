@@ -14,7 +14,7 @@ export default async function HistoryPage() {
   return (
     <div className="mobile-tab-pad min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-4 py-6 md:px-7">
-        <p className="text-xs text-muted">チャットを1本にする前の会話です。読むだけで、続きは送れません。</p>
+        <p className="text-xs text-muted">以前の会話は読むだけです。</p>
         <PastConversationList />
       </div>
     </div>

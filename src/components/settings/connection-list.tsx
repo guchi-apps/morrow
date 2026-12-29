@@ -27,9 +27,6 @@ export function ConnectionList({ connections, error, connected }: Props) {
     <section className="flex flex-col gap-5">
       <header>
         <h3 className="text-sm font-medium">接続</h3>
-        <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-muted">
-          外部サービスと繋ぐと、確認待ちのタスクや天気にそのデータを使えます。
-        </p>
       </header>
 
       {connected && (

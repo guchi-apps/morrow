@@ -66,6 +66,7 @@ import {
   takeBatch,
   type QueuedMessage,
 } from "@/lib/hermes/send-queue-core";
+import { markSentHere } from "@/lib/timer/spoken";
 import { IMAGE_ONLY_TEXT, TURN_IMAGE_MAX_COUNT } from "@/lib/hermes/image-core";
 import { mentionsWeather } from "@/lib/weather/chat-context-core";
 import {
@@ -130,7 +131,7 @@ type Props = {
    */
   startMail?: MailBand | null;
   /**
-   * 別の会話（#1749）。指定すると本流ではなくこの会話を出す。`sessionId` がnullは確認カードを押した直後で、
+   * 分けた会話（#1749）。指定すると本流ではなくこの会話を出す。`sessionId` がnullは確認カードを押した直後で、
    * 端末の控え（`subsession/draft.ts`）の発言を送ってから、実際のidを得る。
    */
   sub?: { sessionId: string | null; title: string | null; done: boolean };
@@ -172,15 +173,15 @@ type Outgoing = { text: string; imageSrcs: string[]; label: string; since: numbe
 type Queued = QueuedMessage<AttachedImage, MailBand>;
 
 /** 1回の送信の中身。`queued` は順番待ちから送る回（入力欄・添付欄には触れない）。 */
-type TurnPayload = { text: string; images: AttachedImage[]; issueImages: boolean; mail: MailBand | null; queued: Queued[] | null };
+type TurnPayload = { text: string; images: AttachedImage[]; issueImages: boolean; mail: MailBand | null; queued: Queued[] | null; spokenAt: number };
 
 /** 会話の末尾と入力欄の間に空ける隙間（#1334）。 */
 const LATEST_GAP = 24;
 
 /** 接続できないときの帯の文。確認中・接続中は見出しの右下に短く出すだけ（#1307）。 */
 const FAILURE_TEXT: Record<Exclude<ChatConnection, "unknown" | "ok">, string> = {
-  unreachable: "Hermesに届きません（DeskMiniが止まっている可能性があります）",
-  hermes_down: "Hermesが応答しません",
+  unreachable: "秘書に届きません（DeskMiniが止まっている可能性があります）",
+  hermes_down: "秘書が応答しません",
   misconfigured: "接続の設定に問題があります",
 };
 
@@ -264,15 +265,17 @@ function interruptStorage(): InterruptStorage | null {
 
 export function ChatView({ userId, initialPending, focusSessionId, focusAt, showThreads, startMail, sub }: Props) {
   const isSub = sub !== undefined;
-  // 画面の控え（会話・順番待ち・入力欄）は、本流と別の会話で分ける
+  // 画面の控え（会話・順番待ち・入力欄）は、本流と分けた会話で分ける
   const memoryKey = isSub ? `${userId}:sub:${sub.sessionId ?? "new"}` : userId;
-  // 別の会話の題名・id。新しい会話は、控えの題名で始めて、ターンが始まったらidを持つ
+  // 分けた会話の題名・id。新しい会話は、控えの題名で始めて、ターンが始まったらidを持つ
   const [subDraft] = useState(() => (sub && sub.sessionId === null ? peekSubsessionDraft() : null));
   const [subId, setSubId] = useState(sub?.sessionId ?? null);
   const subIdRef = useRef(subId);
   const [done, setDone] = useState(sub?.done ?? false);
   const [doneFailed, setDoneFailed] = useState(false);
-  const subTitle = sub?.title ?? subDraft?.title ?? "別の会話";
+  // 返答の後に付け直された題名（#1783）
+  const [renamed, setRenamed] = useState<string | null>(null);
+  const subTitle = renamed ?? sub?.title ?? subDraft?.title ?? "分けた会話";
   const historyUrl = useCallback(
     () => (!isSub ? "/api/hermes/main/messages" : subIdRef.current ? `/api/hermes/subsessions/${encodeURIComponent(subIdRef.current)}/messages` : null),
     [isSub],
@@ -423,7 +426,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     turnRef.current = chat.turnId;
   }, [chat.turnId]);
 
-  // 新しい別の会話（#1749）: ターンが始まったらidを持ち、控えを消し、再読み込みで同じ会話が開くようURLを書き換える
+  // 新しい分けた会話（#1749）: ターンが始まったらidを持ち、控えを消し、再読み込みで同じ会話が開くようURLを書き換える
   useEffect(() => {
     if (!isSub || subIdRef.current || !chat.sessionId) return;
     subIdRef.current = chat.sessionId;
@@ -433,11 +436,38 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     window.dispatchEvent(new Event(SUBSESSIONS_CHANGED_EVENT));
   }, [isSub, chat.sessionId]);
 
-  // 完了した別の会話で話し直すと、サーバーが一覧へ戻す。描画中にボタンを合わせる
+  // 完了した分けた会話で話し直すと、サーバーが一覧へ戻す。描画中にボタンを合わせる
   if (isSub && done && chat.running) setDone(false);
   useEffect(() => {
     if (isSub && chat.turnId) window.dispatchEvent(new Event(SUBSESSIONS_CHANGED_EVENT));
   }, [isSub, chat.turnId]);
+
+  // 題名は返答の後にサーバーが付け直す（#1783）。生成に時間がかかるので、開いた時と返答の後に間を置いて取り直す
+  const titleRef = useRef(subTitle);
+  useEffect(() => {
+    titleRef.current = subTitle;
+  }, [subTitle]);
+  useEffect(() => {
+    if (!isSub || !subId || busy) return;
+    const controller = new AbortController();
+    const timers = [0, 15_000, 40_000, 100_000].map((delay) =>
+      setTimeout(() => {
+        fetch(`/api/hermes/subsessions/${encodeURIComponent(subId)}`, { cache: "no-store", signal: controller.signal })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((body: { title?: unknown } | null) => {
+            if (typeof body?.title !== "string" || body.title === titleRef.current) return;
+            titleRef.current = body.title;
+            setRenamed(body.title);
+            window.dispatchEvent(new Event(SUBSESSIONS_CHANGED_EVENT));
+          })
+          .catch(() => {});
+      }, delay),
+    );
+    return () => {
+      controller.abort();
+      timers.forEach(clearTimeout);
+    };
+  }, [isSub, subId, busy]);
 
   useEffect(() => {
     // 通知から開いたときの `?session=` は、読み込み直しで再び移らないよう取り除く（#1150）
@@ -622,8 +652,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       const state = chatRef.current;
       // 実行中のターンはサーバーが続けている。戻ったら続きから受け直せるよう、位置を覚えておく（#1000）
       // turnId はヘッダーで先に受けた値（turnRef）も見る。最初のイベント前に離れても続きを受け直せる（#1005）
-      // 別の会話はいまのidを鍵にする（新しく作った画面は、途中でidが決まる）。idが無いうちは控えない
-      // （`new` の鍵に残すと、次に作る別の会話へ混ざる）
+      // 分けた会話はいまのidを鍵にする（新しく作った画面は、途中でidが決まる）。idが無いうちは控えない
+      // （`new` の鍵に残すと、次に作る分けた会話へ混ざる）
       const key = !isSub ? userId : subIdRef.current ? `${userId}:sub:${subIdRef.current}` : null;
       if (key === null) {
         abortRef.current?.abort();
@@ -913,7 +943,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
 
   // 1回のターンを送って最後まで受ける
   const runTurn = useCallback(async (payload: TurnPayload) => {
-    const { text, images: sentImages, issueImages, mail, queued } = payload;
+    const { text, images: sentImages, issueImages, mail, queued, spokenAt } = payload;
     setSending(true);
     inflightRef.current = queued;
     const controller = new AbortController();
@@ -921,6 +951,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     let started = false;
     const sendId = newSendId();
     const sentAt = Date.now();
+    // 自動で始めるカードは、送った端末だけが扱う（#1846）
+    markSentHere(spokenAt);
     // 応答を待たずに自分の発言を出す（#1356）。送れなければ取り下げて入力欄へ戻す
     const imageSrcs = sentImages.map((image) => sentImageSrc(image.data));
     const label = mail ? MAIL_PREPARING_LABEL : SENDING_LABEL;
@@ -930,7 +962,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     const restoreInput = () => {
       inflightRef.current = null;
       if (queued || queueRef.current.length > 0 || inputRef.current !== "" || (sentImages.length > 0 && attachments.occupied())) {
-        const back = queued ?? [{ id: nextQueueId(), text: text === IMAGE_ONLY_TEXT ? "" : text, images: sentImages, issueImages, mail }];
+        const back = queued ?? [{ id: nextQueueId(), text: text === IMAGE_ONLY_TEXT ? "" : text, images: sentImages, issueImages, mail, spokenAt }];
         updateQueue((current) => [...back, ...current]);
         hold(true);
         return;
@@ -979,7 +1011,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       const response = await fetch("/api/hermes/turns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, sendId, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(!isSub ? { main: true } : { sub: subIdRef.current ? { id: subIdRef.current } : { title: subDraft?.title ?? text.slice(0, 30), summary: subDraft?.summary ?? undefined } }), ...(mail ? { mailId: mail.id } : {}), ...(location ? { location } : {}) }),
+        body: JSON.stringify({ text, sendId, spokenAt, ...(sentImages.length > 0 ? { images: sentImages.map((image) => ({ data: image.data })) } : {}), ...(issueImages ? { issueImages: true } : {}), ...(!isSub ? { main: true } : { sub: subIdRef.current ? { id: subIdRef.current } : { title: subDraft?.title ?? text.slice(0, 30), summary: subDraft?.summary ?? undefined } }), ...(mail ? { mailId: mail.id } : {}), ...(location ? { location } : {}) }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -1052,7 +1084,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
   }, [consume, resume, applyStatus, attachments, updateQueue, hold, isSub, subDraft]);
 
   // 順番待ちの先頭（まとめられる分）を次の発言として送る
-  const flushQueue = useCallback(() => {
+  // `pressedAt` は「送る」を手で押した時刻。自動で送る回は、まとめた中の最後の発言の時刻を起点にする（早く鳴らさない。#1846）
+  const flushQueue = useCallback((pressedAt?: number) => {
     if (queueRef.current.length === 0 || inflightRef.current || (abortRef.current && !abortRef.current.signal.aborted) || chatRef.current.running) return;
     const { batch, rest } = takeBatch(queueRef.current);
     updateQueue(() => rest);
@@ -1063,12 +1096,13 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       issueImages: batch.some((message) => message.images.length > 0 && message.issueImages),
       mail: batch[0].mail,
       queued: batch,
+      spokenAt: pressedAt ?? batch[batch.length - 1].spokenAt,
     });
   }, [runTurn, updateQueue, hold]);
 
   useEffect(() => {
     if (!canAutoSend({ queued: queue.length, held, busy, restoring, turnEnd: chat.turnEnd })) return;
-    const timer = window.setTimeout(flushQueue, 0);
+    const timer = window.setTimeout(() => flushQueue(), 0);
     return () => window.clearTimeout(timer);
   }, [queue.length, held, busy, restoring, chat.turnEnd, settled, flushQueue]);
 
@@ -1093,11 +1127,12 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       }
       // この発言が持っていく。応答を待つ間に続けて送っても、同じメールを二度添えない（#1753）
       setAttachMail(null);
+      const spokenAt = Date.now();
       if (!waiting) {
-        void runTurn({ text: text || IMAGE_ONLY_TEXT, images, issueImages, mail, queued: null });
+        void runTurn({ text: text || IMAGE_ONLY_TEXT, images, issueImages, mail, queued: null, spokenAt });
         return;
       }
-      updateQueue((current) => [...current, { id: nextQueueId(), text, images, issueImages, mail }]);
+      updateQueue((current) => [...current, { id: nextQueueId(), text, images, issueImages, mail, spokenAt }]);
       hold(false);
       atBottomRef.current = true;
       // 止まったまま残っていた順番待ちは、新しい発言と一緒にここで送る
@@ -1230,7 +1265,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
     },
     [send],
   );
-  // 別の会話へ分ける（#1749）。直前の発言を控えて移る。本流のカードは閉じる
+  // 会話を分ける（#1749）。直前の発言を控えて移る。本流のカードは閉じる
   const startSubsession = useCallback(
     (itemId: number, request: SubsessionCardRequest) => {
       saveSubsessionDraft({ ...request, text: userTextBefore(chatRef.current, itemId) });
@@ -1328,7 +1363,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
       {isSub && (
         <div className="flex items-center gap-2 border-b border-border px-4 py-2 text-sm lg:px-7">
           <Link href="/chat" className="shrink-0 text-accent">
-            ‹ 本流
+            ‹ チャット
           </Link>
           <h2 className="min-w-0 flex-1 truncate font-semibold" suppressHydrationWarning>
             {subTitle}
@@ -1408,8 +1443,8 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
             {!isSub && empty && (greetingKey === null || greetingUnavailable) && (
               <p className="py-10 text-center text-sm text-muted">
                 {attachMail
-                  ? "このメールについて頼みたいことを書いてください。内容の質問、タスク・予定の作成や完了などを頼めます。作ったタスク・予定はメールに紐づきます。"
-                  : "秘書に頼みたいことを書いてみましょう。予定やタスクの確認・登録、天気、家計の確認などを頼めます。"}
+                  ? "このメールについて、質問やタスク・予定の作成を頼めます。"
+                  : "予定やタスク、天気、家計のことを秘書に頼めます。"}
               </p>
             )}
 
@@ -1460,7 +1495,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
               />
             )}
             {indicator && indicator.itemId === null && <ThinkingChip since={indicator.since} now={now} />}
-            <QueuedSends messages={queue} busy={busy} onCancel={cancelQueued} onSend={flushQueue} />
+            <QueuedSends messages={queue} busy={busy} onCancel={cancelQueued} onSend={() => flushQueue(Date.now())} />
             {/* 記憶・スキルの確認待ち（#1354） */}
             {!isSub && <ChatReviews running={busy} onLayout={keepLatestVisible} />}
             <MailNotice notice={mailNotice} />
@@ -1477,7 +1512,7 @@ export function ChatView({ userId, initialPending, focusSessionId, focusAt, show
 
         <ChatComposer
           label="秘書への指示"
-          placeholder={isSub ? `「${subTitle}」について話す…` : "秘書に頼みたいことを書く…"}
+          placeholder="秘書に頼みたいことを書く…"
           value={input}
           onChange={setInput}
           attachments={attachments}

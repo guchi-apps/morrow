@@ -20,7 +20,7 @@ struct WatchContentView: View {
                 }
 
                 Section {
-                    if store.alarms.isEmpty {
+                    if store.alarms.isEmpty && store.phoneAlarms.isEmpty {
                         Text("予約はありません。iPhoneのMorrowのチャットで「Apple Watchで知らせて」と頼むと届きます。")
                             .font(.footnote)
                     }
@@ -29,7 +29,7 @@ struct WatchContentView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(timeText(alarm.at)).font(.headline)
                                 Text(alarm.label).font(.caption2).foregroundStyle(.secondary)
-                                Text(alarm.id == store.armedId ? "振動で予約済み" : "未予約（この時刻の前にアプリを開くと予約）")
+                                Text(alarm.id == store.armedId ? "振動で予約済み" : "未予約（届いた通知をタップするか、このアプリを開くと予約）")
                                     .font(.caption2)
                                     .foregroundStyle(alarm.id == store.armedId ? .green : .orange)
                             }
@@ -41,10 +41,17 @@ struct WatchContentView: View {
                             }
                         }
                     }
+                    ForEach(store.phoneAlarms) { alarm in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(timeText(alarm.at)).font(.headline)
+                            Text(alarm.label).font(.caption2).foregroundStyle(.secondary)
+                            Text("iPhoneで鳴ります").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
                 } header: {
                     Text("予約")
                 } footer: {
-                    Text("止めるまで振動で予約できるのは近い1件だけです。次の分は、鳴った後にこのアプリを開くと予約されます。")
+                    Text("止めるまで振動で予約できるのは近い1件だけです。次の分は、鳴った後に届く通知をタップするか、このアプリを開くと予約されます。")
                 }
 
                 if let notice = store.notice {
@@ -59,12 +66,21 @@ struct WatchContentView: View {
             }
             .navigationTitle("Morrow")
         }
+        .sheet(item: $store.opened) { opened in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !opened.title.isEmpty { Text(opened.title).font(.headline) }
+                    Text(opened.body)
+                    Text(timeText(opened.at)).font(.caption2).foregroundStyle(.secondary)
+                    Text("詳しくはiPhoneのMorrowで開いてください。").font(.caption2).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .navigationTitle("通知")
+        }
     }
 
     private func timeText(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ja_JP")
-        formatter.dateFormat = Calendar.current.isDateInToday(date) ? "今日 H:mm" : "M/d(E) H:mm"
-        return formatter.string(from: date)
+        WatchAlarmStore.timeText(date)
     }
 }

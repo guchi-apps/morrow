@@ -49,11 +49,11 @@ export function MailCriteriaForm({ initial, defaultCriteria }: { initial: string
         className="w-full resize-y rounded-[9px] border border-border bg-background px-3 py-2 text-xs leading-relaxed focus-visible:outline-2 focus-visible:outline-accent"
       />
       <p className="text-[0.6875rem] leading-relaxed text-muted">
-        判定のため、差出人・件名・冒頭（約200字）だけをOpenAI（Codex）へ渡します。本文全体・添付は渡しません。
+        判定のため、差出人・件名・冒頭（約200字）をOpenAI（Codex）へ渡します。本文全体と添付は渡しません。
       </p>
       <div className="flex items-center justify-between gap-3">
         <span className="text-[0.6875rem] text-muted">
-          {value.length}/{MAIL_CRITERIA_MAX}字・通知のオン・オフは設定の「通知の種類」
+          {value.length}/{MAIL_CRITERIA_MAX}字
         </span>
         <button
           type="button"

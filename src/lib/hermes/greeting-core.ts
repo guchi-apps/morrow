@@ -123,7 +123,7 @@ export function buildGreeting(input: GreetingInput): Greeting {
     rows.push({
       kind: "schedule",
       lines: shown.length > 0 ? shown : [plans.length > 0 ? "今日の予定は終わりました" : "今日の予定はありません"],
-      sub: [more > 0 ? `ほか${more}件` : null, input.schedule.partial ? "一部を取得できませんでした" : null].filter(Boolean).join("・") || null,
+      sub: [more > 0 ? `ほか${more}件` : null, input.schedule.partial ? "一部を取得できませんでした" : null].filter(Boolean).join("\u3000") || null,
       href: null,
       failed: false,
     });

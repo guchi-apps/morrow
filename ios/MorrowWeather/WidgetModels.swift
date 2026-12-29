@@ -30,6 +30,8 @@ struct WidgetWeather: Codable, Equatable {
         /// "raining" / "coming" / "dry"
         let state: String
         let label: String
+        /// Watchの丸型向けの短い表記（「15時〜」「〜17時」。#1796）。古い控えには無い
+        let short: String?
     }
 
     struct Hour: Codable, Equatable {

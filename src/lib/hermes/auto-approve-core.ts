@@ -80,7 +80,7 @@ function rewritesSkillMdWithoutDescription(op: SkillOp): boolean {
 export function skillAutoDecision(skill: Pick<PendingSkill, "ops" | "touchesBundled" | "complete">): AutoDecision {
   if (!skill.complete) return { auto: false, reason: "保留の全部を読めていない" };
   if (hasBlockingIssue(validatePendingSkill(skill))) return { auto: false, reason: "形式の確認に通らない" };
-  if (skill.touchesBundled) return { auto: false, reason: "同梱スキルの変更" };
+  if (skill.touchesBundled) return { auto: false, reason: "最初から入っているスキルの変更" };
   if (skill.ops.some((op) => op.action === "delete" || op.action === "remove_file")) return { auto: false, reason: "削除を含む" };
   if (skill.ops.some(touchesSupportingFile)) return { auto: false, reason: "付属ファイルに触れる" };
   if (skill.ops.some(rewritesSkillMdWithoutDescription)) return { auto: false, reason: "本文の書き換えで説明を確認できない" };
@@ -96,12 +96,12 @@ export function autoRegisteredNotice(kind: "memory" | "skill", titles: readonly 
   if (kind === "memory") {
     return {
       title: count === 1 ? "記憶を1件保存しました" : `記憶を${count}件保存しました`,
-      body: `${titles.slice(0, 3).join("・")}。違っていれば記憶の画面から消せます。`,
+      body: `${titles.slice(0, 3).join("、")}。違っていれば記憶の画面から消せます。`,
     };
   }
   return {
     title: count === 1 ? "スキルを1件登録しました" : `スキルを${count}件登録しました`,
-    body: `${titles.slice(0, 3).join("・")}。不要ならスキルの画面から消せます。`,
+    body: `${titles.slice(0, 3).join("、")}。不要ならスキルの画面から消せます。`,
   };
 }
 

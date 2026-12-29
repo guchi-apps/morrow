@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, Sparkles, X } from "lucide-react";
+import { ArrowDownWideNarrow, Search, X } from "lucide-react";
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import type { MailListRow } from "@/lib/mail/list-rows";
@@ -424,14 +424,16 @@ function SearchProgress({ state, total, onCancel }: { state: State; total: numbe
       <p className={cn("flex items-center gap-2 font-bold", running ? "pr-8 text-topic" : "text-foreground")}>
         {running ? (
           <span aria-hidden className="size-3 shrink-0 animate-spin rounded-full border-2 border-topic border-r-transparent" />
+        ) : state.ranks && !state.cancelled ? (
+          <ArrowDownWideNarrow className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
         ) : (
-          <Sparkles className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+          <Search className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
         )}
         {title}
         {state.done && total > 0 && (
           <span className="font-normal text-muted">
-            ・候補 {total}通
-            {state.cancelled ? "（近い順には並べていません）" : allQueries > 0 ? `・${allQueries + 1}つの語で検索` : ""}
+            <span className="ml-2">候補 {total}通</span>
+            {state.cancelled ? <span className="ml-2">近い順には並べていません</span> : allQueries > 0 ? <span className="ml-2">{allQueries + 1}つの語で検索</span> : null}
           </span>
         )}
       </p>

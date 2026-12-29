@@ -1,5 +1,6 @@
 import { modelFor } from "@/lib/chat-model-server";
 import { runLlmRecorded } from "@/lib/llm/run";
+import { findSubsession, renameSubsession } from "@/lib/subsession/store";
 
 import { hermesClient } from "./client";
 import { typedMessages } from "./prompt-attachment";
@@ -11,6 +12,7 @@ import { buildSummaryPrompt, parseSummaryReply, shouldSummarize } from "./sessio
  * ターンの終わり（`/api/hermes/turns` の中継が `message.complete` を処理した回）に、待たずに起動する。
  * 履歴API（#752）で発言を読み、Codex（用途「メールの判定」のモデル・機能 `hermes_title`）で見出しを作り、
  * ブリッジの `PUT /sessions/<id>/title` でHermesのセッションの題名にする。**題名・発言はMorrowに保存しない。**
+ * 例外は分けた会話（#1749）の題名で、日程などが決まるのに合わせて行の題名も付け直す（#1783）。
  * 失敗（古いブリッジ・Codexの失敗・形の違う返答）は黙って今の題名のままにする（ログのみ）。
  */
 
@@ -42,12 +44,13 @@ async function summarizeSessionTitle(userId: string, sessionId: string): Promise
     return;
   }
 
+  const sub = await findSubsession(userId, sessionId);
   const result = await runLlmRecorded({
     userId,
     feature: "hermes_title",
     label: "会話の題名",
     model: await modelFor(userId, "mail"),
-    prompt: buildSummaryPrompt(typedMessages(history.messages)),
+    prompt: buildSummaryPrompt(typedMessages(history.messages), sub?.title),
     timeoutMs: TIMEOUT_MS,
   });
   const title = parseSummaryReply(result.messages.at(-1) ?? result.text);
@@ -55,5 +58,7 @@ async function summarizeSessionTitle(userId: string, sessionId: string): Promise
     console.error("[aide-bot] 会話の題名の返答を読めなかった");
     return;
   }
+  // Hermes側の付け替えが失敗しても、画面に出す題名は変える
+  if (sub) await renameSubsession(userId, sessionId, title);
   await client.setSessionTitle(sessionId, title);
 }

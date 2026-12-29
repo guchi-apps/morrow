@@ -54,7 +54,7 @@ export function MailAccountMenu({ items, failedNames }: Props) {
   }, [open]);
 
   const shown = items.filter((item) => item.on).map((item) => item.name);
-  const summary = shown.length === items.length ? "すべて表示中" : `${shown.join("・")}を表示中`;
+  const summary = shown.length === items.length ? "すべて表示中" : `${shown.join("、")}を表示中`;
   const failed = failedNames.length > 0;
 
   const menu = (
@@ -114,7 +114,7 @@ export function MailAccountMenu({ items, failedNames }: Props) {
             );
           })}
           {failed && <p className="px-2 pb-1 pt-1.5 text-[0.6875rem] text-danger">取得できなかったアカウント: {failedNames.join("、")}</p>}
-          <p className="mt-1 border-t border-border px-2 pt-2 text-[0.6875rem] text-muted">押すたびに表示／非表示を切り替えます（最後の1つは外せません）</p>
+          <p className="mt-1 border-t border-border px-2 pt-2 text-[0.6875rem] text-muted">最後の1つは外せません</p>
         </div>
       )}
     </div>

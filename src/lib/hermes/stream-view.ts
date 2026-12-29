@@ -3,6 +3,7 @@ import type { AlarmCardRequest } from "../alarm/core.ts";
 import type { SubsessionCardRequest } from "../subsession/core.ts";
 import { jstDayKey, jstTimeLabel } from "../day-key.ts";
 import type { TimerCardRequest } from "../timer/core.ts";
+import type { StopwatchCardRequest } from "../stopwatch/core.ts";
 import type { PlacesQuery } from "../places/core.ts";
 import { parseClarifyQuestions, type BridgeEvent, type BridgeEventType, type ClarifyAnswer, type ClarifyQuestion, type HermesUsage } from "./contract.ts";
 import { stripImageMarkers } from "./image-core.ts";
@@ -26,8 +27,9 @@ export type RelayEvent =
   | { type: "alarm_card"; data: AlarmCardRequest }
   /** タイマーカード（#1674）の呼び出し。開始は端末（iOSアプリの殻）が行うので、手掛かりだけを持つ。 */
   | { type: "timer_card"; data: TimerCardRequest }
+  | { type: "stopwatch_card"; data: StopwatchCardRequest }
   | { type: "places_card"; data: PlacesQuery }
-  /** 別の会話へ分けるかの確認カード（#1749）。分けるのは利用者が押したときのMorrow。 */
+  /** 会話を分けるかの確認カード（#1749）。分けるのは利用者が押したときのMorrow。 */
   | { type: "subsession_card"; data: SubsessionCardRequest }
   /** ウェブの読み取りのカード（#1574）。状態はカードが自分で読むので、idだけを持つ。 */
   | { type: "web_task"; data: { taskId: string } }
@@ -42,7 +44,7 @@ export type RelayEvent =
   | { type: "activity"; data: Record<string, never> };
 
 export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<
-  BridgeEventType | "proposal" | "activity_card" | "alarm_card" | "timer_card" | "places_card" | "subsession_card" | "web_task" | "notice" | "answered" | "activity"
+  BridgeEventType | "proposal" | "activity_card" | "alarm_card" | "timer_card" | "stopwatch_card" | "places_card" | "subsession_card" | "web_task" | "notice" | "answered" | "activity"
 >([
   "turn",
   "message.delta",
@@ -57,6 +59,7 @@ export const RELAY_EVENT_TYPES: ReadonlySet<string> = new Set<
   "activity_card",
   "alarm_card",
   "timer_card",
+  "stopwatch_card",
   "places_card",
   "subsession_card",
   "web_task",
@@ -112,9 +115,10 @@ export type ChatItem =
   | { kind: "activity_card"; id: number; request: ActivityCardRequest }
   | { kind: "alarm_card"; id: number; request: AlarmCardRequest }
   | { kind: "timer_card"; id: number; request: TimerCardRequest }
+  | { kind: "stopwatch_card"; id: number; request: StopwatchCardRequest }
   | { kind: "places_card"; id: number; query: PlacesQuery }
   | { kind: "subsession_card"; id: number; request: SubsessionCardRequest }
-  /** 別の会話を始めた位置の1行のリンク（#1749）。 */
+  /** 分けた会話を始めた位置の1行のリンク（#1749）。 */
   | { kind: "subsession"; id: number; sessionId: string; at: number; title: string }
   | { kind: "web_task"; id: number; taskId: string }
   | {
@@ -335,12 +339,12 @@ function cardKeyOfEntry(entry: TimelineEntry): string | null {
   return entry.type === "quake" ? `quake:${entry.id}` : null;
 }
 
-/** 確認カードを閉じる（「このまま話す」・別の会話へ移った。#1749）。 */
+/** 確認カードを閉じる（「このまま話す」・分けた会話へ移った。#1749）。 */
 export function removeItem(state: ChatState, id: number): ChatState {
   return { ...state, items: state.items.filter((item) => item.id !== id) };
 }
 
-/** その項目の直前の利用者の発言（別の会話の最初の発言にする。#1749）。無ければ空。 */
+/** その項目の直前の利用者の発言（分けた会話の最初の発言にする。#1749）。無ければ空。 */
 export function userTextBefore(state: ChatState, id: number): string {
   const index = state.items.findIndex((item) => item.id === id);
   const found = state.items.slice(0, Math.max(0, index)).findLast((item) => item.kind === "user");
@@ -400,7 +404,7 @@ export function mergeLatest(state: ChatState, entries: readonly TimelineEntry[],
   entries.forEach((entry, index) => {
     if (isKnownUser(entry)) lastKnown = index;
   });
-  // 定期実行・地震・別の会話のリンクは個別に足す・中身を新しくする（地震は推定が震度4以上へ上がると中身が変わる）
+  // 定期実行・地震・分けた会話のリンクは個別に足す・中身を新しくする（地震は推定が震度4以上へ上がると中身が変わる）
   for (const entry of entries) {
     const key = cardKeyOfEntry(entry);
     if (key === null || entry.at === null) continue;
@@ -629,7 +633,7 @@ export function usageText(usage: HermesUsage | undefined): string | null {
   const input = Math.max(n(usage.prompt), n(usage.input) + n(usage.cache_read) + n(usage.cache_write));
   const output = n(usage.output);
   if (input + output <= 0) return null;
-  return `今回の使用量: 入力 ${input.toLocaleString("ja-JP")}・出力 ${output.toLocaleString("ja-JP")} トークン`;
+  return `今回の使用量: 入力 ${input.toLocaleString("ja-JP")}、出力 ${output.toLocaleString("ja-JP")} トークン`;
 }
 
 export function applyEventAt(state: ChatState, event: RelayEvent, now: number): ChatState {
@@ -707,7 +711,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
     case "alarm_card": {
       // 同じターンで同じ時刻を呼び直されても1枚にする（別の時刻なら並べる）
       const same = (item: ChatItem) =>
-        item.kind === "alarm_card" && item.request.time === event.data.time && item.request.date === event.data.date && item.request.target === event.data.target;
+        item.kind === "alarm_card" && item.request.time === event.data.time && item.request.date === event.data.date && item.request.target === event.data.target && item.request.seconds === event.data.seconds;
       if (state.items.slice(lastUserIndex(state) + 1).some(same)) return state;
       return push(closeAssistant(state), (id) => ({ kind: "alarm_card", id, request: event.data }));
     }
@@ -735,6 +739,12 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
         item.kind === "timer_card" && item.request.seconds === event.data.seconds && item.request.error === event.data.error;
       if (state.items.slice(lastUserIndex(state) + 1).some(same)) return state;
       return push(closeAssistant(state), (id) => ({ kind: "timer_card", id, request: event.data }));
+    }
+
+    case "stopwatch_card": {
+      // 同じターンで呼び直されても1枚にする
+      if (state.items.slice(lastUserIndex(state) + 1).some((item) => item.kind === "stopwatch_card")) return state;
+      return push(closeAssistant(state), (id) => ({ kind: "stopwatch_card", id, request: event.data }));
     }
 
     case "notice":
@@ -803,7 +813,7 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
         kind: "notice",
         id,
         tone: "error",
-        text: event.data.message || "Hermesの実行中にエラーが起きました。",
+        text: event.data.message || "秘書の実行中にエラーが起きました。",
         ...(retry ? { retry } : {}),
       }));
       return { ...endTurn(noticed), turnEnd: "error" };
@@ -852,7 +862,7 @@ export function clarifyText(questions: unknown): string {
     }
   };
   visit(questions);
-  return texts.length > 0 ? texts.join("\n") : "Hermesが確認したいことがあるようです。続きを送って答えてください。";
+  return texts.length > 0 ? texts.join("\n") : "秘書が確認したいことがあるようです。続きを送って答えてください。";
 }
 
 /**

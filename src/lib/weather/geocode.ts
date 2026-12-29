@@ -63,7 +63,7 @@ async function reverseAt(point: Coordinates): Promise<{ name: string | null; cod
   return value;
 }
 
-/** 座標の市町村名（「高槻市」「大阪市北区」）。海上など当たらなければnull。 */
+/** 座標の市町村名（「石巻市」「大阪市北区」）。海上など当たらなければnull。 */
 export async function municipalityAt(point: Coordinates): Promise<string | null> {
   return (await reverseAt(point)).name;
 }

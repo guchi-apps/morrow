@@ -111,7 +111,7 @@ describe("matchQueryOf", () => {
 
 describe("表示の整形", () => {
   const jaf = parseRegisteredSubscriptions(response)![0];
-  it("行の1行", () => assert.equal(registeredSummary(jaf), "JAF・登録額 4,000円・毎年・次回予定 12/1"));
+  it("行の1行", () => assert.equal(registeredSummary(jaf), "JAF\u3000登録額 4,000円\u3000毎年\u3000次回予定 12/1"));
   it("詳細の項目", () => {
     assert.deepEqual(registeredDetails(jaf).map((r) => [r.label, r.value]), [
       ["定期払いの登録額", "4,000円"],
@@ -163,7 +163,7 @@ describe("金額が毎回変わる定期払い（#1221）", () => {
     assert.equal(differingInvoiceAmount(bill, gas), null);
   });
   it("金額は見込みと分かる表示にする", () => {
-    assert.equal(registeredSummary(gas), "ガス料金・見込み 約2,876円・毎月");
+    assert.equal(registeredSummary(gas), "ガス料金\u3000見込み 約2,876円\u3000毎月");
     assert.deepEqual(registeredDetails(gas)[0], { label: "定期払いの見込み額", value: "約2,876円" });
   });
   it("名前では当て、見込み額の一致だけでは当てない", () => {

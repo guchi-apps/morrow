@@ -394,7 +394,7 @@ async function fetchTopics(userId: string, categories: TopicCategory[], now: Dat
   const result = await runLlmRecorded({
     userId,
     feature: "topic",
-    label: "ニュースの仕入れ",
+    label: "ニュースの取得",
     model: await modelFor(userId, "topic"),
     prompt: buildTopicPrompt(categories, now),
     timeoutMs: CODEX_TIMEOUT_MS,
