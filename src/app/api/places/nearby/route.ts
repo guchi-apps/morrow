@@ -5,6 +5,7 @@ import { dashboardHomePlace } from "@/lib/dashboard/places";
 import { readJsonObject } from "@/lib/json-body";
 import { readPlacesQuery, roundForSearch, type Point } from "@/lib/places/core";
 import { searchPlaces } from "@/lib/places/fetch";
+import { takePlacesSlot } from "@/lib/places/limit";
 import { isValidCoordinates } from "@/lib/weather/rain-check";
 
 /**
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
     console.warn("[aide-bot] GOOGLE_PLACES_API_KEY が未設定のため、店舗の検索ができない");
     return NextResponse.json({ error: "unavailable" }, { status: 503 });
   }
+  if (!takePlacesSlot(user.id, Date.now())) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   const rounded = roundForSearch(origin);
   const places = await searchPlaces(readPlacesQuery(body), rounded, key);
   if (!places) return NextResponse.json({ error: "unavailable" }, { status: 502 });

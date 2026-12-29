@@ -12,6 +12,7 @@ import {
   todayHoursLabel,
 } from "../src/lib/places/core.ts";
 import { searchPlaces } from "../src/lib/places/fetch.ts";
+import { PLACES_LIMIT, PLACES_LIMIT_WINDOW_MS, takePlacesSlot } from "../src/lib/places/limit.ts";
 
 // 2026-12-19 は土曜
 const NOW = new Date("2026-12-19T03:00:00Z");
@@ -97,4 +98,11 @@ test("座標は3桁に丸め、地図で開くリンクはお店のidを指す",
     directionsUrl({ id: "abc", latitude: 35, longitude: 135 }),
     "https://www.google.com/maps/dir/?api=1&destination=35,135&destination_place_id=abc",
   );
+});
+
+test("検索は利用者ごとに10分あたりの回数で止め、時間がたてば戻る", () => {
+  for (let i = 0; i < PLACES_LIMIT; i += 1) assert.equal(takePlacesSlot("a", i), true);
+  assert.equal(takePlacesSlot("a", PLACES_LIMIT), false);
+  assert.equal(takePlacesSlot("b", PLACES_LIMIT), true);
+  assert.equal(takePlacesSlot("a", PLACES_LIMIT_WINDOW_MS), true);
 });

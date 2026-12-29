@@ -33,7 +33,7 @@ type State =
   | { state: "done"; home: boolean; origin: Point; places: Shop[]; mapKey: string | null }
   | { state: "no_location"; reason: "denied" | "failed" | "unsupported" }
   | { state: "no_home" }
-  | { state: "failed"; home: boolean };
+  | { state: "failed" | "limited"; home: boolean };
 
 const LOCATION_ERRORS = {
   denied: "位置情報が許可されていないため、探せませんでした。",
@@ -57,6 +57,7 @@ async function find(query: PlacesQuery, home: boolean, report: (state: State) =>
       body: JSON.stringify({ ...query, ...(here ? roundForSearch(here) : { home: true }) }),
     });
     if (response.status === 404) return report({ state: "no_home" });
+    if (response.status === 429) return report({ state: "limited", home });
     if (!response.ok) return report({ state: "failed", home });
     const body = (await response.json()) as { origin: Point; places: Place[]; mapKey: string | null };
     const origin = here ?? body.origin;
@@ -165,13 +166,14 @@ export function PlacesCard({ query }: { query: PlacesQuery }) {
           {view.state === "no_location" ? <p>{LOCATION_ERRORS[view.reason]}</p> : null}
           {view.state === "no_home" ? <p>自宅の場所が分からないため、探せませんでした。</p> : null}
           {view.state === "failed" ? <p className="text-danger">お店の情報を取得できませんでした。</p> : null}
+          {view.state === "limited" ? <p>短い間に何度も探したため、少し待ってからもう一度お試しください。</p> : null}
           <div className="flex flex-wrap gap-2 empty:hidden [&:has(button)]:mt-2">
             {view.state === "no_location" ? (
               <button type="button" className={BUTTON} onClick={() => search(true)}>
                 自宅の周辺で探す
               </button>
             ) : null}
-            {view.state === "failed" ? (
+            {view.state === "failed" || view.state === "limited" ? (
               <button type="button" className={BUTTON} onClick={() => search(view.home)}>
                 もう一度探す
               </button>
