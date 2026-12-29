@@ -1,51 +1,36 @@
-import { PLACES_RETURNED, buildOverpassQuery, nearest, parseOverpass, type Place, type PlacesQuery, type Point } from "./core.ts";
+import { PLACES_FIELD_MASK, buildPlacesRequest, nearest, parsePlaces, placesRadius, type Place, type PlacesQuery, type Point } from "./core.ts";
 
 /**
- * Overpass API（OpenStreetMap）で近くのお店を引く（#1739）。**送るのは丸めた座標と探す内容だけ。**
- * Nodeの既定のUser-Agent（`node`）は406で断られるので、アプリ名のUser-Agentを必ず付ける
- * （個人情報は入れない）。公開サーバーは30秒以上かかることがあるので、打ち切りは長めにする。
- * 結果はプロセス内に10分覚える（DB・ログに残さない）。走っている同じ検索は1回を共有する。
+ * GoogleのPlaces API (New)で近くのお店を引く（#1769）。**送るのは丸めた座標と探す内容だけ。**
+ * 結果は覚えない（Googleの規約で保存・キャッシュができない。DB・ログにも残さない）。走っている同じ検索は
+ * 1回を共有する。呼ぶたびに課金の対象になるので、取り直さない。
  */
 
-export const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
-export const OVERPASS_USER_AGENT = "morrow-places/1.0";
-/** 取り直しを含めた打ち切り。画面の手前の中継（60秒で切れうる）より短くする。 */
-const TIMEOUT_MS = 55_000;
-/** 混雑の断り（すぐ返る502など）は、間を置いて取り直す。 */
-const BUSY_STATUSES = new Set([429, 502, 503, 504]);
-const RETRIES = 2;
-export const RETRY_WAIT_MS = 3_000;
-const CACHE_MS = 10 * 60_000;
-const CACHE_LIMIT = 50;
+const TIMEOUT_MS = 8_000;
 
-const cache = new Map<string, { at: number; places: Place[] }>();
 const running = new Map<string, Promise<Place[] | null>>();
 
-async function post(body: string, fetcher: typeof fetch, retryWaitMs: number): Promise<Response> {
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
-  for (let attempt = 0; ; attempt++) {
-    const response = await fetcher(OVERPASS_URL, {
-      method: "POST",
-      headers: { "User-Agent": OVERPASS_USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-      signal,
-    });
-    if (attempt >= RETRIES || !BUSY_STATUSES.has(response.status)) return response;
-    await new Promise((resolve) => setTimeout(resolve, retryWaitMs));
-  }
-}
-
-async function request(query: PlacesQuery, origin: Point, fetcher: typeof fetch, retryWaitMs: number): Promise<Place[] | null> {
+async function request(query: PlacesQuery, origin: Point, key: string, fetcher: typeof fetch, now: Date): Promise<Place[] | null> {
   try {
-    const body = new URLSearchParams({ data: buildOverpassQuery(query, origin) }).toString();
-    const response = await post(body, fetcher, retryWaitMs);
+    const { url, body } = buildPlacesRequest(query, origin);
+    const response = await fetcher(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": PLACES_FIELD_MASK },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
     if (!response.ok) {
       console.warn(`[aide-bot] 店舗の検索に失敗（HTTP ${response.status}）`);
       return null;
     }
-    const places = parseOverpass(await response.json(), query);
-    if (!places) console.warn("[aide-bot] 店舗の検索の応答を読めなかった");
-    return places ? nearest(places, origin, PLACES_RETURNED) : null;
+    const places = parsePlaces(await response.json(), now);
+    if (!places) {
+      console.warn("[aide-bot] 店舗の検索の応答を読めなかった");
+      return null;
+    }
+    // Text Searchは矩形で絞るので、四隅の半径より遠い分を落とす
+    const radius = placesRadius(query);
+    return nearest(places, origin, places.length).filter((place) => place.distanceM <= radius);
   } catch (error) {
     console.warn("[aide-bot] 店舗の検索に失敗", error instanceof Error ? error.name : "unknown");
     return null;
@@ -56,23 +41,14 @@ async function request(query: PlacesQuery, origin: Point, fetcher: typeof fetch,
 export async function searchPlaces(
   query: PlacesQuery,
   origin: Point,
+  key: string,
   fetcher: typeof fetch = fetch,
-  retryWaitMs = RETRY_WAIT_MS,
+  now = new Date(),
 ): Promise<Place[] | null> {
-  const key = JSON.stringify([query.category, query.keyword, origin.latitude, origin.longitude]);
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.places;
-  const current = running.get(key);
+  const id = JSON.stringify([query.category, query.keyword, origin.latitude, origin.longitude]);
+  const current = running.get(id);
   if (current) return current;
-  const started = request(query, origin, fetcher, retryWaitMs)
-    .then((places) => {
-      if (places) {
-        cache.set(key, { at: Date.now(), places });
-        if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
-      }
-      return places;
-    })
-    .finally(() => running.delete(key));
-  running.set(key, started);
+  const started = request(query, origin, key, fetcher, now).finally(() => running.delete(id));
+  running.set(id, started);
   return started;
 }

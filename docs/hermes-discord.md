@@ -13,7 +13,7 @@
 | 新着メールの通知 | 全メールのミラー投稿 | Morrowの「必要なメール」のPush（#683）と `/mail`。**全メールのミラーは置き換えない**（一覧は `/mail` で見られる） |
 | 通知へのその場の操作 | リアクションでアーカイブ・詳細、スレッドでの追い質問 | メール画面のアーカイブと、本文の下の入力欄から始めるチャット（#1284） |
 | Hermesの完了・承認待ち | なし | MorrowのPush（`hermes-reply`・`hermes-approval`） |
-| 電気・ガスの請求の取り込み結果 | 定期実行の結果の投稿 | Morrowのメール分析の自動反映（#1100） |
+| 電気・ガスの請求の取り込み結果 | 定期実行の結果の投稿 | Morrowのメール分析の自動反映（#1100）。定期実行の結果はMorrowの通知と確認待ち（#1855） |
 | AIサブスクの残枠 | 残枠アラートの投稿 | ChatGPTの枠はチャットのヘッダーのゲージ（#1444）。**見に行く形だけで、減ったことを知らせる通知はMorrowに無い**。Claudeの枠はMorrowには出ない（両方の残枠はops-dashboardの画面で見る） |
 | Issueの起案 | 専用チャンネル | Morrowのチャットの確認カード（#1281） |
 | シェル・ファイル作業 | default profileの道具 | Claude Code（IssueDeckのセッション）。Morrowのprofileには持たせない（`hermes-actions.md`） |
@@ -21,13 +21,14 @@
 - **Discordを通知先・指示の入口として新しく足さない。** Hermesとメールの用件で端末を鳴らすのはMorrowだけ
 - 要確認メールだけをDiscordへ送っていた `gmail_action_triage.py` は再開しない（Morrowの「必要なメール」と役割が同じ）
 
-## subpcに残っているもの（2026-12-28時点）
+## subpc側の停止（2026-12-28。guchi-apps/subpc#171）
 
-default profileのgatewayはDiscordへ接続したままで、メールのミラー3件と電気・ガスの請求の取り込みは、Discordを配信先にして動き続けている。
-止めるか配信先を変えるかは guchi-apps/subpc#171 で決める（Morrowのコードには影響しない）。
+default profileのgatewayのDiscord接続は無効にし、メールの通知とDiscord専用の補助の定期実行は一時停止した（削除はしていない）。
+手順と注意（`deliver` が `local` でもDiscordのAPIを直接呼ぶスクリプトがある）はsubpcの `docs/hermes.md` が正。
 
-- `kepco_bill_auto_import.py`（電気・ガスの請求）は投稿だけでなくkurashioへの書き込みも行う。Morrowの自動反映
-  （`src/lib/mail/utility-bill.ts`）と重なっても、すでにある請求月の行は書き換えないので二重にならない。止めるときは、Morrow側だけで取り込めていることを先に確かめる
+- 電気・ガスの請求の取り込み（`kepco_bill_auto_import.py`）はkurashioへの書き込みが本体なので動き続け、配信先は `local`。
+  実行結果はMorrowへ送られる（#1855。`docs/utility-bill-report.md`）
+- Morrowの自動反映（`src/lib/mail/utility-bill.ts`）と重なっても、すでにある請求月の行は書き換えないので二重にならない
 - 請求メールの家計簿への取り込み（`import_payment`）も、`gmailMessageId` が同じなら2回目は `duplicate` になる
 
 ## default profileとの分離（引き続き有効）

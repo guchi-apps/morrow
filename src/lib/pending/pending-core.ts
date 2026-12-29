@@ -237,8 +237,8 @@ export type PendingFailure = {
   title: string;
   note: string;
   at: string;
-  href: string;
-  linkLabel: string;
+  /** 続きを見られる画面があるときだけ。 */
+  link?: { href: string; label: string };
 };
 
 /** 提案の結果を「うまくいかなかった」として読む。対象外は null。 */

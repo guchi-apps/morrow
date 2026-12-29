@@ -81,6 +81,14 @@ Hermes（morrow profile）が許可リストで呼ぶ読み取りだけの道具
 | `list_data_sources` | なし | `{ok, apps[].{app, ok, sources[].{name, description, params[], fields[]}}}`。目録を取れなかったアプリは `ok:false`・`kind`・`reason` | `data:read`（まとめた権限 `assistant` に含まれる）。1つも取れない・未設定は `isError` |
 | `query_data` | `app`・`source`（必須）・`params`（目録の条件だけ）・`limit`（1〜50。既定20） | `{ok:true, app, source, count, items[], hasMore, note?}`。`items` の項目は目録の `fields` だけ。空配列は「0件」 | 同上。失敗は `isError` と `{ok:false, kind, reason, next}`（`items` は無い）。`kind` は `not_configured`・`unknown_app`・`unknown_source`・`invalid_params`・`unauthorized`・`upstream_error`・`timeout`・`bad_response` |
 
+### 島の飾り（#1863・aide#1154・kurashio#956）
+
+Hermes（morrow profile）が許可リストで呼ぶ。Morrowのサーバーは呼ばない。**2026-12-29に `guchi-apps/aide` のdevelop（PR #1156の `src/mcp/tools/kurashio-island.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。`test/external-tool-contracts.test.ts` が入力を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。
+
+| 道具 | 入力 | 応答 | scope・失敗 |
+|---|---|---|---|
+| `add_island_item` | `idempotencyKey`（必須・半角英数字と `. _ : -` の64字まで）・`kind`（必須・小文字と数字と `_ -` の20字まで）・`name`（必須・20字まで）・`art`（必須・文字列の配列。幅14×高さ10まで）・`date`（`YYYY-MM-DD`。未来は不可）・`afloat` | `{status:"created"\|"duplicate"\|"filled", id}` | `kurashio-island:write`（`assistant` に含まれる）。失敗は `isError` と `{status, reason}`（`invalid`・`not_configured`・`unauthorized`・`unsupported`・`failed`・`unknown`）。`invalid` は `problems[]`・`limits` を足す |
+
 ### 買い物リスト（#1258・aide#926、区分は#1280・aide#938、編集・削除は#1607・aide#1027）
 
 Hermes（morrow profile）が許可リストで呼ぶ。**`delete_shopping_item` だけは許可リストに入れず、Morrowのサーバーが呼ぶ**（削除前の `dryRun` と確認カードの承認後。接続のscope `shopping:write` はまとめた権限 `assistant` に含まれる）。編集・削除の2本は2026-12-12にaideのmain（PR #1030）のソースで確認した（実物は未呼び出し）。**2026-11-29に `guchi-apps/aide` のdevelop（`src/mcp/tools/shopping.ts`・`src/core/connectors/notion/shopping.ts`）のソースで確認した**（本番反映前で、実物は未呼び出し）。区分 `wanted` は同日にaideのPR #940マージ後のdevelopで確認した（同じく本番反映前）。`wanted` は `true`＝欲しいもの（Notionの `ほしい物`）、`false`＝買うもの。`test/external-tool-contracts.test.ts` が入力と一覧のスタブの形を、`test/hermes-stream-view.test.ts` が結果カードの読み方を固定する。
@@ -190,13 +198,29 @@ CIから実AIDEを呼ぶにはトークンが要るので、自動化はしな�
 - 予定の `targetId` は両側とも同じ値: Morrowは `list_events` の `events[].id`（YoteiFlowの `api/internal/schedule` の `event.id` をAIDEがそのまま返す）を保存し、YoteiFlowは予定の詳細の `event.id` で問い合わせる（2026-12-05に両リポジトリの `main` のソースで確認。画面の実機確認は yoteiflow#1846）
 - 新しい順に最大10件を並列で取り、全体を15秒で打ち切る。1件の失敗はその行だけ `error`
 
-## Overpass API（OpenStreetMap。近くのお店 #1739）
+## Google Places API (New)・Maps JavaScript API（近くのお店 #1769）
 
-2026-12-19に実物で確認（subpcから）。呼び出しは `src/lib/places/fetch.ts`、組み立てと読み取りは `core.ts`、固定は `test/places.test.ts`。
+2026-12-19・29に公式ページで確認（分類の種類は Table A、要求の項目は Nearby Search・Text Search のページ）。実物は鍵の作成時に `searchNearby` が HTTP 200 を返すことだけ確認（#1772）。**この組み立てでの `searchText`・各分類の呼び出しと地図の表示は未確認**。呼び出しは `src/lib/places/fetch.ts`、組み立てと読み取りは `core.ts`、固定は `test/places.test.ts`。
 
-- `POST https://overpass-api.de/api/interpreter`、本文は `data=<Overpass QL>`（フォーム形式）。キー・登録は不要
-- **User-Agentが `node`（Nodeの `fetch` の既定）だと406**。アプリ名（`morrow-places/1.0`。個人情報は入れない）を必ず付ける
-- 応答は `{ elements: [{ type, id, lat, lon | center: {lat, lon}, tags }] }`。`way`・`relation` は `out center` の `center` に座標が入る
-- 時間切れ・容量超過は200の `remark`（`runtime error: …`）で返ることがある。「0件」と混ぜず失敗にする
-- 応答は30秒以上かかることがあり、502も返る。混雑の429・502〜504は3秒おいて2回まで取り直し、取り直しを含めた打ち切りは55秒。変わったときの確認は、開発サーバーで `POST /api/places/nearby` を叩く
-- データはODbL。画面に「© OpenStreetMap contributors」を出す
+- `POST https://places.googleapis.com/v1/places:searchNearby`（種類のある分類）と `…:searchText`（店名・料理名、そば・うどん・カレー）。ヘッダーは `X-Goog-Api-Key` と `X-Goog-FieldMask`（必須）
+- Nearbyは `includedTypes`・`maxResultCount`（上限20）・`locationRestriction.circle`。Textは `textQuery`・`pageSize`（上限20）・`locationRestriction.rectangle`（矩形だけ。四隅の半径より遠い分はこちらで落とす）。どちらも `rankPreference: DISTANCE`・`languageCode: ja`・`regionCode: JP`
+- 取る項目は `places.id`・`displayName`・`location`・`primaryTypeDisplayName`・`currentOpeningHours.weekdayDescriptions`・`attributions`。営業時間があるので **Enterprise SKU**（月1,000回まで無料。超えると1,000回あたり35USD）
+- 応答は `{ places: [...] }`。0件は `places` が無い形も読む。`weekdayDescriptions` の並びはロケール次第なので曜日の名前で選ぶ
+- 打ち切りは8秒。課金の対象なので取り直さない
+- 公式は Text の `locationRestriction` を「categorical queries only」としていて、店名の検索でエラーになるか無視されるかは記載が無い。無視されても半径外はこちらで落とす
+
+### 規約上の扱い
+
+- 結果はGoogle以外の地図に出さない（地図は Maps JavaScript API）。地図を出せない回の一覧だけの表示は可
+- 結果は保存・キャッシュしない（サーバーの控えは持たない。カードを出している間はiOSの画面の控えも取らせない）。保存してよいのは place ID だけ
+- カードに `Google Maps` の表示（`translate="no"`）、応答の `attributions`、「Google Maps/Google Earth追加利用規約」とGoogleのプライバシーポリシーへのリンクを出す
+
+### 鍵の制限と上限（Google Cloudの画面で人が設定）
+
+| 鍵 | 呼び出し元の制限 | APIの制限 | 1日の上限 |
+|---|---|---|---|
+| `GOOGLE_PLACES_API_KEY` | IPアドレス（VPSのIPv4。公開のIPv6は無い） | Places API (New) | SearchNearby・SearchText を各32回 |
+| `GOOGLE_MAPS_BROWSER_KEY` | ウェブサイト（`https://aide-bot.gucchii.com/*`） | Maps JavaScript API | 地図の読み込み322回 |
+
+上限は無料枠÷31の切り捨て（リセットは太平洋時間の0時）。あわせて請求先アカウントに予算アラートを作る（アラートは利用を止めないので、止めるのは上限の方）。
+

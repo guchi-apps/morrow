@@ -3,7 +3,7 @@
  * クライアントのカードからもimportするので、Prisma・外部の呼び出しを持ち込まない。
  *
  * Hermesは `morrow_propose_action` の `tool: "show_places_card"` で**何を探すか**を渡すだけで、現在地も検索結果も受け取らない。
- * 現在地はカードが端末で取り、店はMorrowのサーバーがOpenStreetMap（Overpass API）から引く。
+ * 現在地はカードが端末で取り、店はMorrowのサーバーがGoogleのPlaces API (New)から引く（#1769）。
  * **確認待ちの提案ではない**（保存・通知・件数のどれにも入れない）。
  */
 
@@ -11,39 +11,31 @@ export const PLACES_CARD_TOOL = "show_places_card";
 
 /** 一覧と地図に出す件数。 */
 export const PLACES_SHOWN = 5;
-/** サーバーが返す件数の上限（丸めた位置から近い順。画面は正確な位置で並べ直して絞る）。 */
-export const PLACES_RETURNED = 30;
+/** サーバーが返す件数の上限（Places APIの1回の上限。画面は正確な位置で並べ直して絞る）。 */
+export const PLACES_RETURNED = 20;
 /** 外へ送る座標の小数桁（3桁≒100m）。 */
 export const PLACES_COORDINATE_DIGITS = 3;
-
-const FOOD = '["amenity"~"^(restaurant|fast_food|cafe)$"]';
-const DINING = '["amenity"~"^(restaurant|fast_food)$"]';
 
 type Category = {
   label: string;
   radiusM: number;
-  /** Overpassの絞り込み（和集合）。 */
-  filters: string[];
-};
+} & ({ types: string[] } | { text: string });
 
-function cuisine(label: string, value: string, name: string): Category {
-  return { label, radiusM: 2000, filters: [`${DINING}["cuisine"~"${value}"]`, `${DINING}["name"~"${name}"]`] };
-}
-
+/** `types` はNearby Search（Places APIの種類名）、`text` は種類の無いものをText Searchで探す。 */
 export const PLACE_CATEGORIES = {
-  restaurant: { label: "飲食店", radiusM: 1000, filters: [DINING] },
-  cafe: { label: "カフェ", radiusM: 1000, filters: ['["amenity"="cafe"]'] },
-  soba: cuisine("そば屋", "soba", "そば|蕎麦"),
-  udon: cuisine("うどん屋", "udon", "うどん|饂飩"),
-  ramen: cuisine("ラーメン屋", "ramen", "ラーメン|らーめん|拉麺|中華そば"),
-  sushi: cuisine("寿司屋", "sushi", "寿司|鮨|すし"),
-  yakiniku: cuisine("焼肉屋", "yakiniku|barbecue", "焼肉|焼き肉"),
-  curry: cuisine("カレー屋", "curry|indian", "カレー"),
-  izakaya: { label: "居酒屋", radiusM: 1500, filters: ['["amenity"~"^(bar|pub)$"]', `${DINING}["name"~"居酒屋|酒場"]`] },
-  bakery: { label: "パン屋", radiusM: 1500, filters: ['["shop"="bakery"]'] },
-  convenience: { label: "コンビニ", radiusM: 1000, filters: ['["shop"="convenience"]'] },
-  supermarket: { label: "スーパー", radiusM: 2000, filters: ['["shop"="supermarket"]'] },
-  drugstore: { label: "ドラッグストア", radiusM: 2000, filters: ['["shop"="chemist"]', '["amenity"="pharmacy"]'] },
+  restaurant: { label: "飲食店", radiusM: 1000, types: ["restaurant"] },
+  cafe: { label: "カフェ", radiusM: 1000, types: ["cafe", "coffee_shop"] },
+  soba: { label: "そば屋", radiusM: 2000, text: "そば屋" },
+  udon: { label: "うどん屋", radiusM: 2000, text: "うどん屋" },
+  ramen: { label: "ラーメン屋", radiusM: 2000, types: ["ramen_restaurant"] },
+  sushi: { label: "寿司屋", radiusM: 2000, types: ["sushi_restaurant"] },
+  yakiniku: { label: "焼肉屋", radiusM: 2000, types: ["yakiniku_restaurant"] },
+  curry: { label: "カレー屋", radiusM: 2000, text: "カレー屋" },
+  izakaya: { label: "居酒屋", radiusM: 1500, types: ["japanese_izakaya_restaurant"] },
+  bakery: { label: "パン屋", radiusM: 1500, types: ["bakery"] },
+  convenience: { label: "コンビニ", radiusM: 1000, types: ["convenience_store"] },
+  supermarket: { label: "スーパー", radiusM: 2000, types: ["supermarket"] },
+  drugstore: { label: "ドラッグストア", radiusM: 2000, types: ["drugstore", "pharmacy"] },
 } satisfies Record<string, Category>;
 
 export type PlaceCategory = keyof typeof PLACE_CATEGORIES;
@@ -57,7 +49,7 @@ export type PlacesQuery = { category: PlaceCategory; keyword: string | null };
 
 const KEYWORD_LIMIT = 20;
 
-/** Overpassの文字列・正規表現へそのまま入れられない文字（引用符・逆斜線・記号）を落とす。 */
+/** 検索語へ入れる言葉。制御文字・引用符・記号を落とし、長さを抑える。 */
 export function cleanKeyword(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const cleaned = value
@@ -119,100 +111,111 @@ export function distanceLabel(meters: number): string {
   return meters < 1000 ? `約${Math.max(10, Math.round(meters / 10) * 10)}m` : `約${(meters / 1000).toFixed(1)}km`;
 }
 
-export function buildOverpassQuery(query: PlacesQuery, origin: Point): string {
-  const filters = query.keyword
-    ? [`${FOOD}["name"~"${query.keyword}",i]`, `["shop"]["name"~"${query.keyword}",i]`]
-    : PLACE_CATEGORIES[query.category].filters;
-  const around = `(around:${placesRadius(query)},${origin.latitude},${origin.longitude})`;
-  // 件数で切らない。Overpassの出力は距離順ではないので、切ると近い店が落ちる（量は `maxsize` が抑える。#1753）
-  return `[out:json][timeout:50][maxsize:33554432];(${filters.map((filter) => `nwr${around}${filter};`).join("")});out center tags;`;
+export const PLACES_API = "https://places.googleapis.com/v1/places";
+/** 取る項目。営業時間（`currentOpeningHours`）があるので Enterprise SKU。項目を足すと料金が変わりうる。 */
+export const PLACES_FIELD_MASK = [
+  "places.id",
+  "places.displayName",
+  "places.location",
+  "places.primaryTypeDisplayName",
+  "places.currentOpeningHours.weekdayDescriptions",
+  "places.attributions",
+].join(",");
+
+/** 中心から東西南北へ半径ぶん広げた矩形（Text Searchの `locationRestriction` は矩形だけ）。 */
+function rectangle(origin: Point, radiusM: number) {
+  const lat = radiusM / 111_320;
+  const lon = lat / Math.cos((origin.latitude * Math.PI) / 180);
+  return {
+    low: { latitude: origin.latitude - lat, longitude: origin.longitude - lon },
+    high: { latitude: origin.latitude + lat, longitude: origin.longitude + lon },
+  };
 }
 
-export type Place = Point & { id: string; name: string; kind: string; hours: string | null };
-
-const KIND_LABELS: Record<string, string> = {
-  soba: "そば",
-  udon: "うどん",
-  ramen: "ラーメン",
-  sushi: "寿司",
-  japanese: "和食",
-  chinese: "中華",
-  italian: "イタリアン",
-  french: "フレンチ",
-  indian: "インド料理",
-  curry: "カレー",
-  burger: "ハンバーガー",
-  coffee_shop: "コーヒー",
-  yakiniku: "焼肉",
-  yakitori: "焼き鳥",
-  tempura: "天ぷら",
-  tonkatsu: "とんかつ",
-  noodle: "麺類",
-  restaurant: "レストラン",
-  fast_food: "ファストフード",
-  cafe: "カフェ",
-  bar: "バー",
-  pub: "居酒屋・パブ",
-  bakery: "パン",
-  convenience: "コンビニ",
-  supermarket: "スーパー",
-  chemist: "ドラッグストア",
-  pharmacy: "薬局",
-};
-
-function kindOf(tags: Record<string, unknown>): string {
-  const values = typeof tags.cuisine === "string" ? tags.cuisine.split(";") : [];
-  const labels = values.map((value) => KIND_LABELS[value.trim()]).filter((label): label is string => Boolean(label));
-  if (labels.length > 0) return labels.slice(0, 2).join("・");
-  const base = typeof tags.amenity === "string" ? tags.amenity : typeof tags.shop === "string" ? tags.shop : "";
-  return KIND_LABELS[base] ?? "お店";
+/** 呼び出し先と本文。店名・料理名（`keyword`）と種類の無い分類はText Search、他はNearby Search。どちらも距離順。 */
+export function buildPlacesRequest(query: PlacesQuery, origin: Point): { url: string; body: Record<string, unknown> } {
+  const radius = placesRadius(query);
+  const category: Category = PLACE_CATEGORIES[query.category];
+  const common = { languageCode: "ja", regionCode: "JP", rankPreference: "DISTANCE" };
+  if (!query.keyword && "types" in category) {
+    return {
+      url: `${PLACES_API}:searchNearby`,
+      body: {
+        ...common,
+        includedTypes: category.types,
+        maxResultCount: PLACES_RETURNED,
+        locationRestriction: { circle: { center: origin, radius } },
+      },
+    };
+  }
+  return {
+    url: `${PLACES_API}:searchText`,
+    body: {
+      ...common,
+      textQuery: query.keyword ?? ("text" in category ? category.text : category.label),
+      pageSize: PLACES_RETURNED,
+      locationRestriction: { rectangle: rectangle(origin, radius) },
+    },
+  };
 }
 
-const DAYS: Record<string, string> = { Mo: "月", Tu: "火", We: "水", Th: "木", Fr: "金", Sa: "土", Su: "日", PH: "祝" };
+export type Attribution = { provider: string; providerUri: string | null };
+export type Place = Point & { id: string; name: string; kind: string; hours: string | null; attributions: Attribution[] };
 
-/** OSMの `opening_hours` の曜日と休みだけを読み替える（形は崩さない）。 */
-export function openingHoursLabel(value: unknown): string | null {
-  if (typeof value !== "string" || value.trim() === "") return null;
-  if (value.trim() === "24/7") return "24時間営業";
-  return value
-    .trim()
-    .slice(0, 80)
-    .replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, (day) => DAYS[day])
-    .replace(/\b(off|closed)\b/g, "休み")
-    .replace(/-/g, "〜");
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+/**
+ * 曜日ごとの営業時間の文から、今日（日本時間）の分を読む。並び順はロケール次第なので、曜日の名前で選ぶ。
+ */
+export function todayHoursLabel(descriptions: unknown, now: Date): string | null {
+  if (!Array.isArray(descriptions)) return null;
+  const day = WEEKDAYS[new Date(now.getTime() + 9 * 3_600_000).getUTCDay()];
+  const line = descriptions.find((text): text is string => typeof text === "string" && text.startsWith(`${day}曜`));
+  const hours = line?.replace(/^[^:：]*[:：]\s*/, "").trim();
+  return hours ? `今日 ${hours.slice(0, 60)}` : null;
 }
 
-/** Overpassの応答を読む。形が違えば null（「0件」と混ぜない）。名前の無い店は出さない。 */
-export function parseOverpass(json: unknown, query: PlacesQuery): Place[] | null {
+function textOf(value: unknown): string {
+  const text = asRecord(value)?.text;
+  return typeof text === "string" ? text.trim() : "";
+}
+
+function attributionsOf(value: unknown): Attribution[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const { provider, providerUri } = asRecord(item) ?? {};
+    if (typeof provider !== "string" || provider.trim() === "") return [];
+    const uri = typeof providerUri === "string" && providerUri.startsWith("https://") ? providerUri : null;
+    return [{ provider: provider.trim(), providerUri: uri }];
+  });
+}
+
+/** Places APIの応答を読む。0件は `places` が無いことがある。形が違えば null（「0件」と混ぜない）。 */
+export function parsePlaces(json: unknown, now: Date): Place[] | null {
   const top = asRecord(json);
-  if (!top || !Array.isArray(top.elements)) return null;
-  // 時間切れ・容量超過は200の `remark` で返り、要素が欠ける
-  if (typeof top.remark === "string" && /runtime error/i.test(top.remark)) return null;
-  const places = new Map<string, Place>();
-  for (const element of top.elements) {
-    const row = asRecord(element);
-    const tags = row && asRecord(row.tags);
-    if (!row || !tags) continue;
-    const at = asRecord(row.center) ?? row;
-    const { lat, lon } = at as { lat?: unknown; lon?: unknown };
-    if (typeof lat !== "number" || typeof lon !== "number") continue;
-    const name = [tags["name:ja"], tags.name].find((value) => typeof value === "string" && value.trim() !== "");
-    if (typeof name !== "string") continue;
-    // 「中華そば」「焼きそば」の店は、そばの指定が無ければそば屋に数えない
-    if (!query.keyword && query.category === "soba" && /中華そば|焼きそば|油そば|まぜそば/.test(name)) {
-      if (!String(tags.cuisine ?? "").includes("soba")) continue;
-    }
-    const id = `${String(row.type)}/${String(row.id)}`;
-    places.set(id, {
-      id,
-      name: name.trim().slice(0, 60),
-      kind: kindOf(tags),
-      latitude: lat,
-      longitude: lon,
-      hours: openingHoursLabel(tags.opening_hours),
+  if (!top) return null;
+  const rows = top.places ?? [];
+  if (!Array.isArray(rows)) return null;
+  const places: Place[] = [];
+  for (const value of rows) {
+    const row = asRecord(value);
+    const at = row && asRecord(row.location);
+    if (!row || !at) continue;
+    const { latitude, longitude } = at;
+    const name = textOf(row.displayName);
+    if (typeof row.id !== "string" || !name || typeof latitude !== "number" || typeof longitude !== "number") continue;
+    places.push({
+      id: row.id,
+      name: name.slice(0, 60),
+      kind: textOf(row.primaryTypeDisplayName) || "お店",
+      latitude,
+      longitude,
+      hours: todayHoursLabel(asRecord(row.currentOpeningHours)?.weekdayDescriptions, now),
+      attributions: attributionsOf(row.attributions),
     });
   }
-  return [...places.values()];
+  // 要素があるのに1件も読めないのは、応答の形が変わった
+  return rows.length > 0 && places.length === 0 ? null : places;
 }
 
 export function nearest(places: Place[], origin: Point, limit: number): (Place & { distanceM: number })[] {
@@ -222,37 +225,7 @@ export function nearest(places: Place[], origin: Point, limit: number): (Place &
     .slice(0, limit);
 }
 
-/** Webメルカトルの画素座標（タイル1枚256px）。 */
-export function worldPixel(point: Point, zoom: number): { x: number; y: number } {
-  const world = 2 ** zoom * 256;
-  const sin = Math.sin((point.latitude * Math.PI) / 180);
-  return { x: ((point.longitude + 180) / 360) * world, y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * world };
-}
-
-const MIN_ZOOM = 12;
-const MAX_ZOOM = 17;
-const PIN_MARGIN = 40;
-
-/** 全部の点が枠に入るいちばん大きいズームと中心。 */
-export function fitMap(points: Point[], width: number, height: number): { zoom: number; center: Point } {
-  const lats = points.map((point) => point.latitude);
-  const lons = points.map((point) => point.longitude);
-  const center = {
-    latitude: (Math.min(...lats) + Math.max(...lats)) / 2,
-    longitude: (Math.min(...lons) + Math.max(...lons)) / 2,
-  };
-  for (let zoom = MAX_ZOOM; zoom > MIN_ZOOM; zoom--) {
-    const middle = worldPixel(center, zoom);
-    const fits = points.every((point) => {
-      const at = worldPixel(point, zoom);
-      return Math.abs(at.x - middle.x) <= width / 2 - PIN_MARGIN / 2 && Math.abs(at.y - middle.y) <= height / 2 - PIN_MARGIN;
-    });
-    if (fits) return { zoom, center };
-  }
-  return { zoom: MIN_ZOOM, center };
-}
-
-/** 経路を調べるリンク（目的地の座標だけを渡す。出発地は開いた地図が決める）。 */
-export function directionsUrl(place: Point): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`;
+/** 経路を調べるリンク（目的地の座標とお店のidを渡す。出発地は開いた地図が決める）。 */
+export function directionsUrl(place: Point & { id: string }): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}&destination_place_id=${encodeURIComponent(place.id)}`;
 }

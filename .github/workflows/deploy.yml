@@ -120,6 +120,8 @@ jobs:
       NOTION_API_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
       TASK_API_TOKEN: ${{ secrets.TASK_API_TOKEN }}
       TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+      GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+      GOOGLE_MAPS_BROWSER_KEY: ${{ secrets.GOOGLE_MAPS_BROWSER_KEY }}
 
     steps:
       - name: Checkout code
@@ -203,6 +205,8 @@ jobs:
       NOTION_API_TOKEN: ${{ secrets.NOTION_API_TOKEN }}
       TASK_API_TOKEN: ${{ secrets.TASK_API_TOKEN }}
       TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+      GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+      GOOGLE_MAPS_BROWSER_KEY: ${{ secrets.GOOGLE_MAPS_BROWSER_KEY }}
       # Hermesブリッジの宛先（#737）。tailnet名を含むのでGitには入れず、GitHub変数で渡す。シークレットではない
       HERMES_BRIDGE_URL: ${{ vars.HERMES_BRIDGE_URL }}
       # Hermesのmorrow profile（記憶・スキル）を操作できる利用者のメール（#1181）。未登録だと記憶・スキルの画面とAPIは全員拒否
@@ -277,6 +281,8 @@ jobs:
           NOTION_API_TOKEN: ${{ env.NOTION_API_TOKEN }}
           TASK_API_TOKEN: ${{ env.TASK_API_TOKEN }}
           TYPESAFE_API_KEY: ${{ env.TYPESAFE_API_KEY }}
+          GOOGLE_PLACES_API_KEY: ${{ env.GOOGLE_PLACES_API_KEY }}
+          GOOGLE_MAPS_BROWSER_KEY: ${{ env.GOOGLE_MAPS_BROWSER_KEY }}
           HERMES_BRIDGE_URL: ${{ env.HERMES_BRIDGE_URL }}
           HERMES_PROFILE_OWNER_EMAIL: ${{ env.HERMES_PROFILE_OWNER_EMAIL }}
         run: |
@@ -294,7 +300,7 @@ jobs:
           for name in DATABASE_URL MIGRATE_DATABASE_URL NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY \
             ALLOWED_GOOGLE_EMAILS VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY APNS_KEY_ID APNS_TEAM_ID APNS_KEY_P8 \
             BRIEFING_TRIGGER_TOKEN SHARED_TOKEN_API_SECRET ISSUE_DECK_URL \
-            NOTION_API_TOKEN TASK_API_TOKEN TYPESAFE_API_KEY HERMES_BRIDGE_URL HERMES_PROFILE_OWNER_EMAIL; do
+            NOTION_API_TOKEN TASK_API_TOKEN TYPESAFE_API_KEY GOOGLE_PLACES_API_KEY GOOGLE_MAPS_BROWSER_KEY HERMES_BRIDGE_URL HERMES_PROFILE_OWNER_EMAIL; do
             case "${!name}" in
               *$'\n'*) echo "::error::${name} が改行を含むためgateへ送れません"; exit 1 ;;
             esac
@@ -330,6 +336,9 @@ jobs:
             printf '%s\n' "TASK_API_TOKEN=${TASK_API_TOKEN}"
             # 会話のテーマ分け（#1626）。空だとテーマの機能ごと隠れる。
             printf '%s\n' "TYPESAFE_API_KEY=${TYPESAFE_API_KEY}"
+            # 近くのお店カードのGoogleの鍵（#1769）。検索用が空だとカードは「取得できませんでした」、地図用が空だと一覧だけになる。
+            printf '%s\n' "GOOGLE_PLACES_API_KEY=${GOOGLE_PLACES_API_KEY}"
+            printf '%s\n' "GOOGLE_MAPS_BROWSER_KEY=${GOOGLE_MAPS_BROWSER_KEY}"
             # Hermesブリッジの宛先（#737）。空だとチャット（#728）は「接続の設定に問題があります」で止まる。
             # トークン MORROW_HERMES_BRIDGE_TOKEN は共有トークンAPIから実行時に取るので配らない。
             printf '%s\n' "HERMES_BRIDGE_URL=${HERMES_BRIDGE_URL}"

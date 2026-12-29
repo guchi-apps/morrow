@@ -242,6 +242,25 @@ describe("道具の表示名", () => {
     assert.deepEqual(argLines({ due: null, planned: null }, "create_task"), []);
   });
 
+  it("島の飾り（#1863）は絵と冪等キーを出さず、重複と失敗の理由を出す", () => {
+    const name = "mcp_aide_add_island_item";
+    assert.equal(toolLabel(name), "島に飾りを追加");
+    assert.ok(isAutoWriteTool(name));
+    const args = { idempotencyKey: "gym-2026-12-29", kind: "gym", name: "ダンベル", date: "2026-12-29", art: ["KK"], afloat: false };
+    assert.deepEqual(argLines(args, name), [
+      { label: "名称", value: "ダンベル" },
+      { label: "日付", value: "2026-12-29" },
+    ]);
+    assert.equal(resultSummary({ result: JSON.stringify({ status: "created", id: "1" }) }, name), null);
+    assert.equal(
+      resultSummary({ result: JSON.stringify({ status: "duplicate", id: "1" }) }, name)?.note,
+      "同じ飾りを受付済みのため、追加していません",
+    );
+    const failed = { error: JSON.stringify({ status: "not_configured", reason: "共有トークンを取得できません" }) };
+    assert.ok(resultFailed(failed));
+    assert.equal(resultSummary(failed, name)?.failure, "共有トークンを取得できません");
+  });
+
   it("買い物リスト（#1258）の道具は表示名を持ち、結果カードに項目と変えなかった理由を出す", () => {
     assert.equal(toolLabel("mcp_aide_list_shopping_items"), "買い物リストの確認");
     assert.equal(toolLabel("mcp_aide_add_shopping_item"), "買い物リストに追加");

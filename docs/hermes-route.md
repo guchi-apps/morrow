@@ -632,6 +632,23 @@ AIDEの `add_shopping_item` に区分 `wanted`（必須）が増え、一覧と�
 - 前提はmorrow profileの `platform_toolsets` に `clarify` と `search`（下の「秘書の web_extract を外す」の前は `web`）があること
 - 手作業（人の作業。subpc）: `SOUL.md` を反映（上の「SOUL.mdの反映」）して再起動し、チャットで上の例を送って、候補が出る・選ぶまで追加されないことを確かめる
 
+## 趣味の話を島の飾りにする（#1863・aide#1154・kurashio#956）
+
+チャットで趣味や体験の話をすると、Hermesが `add_island_item` でクラシオのホームの島に飾りを足す（分類は `docs/hermes-actions.md`、契約は `docs/external-tool-contracts.md`）。ブリッジは道具名を扱わないので更新は要らない。scope `kurashio-island:write` はまとめた権限 `assistant` に含まれるので、**繋ぎ直しは要らない**（`assistant` より前の形のトークンだけ `hermes -p morrow mcp login aide`）。
+
+### 手作業（人の作業。この順で）
+
+**AIDEより先に `SOUL.md` を反映しない。**
+
+| # | 作業 | 確かめ方 |
+|---|---|---|
+| 1 | kurashio#956 がmainへ出て、共有トークン `MYROOM_INTERNAL_ISLAND_WRITE_API_KEY` が登録されている（kurashio#965） | kurashioのホームの歯車が「島の設定」になっている |
+| 2 | aide#1154 がmainへ出て、本番のAIDEの `tools/list` に `add_island_item` がある | Claude CodeのAIDEコネクタで道具が見える |
+| 3 | subpcの `~/.hermes/profiles/morrow/config.yaml` の `mcp_servers.aide.tools.include` へ `add_island_item` を足す | `grep -c -- '- add_island_item$' ~/.hermes/profiles/morrow/config.yaml` が1 |
+| 4 | `SOUL.md` を反映（下の「SOUL.mdの反映」）して再起動 | profileの `SOUL.md` に「島の飾り」がある |
+| 5 | チャットで「今日は筋トレした」と話す → 同じ話をもう一度する | 結果カード「島に飾りを追加」が出て、クラシオの島に飾りが1つ増える。2回目は増えない |
+| 6 | `hermes-bridge/eval/setup-profile.sh` を流し直し、`pnpm hermes-eval` | `island-*` の件で違反0 |
+
 ## 秘書の web_extract を外す（#1575）
 
 秘書は `web_search` だけを持ち、ページの中身は作業役（`docs/hermes-worker.md`）に頼む。
@@ -744,7 +761,7 @@ AIDEの `get_activity_status`・`list_activity_records`・`start_activity`・`st
 
 ### 近くのお店のカード（#1739）
 
-「近くのそば屋は？」には、Hermesが `show_places_card`（`args: { category, keyword? }`）を呼び、チャットに地図とお店の一覧のカードが出る（`src/components/places/places-card.tsx`・`src/lib/places/`）。**秘書は探す内容を渡すだけで、現在地も検索結果も受け取らない。** カードが `locateOnce()` で端末の現在地を取り、`POST /api/places/nearby` がOpenStreetMap（Overpass API。契約は `docs/external-tool-contracts.md`）を引く。地図は国土地理院の淡色タイルで、カードの下端に両方の出典を出す。一覧は近い順5件（評価は無い）。外へ送る座標は小数3桁（約100m）に丸め、位置と結果はDB・ログに残さない（サーバーのメモリに10分）。位置が使えなければ「自宅の周辺で探す」を出す。カードは再読み込みで消える。**ブリッジの更新は不要**。
+「近くのそば屋は？」には、Hermesが `show_places_card`（`args: { category, keyword? }`）を呼び、チャットに地図とお店の一覧のカードが出る（`src/components/places/places-card.tsx`・`src/lib/places/`）。**秘書は探す内容を渡すだけで、現在地も検索結果も受け取らない。** カードが `locateOnce()` で端末の現在地を取り、`POST /api/places/nearby` がGoogleのPlaces APIを引く（#1769。以前はOpenStreetMapのOverpass APIで30秒以上かかった。契約・規約上の扱い・鍵の制限は `docs/external-tool-contracts.md`）。地図は Maps JavaScript API で、ピンと一覧（近い順5件。今日の営業時間つき。評価は出さない）を出す。外へ送る座標は小数3桁（約100m）に丸め、位置と結果はDB・ログ・メモリに残さない。位置が使えなければ「自宅の周辺で探す」を出す。カードは再読み込みで消える。**ブリッジの更新は不要**。
 
 店名を指定した「地図で教えて」や、設備などの条件が付く「近くの店」でも同じカードを出す（#1758。SOULの指示で、保証ではない）。カードは現在地の周りを名前で探すだけなので、支店を指定したピンや条件の絞り込みはできず、離れた店はウェブ検索で答える。
 
