@@ -200,13 +200,14 @@ CIから実AIDEを呼ぶにはトークンが要るので、自動化はしな�
 
 ## Google Places API (New)・Maps JavaScript API（近くのお店 #1769）
 
-2026-12-19に公式ページで確認（**実物の呼び出しは鍵の用意後で、未確認**）。呼び出しは `src/lib/places/fetch.ts`、組み立てと読み取りは `core.ts`、固定は `test/places.test.ts`。
+2026-12-19・29に公式ページで確認（分類の種類は Table A、要求の項目は Nearby Search・Text Search のページ）。実物は鍵の作成時に `searchNearby` が HTTP 200 を返すことだけ確認（#1772）。**この組み立てでの `searchText`・各分類の呼び出しと地図の表示は未確認**。呼び出しは `src/lib/places/fetch.ts`、組み立てと読み取りは `core.ts`、固定は `test/places.test.ts`。
 
 - `POST https://places.googleapis.com/v1/places:searchNearby`（種類のある分類）と `…:searchText`（店名・料理名、そば・うどん・カレー）。ヘッダーは `X-Goog-Api-Key` と `X-Goog-FieldMask`（必須）
 - Nearbyは `includedTypes`・`maxResultCount`（上限20）・`locationRestriction.circle`。Textは `textQuery`・`pageSize`（上限20）・`locationRestriction.rectangle`（矩形だけ。四隅の半径より遠い分はこちらで落とす）。どちらも `rankPreference: DISTANCE`・`languageCode: ja`・`regionCode: JP`
 - 取る項目は `places.id`・`displayName`・`location`・`primaryTypeDisplayName`・`currentOpeningHours.weekdayDescriptions`・`attributions`。営業時間があるので **Enterprise SKU**（月1,000回まで無料。超えると1,000回あたり35USD）
 - 応答は `{ places: [...] }`。0件は `places` が無い形も読む。`weekdayDescriptions` の並びはロケール次第なので曜日の名前で選ぶ
 - 打ち切りは8秒。課金の対象なので取り直さない
+- 公式は Text の `locationRestriction` を「categorical queries only」としていて、店名の検索でエラーになるか無視されるかは記載が無い。無視されても半径外はこちらで落とす
 
 ### 規約上の扱い
 
@@ -218,7 +219,7 @@ CIから実AIDEを呼ぶにはトークンが要るので、自動化はしな�
 
 | 鍵 | 呼び出し元の制限 | APIの制限 | 1日の上限 |
 |---|---|---|---|
-| `GOOGLE_PLACES_API_KEY` | IPアドレス（VPSのIPv4・IPv6） | Places API (New) | SearchNearby・SearchText を各32回 |
+| `GOOGLE_PLACES_API_KEY` | IPアドレス（VPSのIPv4。公開のIPv6は無い） | Places API (New) | SearchNearby・SearchText を各32回 |
 | `GOOGLE_MAPS_BROWSER_KEY` | ウェブサイト（`https://aide-bot.gucchii.com/*`） | Maps JavaScript API | 地図の読み込み322回 |
 
 上限は無料枠÷31の切り捨て（リセットは太平洋時間の0時）。あわせて請求先アカウントに予算アラートを作る（アラートは利用を止めないので、止めるのは上限の方）。
