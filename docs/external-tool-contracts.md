@@ -207,6 +207,7 @@ CIから実AIDEを呼ぶにはトークンが要るので、自動化はしな�
 - 取る項目は `places.id`・`displayName`・`location`・`primaryTypeDisplayName`・`currentOpeningHours.weekdayDescriptions`・`attributions`。営業時間があるので **Enterprise SKU**（月1,000回まで無料。超えると1,000回あたり35USD）
 - 応答は `{ places: [...] }`。0件は `places` が無い形も読む。`weekdayDescriptions` の並びはロケール次第なので曜日の名前で選ぶ
 - 打ち切りは8秒。課金の対象なので取り直さない
+- カードが描き直されると同じ検索がもう一度呼ばれるので、Morrowのサーバーは利用者ごとに10分あたり10回で断る（429。`src/lib/places/limit.ts`。#1869）
 - 公式は Text の `locationRestriction` を「categorical queries only」としていて、店名の検索でエラーになるか無視されるかは記載が無い。無視されても半径外はこちらで落とす
 
 ### 規約上の扱い
