@@ -103,8 +103,8 @@ scripts/          開発・デプロイ補助スクリプト
 - **ログインの許可はStatusHubの共通アクセス設定が正**（#513。`guchi-apps/status-hub` の `docs/access-control.md`）。
   管理画面で追加・取り消しすれば、再デプロイなしで反映される。判定は `src/lib/access/client.ts`
   （契約の部分は `decision.ts`）に閉じ、アプリID `morrow`・アプリ別トークンは issue-deck の共有トークン
-  `MORROW_ACCESS_APP_TOKEN` から読む。**旧 `ALLOWED_GOOGLE_EMAILS` は判定にもフォールバックにも使わない**
-  （使うと、StatusHubで取り消した利用者が通る）。判定APIへ届かないときは直前の判定を最大5分だけ使い、超えたら・
+  `MORROW_ACCESS_APP_TOKEN` から読む。**環境変数の許可リストは持たない**
+  （判定にもフォールバックにも使うと、StatusHubで取り消した利用者が通る）。判定APIへ届かないときは直前の判定を最大5分だけ使い、超えたら・
   一度も判定できていなければ**拒否**（トークン未設定も全員拒否）。`ttlSeconds`（30秒）のキャッシュと
   ハートビート（`src/instrumentation.ts`。4分ごと）も契約どおり
 - **「判定できなかった」と「許可されていない」を分ける**（#537）。判定APIから答えを得られず拒否した回は
@@ -126,8 +126,7 @@ scripts/          開発・デプロイ補助スクリプト
   （`User` 行の `supabaseUserId`・メール。行は判定を通ったログインからだけ作るので、確認済みとして送る。
   ログイン時と同じ `sub`＋メールなのでキャッシュも共有される）。ブラウザの申告は送らない
 - 手作業が残る: 管理画面でアプリ `morrow` と権限を登録→トークン発行→移行CLI（`import`→`diff`）→「反映済み」の確認。
-  **トークン発行・取り込みが済むまでは全員ログインできない**（未設定は全拒否）。旧設定（1Password・
-  deploy.yml・マニフェストの `ALLOWED_GOOGLE_EMAILS`）の整理は、本番検証と復旧確認の後
+  **トークン発行・取り込みが済むまでは全員ログインできない**（未設定は全拒否）
 - ログイン・ログアウトの導線はクライアントJSに依存させない。開始は `/auth/signin`（Route Handlerが
   認可URLを組み立てて302）、ログアウトはフォームのPOSTで `/auth/signout`。
   ハイドレーション前でも押せるようにするため
@@ -1749,7 +1748,7 @@ VPSへ配ってPM2で再起動する（VPS上で `next build` はしない。メ
 - **改行を含む値はgateへ送れない**（送る前に `::error::` で落とす）。`APNS_KEY_P8` は複数行のPEMで登録されていても
   base64の1行へ直して送る（`normalizeP8()` がbase64を受ける）
 - gateの外で走っていた処理は動かない。マイグレーション直前の処理が要るときは `deploy/pre-migrate.sh` に置く
-  （gateが `DATABASE_URL`/`MIGRATE_DATABASE_URL`＝マイグレーション用で実行する）。このアプリは今は持たない
+  （gateが `DATABASE_URL`/`MIGRATE_DATABASE_URL`＝マイグレーション用で実行する）。このアプリの `pre-migrate.sh` は、配布をやめた環境変数の行を `.env` から消すだけ（gateは `.env` の行を消さない）
 - 配布物から `scripts/construct-database-url.sh`・`scripts/update-env-file.sh` を外した（SSH先で使わなくなったため）
 
 ### 稼働版のSHAを照合する（#567）
@@ -1775,8 +1774,8 @@ aide-botでは build ジョブの「Construct DATABASE_URL」が
 初回は上流の1Passwordアイテムごと存在しないので、次の順で埋める。**どれもエージェントは代行できない**
 （1Passwordへの書き込み・本番デプロイの実行はいずれも人の操作）。
 
-1. 1Passwordの `apps` ボールトに `aide-bot` アイテムを作り、`target-dir` / `db-name` /
-   `allowed-google-emails` を登録する。値の形は他アプリのアイテムに揃える
+1. 1Passwordの `apps` ボールトに `aide-bot` アイテムを作り、`target-dir` / `db-name`
+   を登録する。値の形は他アプリのアイテムに揃える
    （`target-dir` は `/home/github-user/apps/aide-bot`、`db-name` は `app_aide_bot`）
 2. `eval $(op signin)` の後に `scripts/sync-github-secrets.sh --dry-run` → 本実行。
    **個人アカウントで実行する**（サービスアカウントは日次1,000リクエストの共有枠を消費する）

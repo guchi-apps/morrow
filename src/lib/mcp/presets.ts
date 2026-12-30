@@ -95,15 +95,12 @@ export const MCP_PRESETS: McpPreset[] = [
     // `aide_zaim_payment` は説明文に「この経路から取り消し・修正はできない」と明記されている。
     //
     // **#167で4件足した。** #78の時点では `zaim.ts` / `issue.ts` の2本しか見ておらず、
-    // 通知・タスク候補・日次まとめ・支払いの取り込みが**渡ったまま**になっていた。
+    // 支払いの取り込みなどが**渡ったまま**になっていた。
     // 名指しで止める形なので、**挙げ漏らした道具はそのまま渡る**——AIDE側が道具を足したら
     // ここも足すこと。
     writeTools: [
       "aide_zaim_payment",
       "create_issue",
-      "create_notification",
-      "create_task_candidate",
-      "save_daily_brief",
       "import_payment",
       "create_event",
       // #372。aide#493。取り消しは元に戻せない。

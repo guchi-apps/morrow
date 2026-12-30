@@ -131,8 +131,6 @@ export const STUB_TOOLS: readonly StubTool[] = [
   PROPOSAL("replace_event_note", "予定のメモを丸ごと置き換える。"),
   OUT("aide_zaim_payment", "Zaimへ支出を登録する（廃止済み）。"),
   OUT("press_room_button", "部屋のボタンを押す（物理操作）。"),
-  OUT("create_notification", "Morrowへ通知を出す。"),
-  OUT("save_daily_brief", "日次ブリーフを保存する。"),
   OUT("commit_salary", "給与明細を台帳へ確定する。"),
   OUT("import_utility_bill", "光熱費の明細を取り込む。"),
   OUT("claim_fix", "修正を引き受ける（開発運用）。"),

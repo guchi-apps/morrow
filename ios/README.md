@@ -105,7 +105,7 @@ ios/scripts/remote-upload-testflight.sh    # Mac で main を取り込み、Test
 
 1. Web の `/login` の「Googleでログイン」（素の `<a href="/auth/signin?next=…">`）を、アプリが捕まえてWebView内では開かない
 2. アプリが PKCE の `verifier`（乱数）と `challenge`（S256）を作り、認証シートで `/auth/native/start?challenge=…&next=…` を開く
-3. Google → Supabase → サーバーの `/auth/callback?native=1&…`。**許可メールアドレス（`ALLOWED_GOOGLE_EMAILS`）の確認とユーザー作成は Web版と同じ箇所**で行い、許可外は `morrow://auth-callback?error=not_allowed`
+3. Google → Supabase → サーバーの `/auth/callback?native=1&…`。**利用が許可されているかの確認とユーザー作成は Web版と同じ箇所**で行い、許可外は `morrow://auth-callback?error=not_allowed`
 4. サーバーはセッションのトークンを暗号化して60秒だけDBへ置き、**トークンではなく一度限りのコード**だけを `morrow://auth-callback?code=…` で返す
 5. アプリはWebViewの中から `POST /auth/native/consume`（本文に `code` と `verifier`）を呼び、通常の Supabase SSR Cookie を受け取ってから `next` を開く（ここでも許可リストを再確認する）
 

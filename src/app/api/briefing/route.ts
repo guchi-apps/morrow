@@ -30,8 +30,8 @@ import { runScheduledPushes } from "@/lib/scheduled-push";
  * シークレットのBearerで守る（ログイン判定を挟まない前例として `/api/connections/callback`）。
  *
  * **`BRIEFING_TRIGGER_TOKEN` が未設定なら、この経路ごと閉じる。** 「未設定なら誰でも
- * 叩ける」にすると、設定漏れがそのまま公開エンドポイントになる（`ALLOWED_GOOGLE_EMAILS`
- * が未設定時に全員拒否なのと同じ考え方）。
+ * 叩ける」にすると、設定漏れがそのまま公開エンドポイントになる（判定APIのトークンが
+ * 未設定なら全員拒否するのと同じ考え方）。
  */
 
 export const dynamic = "force-dynamic";
