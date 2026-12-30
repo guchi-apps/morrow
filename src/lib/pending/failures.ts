@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { currentToolName } from "@/lib/hermes/legacy-tool-names";
 import { PROPOSAL_LABELS, isHermesProposalTool } from "@/lib/hermes/proposal-core";
 import { runStateOf } from "@/lib/hermes/schedule-core";
-import { toolLabel } from "@/lib/hermes/tool-labels";
+import { hidesFailure, toolLabel } from "@/lib/hermes/tool-labels";
 import { currentUtilityBillProblem } from "@/lib/utility-bill/report";
 
 import { dismissedKeys } from "./dismissal";
@@ -61,6 +61,7 @@ export async function loadFailures(userId: string, now = new Date()): Promise<Pe
     });
   }
   for (const row of actions) {
+    if (hidesFailure(row.tool)) continue;
     items.push({ key: dismissalKeys.action(row.id), title: `${toolLabel(row.tool)}（秘書の自動実行）`, note: "失敗しました", at: row.createdAt.toISOString(), link: { href: chatHref(row.sessionId), label: "会話を開く" } });
   }
 

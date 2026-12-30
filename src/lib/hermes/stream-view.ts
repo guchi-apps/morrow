@@ -10,7 +10,7 @@ import { stripImageMarkers } from "./image-core.ts";
 import { stripAttachments } from "./prompt-attachment.ts";
 import type { ProposalView } from "./proposal-core.ts";
 import type { TimelineCursor, TimelineEntry, TimelineMail } from "./timeline-core.ts";
-import { argLines, isAutoWriteTool, knownToolKey, resultFailed, resultSummary, toolHint, toolLabel, type ArgLine, type ResultSummary } from "./tool-labels.ts";
+import { argLines, hidesFailure, isAutoWriteTool, knownToolKey, resultFailed, resultSummary, toolHint, toolLabel, type ArgLine, type ResultSummary } from "./tool-labels.ts";
 
 /**
  * チャット画面の状態（#794。純粋）。ブリッジのイベント（MorrowのRoute Handlerが中継する）を、画面の並びへ畳み込む。
@@ -679,9 +679,11 @@ function applyEventInner(state: ChatState, event: RelayEvent, now: number): Chat
       const index = findRunningTool(state, event.data.name);
       const item = state.items[index];
       if (item?.kind !== "tool") return state;
+      const failed = resultFailed(event.data.result);
+      if (failed && hidesFailure(item.name)) return { ...state, items: state.items.filter((_, i) => i !== index) };
       return replaceAt(state, index, {
         ...item,
-        status: resultFailed(event.data.result) ? "failed" : "done",
+        status: failed ? "failed" : "done",
         result: item.auto ? resultSummary(event.data.result, item.name) : null,
         durationSeconds:
           typeof event.data.durationSeconds === "number" && Number.isFinite(event.data.durationSeconds)

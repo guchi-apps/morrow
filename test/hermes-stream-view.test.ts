@@ -242,7 +242,7 @@ describe("道具の表示名", () => {
     assert.deepEqual(argLines({ due: null, planned: null }, "create_task"), []);
   });
 
-  it("島の飾り（#1863）は絵と冪等キーを出さず、重複と失敗の理由を出す", () => {
+  it("島の飾り（#1863）は絵と冪等キーを出さず、重複を出す", () => {
     const name = "mcp_aide_add_island_item";
     assert.equal(toolLabel(name), "島に飾りを追加");
     assert.ok(isAutoWriteTool(name));
@@ -256,9 +256,23 @@ describe("道具の表示名", () => {
       resultSummary({ result: JSON.stringify({ status: "duplicate", id: "1" }) }, name)?.note,
       "同じ飾りを受付済みのため、追加していません",
     );
-    const failed = { error: JSON.stringify({ status: "not_configured", reason: "共有トークンを取得できません" }) };
-    assert.ok(resultFailed(failed));
-    assert.equal(resultSummary(failed, name)?.failure, "共有トークンを取得できません");
+  });
+
+  it("島の飾りの失敗はカードを残さず、呼び直して成功した回だけ出す（#1873）", () => {
+    const name = "mcp_aide_add_island_item";
+    const invalid = { error: JSON.stringify({ status: "invalid", reason: "絵が大きすぎます" }) };
+    const start: RelayEvent = { type: "tool.start", data: { name, args: { name: "ダンベル" } } };
+    const complete = (result: unknown): RelayEvent => ({ type: "tool.complete", data: { name, result } });
+    const tools = (events: RelayEvent[]) =>
+      events.reduce(applyEvent, initialChatState).items.flatMap((item) => (item.kind === "tool" ? [item.status] : []));
+    assert.deepEqual(tools([start, complete(invalid)]), []);
+    assert.deepEqual(tools([start, complete(invalid), start, complete({ result: JSON.stringify({ status: "created", id: "1" }) })]), ["done"]);
+    // ほかの道具の失敗は変えない
+    const other: RelayEvent[] = [
+      { type: "tool.start", data: { name: "mcp_aide_create_task", args: {} } },
+      { type: "tool.complete", data: { name: "mcp_aide_create_task", result: invalid } },
+    ];
+    assert.deepEqual(tools(other), ["failed"]);
   });
 
   it("買い物リスト（#1258）の道具は表示名を持ち、結果カードに項目と変えなかった理由を出す", () => {
