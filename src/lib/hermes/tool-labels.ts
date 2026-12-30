@@ -499,7 +499,7 @@ function memoChange(r: Record<string, unknown>): { before: string; after: string
 }
 
 /**
- * 島の飾りの追加（#1863・aide#1154）の応答 `{status, id}`、失敗は `{status, reason}`。
+ * 島の飾りの追加（#1863・aide#1154）の応答 `{status, id}`、失敗は `{status, reason}`（失敗はカードを出さない。`hidesFailure()`）。
  * 同じキーの再送は成功のまま何も増えないので出し分ける。形が違えば null。
  */
 function islandNote(r: Record<string, unknown>): string | null {
@@ -507,14 +507,12 @@ function islandNote(r: Record<string, unknown>): string | null {
   return null;
 }
 
-/** 失敗した飾りの追加の理由。Hermesは応答のJSONを `error` の文字列に包むので、素の `reason` を先に拾う。 */
-function islandFailure(result: unknown): string | null {
-  for (const node of nodesOf(result)) {
-    if (typeof node !== "object" || node === null) continue;
-    const { status, reason } = node as Record<string, unknown>;
-    if (typeof status === "string" && typeof reason === "string" && reason.trim() !== "") return clipReason(reason);
-  }
-  return null;
+/**
+ * 失敗を利用者に見せない道具（#1873）。島の飾りは頼まれていなくても足すおまけで、絵の上限超えは秘書が直して呼び直す。
+ * 頼まれた回にできなかったことは、秘書が返事の文で伝える（SOUL）。
+ */
+export function hidesFailure(toolName: string | null | undefined): boolean {
+  return knownToolKey(toolName) === "add_island_item";
 }
 
 /** 結果カードに添える要約（作成されたIssueのリンク・失敗の理由・買い物リスト・活動記録の対象）。何も取れなければ null。 */
@@ -526,7 +524,6 @@ export function resultSummary(result: unknown, toolName?: string | null): Result
   let memo: { before: string; after: string } | null = null;
   const failed = resultFailed(result);
   const island = knownToolKey(toolName) === "add_island_item";
-  if (island && failed) failure = islandFailure(result);
   for (const node of nodesOf(result)) {
     if (typeof node === "string") {
       const http = HTTP_ERROR.exec(node);
