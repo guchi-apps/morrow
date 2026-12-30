@@ -636,6 +636,8 @@ AIDEの `add_shopping_item` に区分 `wanted`（必須）が増え、一覧と�
 
 チャットで趣味や体験の話をすると、Hermesが `add_island_item` でクラシオのホームの島に飾りを足す（分類は `docs/hermes-actions.md`、契約は `docs/external-tool-contracts.md`）。ブリッジは道具名を扱わないので更新は要らない。scope `kurashio-island:write` はまとめた権限 `assistant` に含まれるので、**繋ぎ直しは要らない**（`assistant` より前の形のトークンだけ `hermes -p morrow mcp login aide`）。
 
+**失敗は利用者に見せない（#1873。`hidesFailure()`）。** 失敗した回はチャットの結果カードを残さず、確認待ちの「うまくいかなかった」にも出さない（実行の記録 `HermesActionLog` には残る）。頼まれた回にできなかったことは、秘書が返事の文で伝える（SOUL）。
+
 ### 手作業（人の作業。この順で）
 
 **AIDEより先に `SOUL.md` を反映しない。**

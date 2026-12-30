@@ -13,7 +13,7 @@ import {
 /**
  * StatusHub共通アクセス設定の判定API（guchi-apps/status-hub の docs/access-control.md。#513）のクライアント。
  * 契約（ttl 30秒・直前の判定は最大5分・一度も判定できていなければ拒否）は `decision.ts` に閉じてある。
- * **旧 `ALLOWED_GOOGLE_EMAILS` は判定にもフォールバックにも使わない。**
+ * **環境変数の許可リストは、判定にもフォールバックにも使わない。**
  */
 
 const TIMEOUT_MS = 5_000;
