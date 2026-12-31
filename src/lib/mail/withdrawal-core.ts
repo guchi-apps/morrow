@@ -4,7 +4,7 @@ import { flattenText } from "@/lib/mail/triage-core";
 /**
  * 口座引き落としのお知らせメールの残高確認（#842）のうち、DB・ネットワークに触れない部分。`test/mail-withdrawal.test.ts` が固定する。
  *
- * メールのAI分析（#766）が本文から引き落とし額・日・口座名を読み取り（`withdrawal`）、AIDEの `get_balances`（Zaim連携の残高）と突き合わせる。
+ * メールのAI分析（#766）が本文から引き落とし額・日・口座名を読み取り（`withdrawal`）、AIDEの `get_balances`（Zaimの残高。巡回が止まっている間はマネーフォワード ME。aide#1203）と突き合わせる。
  * **足りると言い切れないときは `unknown` に倒す**（残高が古い・最終更新が分からない・口座が特定できない・取得できない）。
  * 残高・金額はMorrowのDB・ログに残さない（#732）。残高は引き落とし日までの他の引き落とし・入金を含まない。
  */
@@ -61,17 +61,23 @@ export function parseWithdrawalReply(answer: string): Withdrawal | null {
   }
 }
 
-export type BalanceAccount = { name: string; amount: number; lastUpdatedAt: string | null };
+/** `source` は取得元がマネーフォワード MEの行だけに付く（無ければZaim）。 */
+export type BalanceAccount = { name: string; amount: number; lastUpdatedAt: string | null; source?: "moneyforward" };
 
-/** `get_balances` の応答から口座一覧を読む。`empty: true`（一度も巡回していない）・形が違うときはnull。 */
+/**
+ * `get_balances` の応答から口座一覧を読む。`empty: true`（一度も巡回していない）・形が違うときはnull。
+ * MEの負債の行（`kind: "liability"`）は引き落とし口座ではないので、照合にも選択肢にも入れない（#1896。`kind` の無いZaimの行は残す）。
+ */
 export function parseBalances(json: Record<string, unknown>): BalanceAccount[] | null {
   if (json.empty === true || !Array.isArray(json.balances)) return null;
   const accounts: BalanceAccount[] = [];
+  const from = json.source === "moneyforward" ? ({ source: "moneyforward" } as const) : {};
   for (const item of json.balances) {
     if (typeof item !== "object" || item === null) continue;
-    const { name: n, amount, lastUpdatedAt } = item as Record<string, unknown>;
+    const { name: n, amount, lastUpdatedAt, kind } = item as Record<string, unknown>;
+    if (kind === "liability") continue;
     if (typeof n !== "string" || typeof amount !== "number" || !Number.isFinite(amount)) continue;
-    accounts.push({ name: n, amount, lastUpdatedAt: typeof lastUpdatedAt === "string" ? lastUpdatedAt : null });
+    accounts.push({ name: n, amount, lastUpdatedAt: typeof lastUpdatedAt === "string" ? lastUpdatedAt : null, ...from });
   }
   return accounts;
 }
@@ -120,7 +126,8 @@ export function evaluateWithdrawal(w: Withdrawal, accounts: readonly BalanceAcco
   const updated = Date.parse(account.lastUpdatedAt);
   if (Number.isNaN(updated)) return unknown(`「${account.name}」の最終更新を読めませんでした。`, account.name);
   if (now.getTime() - updated > BALANCE_MAX_AGE_MS) {
-    return unknown(`「${account.name}」の残高が古い（${account.lastUpdatedAt.slice(0, 16).replace("T", " ")}時点）ため、判定しません。Zaimの連携を更新してください。`, account.name);
+    const fix = account.source === "moneyforward" ? "マネーフォワード MEの取得状況を確かめてください。" : "Zaimの連携を更新してください。";
+    return unknown(`「${account.name}」の残高が古い（${account.lastUpdatedAt.slice(0, 16).replace("T", " ")}時点）ため、判定しません。${fix}`, account.name);
   }
   const after = account.amount - w.amount;
   return {

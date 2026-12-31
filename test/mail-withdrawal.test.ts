@@ -75,6 +75,34 @@ describe("parseBalances", () => {
   });
 });
 
+describe("取得元がマネーフォワード MEのとき（#1896）", () => {
+  const response = (lastUpdatedAt: string) => ({
+    source: "moneyforward",
+    empty: false,
+    balances: [
+      { account: "架空銀行", name: "架空銀行 普通", amount: 5000, kind: "deposit", lastUpdatedAt },
+      { account: "架空銀行", name: "架空銀行 ローン", amount: -30000, kind: "liability", lastUpdatedAt },
+    ],
+  });
+  const withdrawal = w({ account: "架空銀行", amount: 1000 });
+
+  it("負債の行は照合にも選択肢にも入れない", () => {
+    const list = parseBalances(response("2026-11-08T10:00:00+09:00"));
+    assert.deepEqual(list?.map((a) => a.name), ["架空銀行 普通"]);
+    assert.equal(evaluateWithdrawal(withdrawal, list, NOW).status, "enough");
+    const pick = evaluateWithdrawal(w({ account: null }), list, NOW);
+    assert.deepEqual(pick.status === "unknown" && pick.choices, ["架空銀行 普通"]);
+  });
+  it("残高が古いときの文言は取得元に合わせる", () => {
+    const old = "2026-11-05T10:00:00+09:00";
+    const me = evaluateWithdrawal(withdrawal, parseBalances(response(old)), NOW);
+    assert.match((me.status === "unknown" && me.reason) || "", /マネーフォワード ME/);
+    assert.doesNotMatch((me.status === "unknown" && me.reason) || "", /Zaim/);
+    const zaim = evaluateWithdrawal(withdrawal, parseBalances({ source: "zaim", balances: [{ name: "架空銀行", amount: 5000, lastUpdatedAt: old }] }), NOW);
+    assert.match((zaim.status === "unknown" && zaim.reason) || "", /Zaimの連携を更新/);
+  });
+});
+
 describe("matchAccount", () => {
   it("ちょうど1件だけ採る", () => {
     const hit = matchAccount(accounts, "三井住友銀行");
