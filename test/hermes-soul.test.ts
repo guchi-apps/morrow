@@ -33,7 +33,7 @@ describe("hermes-bridge/profile/SOUL.md", () => {
   });
 
   it("家計簿の提案の引数名を書いている（#1326。Hermesは道具の定義を見られない）", () => {
-    for (const key of ["gmailMessageId", "place", "name", "amount", "date"]) {
+    for (const key of ["gmailMessageId", "place", "name", "amount", "date", "line"]) {
       assert.ok(soul.includes(`\`${key}\``), `${key} がSOULに無い`);
     }
   });
