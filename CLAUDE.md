@@ -1748,7 +1748,7 @@ VPSへ配ってPM2で再起動する（VPS上で `next build` はしない。メ
 - **改行を含む値はgateへ送れない**（送る前に `::error::` で落とす）。`APNS_KEY_P8` は複数行のPEMで登録されていても
   base64の1行へ直して送る（`normalizeP8()` がbase64を受ける）
 - gateの外で走っていた処理は動かない。マイグレーション直前の処理が要るときは `deploy/pre-migrate.sh` に置く
-  （gateが `DATABASE_URL`/`MIGRATE_DATABASE_URL`＝マイグレーション用で実行する）。このアプリの `pre-migrate.sh` は、配布をやめた環境変数の行を `.env` から消すだけ（gateは `.env` の行を消さない）
+  （gateが `DATABASE_URL`/`MIGRATE_DATABASE_URL`＝マイグレーション用で実行する）。いまは置いていない。gateは `.env` の行を消さないので、配布をやめた変数の行を消すときもここに置き、反映を確かめたら削除する
 - 配布物から `scripts/construct-database-url.sh`・`scripts/update-env-file.sh` を外した（SSH先で使わなくなったため）
 
 ### 稼働版のSHAを照合する（#567）
