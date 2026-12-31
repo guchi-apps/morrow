@@ -16,6 +16,7 @@ import {
   issueLinkOf,
   readHermesOutcome,
   RETRY_SAFE,
+  wireArgsFor,
   withSessionMail,
 } from "@/lib/hermes/proposal-core";
 
@@ -95,6 +96,64 @@ describe("buildToolArgs", () => {
   it("解約の記録は手続き完了なら最終日が要る", () => {
     const base = { subscriptionId: 3, expectedName: "X", stage: "procedure_completed" };
     assert.deepEqual(normalizeProposal("record_subscription_cancellation", base)!.missing, ["usableUntil"]);
+  });
+});
+
+describe("1通に複数の明細がある家計簿の登録（#1882）", () => {
+  const wire = (args: Record<string, unknown>, edits: unknown = {}) => {
+    const built = buildToolArgs("import_payment", applyEdits("import_payment", normalizeProposal("import_payment", args)!.values, edits));
+    assert.ok(built.ok);
+    return { saved: built.args, sent: wireArgsFor("import_payment", built.args) };
+  };
+
+  it("同じメールでも、明細ごとに違うキーで送る", () => {
+    const a = wire({ ...payment, amount: 500, line: 1 }).sent;
+    const b = wire({ ...payment, amount: 2000, line: 1 }).sent;
+    const sameAmount = wire({ ...payment, amount: 500, line: 2 }).sent;
+    assert.deepEqual([a.lineKey, b.lineKey, sameAmount.lineKey], ["JPY:500:1", "JPY:2000:1", "JPY:500:2"]);
+    assert.equal(a.gmailMessageId, b.gmailMessageId);
+    assert.equal("line" in a, false);
+  });
+
+  it("品目名の言い回しが変わっても同じキー、カードで直した金額はキーにも効く", () => {
+    assert.equal(wire({ ...payment, name: "別の言い方", line: 1 }).sent.lineKey, wire({ ...payment, line: 1 }).sent.lineKey);
+    assert.equal(wire({ ...payment, line: 1 }, { amount: "600" }).sent.lineKey, "JPY:600:1");
+  });
+
+  it("外貨は円換算の値ではなく元の金額をキーにする", () => {
+    const usd = { ...payment, originalAmount: 9.99, originalCurrency: "usd", line: 1 };
+    assert.equal(wire({ ...usd, amount: 1500 }).sent.lineKey, "USD:9.99:1");
+    assert.equal(wire({ ...usd, amount: 1510 }).sent.lineKey, "USD:9.99:1");
+  });
+
+  it("結果不明からの再実行（保存した値から作り直す）でも同じキーになる", () => {
+    const first = wire({ ...payment, amount: 500, line: 2 });
+    assert.equal(first.saved.line, 2);
+    assert.deepEqual(wire(JSON.parse(JSON.stringify(first.saved))).sent, first.sent);
+  });
+
+  it("line が無い・読めないときは従来どおりキーを送らない", () => {
+    for (const line of [undefined, null, 0, 1.5, "x", 21]) {
+      const { sent } = wire({ ...payment, line });
+      assert.equal("lineKey" in sent || "line" in sent, false, String(line));
+    }
+  });
+
+  it("カードには複数明細のときだけ、直せない項目として出す", () => {
+    const lineField = (line?: number) => {
+      const args = { values: normalizeProposal("import_payment", { ...payment, line })!.values, summary: "", preview: null };
+      return proposalView({ id: "p", tool: "import_payment", status: "pending", expiresAt: new Date(Date.now() + 60_000), outcome: null, args })!.fields.find((f) => f.key === "line");
+    };
+    assert.equal(lineField(), undefined);
+    assert.equal(lineField(1)?.value, "この明細だけを登録");
+    assert.equal(lineField(1)?.editable, false);
+    assert.match(String(lineField(2)?.value), /2件目/);
+  });
+
+  it("重複は「登録していない」と伝える", () => {
+    const row = { id: "p", tool: "import_payment", status: "done", expiresAt: new Date(0), outcome: "duplicate", args: null };
+    assert.match(proposalView(row)!.message!, /登録していません/);
+    assert.match(hermesNote([row]), /登録しませんでした/);
   });
 });
 

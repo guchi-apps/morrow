@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 
 import { issueImageArgs } from "@/lib/hermes/issue-image-core";
 import { nextTaskDateValue } from "@/lib/mail/task-date";
-import { buildToolArgs, normalizeProposal, parseShoppingDeletePreview, readHermesOutcome } from "@/lib/hermes/proposal-core";
+import { buildToolArgs, normalizeProposal, parseShoppingDeletePreview, readHermesOutcome, wireArgsFor } from "@/lib/hermes/proposal-core";
 import { MAIL_VIEWS } from "@/lib/mail/contract";
 import { CALENDAR_CHOICE_WINDOWS } from "@/lib/mail/link-core";
 import { applyMailListOp, type MailListOp } from "@/lib/mail/list-ops";
@@ -338,6 +338,8 @@ const SCHEMAS: Record<string, Schema> = {
       date: { type: "string", pattern: /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})?)?$/ },
       gmailMessageId: { type: "string" },
       items: { type: "array" },
+      // 1通に複数の明細があるときだけ送る（#1882。aide#1191・asset-manager#2178 で決めた契約）
+      lineKey: { type: "string", pattern: /^[A-Za-z0-9:._-]{1,64}$/ },
       name: { type: "string" },
       originalAmount: { type: "number", min: Number.MIN_VALUE },
       originalCurrency: { type: "string", pattern: /^[A-Za-z]{3}$/ },
@@ -570,6 +572,14 @@ describe("書き込みの呼び出し（toolCallFor が作る引数は入力の�
       assert.equal(call.tool, "import_payment");
       assert.equal(call.args.review, true);
       assertValid(call.tool, call.args);
+    }
+  });
+  it("家計簿（チャットの提案。1通に複数の明細・外貨・明細の指定なし。#1882）", () => {
+    const base = { gmailMessageId: "m-1", place: "ストア", name: "プランA", amount: 500, date: "2026-11-05" };
+    for (const args of [base, { ...base, line: 2 }, { ...base, line: 1, originalAmount: 9.99, originalCurrency: "USD" }]) {
+      const built = buildToolArgs("import_payment", normalizeProposal("import_payment", args)!.values);
+      assert.ok(built.ok);
+      assertValid("import_payment", wireArgsFor("import_payment", built.args));
     }
   });
   it("予定の削除（確認用は dryRun: true・実行用は対象の3項目だけ）", () => {

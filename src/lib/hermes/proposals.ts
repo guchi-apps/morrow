@@ -30,6 +30,7 @@ import {
   RETRY_SAFE,
   STALE_EXECUTING_MS,
   UNKNOWN_KEEP_MS,
+  wireArgsFor,
   withSessionMail,
   type ProposalArgs,
   type ProposalNoteTarget,
@@ -356,7 +357,7 @@ export async function executeProposal(user: MailUser, id: string, edits: unknown
     // アーカイブ・紐づけ・定期実行・メモの置き換えは上で1回だけ実行した（結果が分からなければ利用者の「もう一度実行」に任せる）
     if (tool === "archive_mail" || tool === "link_mail" || tool === "create_schedule" || isNoteTool(tool) || !server) break;
     try {
-      outcome = readHermesOutcome(tool, await callHermesWriteToolJson(server, tool, built.args));
+      outcome = readHermesOutcome(tool, await callHermesWriteToolJson(server, tool, wireArgsFor(tool, built.args)));
     } catch (error) {
       console.error(`[aide-bot] Hermesの提案（${tool}）の実行に失敗した`, error instanceof Error ? error.message : error);
       if (error instanceof McpCallError && error.reason !== null) {
