@@ -553,6 +553,7 @@ Hermesは `morrow_propose_action` の `tool: "show_subsession_card"` で確認�
 - `pending → executing` を `updateMany` の件数で1回だけ進めた側が実行する。**引数は承認待ち・実行中・結果不明の間だけDBに持ち**、確定したら消す（金額・相手先をMorrowに残さない）
 - 重複防止は道具ごと。**冪等キー1本を前提にしない**。手段の無い道具は結果不明のとき自動再試行しない
 - **Issueの起案は確認カードの「イシューを作成する」を押したときだけ起票する**（#1281。`create_issue`）。件名・本文・リポジトリ・ラベルはカードで直せ、成功ならリンクを出す（`targetId` にはGitHubのURLを残し、表示はIssueDeckの `/issues/<owner>/<repo>/<番号>`〔issue-deck#5733。IDへの解決と未同期の見え方はIssueDeck側〕へ組み立てる。#1312の `issueLinkOf()`）。冪等キーが無いので結果不明は再実行させない。AIDEは失敗も `isError` にせず `{ok:false, reason}` で返す。保証はmorrow profileの許可リストから `create_issue` を外すこと（`docs/hermes-route.md`「Issueの起案は確認カード」）
+- **1通の領収書に別々の支払いが複数あるときは、提案に `line` を付けて支払いごとに登録する**（#1882）。`line` は保存値に残し、AIDEへ送る直前に `wireArgsFor()` で `lineKey` へ直す（保存値を `lineKey` に置き換えると、結果不明からの再実行で2件目が重複扱いに戻る）。詳細は `docs/hermes-actions.md`。asset-manager#2178・aide#1191が本番へ出てから効き、`SOUL.md` の反映は人の作業
 - `dryRun` は確認用の `previewDeleteEvent()` だけが持つ。実行用は `dryRun` を断る
 - **メールの紐づけ（`link_mail`。#1388）も提案と確認カードで受ける。** AIDEへは書かず `MailLink` へ保存するので、上の2つの表には入れない。
 - **メールのアーカイブ（`archive_mail`。#1320）も提案と確認カードで受ける。** AIDEの道具ではなくMorrowがメール画面と同じ `runMailAction()` で実行するので、上の2つの表には入れない。件名・差出人はDBに持たず表示のたびに引き（`withMails()`）、引けないあいだは押せない。詳細は `docs/hermes-actions.md`「メールのアーカイブ」

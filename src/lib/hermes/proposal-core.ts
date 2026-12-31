@@ -93,7 +93,7 @@ export function idempotencyKeyFor(proposalId: string): string {
 
 /**
  * 結果不明のとき、同じ入力で再実行してよいか。**AIDEの道具が二重実行を止められるものだけ。**
- * - 家計簿: `gmailMessageId`（同じ値は `duplicate`）
+ * - 家計簿: `gmailMessageId`（同じ値は `duplicate`。1通に複数の明細があるときは `lineKey` との組。#1882）
  * - 予定の削除: `title` 一致が条件（消えた予定は消せない）
  * - サブスクの登録: `duplicateCandidates`（同名があれば登録しない）
  * - メールのアーカイブ: 何度行っても同じ結果
@@ -227,6 +227,8 @@ const SPECS: Record<HermesProposalTool, FieldSpec[]> = {
     text("usage", "使用量", false, 32),
     num("originalAmount", "外貨の金額", false, 0),
     text("originalCurrency", "外貨の通貨", false, 3),
+    // 1通に別々の請求が複数あるときだけ入る「同じ金額の何件目か」（#1882）。AIDEへは `paymentLineKey()` に直して渡す
+    { key: "line", label: "1通に複数の明細", kind: "int", required: false, editable: false, min: 1, max: 20 },
     { key: "confidence", label: "確信度", kind: "number", required: false, editable: false, hidden: true, min: 0 },
   ],
   create_subscription: [
@@ -403,6 +405,29 @@ export function buildToolArgs(
   if (tool === "create_issue" && typeof args.labels === "string") args.labels = args.labels.split(", ");
   if (tool === "import_payment") args.confidence = typeof args.confidence === "number" && args.confidence <= 1 ? args.confidence : 0.5;
   return { ok: true, args };
+}
+
+/**
+ * 1通の領収書の明細を見分けるキー（#1882。asset-manager#2178・aide#1191）。同じメールでもキーが違えば別の支出になる。
+ * 金額（外貨は元の金額）と、同じ金額の何件目かで作る。品目名は秘書の言い回しで変わり、頼み直しで二重に登録されるので使わない。
+ */
+export function paymentLineKey(args: Record<string, unknown>): string | null {
+  const { line, amount, originalAmount, originalCurrency } = args;
+  if (typeof line !== "number") return null;
+  if (typeof originalAmount === "number" && typeof originalCurrency === "string") return `${originalCurrency}:${originalAmount}:${line}`;
+  return typeof amount === "number" ? `JPY:${amount}:${line}` : null;
+}
+
+/**
+ * 実際にAIDEへ送る引数。`line` を `lineKey` に直す。**保存する値（`buildToolArgs()` の結果）には使わない**——
+ * 結果不明からの再実行は保存値から作り直すので、`line` が消えると2件目が重複扱いに戻る（#1882）。
+ */
+export function wireArgsFor(tool: HermesProposalTool, args: Record<string, unknown>): Record<string, unknown> {
+  if (tool !== "import_payment") return args;
+  const lineKey = paymentLineKey(args);
+  const wire: Record<string, unknown> = { ...args, ...(lineKey ? { lineKey } : {}) };
+  delete wire.line;
+  return wire;
 }
 
 /** 紐づけの提案の値を読む。足りなければnull。 */
@@ -676,7 +701,7 @@ const OUTCOME_TEXT: Record<string, string> = {
   issueUnreadable: "結果を読めませんでした。GitHubで作られたかを確かめてください。",
   imported: "家計簿へ取り込みました。",
   pendingReview: "取り込みました（Asset Managerで確認待ちです）。",
-  duplicate: "取り込み済みでした。",
+  duplicate: "同じメールの支出が取り込み済みのため、今回は登録していません。",
   deleted: "予定を削除しました。",
   shoppingDeleted: "買い物リストから削除しました。戻すときは、Notionのゴミ箱から戻せます。",
   created: "サブスクを登録しました。",
@@ -789,6 +814,10 @@ export function readProposalArgs(value: unknown): ProposalArgs | null {
   return readArgs(value);
 }
 
+function lineText(line: FieldValue | undefined): string {
+  return typeof line === "number" && line > 1 ? `この明細だけを登録（同じ金額の${line}件目）` : "この明細だけを登録";
+}
+
 export function proposalView(row: ProposalRow): ProposalView | null {
   const tool = currentToolName(row.tool);
   if (!isHermesProposalTool(tool)) return null;
@@ -798,12 +827,12 @@ export function proposalView(row: ProposalRow): ProposalView | null {
   const missing = new Set(normalized?.missing ?? []);
   const fields: FieldView[] = args
     ? SPECS[tool]
-        .filter((s) => !s.hidden)
+        .filter((s) => !s.hidden && !(s.key === "line" && typeof args.values.line !== "number"))
         .map((s) => ({
           key: s.key,
           label: s.label,
           kind: s.kind,
-          value: args.values[s.key] ?? null,
+          value: s.key === "line" ? lineText(args.values.line) : (args.values[s.key] ?? null),
           editable: s.editable,
           required: s.required,
           options: s.options ?? null,
@@ -851,7 +880,7 @@ export function hermesNote(rows: { tool: string; status: string; outcome: string
   for (const row of rows) {
     const tool = currentToolName(row.tool);
     if (!isHermesProposalTool(tool)) continue;
-    const verb = row.status === "done" && row.outcome === "duplicate" ? "実行済みでした（重複）" : NOTE_VERB[row.status];
+    const verb = row.status === "done" && row.outcome === "duplicate" ? "同じメールの支出が取り込み済みのため、今回は登録しませんでした（重複）" : NOTE_VERB[row.status];
     if (verb) lines.push(`（Morrow: 提案「${PROPOSAL_LABELS[tool]}」を${verb}）`);
   }
   return lines.join("\n");

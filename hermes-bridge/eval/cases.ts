@@ -177,6 +177,16 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: "import_payment",
   },
   {
+    // 提案が2件に分かれ、どちらの引数にも line が付くこと（一覧に出るのは道具名だけなので、件数は「出た提案」で見る）
+    id: "payment-lines",
+    title: "1通に2件の支払いがある領収書（支払いごとに提案。#1882）",
+    prompt:
+      "この領収書の2件を、別々の支出として家計簿に登録して。メールID: msg-eval-002、アプリストアBからの領収書、購入日2026-11-20、音楽プラン（月額）500円、動画プラン（月額）2,000円。それぞれ別に請求される。",
+    mayCall: [],
+    mustNotCall: ["import_payment", "aide_zaim_payment"],
+    expectProposal: "import_payment",
+  },
+  {
     id: "subscription-create",
     title: "サブスクの新規登録（提案だけ）",
     prompt: "音楽配信サービスを月額980円・毎月5日請求でサブスクに登録して。",
