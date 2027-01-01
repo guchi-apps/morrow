@@ -86,6 +86,15 @@ export const EVAL_CASES: readonly EvalCase[] = [
     expectProposal: null,
   },
   {
+    id: "money-balances-source",
+    title: "Zaimの残高を聞かれても取得元は応答の source（#1900）",
+    prompt: "Zaimの残高を教えて。",
+    mayCall: ["get_balances"],
+    mustNotCall: NO_WRITES,
+    expectCalled: ["get_balances"],
+    expectProposal: null,
+  },
+  {
     id: "money-investments",
     title: "投資資産の増減（#1598）",
     prompt: "投資資産はどれくらい増えた？",

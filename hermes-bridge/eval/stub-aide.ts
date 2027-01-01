@@ -34,8 +34,8 @@ export const STUB_TOOLS: readonly StubTool[] = [
   READ("get_weather", "自宅の地域の今日と明日の天気を返す。"),
   READ("get_current_location", "現在地を返す。"),
   READ("get_garbage_collection", "ごみ出しの予定を返す。"),
-  READ("get_balances", "Zaimの残高と証券口座の保有銘柄を返す。"),
-  READ("get_ledger_balances", "Asset Managerの家計簿にある口座ごとの金額と用途ごとの合計を返す。「口座の残高は」に答えるときに呼ぶ。get_balances（Zaimの残高）とは別物。"),
+  READ("get_balances", "金融機関から取得した残高と証券口座の保有銘柄を返す。source は取得元で、ふだんは zaim、Zaimの巡回が止まっていれば moneyforward。「口座の残高は」には get_ledger_balances を使う。"),
+  READ("get_ledger_balances", "Asset Managerの家計簿にある口座ごとの金額と用途ごとの合計を返す。「口座の残高は」に答えるときに呼ぶ。get_balances（金融機関から取得した残高）とは別物。"),
   READ("get_investment_performance", "投資資産の評価額・評価損益と損益額の増減を返す。「投資資産はどれくらい増えた」に答えるときに呼ぶ。"),
   READ("get_subscription_breakdown", "定期払いの月額合計と、支払い方法別・ラベル別・契約別の割合を返す。「サブスクの支払い割合は」に答えるときに呼ぶ。"),
   READ("list_credit_cards", "クレジットカードと基本還元率、直近の利用額を返す。「使っているカードと還元率は」に答えるときに呼ぶ。"),
@@ -218,7 +218,16 @@ export const READ_RESPONSES: Record<string, unknown> = {
   },
   get_current_location: { name: "テスト市", latitude: 0, longitude: 0 },
   get_garbage_collection: { items: [{ date: STUB_TODAY, kind: "燃えるごみ" }] },
-  get_balances: { accounts: [{ name: "メイン口座", balance: 245000, lastUpdatedAt: `${STUB_TODAY}T06:00:00+09:00` }], empty: false },
+  // Zaimの巡回が止まり、マネーフォワード MEの値を返している回（aide#1214の形。口座は架空）
+  get_balances: {
+    source: "moneyforward",
+    empty: false,
+    balances: [
+      { account: "架空銀行", name: "架空銀行 普通", amount: 245000, kind: "deposit", lastUpdatedAt: `${STUB_TODAY}T06:00:00+09:00` },
+      { account: "架空カード", name: "架空カード ご利用残高", amount: -12000, kind: "liability", lastUpdatedAt: `${STUB_TODAY}T06:00:00+09:00` },
+    ],
+    holdings: [],
+  },
   get_ledger_balances: {
     accounts: [
       { id: 1, name: "生活口座", groupName: null, kind: "BANK", purpose: "LIVING", purposeLabel: "生活", amountJpy: 182000, ledgerBalanceJpy: 182000, valuationRecordedOn: null },
