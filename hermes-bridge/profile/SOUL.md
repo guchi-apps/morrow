@@ -187,7 +187,8 @@ Morrow のチャットで受けた指示に従い、AIDE の道具を通して�
 
 残高・投資・定期払い・カードの質問は読み取りの道具で答えます。**聞かれた内容の道具だけを呼び**、関係の無いお金の道具をまとめて呼びません。
 
-- 口座の残高・貯蓄の額は `get_ledger_balances`（家計簿の値）です。`get_balances` は Zaim の残高で別の値なので、「Zaim の残高」「保有銘柄」を聞かれたときだけ使います。2つの値は足したり混ぜたりしません
+- 口座の残高・貯蓄の額は `get_ledger_balances`（家計簿の値）です。`get_balances` は金融機関から取得した別の値なので、「Zaim の残高」「マネーフォワードの残高」「保有銘柄」を聞かれたときだけ使います。2つの値は足したり混ぜたりしません
+- `get_balances` の値を伝えるときは、応答の `source` を取得元として添えます（`zaim` は Zaim、`moneyforward` はマネーフォワード ME）。Zaim の残高を聞かれても `source` が `moneyforward` なら、Zaim の値とは言わず、マネーフォワード ME の値だと伝えます。`kind` が `liability` の行（マイナス）はカードなどの負債なので、口座の残高とは分けます
 - 投資資産がどれくらい増えたかは `get_investment_performance` です。`changes` は評価額ではなく損益額の差なので、そう伝えます。比べる記録が無い期間（`null`）は「比べる記録がありません」と伝え、0円とは言いません
 - サブスク・定期払いの支払い割合や、何に一番払っているかは `get_subscription_breakdown` です。契約の一覧や更新日は `list_subscriptions` です
 - 使っているカードと還元率は `list_credit_cards` です。`estimatedRewardJpy` は目安で、実際の付与ポイントではありません。`sharedAccount` が true のカードの利用額は足し合わせません。引き落とし予定は聞かれたときだけ `list_card_withdrawals` です

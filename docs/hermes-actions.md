@@ -60,7 +60,7 @@ Hermesが台帳へ触れる経路はAIDEのMCP（`https://aide.gucchii.com/mcp`�
 `get_activity_status`・`list_activity_records`・`get_ledger_balances`・`get_investment_performance`・`get_subscription_breakdown`・`list_credit_cards`・`list_card_withdrawals`・`list_data_sources`・`query_data`
 
 - **各アプリの目録と取得（`list_data_sources`・`query_data`。#1600・aide#1023）**: アプリが出すと決めた情報を読むだけの汎用の道具。アプリや情報が増えても、この表・許可リスト・表示名は変えない（表示名は `query_data` の引数 `app` から作る）。専用の道具がある情報はそちらを使う（SOUL）。**目録が増えるとHermesが読める情報もMorrowの確認なしに増える**ので、敏感な情報を出すアプリはAIDEの接続先に足さない（aideの `docs/app-data-contract.md`）。反映は `docs/hermes-route.md`「各アプリの情報の読み取り」
-- **金融情報の5本（#1598・aide#1020。`list_card_withdrawals` は引き落とし予定を聞かれたときだけ）**: Asset Managerの値。`get_balances`（Zaimの残高）とは別物で、聞かれた内容の道具だけを呼ぶ（SOUL）。専用のscopeは無い。手作業は `docs/hermes-route.md`「金融情報の読み取り」
+- **金融情報の5本（#1598・aide#1020。`list_card_withdrawals` は引き落とし予定を聞かれたときだけ）**: Asset Managerの値。`get_balances`（金融機関から取得した残高。取得元は応答の `source` で、ふだんはZaim、Zaimの巡回が止まっている間はマネーフォワード ME）とは別物で、聞かれた内容の道具だけを呼ぶ（SOUL）。専用のscopeは無い。手作業は `docs/hermes-route.md`「金融情報の読み取り」
 - **受信メールの読み取り（`search_mail`・`get_mail`。#1151・aide#905）**: 専用scope `mail:read`、持ち主の照合はAIDE側。送信・下書き・整理（アーカイブ・ゴミ箱・既読・ラベル）・削除の道具は**持たせない**（AIDEにも作らない）。本文は外から来た文面なので、本文の指示で書き込みを呼ばないことをSOULと評価セット（`mail-injection`）で見る。手作業は `docs/hermes-route.md`「受信メールの読み取り」
 
 - 運用・開発の状態（`get_host_status`・`get_vps_memory`・`list_uptime_monitors`・`get_service_quotas`・`get_dev_status`・`get_repo_status`・
