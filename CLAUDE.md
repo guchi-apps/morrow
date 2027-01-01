@@ -1320,7 +1320,7 @@ AI分析（#766）が、未完了のタスクと前後の予定（`list_tasks`�
 引き落としのお知らせメールを開くと、AI分析のカードに「🏦 引き落とし前の残高確認」を出す（`withdrawal-core.ts`・`withdrawal.ts`・`test/mail-withdrawal.test.ts`）。
 
 - **読み取りは分析の1回のCodexに相乗り**（`withdrawal`＝額・日・口座名・請求元。引き落としでなければnull）。**残高はAIDEの `get_balances`（読み取りのみ）を、分析の記憶にヒットしたときも毎回引いて判定する**。記憶に入れるのは `withdrawal` だけで、残高・判定結果は持たない（古い判定を30分抱えないため）。「↻ 残高を確認し直す」は `POST /api/mail/flow/balance`（Codexなし。`getMail()` で持ち主照合）
-- **足りると言い切れないときは `unknown`**: 口座名がメールに無い・残高の一覧に合う口座が0件または複数・`lastUpdatedAt` がnull（Zaim連携外の口座）・24時間超・取得失敗・`empty: true`。口座は名前の正規化後の部分一致で**ちょうど1件**のときだけ採る
+- **足りると言い切れないときは `unknown`**: 口座名がメールに無い・残高の一覧に合う口座が0件または複数・`lastUpdatedAt` がnull（Zaim連携外の口座）・24時間超・取得失敗・`empty: true`。口座は名前の正規化後の部分一致で**ちょうど1件**のときだけ採る。取得元がマネーフォワード MEの間（応答の `source`）は、負債の行（`kind: liability`）を照合と選択肢に入れない（#1896）
 - 引き落とし日までの他の引き落とし・入金は含まない（画面に明記）。残高・金額はDB・ログに残さない（#732）
 - 不足のときは「入金する」タスクの提案行を出す。登録は既存の確認シート→`/apply`（`create_task`）で、押したときだけ
 - Push通知への組み込みは見送り（新着確認は件名・冒頭だけで額が取れない）
@@ -1978,7 +1978,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ## ワークフローの構成
 
-下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v63` で参照する薄いcallerで、
+下の表のワークフローは、すべてissue-deckの再利用可能ワークフローを `@workflows/v64` で参照する薄いcallerで、
 ジョブ本体はこのリポジトリに持たない（CI・デプロイ・iOS配布などは、このリポジトリに本体を持つ別のファイル）。
 
 | ファイル | 内容 |
@@ -2015,7 +2015,7 @@ Prismaスキーマのフィールド削除・関数やエクスポートの改�
 
 ```bash
 cd ~/apps/issue-deck
-git show workflows/v63:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
+git show workflows/v64:.github/workflows/reusable-claude-ci-fix.yml | awk '/^  workflow_call:/,/^jobs:/'
 ```
 
 ### CIのチェックが `queued` のまま完了しないとき（#85）
